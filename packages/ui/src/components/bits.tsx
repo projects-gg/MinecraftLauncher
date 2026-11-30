@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import { type HTMLAttributes, type ReactNode, useState } from "react";
 import { cn } from "../lib/cn";
 
 /**
@@ -144,6 +144,7 @@ export function PixelBrackets({ className, size = 10 }: { className?: string; si
 /**
  * Square pixel-art player head. Without a picture, its first letter on the quiet plate in bone,
  * not gold: a face is not an action, and the screen's one gold is its main action (design.md §2).
+ * A picture that does not load shows the letter too, never an empty plate (UI-POLISH).
  */
 export function PlayerHead({
   src,
@@ -156,6 +157,8 @@ export function PlayerHead({
   size?: number;
   className?: string;
 }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const picture = src && src !== failed ? src : null;
   return (
     <span
       className={cn(
@@ -164,13 +167,14 @@ export function PlayerHead({
       )}
       style={{ width: size, height: size }}
     >
-      {src ? (
+      {picture ? (
         <img
-          src={src}
+          src={picture}
           alt=""
           width={size}
           height={size}
           draggable={false}
+          onError={() => setFailed(picture)}
           className="size-full [image-rendering:pixelated]"
         />
       ) : (

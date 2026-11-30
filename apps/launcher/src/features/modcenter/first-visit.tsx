@@ -54,10 +54,10 @@ function ChipRow({
       {names.map((name, i) => (
         <motion.span
           key={name}
-          initial={{ opacity: 0, transform: prefs.reduce ? "none" : "scale(0.92)" }}
+          initial={{ opacity: 0, transform: prefs.reduce ? "scale(1)" : "scale(0.92)" }}
           animate={{
             opacity: 1,
-            transform: prefs.reduce ? "none" : "scale(1)",
+            transform: "scale(1)",
             transition: { ...enter(0.22), delay: delay + stagger(i, 0.03) },
           }}
           className="inline-flex"
@@ -182,10 +182,10 @@ function OwnMods({
                   aria-pressed={on}
                   aria-label={t("modCenter.switch.ownToggle", { name: mod.title })}
                   onClick={() => toggle(mod.versionId)}
-                  initial={{ opacity: 0, transform: prefs.reduce ? "none" : "scale(0.92)" }}
+                  initial={{ opacity: 0, transform: prefs.reduce ? "scale(1)" : "scale(0.92)" }}
                   animate={{
                     opacity: 1,
-                    transform: prefs.reduce ? "none" : "scale(1)",
+                    transform: "scale(1)",
                     transition: { ...enter(0.22), delay: stagger(i, 0.03) },
                   }}
                   className={cn(
@@ -200,10 +200,13 @@ function OwnMods({
                     <AnimatePresence initial={false} mode="popLayout">
                       <motion.span
                         key={on ? "on" : "off"}
-                        initial={{ opacity: 0, transform: prefs.reduce ? "none" : "scale(0.6)" }}
+                        initial={{
+                          opacity: 0,
+                          transform: prefs.reduce ? "scale(1)" : "scale(0.6)",
+                        }}
                         animate={{
                           opacity: 1,
-                          transform: prefs.reduce ? "none" : "scale(1)",
+                          transform: "scale(1)",
                           transition: enter(0.18),
                         }}
                         exit={{ opacity: 0, transition: { duration: 0.08 } }}

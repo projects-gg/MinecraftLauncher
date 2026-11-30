@@ -5,7 +5,7 @@ import { UsersThree } from "@phosphor-icons/react";
 import { cn, type MenuItem } from "@pl/ui";
 import type { TFunction } from "i18next";
 import { motion } from "motion/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SocialTeam } from "@/lib/api/social-types";
 import { justMoved } from "@/stores/placement";
@@ -100,6 +100,24 @@ export function EntryCue({
 export function useArrived(): boolean {
   const [arrived] = useState(() => justMoved("friends"));
   return arrived;
+}
+
+/**
+ * How many friends are online, in either place: always one element with the right number. A change
+ * replaces it at once and the new number rises into place (`panel-in`, a fade under reduced
+ * motion), a CSS animation that leaves nothing behind. The keyed swap it had (AnimatePresence
+ * `popLayout`) kept the old number until its exit reported back and showed a moment of two
+ * half-faded numbers, and the page stops drawing in the tray or behind the game (LIGHT), mid-swap
+ * too (UI-POLISH). The first number shows as it is; only a change rises.
+ */
+export function CountTick({ value, children }: { value: number; children?: ReactNode }) {
+  const [shown, setShown] = useState({ value, changed: false });
+  if (shown.value !== value) setShown({ value, changed: true });
+  return (
+    <span key={value} className={shown.changed ? "panel-in" : undefined}>
+      {children ?? value}
+    </span>
+  );
 }
 
 /**

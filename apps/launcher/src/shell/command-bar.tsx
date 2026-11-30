@@ -473,7 +473,9 @@ function OthersInGame({
               key={account.id}
               account={account}
               size={24}
-              className="ring-2 ring-obsidian-950/80"
+              // An opaque letter plate: the faces overlap, and a see-through one showed the face
+              // behind it (UI-POLISH, as the friends row in the title bar).
+              className="bg-[color-mix(in_oklab,white_7%,var(--color-obsidian-900))] ring-2 ring-obsidian-950/80"
             />
           ))}
         </span>

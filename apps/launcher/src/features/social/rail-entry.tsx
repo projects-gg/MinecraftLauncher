@@ -12,6 +12,7 @@ import { useMissedWaiting } from "@/features/voice/store";
 import { MovableMenu, openMenuFromKeyboard } from "@/shell/movable-menu";
 import { usePlace } from "@/stores/placement";
 import {
+  CountTick,
   EntryCue,
   EntryTip,
   entryLabel,
@@ -21,7 +22,7 @@ import {
   waitingWords,
 } from "./entry";
 import { onlineFriends, whatWaits } from "./model";
-import { pop, swap, useSocialMotion } from "./motion";
+import { pop, useSocialMotion } from "./motion";
 import { useWaitPrefs } from "./next/wait-prefs";
 import { useSocialPrefs, useSocialUi } from "./store";
 import { useCallClock } from "./use-call-clock";
@@ -117,11 +118,7 @@ function RailEntry() {
                 className="absolute right-0 bottom-0.5 flex h-4 min-w-4 items-center justify-center overflow-hidden rounded-full bg-obsidian-950 px-1 font-display text-[11px] leading-none font-semibold text-jade-400 tabular-nums ring-1 ring-jade-400/45"
                 {...pop(reduce)}
               >
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.span key={Math.min(online, 10)} {...swap(reduce, 0.18)}>
-                    {online > 9 ? "9+" : online}
-                  </motion.span>
-                </AnimatePresence>
+                <CountTick value={Math.min(online, 10)}>{online > 9 ? "9+" : online}</CountTick>
               </motion.span>
             ) : null}
           </AnimatePresence>
