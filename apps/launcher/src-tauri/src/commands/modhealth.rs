@@ -1624,12 +1624,15 @@ pub(crate) async fn crash_view(
     let streak = crate::commands::crash_heal::streak(state, instance).await;
     let repeated = streak.count;
     let transient = crate::commands::crash_heal::transient(&diagnosis, repeated);
-    // Only a crash that came before the game got to play: a start that reaches the title screen
-    // then tells it apart.
+    // Only a crash that came before the game got to play (a start that reaches the title screen
+    // then tells it apart), and only when nothing more specific answers it: a named mod to turn
+    // off, a repair or an earlier version comes first.
     let search = crate::commands::crash_heal::on()
         && repeated >= 2
         && own_mods > 0
         && crate::commands::crash_heal::searchable(diagnosis.kind, streak)
+        && turn_off.is_none()
+        && !repair
         && rollback.offer.is_none();
     // The file that explains the crash: its report, the JVM's log or the game's own log of the run.
     let open_file = state

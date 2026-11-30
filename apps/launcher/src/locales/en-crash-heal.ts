@@ -13,7 +13,7 @@ export const enCrashHeal = {
     title: "Find the Problem Mod",
     starts:
       "The game will start a few times, each time with some of the mods you added turned off.",
-    menu: "Press Play for each try. When the game reaches the main menu, close it; if it crashes, the launcher notes the result by itself.",
+    menu: "Press Play for each try. When the game reaches the main menu, close it. If it crashes, the launcher notes the result by itself.",
     safe: "Tries open in a separate folder: your worlds don't show in the list and none of your files are touched.",
     start: "Start",
     cancel: "Cancel",

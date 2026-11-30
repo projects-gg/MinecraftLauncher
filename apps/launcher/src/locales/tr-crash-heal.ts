@@ -12,7 +12,7 @@ export const trCrashHeal = {
   search: {
     title: "Sorunlu Modu Bul",
     starts: "Oyun birkaç kez açılacak. Her seferinde eklediğin modların bir kısmı kapalı olacak.",
-    menu: "Her denemede Oyna'ya bas. Oyun ana menüye gelince kapat; çökerse launcher sonucu kendisi not eder.",
+    menu: "Her denemede Oyna'ya bas. Oyun ana menüye gelince kapat. Çökerse launcher sonucu kendisi not eder.",
     safe: "Denemeler ayrı bir klasörde açılır: dünyaların listede görünmez ve dosyalarına dokunulmaz.",
     start: "Başla",
     cancel: "Vazgeç",
