@@ -6,7 +6,8 @@ import { needsSignIn } from "@/features/accounts/sign-in";
  * account (its toast offers "Hesap ekle"), a cancel, a full disk (its toast offers "Yer aç"), a
  * version or a mod loader that is not to be had (its toast offers "Sürümü Değiştir"; VER-MISS:
  * "Sorunu bul" checked nothing about it and the player tried the same launch again), and a
- * connection that dropped on the way (its toast offers "Devam Et", NET-HEAL).
+ * connection that dropped on the way (its toast offers "Devam Et", NET-HEAL; one that drops again
+ * soon after gets "Sorunu bul" after all, `droppedAgain`).
  */
 const OWN_FIX: ReadonlySet<string> = new Set([
   "OYUN-ACIK",

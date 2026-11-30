@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   CONNECTION_DROPPED,
   DISK_FULL,
+  DROP_AGAIN_MS,
+  droppedAgain,
   LOADER_UNAVAILABLE,
   launchErrorAction,
   launchErrorCode,
@@ -61,6 +63,15 @@ describe("launchErrorAction", () => {
     expect(launchErrorAction(CONNECTION_DROPPED)).toBe("continue");
     // No internet at all still gets the troubleshooter's way (its toast's own button).
     expect(launchErrorAction("AG-YOK")).toBe("copyDetails");
+  });
+
+  it("offers the troubleshooter when the connection drops again soon (NET-HEAL)", () => {
+    const now = 5_000_000;
+    expect(droppedAgain(now, null)).toBe(false);
+    expect(droppedAgain(now, now - 60_000)).toBe(true);
+    expect(droppedAgain(now, now - DROP_AGAIN_MS)).toBe(false);
+    // A clock that went back is not "soon".
+    expect(droppedAgain(now, now + 5)).toBe(false);
   });
 
   it("offers another version for one that is not to be had (VER-MISS)", () => {

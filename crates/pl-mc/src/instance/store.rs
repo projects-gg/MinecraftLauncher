@@ -15,6 +15,10 @@ pub const INSTANCE_FILE: &str = "instance.json";
 pub const GAME_DIR_NAME: &str = "minecraft";
 const MAX_SLUG_LEN: usize = 40;
 
+/// Held while this process writes an instance's file: a read-modify-write ([`InstanceStore::modify`])
+/// has no other write of it in between.
+static WRITES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[derive(Debug, Clone)]
 pub struct InstanceStore {
     root: PathBuf,
@@ -149,12 +153,27 @@ impl InstanceStore {
         Ok(instance)
     }
 
-    /// Save changes to an existing instance (atomic).
+    /// Save changes to an existing instance (atomic). The whole of `instance` is written: a caller
+    /// that read it a while ago (a launch, its downloads done) changes its own fields with
+    /// [`Self::modify`] instead, so what the player changed meanwhile stays.
     pub async fn update(&self, instance: &Instance) -> Result<()> {
+        let _writing = WRITES.lock().await;
         if !self.file(&instance.id)?.is_file() {
             return Err(Error::NotFound(format!("instance {}", instance.id)));
         }
         self.write(instance).await
+    }
+
+    /// Changes one saved instance as it is on disk now: reads it, lets `change` edit it and writes it
+    /// back, with no other write of this process in between (VER-MISS: a launch's repaired version
+    /// names no longer carried its older copy over a rename or a memory change made meanwhile).
+    /// Returns the instance as saved.
+    pub async fn modify(&self, id: &str, change: impl FnOnce(&mut Instance)) -> Result<Instance> {
+        let _writing = WRITES.lock().await;
+        let mut instance = self.get(id).await?;
+        change(&mut instance);
+        self.write(&instance).await?;
+        Ok(instance)
     }
 
     async fn write(&self, instance: &Instance) -> Result<()> {
@@ -280,14 +299,14 @@ impl InstanceStore {
         played: Duration,
         ended: jiff::Timestamp,
     ) -> Result<Instance> {
-        let mut instance = self.get(id).await?;
-        instance.play_time_secs = instance.play_time_secs.saturating_add(played.as_secs());
-        instance.last_played_at = Some(match instance.last_played_at {
-            Some(last) if last > ended => last,
-            _ => ended,
-        });
-        self.write(&instance).await?;
-        Ok(instance)
+        self.modify(id, |instance| {
+            instance.play_time_secs = instance.play_time_secs.saturating_add(played.as_secs());
+            instance.last_played_at = Some(match instance.last_played_at {
+                Some(last) if last > ended => last,
+                _ => ended,
+            });
+        })
+        .await
     }
 
     /// Reserve a free folder for `base` (`base`, `base-2`, `base-3`...). Creating the folder is
@@ -516,6 +535,59 @@ mod tests {
         ));
         assert!(store.get("../escape").await.is_err());
         assert!(store.create(new("   ")).await.is_err());
+    }
+
+    /// VER-MISS review (P3-10): a launch saves its repaired version from the copy it read before
+    /// its downloads; the rename and the memory change the player made meanwhile stay, and changes
+    /// made at the same time never lose one another.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn modify_changes_only_its_own_fields() {
+        let (_tmp, store) = store();
+        let mut imported = new("Fabric 1.21.4");
+        imported.mc_version = "Fabric 1.21.4".into();
+        let created = store.create(imported).await.unwrap();
+        // The launch's copy, then the player's change while it downloads.
+        let launch_copy = created.clone();
+        let mut renamed = store.get(&created.id).await.unwrap();
+        renamed.name = "Hayatta Kalma".into();
+        renamed.memory.max_mb = 6144;
+        store.update(&renamed).await.unwrap();
+
+        let saved = store
+            .modify(&launch_copy.id, |instance| {
+                instance.mc_version = "1.21.4".into();
+            })
+            .await
+            .unwrap();
+        let on_disk = store.get(&created.id).await.unwrap();
+        for instance in [&saved, &on_disk] {
+            assert_eq!(instance.mc_version, "1.21.4");
+            assert_eq!(instance.name, "Hayatta Kalma");
+            assert_eq!(instance.memory.max_mb, 6144);
+        }
+
+        let tasks: Vec<_> = (0..16)
+            .map(|_| {
+                let store = store.clone();
+                let id = created.id.clone();
+                tokio::spawn(async move {
+                    store
+                        .modify(&id, |instance| instance.play_time_secs += 1)
+                        .await
+                        .unwrap();
+                })
+            })
+            .collect();
+        for task in tasks {
+            task.await.unwrap();
+        }
+        assert_eq!(store.get(&created.id).await.unwrap().play_time_secs, 16);
+        // A gone instance is not made again.
+        assert!(matches!(
+            store.modify("gone", |_| {}).await,
+            Err(Error::NotFound(_))
+        ));
+        assert!(!store.root().join("gone").exists());
     }
 
     #[tokio::test]
