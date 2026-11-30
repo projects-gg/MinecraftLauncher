@@ -64,7 +64,9 @@ function Line({ icon, index, children }: { icon: ReactNode; index: number; child
       className="flex items-start gap-3"
     >
       <span className="mt-px shrink-0">{icon}</span>
-      <div className="min-w-0 flex-1 text-[13.5px] leading-relaxed text-bone-100">{children}</div>
+      <div className="min-w-0 flex-1 text-[13.5px] leading-relaxed text-pretty text-bone-100">
+        {children}
+      </div>
     </motion.li>
   );
 }
@@ -93,6 +95,8 @@ export function useSearchStep({
   const prefs = useMotionPrefs();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"start" | "stop" | "keep" | "allOn" | null>(null);
+  // Started in this step: its result shows even when it ends at once.
+  const [started, setStarted] = useState(false);
   const active = step?.kind === "search" && Boolean(instanceId);
   const query = useQuery({
     queryKey: searchKey(instanceId ?? ""),
@@ -106,7 +110,7 @@ export function useSearchStep({
 
   // From a crash, a search that ended before is not shown again: a new one can start.
   const loaded = query.data ?? null;
-  const search = step.fresh && loaded?.outcome ? null : loaded;
+  const search = step.fresh && loaded?.outcome && !started ? null : loaded;
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["content-scan", instanceId] });
     void queryClient.invalidateQueries({ queryKey: ["mod-center", instanceId] });
@@ -125,8 +129,9 @@ export function useSearchStep({
   };
   const start = () =>
     run("start", async () => {
-      const started = await api.modHealth.searchStart(instanceId);
-      queryClient.setQueryData(searchKey(instanceId), started);
+      const view = await api.modHealth.searchStart(instanceId);
+      queryClient.setQueryData(searchKey(instanceId), view);
+      setStarted(true);
       refresh();
     });
   const end = (kind: "stop" | "keep" | "allOn", keepOff: boolean, then: () => void) =>

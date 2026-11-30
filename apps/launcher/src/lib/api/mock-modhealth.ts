@@ -66,7 +66,7 @@ function presetSearch(): CrashSearch | null {
     total: SEARCH_MODS.length,
     suspects: 6,
     aside: SEARCH_MODS.slice(6, 10),
-    asideCount: 3,
+    asideCount: 6,
     lastCrashed: false,
     outcome: null,
   };
@@ -481,7 +481,8 @@ export const mockModHealth: ModHealthApi = {
   async openCrashFile() {},
   async searchStart() {
     await delay(500);
-    mockSearch = {
+    // A preset state shows what a later start looks like (screenshots).
+    mockSearch = presetSearch() ?? {
       starts: 0,
       left: 5,
       total: SEARCH_MODS.length,
