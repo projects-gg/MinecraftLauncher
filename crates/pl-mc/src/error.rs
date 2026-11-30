@@ -115,6 +115,17 @@ impl Error {
         }
     }
 
+    /// A server answered a moment before this failed, or during the batch that failed (NET-HEAL):
+    /// the connection broke or a server was out of reach. Not a computer without internet, so the
+    /// player hears that the download stopped, not that there is no internet.
+    pub fn reached_network(&self) -> bool {
+        match self {
+            Self::Net(e) => e.reached(),
+            Self::Offline => pl_net::answered_within(pl_net::answered::RECENT),
+            _ => false,
+        }
+    }
+
     pub fn is_cancelled(&self) -> bool {
         match self {
             Self::Cancelled => true,
@@ -140,12 +151,14 @@ impl Error {
 impl Error {
     /// The finer cause of a download or a missing file, in closed words for usage data
     /// (DL-CAUSE; never a URL, a path, a version or a name): a download's `<cause>.<origin>`
-    /// ([`pl_net::NetError::cause`], [`pl_net::NetError::origin`]: `http5xx.libraries`), and what
-    /// was missing for [`Error::NotFound`] (`loader-installer`). `None` for the other errors.
+    /// ([`pl_net::NetError::cause`], [`pl_net::NetError::origin`]: `http5xx.libraries`), what
+    /// was missing for [`Error::NotFound`] (`loader-installer`), and `offline` for a file an
+    /// offline launch did not have (NET-HEAL). `None` for the other errors.
     pub fn usage_detail(&self) -> Option<String> {
         match self {
             Self::Net(error) => Some(format!("{}.{}", error.cause(), error.origin())),
             Self::NotFound(what) => Some(not_found_kind(what).to_owned()),
+            Self::Offline => Some("offline".to_owned()),
             _ => None,
         }
     }
@@ -209,6 +222,7 @@ mod tests {
             let detail = Error::NotFound(what.into()).usage_detail();
             assert_eq!(detail.as_deref(), Some(kind), "{what}");
         }
-        assert_eq!(Error::Offline.usage_detail(), None);
+        assert_eq!(Error::Offline.usage_detail().as_deref(), Some("offline"));
+        assert_eq!(Error::Cancelled.usage_detail(), None);
     }
 }

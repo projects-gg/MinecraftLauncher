@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CONNECTION_DROPPED,
   DISK_FULL,
   LOADER_UNAVAILABLE,
   launchErrorAction,
@@ -51,6 +52,15 @@ describe("launchErrorAction", () => {
       PATH_LETTERS,
     );
     expect(launchErrorAction(PATH_LETTERS)).toBe("moveData");
+  });
+
+  it("goes on with the same launch after a connection that dropped (NET-HEAL)", () => {
+    expect(launchErrorCode(`${CONNECTION_DROPPED}\n3 of 40 downloads failed`)).toBe(
+      CONNECTION_DROPPED,
+    );
+    expect(launchErrorAction(CONNECTION_DROPPED)).toBe("continue");
+    // No internet at all still gets the troubleshooter's way (its toast's own button).
+    expect(launchErrorAction("AG-YOK")).toBe("copyDetails");
   });
 
   it("offers another version for one that is not to be had (VER-MISS)", () => {

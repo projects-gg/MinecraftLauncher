@@ -5,6 +5,8 @@ describe("helpsWithLaunchError", () => {
   it("leaves the errors that say their own fix alone", () => {
     expect(helpsWithLaunchError("DISK-DOLU")).toBe(false);
     expect(helpsWithLaunchError("HESAP-YOK")).toBe(false);
+    expect(helpsWithLaunchError("AG-KOPTU")).toBe(false);
+    expect(helpsWithLaunchError("AG-YOK")).toBe(true);
     // Their toast opens the instance's version list (VER-MISS).
     expect(helpsWithLaunchError("SURUM-YOK")).toBe(false);
     expect(helpsWithLaunchError("YUKLEYICI-YOK")).toBe(false);

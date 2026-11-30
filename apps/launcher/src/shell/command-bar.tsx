@@ -837,6 +837,18 @@ export function CommandBar() {
           onClick: () => void navigate({ to: "/settings", search: { section: "data" } }),
         },
       });
+    } else if (action === "continue") {
+      // The connection dropped on the way while the internet was there (NET-HEAL): what came is
+      // kept, so the button starts the same launch again and it goes on from there. The line
+      // drops its closing "Tekrar dene.": the button says it.
+      const again = lastPlay();
+      toast.error(helpToastLine(phase.message), {
+        id: "launch-dropped",
+        duration: 10_000,
+        action: again
+          ? { label: t("netHeal.continue"), onClick: () => resumePlay(again) }
+          : undefined,
+      });
     } else if (action === "moveData") {
       // The data folder's path has letters Java cannot read on this computer (CRASH-DIAG): the
       // button opens Settings → Veri ve Depolama's move with a place of English letters picked. A
