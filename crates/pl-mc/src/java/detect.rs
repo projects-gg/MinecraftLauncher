@@ -202,15 +202,38 @@ pub async fn detect_system_javas_quick() -> Vec<JavaInstallation> {
         .collect()
 }
 
-/// Best system Java for `major`: the same major version, else (for Java 17+ requirements) the
-/// closest newer one. Java 8 games are never given a newer Java (LaunchWrapper breaks on 9+).
+/// Best system Java for `major` when Mojang publishes no runtime for this computer, or offline
+/// without an installed one: the same major version, else (for Java 17+ requirements) the closest
+/// newer one. Java 8 games are never given a newer Java (LaunchWrapper breaks on 9+).
 pub async fn find_system_java(major: u32) -> Option<JavaInstallation> {
     let all = detect_system_javas().await;
-    pick_for_major(all, major)
+    pick_for_major(all, major, true)
 }
 
-pub(crate) fn pick_for_major(all: Vec<JavaInstallation>, major: u32) -> Option<JavaInstallation> {
-    let native_first = |j: &JavaInstallation| j.info.arch != Arch::current();
+/// A system Java of exactly `major`, for a game whose Mojang runtime could not be downloaded (the
+/// line broke, a server did not answer: NET-HEAL review, REL-2214). A newer one is not the game's:
+/// an older Forge or ModLauncher cannot read the newer Java's classes, and the next launch gets
+/// Mojang's runtime anyway.
+pub async fn find_exact_system_java(major: u32) -> Option<JavaInstallation> {
+    let all = detect_system_javas().await;
+    pick_for_major(all, major, false)
+}
+
+/// The system Java to start a game that needs Java `major` with, picked without the player: native
+/// builds first, never a 32-bit Java on a 64-bit computer (it cannot take the game's memory and
+/// stops with "Could not reserve enough space"); the same major version, else with `newer` (for
+/// Java 17+ requirements) the closest newer one.
+pub(crate) fn pick_for_major(
+    all: Vec<JavaInstallation>,
+    major: u32,
+    newer: bool,
+) -> Option<JavaInstallation> {
+    let this = Arch::current();
+    let all: Vec<JavaInstallation> = all
+        .into_iter()
+        .filter(|j| j.info.arch.is_64bit() || !this.is_64bit())
+        .collect();
+    let native_first = |j: &JavaInstallation| j.info.arch != this;
     let mut exact: Vec<JavaInstallation> = all
         .iter()
         .filter(|j| j.info.major == major)
@@ -220,7 +243,7 @@ pub(crate) fn pick_for_major(all: Vec<JavaInstallation>, major: u32) -> Option<J
     if let Some(found) = exact.into_iter().next() {
         return Some(found);
     }
-    if major < 17 {
+    if !newer || major < 17 {
         return None;
     }
     let mut newer: Vec<JavaInstallation> =
@@ -507,11 +530,40 @@ mod tests {
     fn picks_matching_major() {
         let native = Arch::current();
         let all = vec![inst(8, native), inst(21, native), inst(25, native)];
-        assert_eq!(pick_for_major(all.clone(), 8).unwrap().info.major, 8);
-        assert_eq!(pick_for_major(all.clone(), 21).unwrap().info.major, 21);
-        assert_eq!(pick_for_major(all.clone(), 17).unwrap().info.major, 21);
-        assert!(pick_for_major(vec![inst(21, native)], 8).is_none());
-        assert!(pick_for_major(all, 26).is_none());
+        assert_eq!(pick_for_major(all.clone(), 8, true).unwrap().info.major, 8);
+        assert_eq!(
+            pick_for_major(all.clone(), 21, true).unwrap().info.major,
+            21
+        );
+        assert_eq!(
+            pick_for_major(all.clone(), 17, true).unwrap().info.major,
+            21
+        );
+        assert!(pick_for_major(vec![inst(21, native)], 8, true).is_none());
+        assert!(pick_for_major(all, 26, true).is_none());
+    }
+
+    /// After a failed download of Mojang's runtime only the game's own major version will do, and
+    /// never a 32-bit Java on a 64-bit computer (NET-HEAL review, REL-2214).
+    #[test]
+    fn a_failed_runtime_download_takes_only_the_games_own_java() {
+        let native = Arch::current();
+        let all = vec![inst(21, native), inst(25, native)];
+        // Java 17 for the game: 21 is newer, so not taken after a failed download.
+        assert!(pick_for_major(all.clone(), 17, false).is_none());
+        assert_eq!(pick_for_major(all, 21, false).unwrap().info.major, 21);
+        if native.is_64bit() {
+            assert!(pick_for_major(vec![inst(8, Arch::X86)], 8, true).is_none());
+            assert!(pick_for_major(vec![inst(8, Arch::X86)], 8, false).is_none());
+            // A 64-bit Java 8 of the other architecture (emulated) still does.
+            let other = if native == Arch::X86_64 {
+                Arch::Aarch64
+            } else {
+                Arch::X86_64
+            };
+            let picked = pick_for_major(vec![inst(8, Arch::X86), inst(8, other)], 8, false);
+            assert_eq!(picked.unwrap().info.arch, other);
+        }
     }
 
     #[tokio::test]
