@@ -8,6 +8,7 @@ mod metadata;
 pub mod repair;
 pub mod rollback;
 pub mod scan;
+pub mod search;
 pub mod version;
 
 pub(crate) use metadata::{read_entry_png as read_zip_png, read_entry_text as read_zip_text};
