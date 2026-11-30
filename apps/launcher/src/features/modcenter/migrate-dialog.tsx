@@ -45,8 +45,8 @@ function Mark({ checked, reduce }: { checked: boolean; reduce: boolean }) {
       <AnimatePresence initial={false} mode="popLayout">
         <motion.span
           key={checked ? "on" : "off"}
-          initial={{ opacity: 0, transform: reduce ? "none" : "scale(0.7)" }}
-          animate={{ opacity: 1, transform: reduce ? "none" : "scale(1)", transition: enter(0.18) }}
+          initial={{ opacity: 0, transform: reduce ? "scale(1)" : "scale(0.7)" }}
+          animate={{ opacity: 1, transform: "scale(1)", transition: enter(0.18) }}
           exit={{ opacity: 0, transition: { duration: 0.08 } }}
           className="grid place-items-center"
         >

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { PresetFace } from "@/features/avatars/preset-face";
 import { presetAvatar } from "@/features/avatars/presets";
 import type { PresenceState } from "@/lib/api/social-types";
+import { useRemoteImage } from "@/lib/remote-image";
 import { pop, useSocialMotion } from "./motion";
 import { ownPhoto } from "./own-photo";
 
@@ -20,13 +21,38 @@ export interface FaceSource {
 
 const TEXTURE = /^minecraft:([0-9a-f]{40,64})$/;
 
-/** The Minecraft head of a skin texture (face plus hat layer), drawn from the skin itself. */
-function MinecraftHead({ hash, size }: { hash: string; size: number }) {
+/**
+ * The letter's quiet plate, opaque here: faces overlap in rows (the title bar's friends, crews,
+ * plans), where a see-through plate let the face behind show through and read as a hole
+ * (UI-POLISH). Its colour is the plate's own over the panels' obsidian.
+ */
+const LETTER_PLATE = "bg-[color-mix(in_oklab,white_7%,var(--color-obsidian-900))]";
+
+function Letter({ name, size }: { name: string; size: number }) {
+  return <PlayerHead name={name} size={size} className={LETTER_PLATE} />;
+}
+
+/** A picture that arrives after the face was first drawn fades in over the letter's place. */
+const ARRIVING = "animate-[fade-in_180ms_var(--ease-out-expo)]";
+
+/**
+ * The Minecraft head of a skin texture (face plus hat layer), drawn from the skin itself. Until the
+ * skin has loaded, and when Mojang's server cannot give it (offline, busy), the face is the letter,
+ * never an empty circle (a CSS background has no error of its own; UI-POLISH).
+ */
+function MinecraftHead({ hash, name, size }: { hash: string; name: string; size: number }) {
   const url = `https://textures.minecraft.net/texture/${hash}`;
+  const status = useRemoteImage(url);
+  // Ready at the first look (loaded before): drawn as it is, no fade.
+  const [readyFirst] = useState(status === "ready");
+  if (status !== "ready") return <Letter name={name} size={size} />;
   return (
     <span
       aria-hidden
-      className="relative inline-flex shrink-0 overflow-hidden rounded-[var(--radius-head)] bg-obsidian-800 ring-1 ring-white/10"
+      className={cn(
+        "relative inline-flex shrink-0 overflow-hidden rounded-[var(--radius-head)] bg-obsidian-800 ring-1 ring-white/10",
+        !readyFirst && ARRIVING,
+      )}
       style={{
         width: size,
         height: size,
@@ -41,13 +67,18 @@ function MinecraftHead({ hash, size }: { hash: string; size: number }) {
   );
 }
 
-/** A remote photo that falls back to the letter when it cannot load (offline, blocked). */
+/** A remote photo: the letter until it has loaded, and when it cannot (offline, blocked). */
 function Photo({ src, name, size }: { src: string; name: string; size: number }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <PlayerHead name={name} size={size} />;
+  const status = useRemoteImage(src);
+  const [readyFirst] = useState(status === "ready");
+  const [broken, setBroken] = useState(false);
+  if (status !== "ready" || broken) return <Letter name={name} size={size} />;
   return (
     <span
-      className="relative inline-flex shrink-0 overflow-hidden rounded-[var(--radius-head)] bg-obsidian-800 ring-1 ring-white/10"
+      className={cn(
+        "relative inline-flex shrink-0 overflow-hidden rounded-[var(--radius-head)] bg-obsidian-800 ring-1 ring-white/10",
+        !readyFirst && ARRIVING,
+      )}
       style={{ width: size, height: size }}
     >
       <img
@@ -58,7 +89,7 @@ function Photo({ src, name, size }: { src: string; name: string; size: number })
         decoding="async"
         draggable={false}
         referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
+        onError={() => setBroken(true)}
         className="size-full object-cover"
       />
     </span>
@@ -80,11 +111,11 @@ export function SocialFace({
   const face = preset ? (
     <PresetFace avatar={preset} size={size} />
   ) : texture ? (
-    <MinecraftHead hash={texture} size={size} />
+    <MinecraftHead hash={texture} name={source.name} size={size} />
   ) : photo ? (
     <Photo src={photo} name={source.name} size={size} />
   ) : (
-    <PlayerHead name={source.name} size={size} />
+    <Letter name={source.name} size={size} />
   );
   return <span className={cn("inline-flex shrink-0", className)}>{face}</span>;
 }
