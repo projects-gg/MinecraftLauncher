@@ -113,8 +113,9 @@ function Pill() {
                       transition={{ layout: glide }}
                       // An opaque disc under each face: a letter's quiet plate (a friend with no
                       // picture, or one still loading) is see-through, and in the overlapping row
-                      // the face behind showed through it, so it read as a hole (UI-POLISH).
-                      className="relative flex rounded-full bg-obsidian-950 ring-2 ring-obsidian-950"
+                      // the face behind showed through it, so it read as a hole. A face on its
+                      // way out (popped out of the row) fades under its neighbours (UI-POLISH).
+                      className="relative flex rounded-full bg-obsidian-950 ring-2 ring-obsidian-950 data-[motion-pop-id]:z-0!"
                       style={{ marginLeft: index ? -7 : 0, zIndex: faces.length - index }}
                       // Layout glides compose with `scale` (not a transform string).
                       initial={{ opacity: 0, scale: reduce ? 1 : 0.85 }}
