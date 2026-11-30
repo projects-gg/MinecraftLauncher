@@ -52,6 +52,7 @@
 // - the ways into the account (SOC-ID: Microsoft, "Bağlı hesaplar", the name step):
 //   mock-identity.ts (`signedOutMicrosoft`, `microsoftOnly`, `linkedBoth`…).
 import { BUILTIN_MARK_DEFS } from "@/features/social/marks";
+import { isTauri } from "@/lib/platform";
 import { mockLiveFriends } from "@/share/mock-scenarios";
 import { CHAT_SCENARIOS, mockChat } from "./mock-chat";
 import { CALM_SCENARIOS, calmApi, calmSnapshot, startCalm } from "./mock-chat-calm";
@@ -1008,6 +1009,18 @@ function commit(change: (draft: SocialSnapshot) => SocialSnapshot) {
 
 function tell(notice: SocialNotice) {
   for (const listener of noticeListeners) listener(notice);
+}
+
+declare global {
+  interface Window {
+    /** Preview helper: changes the friends snapshot as the service would send it, for example a
+     * friend going offline and back within a moment (`v => ({ ...v, friends: [...] })`). */
+    __plMockSocial?: (change: (view: SocialSnapshot) => SocialSnapshot) => void;
+  }
+}
+
+if (typeof window !== "undefined" && !isTauri()) {
+  window.__plMockSocial = commit;
 }
 
 if (typeof window !== "undefined") {
