@@ -72,6 +72,20 @@ pub(crate) fn pack_error(error: pl_content::Error) -> CmdError {
     if matches!(error, pl_content::Error::Cancelled) {
         CmdError::new("IPTAL", pick("İşlem iptal edildi.", "Cancelled."), "")
     } else if error.is_offline() {
+        // A server answered a moment ago (NET-HEAL): the line broke on the way while the internet
+        // was there. What came stays; a launch's toast goes on from it ("Devam Et").
+        if let pl_content::Error::Net(net) = &error
+            && net.reached()
+        {
+            let mut out = CmdError::connection_dropped(error.to_string());
+            out.usage = Some(format!(
+                "{}.{}.{}",
+                CmdError::CONNECTION_DROPPED,
+                net.cause(),
+                net.origin()
+            ));
+            return out;
+        }
         CmdError::new(
             "PAKET-AG",
             pick(

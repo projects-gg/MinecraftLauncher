@@ -59,6 +59,9 @@ pub enum NetError {
         cause: &'static str,
         /// Where the first failed file came from ([`url_origin`] of its first URL).
         origin: &'static str,
+        /// A server answered during the batch, or a moment before it (NET-HEAL): the failures are
+        /// connections that broke or a server out of reach, not a computer without internet.
+        reached: bool,
     },
 
     #[error("operation cancelled")]
@@ -91,6 +94,14 @@ impl NetError {
             Self::Batch { offline, .. } => *offline,
             _ => false,
         }
+    }
+
+    /// The failure came after a server answered (NET-HEAL): during the batch or, for any failure,
+    /// a moment before ([`crate::answered_within`] [`crate::answered::RECENT`]). The network was
+    /// there, so "no internet" would be wrong: the connection broke or the server did not answer.
+    pub fn reached(&self) -> bool {
+        matches!(self, Self::Batch { reached: true, .. })
+            || crate::answered_within(crate::answered::RECENT)
     }
 
     /// What went wrong, in closed words for usage data (DL-CAUSE): never a URL, a path or a text
@@ -308,6 +319,7 @@ mod tests {
             offline: false,
             cause: first.cause(),
             origin: "assets",
+            reached: true,
         };
         assert!(batch.is_disk_full(), "{batch}");
         assert!(mentions_disk_full(&format!("download failed: {batch}")));
@@ -319,6 +331,7 @@ mod tests {
             offline: true,
             cause: "dropped",
             origin: "libraries",
+            reached: false,
         };
         assert!(!reset.is_disk_full());
         assert!(!mentions_disk_full(

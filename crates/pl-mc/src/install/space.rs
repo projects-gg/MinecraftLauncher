@@ -808,6 +808,7 @@ mod tests {
             offline: false,
             cause: "io",
             origin: "assets",
+            reached: true,
         };
         assert!(Error::Net(batch).is_disk_full());
         assert!(!Error::NotFound("client jar".into()).is_disk_full());
