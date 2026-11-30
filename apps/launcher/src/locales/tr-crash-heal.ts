@@ -1,6 +1,7 @@
 // CRASH-HEAL: the crash dialog when a crash keeps coming back, and "Sorunlu Modu Bul".
 export const trCrashHeal = {
-  repeated: "Bu hata üst üste {{count}}. kez oldu.",
+  repeated_one: "Bu hata {{count}}. kez oldu.",
+  repeated_other: "Bu hata üst üste {{count}}. kez oldu.",
   searchLead:
     "Launcher, oyunu bazı modların kapalıyken birkaç kez açarak hatayı yapan modu bulabilir.",
   searchAction: "Sorunlu Modu Bul",

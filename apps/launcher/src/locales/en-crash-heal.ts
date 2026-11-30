@@ -1,6 +1,7 @@
 // CRASH-HEAL: the English of `tr-crash-heal.ts`.
 export const enCrashHeal = {
-  repeated: "This happened {{count}} times in a row.",
+  repeated_one: "This happened once.",
+  repeated_other: "This happened {{count}} times in a row.",
   searchLead:
     "The launcher can find the mod behind it by starting the game a few times with some of your mods turned off.",
   searchAction: "Find the Problem Mod",
