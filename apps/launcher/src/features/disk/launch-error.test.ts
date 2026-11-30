@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   DISK_FULL,
+  LOADER_UNAVAILABLE,
   launchErrorAction,
   launchErrorCode,
   NO_ACCOUNT,
   PATH_LETTERS,
+  VERSION_MISSING,
 } from "./launch-error";
 
 describe("launchErrorCode", () => {
@@ -32,7 +34,7 @@ describe("launchErrorCode", () => {
 describe("launchErrorAction", () => {
   it("offers room for a full disk and the details for the rest", () => {
     expect(launchErrorAction(DISK_FULL)).toBe("makeSpace");
-    for (const code of ["DISK", "SURUM-YOK", "SUREC", "BULUNAMADI", "OYUN", "PAKET", ""]) {
+    for (const code of ["DISK", "SUREC", "BULUNAMADI", "OYUN", "PAKET", ""]) {
       expect(launchErrorAction(code)).toBe("copyDetails");
     }
   });
@@ -49,5 +51,11 @@ describe("launchErrorAction", () => {
       PATH_LETTERS,
     );
     expect(launchErrorAction(PATH_LETTERS)).toBe("moveData");
+  });
+
+  it("offers another version for one that is not to be had (VER-MISS)", () => {
+    expect(VERSION_MISSING).toBe("SURUM-YOK");
+    expect(launchErrorAction(VERSION_MISSING)).toBe("pickVersion");
+    expect(launchErrorAction(LOADER_UNAVAILABLE)).toBe("pickVersion");
   });
 });

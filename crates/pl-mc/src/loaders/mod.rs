@@ -98,9 +98,11 @@ impl LoaderKind {
 }
 
 /// Loader version as used in ids and by the installers: trimmed; Forge Maven versions
-/// (`1.20.1-47.4.10`, `1.7.10-10.13.4.1614-1.7.10`) are reduced to the loader part and NeoForge
-/// 1.20.1 Maven versions (`1.20.1-47.1.106`) lose the Minecraft prefix.
-fn normalize_loader_version(kind: LoaderKind, mc: &str, loader: &str) -> Result<String> {
+/// (`1.20.1-47.4.10`, `1.7.10-10.13.4.1614-1.7.10`) are reduced to the loader part, NeoForge
+/// 1.20.1 Maven versions (`1.20.1-47.1.106`) lose the Minecraft prefix, and Fabric and Quilt
+/// versions the Minecraft version CurseForge writes after them (`0.16.9-1.21.1`; VER-MISS: such an
+/// instance asked Fabric for a loader it does not have, BULUNAMADI.loader-version).
+pub fn normalize_loader_version(kind: LoaderKind, mc: &str, loader: &str) -> Result<String> {
     if kind == LoaderKind::Vanilla {
         return Ok(String::new());
     }
@@ -114,6 +116,11 @@ fn normalize_loader_version(kind: LoaderKind, mc: &str, loader: &str) -> Result<
             rest.split('-').next().unwrap_or(rest)
         }
         LoaderKind::NeoForge if mc == NEOFORGE_LEGACY_MC => without_mc.unwrap_or(loader),
+        LoaderKind::Fabric | LoaderKind::Quilt if !mc.is_empty() => loader
+            .strip_suffix(mc)
+            .and_then(|rest| rest.strip_suffix('-'))
+            .filter(|rest| !rest.is_empty())
+            .unwrap_or(loader),
         _ => loader,
     };
     if normalized.is_empty()
@@ -243,6 +250,75 @@ pub async fn install_loader(
     result
 }
 
+/// Whether `error` says the loader's own source has no such version of it for that Minecraft
+/// version: Fabric's and Quilt's meta answer 400/404 for the profile, Forge's list lacks it
+/// (`Error::NotFound("Fabric 0.16.9-1.21.1 for Minecraft 1.21.1")`), a NeoForge version is made for
+/// another Minecraft (VER-MISS).
+pub fn is_missing_loader_version(error: &Error) -> bool {
+    match error {
+        Error::NotFound(what) => {
+            [
+                LoaderKind::Fabric,
+                LoaderKind::Quilt,
+                LoaderKind::Forge,
+                LoaderKind::NeoForge,
+            ]
+            .iter()
+            .any(|kind| what.starts_with(&format!("{} ", kind.display_name())))
+                && what.contains(" for Minecraft ")
+        }
+        Error::Invalid(what) => {
+            what.starts_with("NeoForge ") && what.contains(" is not made for Minecraft ")
+        }
+        _ => false,
+    }
+}
+
+/// What a loader's list says of a version its source did not have ([`replacement_loader_version`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoaderFallback {
+    /// The list has it after all: the failure was something else.
+    Listed,
+    /// The version to install instead.
+    Newest(String),
+    /// The loader has no version for that Minecraft at all.
+    Unsupported,
+}
+
+/// What to install instead of `stored` when the loader's own source does not have it for Minecraft
+/// `mc_version` (VER-MISS: another launcher's odd name for it, a build taken down): the loader's
+/// newest stable version for that Minecraft, else its newest. Fabric and Quilt load the mods made
+/// for older loaders, and a Forge build those of older builds for the same Minecraft, so the newest
+/// is the safe pick.
+pub async fn replacement_loader_version(
+    ctx: &McContext,
+    kind: LoaderKind,
+    mc_version: &str,
+    stored: &str,
+) -> Result<LoaderFallback> {
+    if kind == LoaderKind::Vanilla {
+        return Ok(LoaderFallback::Listed);
+    }
+    let mc = mc_version.trim();
+    let wanted =
+        normalize_loader_version(kind, mc, stored).unwrap_or_else(|_| stored.trim().to_owned());
+    let listed = list_loader_versions(ctx, kind, mc).await?;
+    Ok(pick_replacement(&listed, &wanted))
+}
+
+fn pick_replacement(listed: &[LoaderVersion], wanted: &str) -> LoaderFallback {
+    if listed.iter().any(|v| v.version == wanted) {
+        return LoaderFallback::Listed;
+    }
+    listed
+        .iter()
+        .find(|v| v.stable)
+        .or_else(|| listed.first())
+        .map_or(LoaderFallback::Unsupported, |v| {
+            LoaderFallback::Newest(v.version.clone())
+        })
+}
+
 /// Whether [`install_loader_profile`] leaves the game's files to the caller: Fabric and Quilt,
 /// whose only own step is their profile. Forge and NeoForge run installer steps on the game's
 /// files, so they install those themselves.
@@ -294,6 +370,81 @@ mod tests {
     use super::*;
     use crate::paths::DataDirs;
     use crate::platform::{Arch, Os, Platform};
+
+    /// VER-MISS: CurseForge's `fabric-0.16.9-1.21.1` came over as the loader version
+    /// `0.16.9-1.21.1`; Fabric's meta answers 400 "no loader version found" for it (checked
+    /// 30 Nov 2026). The id and the installer's version are the loader's own.
+    #[test]
+    fn loader_versions_with_the_minecraft_version_last() {
+        let norm = |kind, mc, v| normalize_loader_version(kind, mc, v).unwrap();
+        assert_eq!(
+            norm(LoaderKind::Fabric, "1.21.1", "0.16.9-1.21.1"),
+            "0.16.9"
+        );
+        assert_eq!(
+            norm(LoaderKind::Quilt, "1.21.1", "0.26.4-beta.1-1.21.1"),
+            "0.26.4-beta.1"
+        );
+        // Only that Minecraft version, only at the end.
+        assert_eq!(
+            norm(LoaderKind::Fabric, "1.21.4", "0.16.9-1.21.1"),
+            "0.16.9-1.21.1"
+        );
+        assert_eq!(norm(LoaderKind::Quilt, "26.3", "0.30.1"), "0.30.1");
+        assert_eq!(
+            loader_profile_id(LoaderKind::Fabric, "1.21.1", "0.16.9-1.21.1").unwrap(),
+            "fabric-loader-0.16.9-1.21.1"
+        );
+        assert_eq!(
+            fabric::profile_url(
+                LoaderKind::Fabric,
+                "1.21.1",
+                &norm(LoaderKind::Fabric, "1.21.1", "0.16.9-1.21.1")
+            )
+            .unwrap(),
+            "https://meta.fabricmc.net/v2/versions/loader/1.21.1/0.16.9/profile/json"
+        );
+    }
+
+    #[test]
+    fn a_missing_loader_version_is_replaced_by_the_newest_stable() {
+        let v = |version: &str, stable| LoaderVersion {
+            version: version.to_owned(),
+            stable,
+            recommended: false,
+        };
+        let listed = [v("0.17.4", false), v("0.17.3", true), v("0.16.9", true)];
+        assert_eq!(
+            pick_replacement(&listed, "0.16.9-1.21.1"),
+            LoaderFallback::Newest("0.17.3".into())
+        );
+        // Listed after all: the failure was something else.
+        assert_eq!(pick_replacement(&listed, "0.16.9"), LoaderFallback::Listed);
+        // Only unstable builds: the newest.
+        assert_eq!(
+            pick_replacement(&[v("21.1.0-beta", false)], "x"),
+            LoaderFallback::Newest("21.1.0-beta".into())
+        );
+        // Nothing for that Minecraft: nothing to pick.
+        assert_eq!(pick_replacement(&[], "x"), LoaderFallback::Unsupported);
+
+        assert!(is_missing_loader_version(&Error::NotFound(
+            "Fabric 0.16.9-1.21.1 for Minecraft 1.21.1".into()
+        )));
+        assert!(is_missing_loader_version(&Error::NotFound(
+            "Forge 47.9.9 for Minecraft 1.20.1".into()
+        )));
+        assert!(is_missing_loader_version(&Error::Invalid(
+            "NeoForge 21.1.77 is not made for Minecraft 1.21.4".into()
+        )));
+        assert!(!is_missing_loader_version(&Error::NotFound(
+            "client jar of 26.1.2".into()
+        )));
+        assert!(!is_missing_loader_version(&Error::Invalid(
+            "Fabric profile has no mainClass".into()
+        )));
+        assert!(!is_missing_loader_version(&Error::Offline));
+    }
 
     #[test]
     fn profile_names_are_read_back_exactly() {

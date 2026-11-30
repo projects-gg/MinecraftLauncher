@@ -326,4 +326,26 @@ mod tests {
             .is_none()
         );
     }
+
+    /// VER-MISS: the app names a Fabric instance's loader with the Minecraft version last
+    /// (`fabric-0.16.9-1.20.1`, as in real `minecraftinstance.json` files). Fabric has no loader
+    /// `0.16.9-1.20.1`: the instance came over unable to start (BULUNAMADI.loader-version).
+    #[test]
+    fn fabric_instances_keep_the_loader_version_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        let default = home.join("curseforge/minecraft/Instances");
+        instance(
+            &default.join("Fabric Pack"),
+            "Fabric Pack",
+            "fabric-0.16.9-1.20.1",
+            "2026-11-28T10:00:00Z",
+        );
+        let source = detect(&Locations::under(home, Os::Windows), &[]).expect("found");
+        let profile = &source.profiles[0];
+        assert_eq!(profile.minecraft.as_deref(), Some("1.20.1"));
+        assert_eq!(profile.loader, LoaderKind::Fabric);
+        assert_eq!(profile.loader_version.as_deref(), Some("0.16.9"));
+        assert!(profile.supported());
+    }
 }
