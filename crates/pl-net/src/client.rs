@@ -110,6 +110,9 @@ impl Http {
         let mut attempt = 0;
         loop {
             let outcome = self.client.get(url).send().await;
+            if outcome.is_ok() {
+                crate::answered::note();
+            }
             let retryable = match &outcome {
                 Ok(resp) => is_retryable_status(resp.status()),
                 Err(e) => e.is_connect() || e.is_timeout() || e.is_request() || e.is_body(),

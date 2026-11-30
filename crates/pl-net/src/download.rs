@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
@@ -159,10 +159,15 @@ pub struct Downloader {
     http: Http,
     /// A file a cancel or a dropped connection interrupted keeps what it got (its `.part` file).
     keep_partial: bool,
+    /// How long the patient pass waits with nothing coming before it gives up ([`PATIENCE`]).
+    patience: Duration,
     /// Tests only: a write that would take a file past this many bytes fails as if the disk were
     /// full.
     #[cfg(test)]
     disk_full_after: Option<u64>,
+    /// Tests only: what [`crate::answered_within`] says (the tests of one process share it).
+    #[cfg(test)]
+    answered_lately: Option<bool>,
 }
 
 struct Counters {
@@ -187,9 +192,54 @@ impl Counters {
     }
 }
 
-enum Outcome {
+/// How one file of a batch ended.
+enum FileResult {
     Skipped,
     Downloaded(u64),
+    Failed(NetError),
+    /// Not done when the first pass stopped starting downloads ([`Health::broken`]): what its
+    /// attempts ran into, if it had any.
+    Waited(Option<NetError>),
+}
+
+impl FileResult {
+    /// Another, gentler pass may bring it: it waited, or it failed on the way or on a busy server.
+    fn worth_patience(&self) -> bool {
+        match self {
+            Self::Waited(_) => true,
+            Self::Failed(error) => worth_patience(error),
+            Self::Skipped | Self::Downloaded(_) => false,
+        }
+    }
+}
+
+/// The two passes of a batch (NET-HEAL, [`Downloader::download_all`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PassKind {
+    /// A connection for each download at once (LIGHT), narrowing while downloads fail on the way.
+    Quick,
+    /// What the first pass could not bring, over one HTTP/2 connection per server, with longer waits.
+    Patient,
+}
+
+struct Pass<'a> {
+    kind: PassKind,
+    lanes: Option<&'a Lanes>,
+}
+
+/// What both passes of a batch share.
+struct Run<'a> {
+    items: &'a [DownloadItem],
+    /// Whether each file's size is in the total already: a file of unknown size adds the server's
+    /// once, whichever pass gets it.
+    accounted: &'a [AtomicBool],
+    counters: &'a Counters,
+    health: &'a Health,
+    /// The caller's token: a cancel of the whole batch (not a full disk, not the patient pass
+    /// giving up).
+    user: &'a CancellationToken,
+    /// Fires on a full disk: the files still running or queued stop.
+    disk_full: &'a CancellationToken,
 }
 
 impl Downloader {
@@ -197,8 +247,11 @@ impl Downloader {
         Self {
             http,
             keep_partial: false,
+            patience: PATIENCE,
             #[cfg(test)]
             disk_full_after: None,
+            #[cfg(test)]
+            answered_lately: None,
         }
     }
 
@@ -224,6 +277,16 @@ impl Downloader {
     /// Download many items in parallel. Items sharing a destination are fetched once.
     /// Fails with [`NetError::Batch`] if any item could not be fetched, after all
     /// other items have been attempted, so a retry only redoes the failures.
+    ///
+    /// Two passes (NET-HEAL). The first runs a connection for each download at once (LIGHT), fewer
+    /// while downloads fail on the way ([`Lanes`]); once several fail in a row with nothing
+    /// coming, it starts nothing more ([`Health`]). The second runs only when a server
+    /// answered (during the batch or a moment before: the network is there): the files that failed
+    /// on the way or on a busy server, and the ones that waited, go over one HTTP/2 connection per
+    /// server (how every batch ran before LIGHT) with longer waits between attempts, until they
+    /// come or nothing has come for [`PATIENCE`]. A transfer cut halfway keeps what it got
+    /// when the whole file can be checked, and goes on from there. Without any answer (a computer
+    /// without internet) the batch fails after its first failures, in seconds.
     ///
     /// A full disk stops the batch at once instead ([`NetError::is_disk_full`], the I/O error
     /// itself): every other file would fail the same way, each after a request of its own. The
@@ -266,30 +329,86 @@ impl Downloader {
             cancel: disk_full.clone(),
             ..options.clone()
         };
-
-        // Futures are built eagerly: a mapping closure inside the stream would make this
-        // future higher-ranked and not `Send` for callers that spawn it (Tauri commands).
-        let jobs: Vec<_> = items
+        let at_once = options.concurrency.clamp(1, MAX_AT_ONCE);
+        let accounted: Vec<AtomicBool> = items
             .iter()
-            .map(|item| {
-                let counters = Arc::clone(&counters);
-                let file_options = &file_options;
-                let disk_full = &disk_full;
-                async move {
-                    let outcome = self.fetch_one(item, file_options, &counters).await;
-                    if outcome.as_ref().is_err_and(NetError::is_disk_full) {
-                        disk_full.cancel();
-                    }
-                    let origin = item.urls.first().map_or("none", |url| url_origin(url));
-                    (item.dest.clone(), origin, outcome)
-                }
-            })
+            .map(|item| AtomicBool::new(item.size.is_some()))
             .collect();
-        let mut results: Vec<(PathBuf, &'static str, Result<Outcome>)> =
-            futures::stream::iter(jobs)
-                .buffer_unordered(options.concurrency.clamp(1, MAX_AT_ONCE))
-                .collect()
-                .await;
+        let health = Health::default();
+        let run = Run {
+            items: &items,
+            accounted: &accounted,
+            counters: &counters,
+            health: &health,
+            user: &options.cancel,
+            disk_full: &disk_full,
+        };
+
+        let lanes = Lanes::new(at_once);
+        let quick = Pass {
+            kind: PassKind::Quick,
+            lanes: Some(&lanes),
+        };
+        let everything = (0..items.len()).map(|index| (index, None)).collect();
+        let mut results: Vec<Option<FileResult>> = (0..items.len()).map(|_| None).collect();
+        for (index, result) in self
+            .run_pass(&run, everything, &quick, &file_options, at_once)
+            .await
+        {
+            results[index] = Some(result);
+        }
+
+        // The second pass: only while the network is there (else the first failures said it all).
+        let worth =
+            |result: &Option<FileResult>| result.as_ref().is_some_and(FileResult::worth_patience);
+        let again: Vec<usize> = (0..items.len()).filter(|&i| worth(&results[i])).collect();
+        if !again.is_empty()
+            && !disk_full.is_cancelled()
+            && (health.answered() || self.answered_lately())
+        {
+            tracing::info!(
+                files = again.len(),
+                of = items.len(),
+                "downloads failed on the way; trying them again gently"
+            );
+            let todo = again
+                .iter()
+                .map(|&index| match results[index].take() {
+                    Some(FileResult::Failed(error) | FileResult::Waited(Some(error))) => {
+                        (index, Some(error))
+                    }
+                    _ => (index, None),
+                })
+                .collect();
+            // The pass gives up (this token) once nothing has come for a while.
+            let give_up = disk_full.child_token();
+            let patient_options = DownloadOptions {
+                cancel: give_up.clone(),
+                ..file_options.clone()
+            };
+            let watch = tokio::spawn(watch_progress(
+                Arc::clone(&counters),
+                self.patience,
+                give_up.clone(),
+            ));
+            let patient = Pass {
+                kind: PassKind::Patient,
+                lanes: None,
+            };
+            for (index, result) in self
+                .run_pass(
+                    &run,
+                    todo,
+                    &patient,
+                    &patient_options,
+                    at_once.min(PATIENT_AT_ONCE),
+                )
+                .await
+            {
+                results[index] = Some(result);
+            }
+            watch.abort();
+        }
 
         ticker_stop.cancel();
         if let Some(handle) = ticker {
@@ -301,13 +420,19 @@ impl Downloader {
         if let Some(progress) = &options.progress {
             progress(counters.snapshot(0));
         }
+        let mut results: Vec<(usize, FileResult)> = results
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, result)| result.map(|result| (index, result)))
+            .collect();
         // The files it stopped report a cancel; the batch reports the full disk.
-        let full = results
-            .iter()
-            .position(|(_, _, result)| result.as_ref().is_err_and(NetError::is_disk_full));
-        if let Some(index) = full
-            && let (dest, _, Err(error)) = results.swap_remove(index)
+        let full = results.iter().position(
+            |(_, result)| matches!(result, FileResult::Failed(error) if error.is_disk_full()),
+        );
+        if let Some(position) = full
+            && let (index, FileResult::Failed(error)) = results.swap_remove(position)
         {
+            let dest = &items[index].dest;
             tracing::warn!(dest = %dest.display(), %error, "downloads stopped: the disk is full");
             return Err(error);
         }
@@ -317,18 +442,22 @@ impl Downloader {
             ..Default::default()
         };
         let mut failures = Vec::new();
-        for (dest, origin, result) in results {
+        let mut waited = 0;
+        for (index, result) in results {
+            let item = &items[index];
             match result {
-                Ok(Outcome::Skipped) => summary.skipped += 1,
-                Ok(Outcome::Downloaded(bytes)) => {
+                FileResult::Skipped => summary.skipped += 1,
+                FileResult::Downloaded(bytes) => {
                     summary.downloaded += 1;
                     summary.bytes += bytes;
                 }
-                Err(NetError::Cancelled) => return Err(NetError::Cancelled),
-                Err(e) => {
-                    tracing::warn!(dest = %dest.display(), error = %e, "download failed");
+                FileResult::Failed(NetError::Cancelled) => return Err(NetError::Cancelled),
+                FileResult::Failed(e) | FileResult::Waited(Some(e)) => {
+                    tracing::warn!(dest = %item.dest.display(), error = %e, "download failed");
+                    let origin = item.urls.first().map_or("none", |url| url_origin(url));
                     failures.push((e, origin));
                 }
+                FileResult::Waited(None) => waited += 1,
             }
         }
 
@@ -337,12 +466,13 @@ impl Downloader {
                 .iter()
                 .all(|(e, _)| e.is_network() || looks_offline(&e.to_string()));
             return Err(NetError::Batch {
-                failed: failures.len(),
+                failed: failures.len() + waited,
                 total: summary.total,
                 first: first.to_string(),
                 offline,
                 cause: first.cause(),
                 origin,
+                reached: health.answered() || self.answered_lately(),
             });
         }
         if summary.downloaded > 0 {
@@ -353,7 +483,7 @@ impl Downloader {
                 skipped = summary.skipped,
                 bytes = summary.bytes,
                 elapsed_ms,
-                at_once = options.concurrency.clamp(1, MAX_AT_ONCE),
+                at_once,
                 kib_per_s = summary.bytes * 1000 / 1024 / elapsed_ms.max(1),
                 "downloads done"
             );
@@ -361,74 +491,168 @@ impl Downloader {
         Ok(summary)
     }
 
+    /// Whether a server answered this process a moment ago ([`crate::answered_within`]).
+    fn answered_lately(&self) -> bool {
+        #[cfg(test)]
+        if let Some(answered) = self.answered_lately {
+            return answered;
+        }
+        crate::answered_within(crate::answered::RECENT)
+    }
+
+    /// One pass over `todo` (an item's index and what an earlier pass ran into), `at_once` at a
+    /// time. A file that hits a full disk stops the rest.
+    async fn run_pass(
+        &self,
+        run: &Run<'_>,
+        todo: Vec<(usize, Option<NetError>)>,
+        pass: &Pass<'_>,
+        options: &DownloadOptions,
+        at_once: usize,
+    ) -> Vec<(usize, FileResult)> {
+        // Futures are built eagerly: a mapping closure inside the stream would make this
+        // future higher-ranked and not `Send` for callers that spawn it (Tauri commands).
+        let jobs: Vec<_> = todo
+            .into_iter()
+            .map(|(index, before)| async move {
+                let result = self.fetch_one(run, index, before, pass, options).await;
+                if matches!(&result, FileResult::Failed(error) if error.is_disk_full()) {
+                    run.disk_full.cancel();
+                }
+                (index, result)
+            })
+            .collect();
+        futures::stream::iter(jobs)
+            .buffer_unordered(at_once.max(1))
+            .collect()
+            .await
+    }
+
     async fn fetch_one(
         &self,
-        item: &DownloadItem,
+        run: &Run<'_>,
+        index: usize,
+        before: Option<NetError>,
+        pass: &Pass<'_>,
         options: &DownloadOptions,
-        counters: &Counters,
-    ) -> Result<Outcome> {
-        // Hashing a big existing file (a Java runtime's `lib/modules`) must not hold up a cancel:
-        // the check is dropped (it only reads).
-        let valid = tokio::select! {
-            biased;
-            () = options.cancel.cancelled() => return Err(NetError::Cancelled),
-            valid = verify_file(&item.dest, item.checksum.as_ref(), item.size, options.verify) => valid,
-        };
-        if valid {
-            if let Some(size) = item.size {
-                counters.done_bytes.fetch_add(size, Ordering::Relaxed);
-            }
-            counters.done_files.fetch_add(1, Ordering::Relaxed);
-            return Ok(Outcome::Skipped);
-        }
-        if item.urls.is_empty() {
-            return Err(NetError::NoSource(item.dest.clone()));
-        }
-
-        let mut size_accounted = item.size.is_some();
-        let mut last_error = None;
-        for url in &item.urls {
-            for attempt in 0..=self.http.retries() {
-                if options.cancel.is_cancelled() {
-                    return Err(NetError::Cancelled);
+    ) -> FileResult {
+        let item = &run.items[index];
+        if pass.kind == PassKind::Quick {
+            // Hashing a big existing file (a Java runtime's `lib/modules`) must not hold up a
+            // cancel: the check is dropped (it only reads).
+            let valid = tokio::select! {
+                biased;
+                () = options.cancel.cancelled() => return stopped(run, None),
+                valid = verify_file(&item.dest, item.checksum.as_ref(), item.size, options.verify) => valid,
+            };
+            if valid {
+                if let Some(size) = item.size {
+                    run.counters.done_bytes.fetch_add(size, Ordering::Relaxed);
                 }
+                run.counters.done_files.fetch_add(1, Ordering::Relaxed);
+                return FileResult::Skipped;
+            }
+            if item.urls.is_empty() {
+                return FileResult::Failed(NetError::NoSource(item.dest.clone()));
+            }
+        }
+        let (client, retries) = match pass.kind {
+            PassKind::Quick => (self.http.files_client(), self.http.retries()),
+            PassKind::Patient => (self.http.client(), PATIENT_RETRIES),
+        };
+
+        let mut last_error = before;
+        for url in &item.urls {
+            for attempt in 0..=retries {
+                if options.cancel.is_cancelled() {
+                    return stopped(run, last_error);
+                }
+                // The line broke: what has not come yet waits for the second pass.
+                if pass.kind == PassKind::Quick && run.health.broken() {
+                    return FileResult::Waited(last_error);
+                }
+                let lane = match pass.lanes {
+                    Some(lanes) => match lanes.take(&options.cancel).await {
+                        // The line broke while this one waited for a lane.
+                        Some(_) if run.health.broken() => return FileResult::Waited(last_error),
+                        Some(lane) => Some(lane),
+                        None => return stopped(run, last_error),
+                    },
+                    None => None,
+                };
+                let kept_on_cancel = pass.kind == PassKind::Patient;
                 match self
-                    .stream_to_file(url, item, options, counters, &mut size_accounted)
+                    .stream_to_file(url, client, index, options, run, kept_on_cancel)
                     .await
                 {
                     Ok(bytes) => {
-                        counters.done_files.fetch_add(1, Ordering::Relaxed);
-                        return Ok(Outcome::Downloaded(bytes));
+                        if let Some(lane) = lane {
+                            lane.end(LaneEnd::Came);
+                        }
+                        run.health.came();
+                        run.counters.done_files.fetch_add(1, Ordering::Relaxed);
+                        return FileResult::Downloaded(bytes);
                     }
-                    Err(NetError::Cancelled) => return Err(NetError::Cancelled),
+                    Err(NetError::Cancelled) => {
+                        drop(lane);
+                        return stopped(run, last_error);
+                    }
                     // No mirror can write to a full disk.
-                    Err(error) if error.is_disk_full() => return Err(error),
+                    Err(error) if error.is_disk_full() => return FileResult::Failed(error),
                     Err(error) => {
+                        let broke = on_the_way(&error);
+                        if let Some(lane) = lane {
+                            lane.end(if broke {
+                                LaneEnd::Failed
+                            } else {
+                                LaneEnd::Other
+                            });
+                        }
+                        if broke {
+                            run.health.failed_on_the_way();
+                        }
                         let transient = is_transient(&error);
-                        tracing::debug!(%url, attempt, %error, transient, "download attempt failed");
+                        tracing::debug!(%url, attempt, %error, transient, pass = ?pass.kind, "download attempt failed");
                         last_error = Some(error);
                         if !transient {
                             break; // try the next mirror right away
                         }
-                        tokio::select! {
-                            _ = options.cancel.cancelled() => return Err(NetError::Cancelled),
-                            _ = tokio::time::sleep(backoff(attempt)) => {}
+                        if attempt < retries {
+                            let wait = match pass.kind {
+                                PassKind::Quick => backoff(attempt),
+                                // Up to 1.6 s, 3.2 s, 6.4 s, then 8 s: a line that comes back
+                                // within half a minute or so is waited for.
+                                PassKind::Patient => backoff(attempt + 2),
+                            };
+                            tokio::select! {
+                                _ = options.cancel.cancelled() => return stopped(run, last_error),
+                                _ = tokio::time::sleep(wait) => {}
+                            }
                         }
                     }
                 }
             }
         }
-        Err(last_error.unwrap_or_else(|| NetError::NoSource(item.dest.clone())))
+        match last_error {
+            Some(error) => FileResult::Failed(error),
+            None => FileResult::Failed(NetError::NoSource(item.dest.clone())),
+        }
     }
 
+    /// Writes the file at `url` (through `client`) into place. A transfer cut on the way, and
+    /// with `kept_on_cancel` a cancel too, keeps what it got when the whole file can be checked
+    /// once complete (the next attempt goes on from there); a background downloader always does.
     async fn stream_to_file(
         &self,
         url: &str,
-        item: &DownloadItem,
+        client: &reqwest::Client,
+        index: usize,
         options: &DownloadOptions,
-        counters: &Counters,
-        size_accounted: &mut bool,
+        run: &Run<'_>,
+        kept_on_cancel: bool,
     ) -> Result<u64> {
+        let item = &run.items[index];
+        let counters = run.counters;
         let request_error = |source| NetError::Request {
             url: url.to_owned(),
             source,
@@ -442,8 +666,9 @@ impl Downloader {
         };
         let mut response = tokio::select! {
             _ = options.cancel.cancelled() => return Err(NetError::Cancelled),
-            r = self.request(url, resume_from) => r.map_err(request_error)?,
+            r = request(client, url, resume_from) => r.map_err(request_error)?,
         };
+        run.health.note_answer();
         if resume_from > 0 && !resumes(&response, resume_from) {
             let status = response.status();
             resume_from = 0;
@@ -454,7 +679,7 @@ impl Downloader {
                 let _ = tokio::fs::remove_file(&tmp).await;
                 response = tokio::select! {
                     _ = options.cancel.cancelled() => return Err(NetError::Cancelled),
-                    r = self.request(url, 0) => r.map_err(request_error)?,
+                    r = request(client, url, 0) => r.map_err(request_error)?,
                 };
             }
             // Otherwise the whole file came (no range support) and replaces the part, or an
@@ -466,11 +691,12 @@ impl Downloader {
                 status: response.status().as_u16(),
             });
         }
-        if !*size_accounted && let Some(len) = response.content_length() {
+        if let Some(len) = response.content_length()
+            && !run.accounted[index].swap(true, Ordering::Relaxed)
+        {
             counters
                 .total_bytes
                 .fetch_add(len + resume_from, Ordering::Relaxed);
-            *size_accounted = true;
         }
 
         if let Some(parent) = item.dest.parent() {
@@ -479,6 +705,9 @@ impl Downloader {
                 .map_err(|e| NetError::io(parent, e))?;
         }
         let mut written = 0u64;
+        // A background download, or a cancel that is not the player's, lets the write in
+        // progress end so the part stays whole.
+        let keep_on_cancel = self.keep_partial || kept_on_cancel;
 
         let result: Result<()> = async {
             let mut hasher = item.checksum.as_ref().map(|c| Hasher::new(c.algo));
@@ -514,7 +743,7 @@ impl Downloader {
                 let next = tokio::select! {
                     _ = options.cancel.cancelled() => {
                         // What was written stays whole for the next attempt.
-                        if self.keep_partial {
+                        if keep_on_cancel {
                             let _ = tokio::time::timeout(KEEP_FLUSH, file.flush()).await;
                         }
                         return Err(NetError::Cancelled);
@@ -534,8 +763,8 @@ impl Downloader {
                     let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
                     return Err(NetError::io(&tmp, full));
                 }
-                // A slow disk (a busy USB drive) must not hold up a cancel either (a background
-                // download still lets the write in progress end, so its part stays whole).
+                // A slow disk (a busy USB drive) must not hold up a cancel either (a download that
+                // keeps its part still lets the write in progress end, so the part stays whole).
                 let cancelled = tokio::select! {
                     biased;
                     _ = options.cancel.cancelled() => true,
@@ -545,7 +774,7 @@ impl Downloader {
                     }
                 };
                 if cancelled {
-                    if self.keep_partial {
+                    if keep_on_cancel {
                         let _ = tokio::time::timeout(KEEP_FLUSH, file.flush()).await;
                     }
                     return Err(NetError::Cancelled);
@@ -591,12 +820,15 @@ impl Downloader {
 
         if let Err(error) = result {
             counters.done_bytes.fetch_sub(written, Ordering::Relaxed);
-            // A background download keeps what a cancel or a dropped connection interrupted
-            // (only when the whole file can be checked once it is complete).
-            let keep = self.keep_partial
-                && written > 0
-                && item.checksum.is_some()
-                && matches!(error, NetError::Cancelled | NetError::Request { .. });
+            // What a dropped connection interrupted stays for the next attempt (NET-HEAL), and
+            // what a cancel did in a background download or in the patient pass; only when the
+            // whole file can be checked once it is complete.
+            let cut = match error {
+                NetError::Request { .. } => true,
+                NetError::Cancelled => keep_on_cancel,
+                _ => false,
+            };
+            let keep = cut && written > 0 && item.checksum.is_some();
             if !keep {
                 let _ = tokio::fs::remove_file(&tmp).await;
             }
@@ -604,22 +836,210 @@ impl Downloader {
         }
         Ok(written)
     }
+}
 
-    /// A GET, asking for the rest of the file from `from` on (and the bytes as stored, so the
-    /// range means the same as the part on disk) when there is a part to go on with.
-    async fn request(
-        &self,
-        url: &str,
-        from: u64,
-    ) -> std::result::Result<reqwest::Response, reqwest::Error> {
-        let mut request = self.http.files_client().get(url);
-        if from > 0 {
-            request = request
-                .header(reqwest::header::RANGE, format!("bytes={from}-"))
-                .header(reqwest::header::ACCEPT_ENCODING, "identity");
-        }
-        request.send().await
+/// How a file stops when its token fired: the player's cancel is a cancel; a full disk or the
+/// patient pass giving up leaves what its attempts ran into (or a file that only waited).
+fn stopped(run: &Run<'_>, last_error: Option<NetError>) -> FileResult {
+    if run.user.is_cancelled() {
+        return FileResult::Failed(NetError::Cancelled);
     }
+    match last_error {
+        Some(error) => FileResult::Failed(error),
+        None => FileResult::Waited(None),
+    }
+}
+
+/// A GET, asking for the rest of the file from `from` on (and the bytes as stored, so the range
+/// means the same as the part on disk) when there is a part to go on with.
+async fn request(
+    client: &reqwest::Client,
+    url: &str,
+    from: u64,
+) -> std::result::Result<reqwest::Response, reqwest::Error> {
+    let mut request = client.get(url);
+    if from > 0 {
+        request = request
+            .header(reqwest::header::RANGE, format!("bytes={from}-"))
+            .header(reqwest::header::ACCEPT_ENCODING, "identity");
+    }
+    request.send().await
+}
+
+/// What a batch learned about the connection (NET-HEAL).
+#[derive(Default)]
+struct Health {
+    /// A server answered (any status) during the batch.
+    answered: AtomicBool,
+    /// Downloads that failed on the way since a file last came.
+    streak: AtomicUsize,
+    /// [`BREAK_AFTER`] of them in a row: the first pass starts nothing more.
+    broken: AtomicBool,
+}
+
+impl Health {
+    fn answered(&self) -> bool {
+        self.answered.load(Ordering::Relaxed)
+    }
+
+    fn note_answer(&self) {
+        self.answered.store(true, Ordering::Relaxed);
+        crate::answered::note();
+    }
+
+    fn came(&self) {
+        self.streak.store(0, Ordering::Relaxed);
+    }
+
+    fn failed_on_the_way(&self) {
+        if self.streak.fetch_add(1, Ordering::Relaxed) + 1 >= BREAK_AFTER
+            && !self.broken.swap(true, Ordering::Relaxed)
+        {
+            tracing::info!("downloads keep failing on the way; the rest wait for a gentler pass");
+        }
+    }
+
+    fn broken(&self) -> bool {
+        self.broken.load(Ordering::Relaxed)
+    }
+}
+
+/// How many downloads of the first pass run at once (NET-HEAL): the batch's number at first, a
+/// quarter fewer each time one fails on the way (no connection, a timeout, a dropped transfer;
+/// not below [`LANES_FLOOR`]), and one more with each file that comes. A home router or a
+/// security program that cannot take dozens of new connections at once gets fewer; a good line
+/// keeps them all.
+struct Lanes {
+    open: tokio::sync::Semaphore,
+    sizes: parking_lot::Mutex<LaneSizes>,
+}
+
+struct LaneSizes {
+    /// Lanes wanted now.
+    want: usize,
+    /// Lanes that exist, taken or free: more than `want` after a failure, until enough
+    /// come back.
+    have: usize,
+    max: usize,
+    floor: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum LaneEnd {
+    Came,
+    Failed,
+    Other,
+}
+
+impl Lanes {
+    fn new(max: usize) -> Self {
+        let max = max.max(1);
+        Self {
+            open: tokio::sync::Semaphore::new(max),
+            sizes: parking_lot::Mutex::new(LaneSizes {
+                want: max,
+                have: max,
+                max,
+                floor: LANES_FLOOR.min(max),
+            }),
+        }
+    }
+
+    /// A free lane, once there is one; `None` when the token fires first.
+    async fn take(&self, cancel: &CancellationToken) -> Option<Lane<'_>> {
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => None,
+            permit = self.open.acquire() => {
+                // Counted by hand from here (`give_back`); the semaphore is never closed.
+                permit.ok()?.forget();
+                Some(Lane { lanes: self, end: LaneEnd::Other })
+            }
+        }
+    }
+
+    fn give_back(&self, end: LaneEnd) {
+        let mut sizes = self.sizes.lock();
+        match end {
+            LaneEnd::Failed => sizes.want = (sizes.want - sizes.want / 4).max(sizes.floor),
+            LaneEnd::Came => sizes.want = (sizes.want + 1).min(sizes.max),
+            LaneEnd::Other => {}
+        }
+        if sizes.have > sizes.want {
+            // This lane goes.
+            sizes.have -= 1;
+        } else {
+            let more = sizes.want - sizes.have;
+            sizes.have += more;
+            self.open.add_permits(1 + more);
+        }
+    }
+}
+
+/// A taken lane, given back when it goes (an attempt that ends without saying how gives it back
+/// as it was).
+struct Lane<'a> {
+    lanes: &'a Lanes,
+    end: LaneEnd,
+}
+
+impl Lane<'_> {
+    fn end(mut self, end: LaneEnd) {
+        self.end = end;
+    }
+}
+
+impl Drop for Lane<'_> {
+    fn drop(&mut self) {
+        self.lanes.give_back(self.end);
+    }
+}
+
+/// Fires `give_up` once nothing has come for `patience` (no byte, no file): the patient pass
+/// waits for a line that comes back, not for one that is gone.
+async fn watch_progress(counters: Arc<Counters>, patience: Duration, give_up: CancellationToken) {
+    let seen = |c: &Counters| {
+        (
+            c.fetched_bytes.load(Ordering::Relaxed),
+            c.done_files.load(Ordering::Relaxed),
+        )
+    };
+    let mut last = seen(&counters);
+    let mut since = Instant::now();
+    loop {
+        tokio::select! {
+            () = give_up.cancelled() => return,
+            () = tokio::time::sleep(WATCH_EVERY) => {}
+        }
+        let now = seen(&counters);
+        if now != last {
+            last = now;
+            since = Instant::now();
+        } else if since.elapsed() >= patience {
+            tracing::warn!(
+                after_s = patience.as_secs(),
+                "nothing came for a while; the downloads left are given up"
+            );
+            give_up.cancel();
+            return;
+        }
+    }
+}
+
+/// A failure a later attempt may get past: the connection (no connection, a timeout, a dropped
+/// transfer) or a busy server (5xx, 429, 408). A missing file (404) or a damaged one is not.
+fn worth_patience(error: &NetError) -> bool {
+    match error {
+        NetError::Request { .. } => true,
+        NetError::Status { status, .. } => *status >= 500 || *status == 429 || *status == 408,
+        _ => false,
+    }
+}
+
+/// A download that failed on its way (no connection, a timeout, a dropped transfer), not on the
+/// server's answer.
+fn on_the_way(error: &NetError) -> bool {
+    matches!(error, NetError::Request { .. })
 }
 
 /// How long a cancelled background download may take to write out what it already got.
@@ -629,6 +1049,22 @@ const KEEP_FLUSH: Duration = Duration::from_secs(2);
 /// client). Assets run at twice the player's setting, so its 48 would open 96 to Mojang; measured
 /// (LIGHT, 1188 assets): 8 at once 7.0 s, 16 3.2–4.3 s, 32 1.8–3.8 s, 64 1.7–3.4 s.
 const MAX_AT_ONCE: usize = 48;
+
+/// Downloads failing on the way in a row, with no file coming between them, after which the first
+/// pass starts nothing more (NET-HEAL): a computer without internet hears so in seconds, a line
+/// that broke hands the rest to the patient pass.
+const BREAK_AFTER: usize = 8;
+
+/// The fewest downloads at once the first pass narrows to ([`Lanes`]).
+const LANES_FLOOR: usize = 4;
+
+/// The patient pass (NET-HEAL): downloads at once (streams on one HTTP/2 connection per server;
+/// up to 32 ran that way before LIGHT), attempts after the first, and how long it waits with
+/// nothing coming before it gives up.
+const PATIENT_AT_ONCE: usize = 32;
+const PATIENT_RETRIES: u32 = 6;
+const PATIENCE: Duration = Duration::from_secs(40);
+const WATCH_EVERY: Duration = Duration::from_millis(500);
 
 /// The bytes an interrupted download left in its part file: some, and fewer than the whole file.
 async fn partial_len(part: &Path, size: Option<u64>) -> u64 {
@@ -798,6 +1234,313 @@ mod tests {
             status: 404
         }));
         assert!(!is_transient(&NetError::NoSource(PathBuf::new())));
+    }
+
+    #[test]
+    fn patience_is_for_the_line_and_busy_servers() {
+        let status = |status| NetError::Status {
+            url: String::new(),
+            status,
+        };
+        assert!(worth_patience(&status(503)));
+        assert!(worth_patience(&status(429)));
+        assert!(!worth_patience(&status(404)));
+        assert!(!worth_patience(&NetError::Checksum {
+            path: PathBuf::new(),
+            expected: "a".into(),
+            actual: "b".into(),
+        }));
+        assert!(!worth_patience(&NetError::NoSource(PathBuf::new())));
+    }
+
+    /// Lanes narrow by a quarter on each failure on the way (not below the floor) and widen by
+    /// one with each file that comes, up to the batch's number (NET-HEAL).
+    #[tokio::test]
+    async fn lanes_narrow_on_failures_and_widen_as_files_come() {
+        let lanes = Lanes::new(32);
+        let never = CancellationToken::new();
+        for _ in 0..40 {
+            lanes.take(&never).await.unwrap().end(LaneEnd::Failed);
+        }
+        assert_eq!(lanes.sizes.lock().want, LANES_FLOOR);
+        assert_eq!(lanes.open.available_permits(), LANES_FLOOR);
+        for _ in 0..40 {
+            lanes.take(&never).await.unwrap().end(LaneEnd::Came);
+        }
+        assert_eq!(lanes.sizes.lock().want, 32);
+        assert_eq!(lanes.open.available_permits(), 32);
+        // A lane given back without a word changes nothing.
+        drop(lanes.take(&never).await.unwrap());
+        assert_eq!(lanes.open.available_permits(), 32);
+        // Every lane taken: the token stops the wait.
+        let one = Lanes::new(1);
+        let held = one.take(&never).await.unwrap();
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        assert!(one.take(&cancel).await.is_none());
+        drop(held);
+        assert_eq!(one.open.available_permits(), 1);
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Reply {
+        /// The whole file, or the range asked for.
+        Serve,
+        /// The connection closes without a word.
+        Close,
+        /// Half of what it would send, then the connection closes.
+        Half,
+    }
+
+    type Plan = Arc<dyn Fn(usize, Duration) -> Reply + Send + Sync>;
+
+    /// A local HTTP server for `content` (ranges as in `range_server`) that asks `plan`, for each
+    /// request (its number from 0, and the time since the first one), whether to answer, to close
+    /// the connection without a word, or to send half and close. Records every request's range.
+    async fn flaky_server(content: Vec<u8>, plan: Plan) -> (String, Asked) {
+        use tokio::io::AsyncReadExt;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let asked: Asked = Arc::default();
+        let log = Arc::clone(&asked);
+        let content = Arc::new(content);
+        let first = Arc::new(parking_lot::Mutex::new(None::<Instant>));
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let log = Arc::clone(&log);
+                let content = Arc::clone(&content);
+                let plan = Arc::clone(&plan);
+                let first = Arc::clone(&first);
+                tokio::spawn(async move {
+                    let mut head = Vec::new();
+                    let mut buf = [0u8; 1024];
+                    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match socket.read(&mut buf).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => head.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                    let text = String::from_utf8_lossy(&head).to_ascii_lowercase();
+                    let from = text
+                        .lines()
+                        .find_map(|line| line.strip_prefix("range: bytes="))
+                        .and_then(|value| value.trim().trim_end_matches('-').parse::<usize>().ok());
+                    let number = {
+                        let mut asked = log.lock();
+                        asked.push(from.map(|from| from as u64));
+                        asked.len() - 1
+                    };
+                    let since = first.lock().get_or_insert_with(Instant::now).elapsed();
+                    let reply = plan(number, since);
+                    if reply == Reply::Close {
+                        return;
+                    }
+                    let total = content.len();
+                    let start = from.filter(|&from| from < total).unwrap_or(0);
+                    let body = &content[start..];
+                    let header = if start > 0 {
+                        format!(
+                            "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{total}\r\nConnection: close\r\n\r\n",
+                            body.len(),
+                            total - 1
+                        )
+                    } else {
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        )
+                    };
+                    let sent = if reply == Reply::Half {
+                        &body[..body.len() / 2]
+                    } else {
+                        body
+                    };
+                    if socket.write_all(header.as_bytes()).await.is_err() {
+                        return;
+                    }
+                    let _ = socket.write_all(sent).await;
+                    let _ = socket.flush().await;
+                });
+            }
+        });
+        (format!("http://{address}"), asked)
+    }
+
+    fn checked_items(base: &str, content: &[u8], dir: &Path, count: usize) -> Vec<DownloadItem> {
+        (0..count)
+            .map(|i| {
+                DownloadItem::new(format!("{base}/file{i}"), dir.join(format!("file{i}")))
+                    .sha1(crate::hash_bytes(content, crate::HashAlgo::Sha1))
+                    .size(Some(content.len() as u64))
+            })
+            .collect()
+    }
+
+    /// A transfer cut halfway in an ordinary (not background) download keeps what came: the next
+    /// attempt asks only for the rest (NET-HEAL; it used to start over every time).
+    #[tokio::test]
+    async fn a_transfer_cut_halfway_goes_on_from_where_it_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        let content = sample(64 * 1024);
+        let plan: Plan = Arc::new(|number, _| {
+            if number == 0 {
+                Reply::Half
+            } else {
+                Reply::Serve
+            }
+        });
+        let (base, asked) = flaky_server(content.clone(), plan).await;
+        let dest = dir.path().join("file");
+        downloader()
+            .download_all(
+                vec![checked_item(&base, &content, &dest)],
+                &DownloadOptions::default(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(*asked.lock(), [None, Some(32 * 1024)]);
+        assert_eq!(std::fs::read(&dest).unwrap(), content);
+        assert_eq!(leftovers(dir.path()), ["file"]);
+    }
+
+    /// A line that breaks for a few seconds in the middle of a batch (NET-HEAL): the first pass
+    /// starts nothing more once several downloads fail in a row, and the patient pass brings every
+    /// file once the line is back. Nothing is lost and nothing reads as "no internet".
+    #[tokio::test]
+    async fn a_line_that_breaks_for_a_while_still_brings_every_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let content = sample(16 * 1024);
+        let plan: Plan = Arc::new(|number, since| {
+            if number < 3 || since >= Duration::from_secs(4) {
+                Reply::Serve
+            } else {
+                Reply::Close
+            }
+        });
+        let (base, asked) = flaky_server(content.clone(), plan).await;
+        let items = checked_items(&base, &content, dir.path(), 24);
+        let mut downloader = downloader();
+        downloader.answered_lately = Some(false);
+        let options = DownloadOptions {
+            concurrency: 8,
+            ..DownloadOptions::default()
+        };
+        let summary = tokio::time::timeout(
+            Duration::from_secs(120),
+            downloader.download_all(items, &options),
+        )
+        .await
+        .expect("the batch kept running")
+        .unwrap();
+        assert_eq!(summary.downloaded, 24);
+        for i in 0..24 {
+            let file = dir.path().join(format!("file{i}"));
+            assert_eq!(std::fs::read(file).unwrap(), content, "file{i}");
+        }
+        // The first pass stopped starting downloads: far fewer asks than 24 files x 4 attempts.
+        let asks = asked.lock().len();
+        assert!(asks < 24 * 4, "{asks} asks");
+    }
+
+    /// A computer without internet (nothing answers, nothing answered lately) hears so in seconds:
+    /// the first pass stops after a few failures, no second pass waits, and the batch says
+    /// "offline" and "not reached" (NET-HEAL).
+    #[tokio::test]
+    async fn without_internet_a_batch_fails_in_seconds() {
+        let dir = tempfile::tempdir().unwrap();
+        // A port nothing listens on: every connection is refused.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let items: Vec<DownloadItem> = (0..300)
+            .map(|i| {
+                DownloadItem::new(
+                    format!("http://127.0.0.1:{port}/f{i}"),
+                    dir.path().join(format!("f{i}")),
+                )
+                .size(Some(10))
+            })
+            .collect();
+        let mut downloader = downloader();
+        downloader.answered_lately = Some(false);
+        let options = DownloadOptions {
+            concurrency: 16,
+            ..DownloadOptions::default()
+        };
+        let started = Instant::now();
+        let error = tokio::time::timeout(
+            Duration::from_secs(120),
+            downloader.download_all(items, &options),
+        )
+        .await
+        .expect("the batch kept running")
+        .unwrap_err();
+        let took = started.elapsed();
+        match &error {
+            NetError::Batch {
+                failed,
+                total,
+                offline,
+                reached,
+                ..
+            } => {
+                assert_eq!((*failed, *total), (300, 300));
+                assert!(*offline && !*reached, "{error:?}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(took < Duration::from_secs(20), "took {took:?}");
+        assert!(leftovers(dir.path()).is_empty());
+    }
+
+    /// A line that breaks for good after the server answered: the patient pass gives up once
+    /// nothing has come for its patience, the batch says the network was reached, and the file
+    /// cut halfway keeps its part for the next launch (NET-HEAL).
+    #[tokio::test]
+    async fn a_line_that_breaks_for_good_is_given_up_after_a_while() {
+        let dir = tempfile::tempdir().unwrap();
+        let content = sample(64 * 1024);
+        let plan: Plan = Arc::new(|number, _| match number {
+            0 => Reply::Serve,
+            1 => Reply::Half,
+            _ => Reply::Close,
+        });
+        let (base, _asked) = flaky_server(content.clone(), plan).await;
+        let items = checked_items(&base, &content, dir.path(), 2);
+        let mut downloader = downloader();
+        downloader.answered_lately = Some(false);
+        downloader.patience = Duration::from_secs(1);
+        let options = DownloadOptions {
+            concurrency: 1,
+            ..DownloadOptions::default()
+        };
+        let started = Instant::now();
+        let error = tokio::time::timeout(
+            Duration::from_secs(120),
+            downloader.download_all(items, &options),
+        )
+        .await
+        .expect("the batch kept running")
+        .unwrap_err();
+        match &error {
+            NetError::Batch {
+                failed,
+                total,
+                offline,
+                reached,
+                ..
+            } => {
+                assert_eq!((*failed, *total), (1, 2));
+                assert!(*offline && *reached, "{error:?}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(started.elapsed() < Duration::from_secs(60));
+        assert_eq!(std::fs::read(dir.path().join("file0")).unwrap(), content);
+        let part = std::fs::read(dir.path().join("file1.part")).unwrap();
+        assert_eq!(&part[..], &content[..content.len() / 2]);
     }
 
     #[tokio::test]
