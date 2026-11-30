@@ -49,6 +49,7 @@ import { enLibraryDrop } from "./en-library-drop";
 import { enMinecraft } from "./en-minecraft";
 import { enModSets } from "./en-modsets";
 import { enMotion } from "./en-motion";
+import { enNetHeal } from "./en-net-heal";
 import { enNewsColumn } from "./en-news-column";
 import { enOverlay } from "./en-overlay";
 import { enOverview } from "./en-overview";
@@ -117,6 +118,7 @@ export const en: DeepPartial<Strings> = {
   autojoin: enAutojoin,
   shortcuts: enShortcuts,
   prepare: enPrepare,
+  netHeal: enNetHeal,
   social: {
     title: "Friends",
     pill: {

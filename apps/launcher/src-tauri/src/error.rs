@@ -106,6 +106,20 @@ impl CmdError {
     /// The code of [`Self::path_letters`].
     pub const PATH_LETTERS: &str = "YOL-HARF";
 
+    /// AG-KOPTU: the network was there (a server answered a moment before) when a download or a
+    /// request failed on the way (NET-HEAL): the connection broke or a server did not answer.
+    /// What came is kept; the launch's toast offers "Devam Et" (the same launch again).
+    pub const CONNECTION_DROPPED: &str = "AG-KOPTU";
+
+    /// [`Self::CONNECTION_DROPPED`] for a failure that is not a [`pl_mc::Error`] (the pack's files).
+    pub fn connection_dropped(details: impl Into<String>) -> Self {
+        Self::new(
+            Self::CONNECTION_DROPPED,
+            connection_dropped_message(),
+            details,
+        )
+    }
+
     /// YOL-HARF: the data folder's path has a letter Java cannot read on this computer, so the game
     /// cannot run from it (CRASH-DIAG). OYNA's toast offers "Veri Klasörünü Taşı" with a place of
     /// English letters picked; a folder `PROJECTS_LAUNCHER_DATA_DIR` pins cannot move from the
@@ -139,6 +153,15 @@ impl CmdError {
             details,
         )
     }
+}
+
+/// The line of [`CmdError::CONNECTION_DROPPED`]: what happened and that what came is kept (the
+/// launch's toast drops the closing "Tekrar dene." beside its "Devam Et").
+fn connection_dropped_message() -> &'static str {
+    pick(
+        "Bağlantı yarıda koptu ya da sunucu yanıt vermedi. İnen dosyalar saklandı. Tekrar dene.",
+        "The connection dropped or a server didn't answer. What came is kept. Try again.",
+    )
 }
 
 /// A Minecraft version as players know it (`1.20.1`, `26.3`, `24w14a`, `1.21-pre1`), not a mod
@@ -198,6 +221,11 @@ impl From<pl_mc::Error> for CmdError {
             _ if error.is_cancelled() => ("IPTAL", pick("İşlem iptal edildi.", "Cancelled.")),
             E::NoRoom(short) => return Self::no_room(short.needed, short.free, details),
             _ if error.is_disk_full() => return Self::disk_full(details),
+            // A server answered a moment ago (NET-HEAL): the connection broke or a server did not
+            // answer, the internet is there. What came stays, so a new try goes on from it.
+            _ if error.is_offline() && error.reached_network() => {
+                (Self::CONNECTION_DROPPED, connection_dropped_message())
+            }
             _ if error.is_offline() => (
                 "AG-YOK",
                 pick(
@@ -258,7 +286,12 @@ impl From<pl_mc::Error> for CmdError {
             ),
         };
         let mut out = Self::new(code, message, details);
-        if matches!(code, "AG" | "BULUNAMADI") {
+        // The finer closed-word cause (DL-CAUSE); for the two connection codes too (NET-HEAL), so
+        // usage data tells a computer without internet from a line that broke, and where.
+        if matches!(
+            code,
+            "AG" | "BULUNAMADI" | "AG-YOK" | Self::CONNECTION_DROPPED
+        ) {
             out.usage = error
                 .usage_detail()
                 .map(|detail| format!("{code}.{detail}"));

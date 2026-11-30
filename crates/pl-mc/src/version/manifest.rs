@@ -4,6 +4,7 @@
 //! ids (`1.21.10`, `b1.7.3`, `rd-132211`) do not compare meaningfully as semver.
 
 use std::cmp::Ordering;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -139,7 +140,11 @@ impl VersionManifest {
 
 /// Fetch the manifest from Mojang and refresh the cache in `meta/`.
 pub async fn fetch_manifest(ctx: &McContext) -> Result<VersionManifest> {
-    let bytes = ctx.http.get_bytes(VERSION_MANIFEST_URL).await?;
+    fetch_manifest_from(ctx, VERSION_MANIFEST_URL).await
+}
+
+async fn fetch_manifest_from(ctx: &McContext, url: &str) -> Result<VersionManifest> {
+    let bytes = ctx.http.get_bytes(url).await?;
     let manifest = VersionManifest::from_slice(&bytes)?;
     let cache = ctx.dirs.meta().join(MANIFEST_CACHE_FILE);
     if let Err(error) = write_atomic(&cache, &bytes).await {
@@ -158,22 +163,50 @@ pub async fn cached_manifest(ctx: &McContext) -> Result<Option<VersionManifest>>
     }
 }
 
-/// Online: fetch (falling back to the cache when Mojang is unreachable). Offline: cache only,
-/// [`Error::Offline`] when nothing was cached yet.
+/// The waits before Mojang is asked again for a manifest when there is no cached copy (NET-HEAL):
+/// without one a launch has nothing to go on offline (a new install), so a line that broke for a
+/// few seconds is waited for instead of read as "no internet".
+const NO_COPY_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(5)];
+
+/// Online: fetch (falling back to the cache when Mojang is unreachable; with no cache, asking
+/// again a few seconds later). Offline: cache only, [`Error::Offline`] when nothing was cached yet.
 pub async fn load_manifest(ctx: &McContext, offline: bool) -> Result<VersionManifest> {
+    load_manifest_from(ctx, offline, VERSION_MANIFEST_URL, &NO_COPY_WAITS).await
+}
+
+async fn load_manifest_from(
+    ctx: &McContext,
+    offline: bool,
+    url: &str,
+    waits: &[Duration],
+) -> Result<VersionManifest> {
     if offline {
         return cached_manifest(ctx).await?.ok_or(Error::Offline);
     }
-    match fetch_manifest(ctx).await {
-        Ok(manifest) => Ok(manifest),
-        Err(error) => match cached_manifest(ctx).await {
-            Ok(Some(cached)) => {
-                tracing::warn!(%error, "version manifest fetch failed, using the cached copy");
-                Ok(cached)
-            }
-            _ => Err(error),
-        },
+    let mut error = match fetch_manifest_from(ctx, url).await {
+        Ok(manifest) => return Ok(manifest),
+        Err(error) => error,
+    };
+    if let Ok(Some(cached)) = cached_manifest(ctx).await {
+        tracing::warn!(%error, "version manifest fetch failed, using the cached copy");
+        return Ok(cached);
     }
+    for wait in waits {
+        if !error.is_offline() {
+            break;
+        }
+        tracing::warn!(
+            %error,
+            wait_ms = wait.as_millis() as u64,
+            "version manifest fetch failed and nothing is cached; asking again"
+        );
+        tokio::time::sleep(*wait).await;
+        match fetch_manifest_from(ctx, url).await {
+            Ok(manifest) => return Ok(manifest),
+            Err(next) => error = next,
+        }
+    }
+    Err(error)
 }
 
 #[cfg(test)]
@@ -226,5 +259,64 @@ mod tests {
         .unwrap();
         let m = load_manifest(&ctx, true).await.unwrap();
         assert_eq!(m.latest.release, "26.1.2");
+    }
+
+    /// A local server that closes the first `fail` connections without a word, then answers every
+    /// request with `body`.
+    async fn closing_then_serving(fail: usize, body: &'static str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let mut seen = 0usize;
+            while let Ok((mut socket, _)) = listener.accept().await {
+                seen += 1;
+                let close = seen <= fail;
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 4096];
+                    let _ = socket.read(&mut buf).await;
+                    if close {
+                        return;
+                    }
+                    let reply = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = socket.write_all(reply.as_bytes()).await;
+                });
+            }
+        });
+        format!("http://{address}/version_manifest_v2.json")
+    }
+
+    fn quick_ctx(dir: &std::path::Path) -> McContext {
+        let mut config = pl_net::HttpConfig::new("pl-mc-test");
+        config.retries = 0;
+        McContext::new(
+            pl_net::Http::new(config).unwrap(),
+            crate::paths::DataDirs::new(dir),
+        )
+    }
+
+    /// A new install (nothing cached) whose first ask for the manifest breaks on the way asks again
+    /// a moment later instead of going offline with nothing to launch (NET-HEAL); the answer is
+    /// cached. A line that stays broken still says so.
+    #[tokio::test]
+    async fn without_a_cached_copy_a_broken_ask_is_asked_again() {
+        let waits = [Duration::from_millis(10), Duration::from_millis(10)];
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = quick_ctx(tmp.path());
+        let url = closing_then_serving(2, SAMPLE).await;
+        let manifest = load_manifest_from(&ctx, false, &url, &waits).await.unwrap();
+        assert_eq!(manifest.latest.release, "26.1.2");
+        assert!(cached_manifest(&ctx).await.unwrap().is_some());
+
+        let gone = tempfile::tempdir().unwrap();
+        let ctx = quick_ctx(gone.path());
+        let url = closing_then_serving(usize::MAX, SAMPLE).await;
+        let error = load_manifest_from(&ctx, false, &url, &waits)
+            .await
+            .unwrap_err();
+        assert!(error.is_offline(), "{error}");
     }
 }
