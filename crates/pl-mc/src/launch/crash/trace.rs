@@ -817,6 +817,9 @@ const CARRIERS: &[&str] = &[
     "yacl",
     "architectury",
     "owo",
+    // Wraps other mods' config handlers and the model and resource loading (CRASH-HEAL: a Forge
+    // report's "Suspected Mods" named it before the mod whose config event failed).
+    "modernfix",
 ];
 
 /// One of [`CARRIERS`] (by its name in a trace).
@@ -885,11 +888,13 @@ pub(super) fn stack_mods(report: &str) -> Vec<StackMod> {
     let end = head
         .find("\nA detailed walkthrough of the error")
         .unwrap_or(head.len());
-    // The thrown exception, then each `Caused by:`.
+    // The thrown exception, then each `Caused by:` and `Suppressed:` (a failure the thrown one
+    // carries: Forge's and NeoForge's deferred work throws a bare `RuntimeException` with each
+    // mod task's failure attached that way).
     let mut blocks: Vec<Vec<&str>> = vec![Vec::new()];
     for line in head[..end].lines() {
         let trimmed = line.trim_start();
-        if trimmed.starts_with("Caused by:") {
+        if trimmed.starts_with("Caused by:") || trimmed.starts_with("Suppressed:") {
             blocks.push(Vec::new());
         } else if trimmed.starts_with("at ")
             && let Some(block) = blocks.last_mut()
@@ -914,6 +919,68 @@ pub(super) fn stack_mods(report: &str) -> Vec<StackMod> {
         }
     }
     mods
+}
+
+/// A Forge or NeoForge frame's jar: `~[aether-redux-2.0.17-1.20.1-neoforge.jar%23163!/:2.0.17]`
+/// (`%23163` is the module's place, `!/` its root). Fabric's frames name no jar.
+static FRAME_JAR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"~\[([^\[\]%!:/\\\s]+\.jar)(?:%23\d+)?(?:!/)?:").expect("valid regex")
+});
+
+/// The crash report's stack: from its description to its detailed walkthrough.
+fn report_stack(report: &str) -> &str {
+    let start = report.find("\nDescription: ").map_or(0, |at| at + 1);
+    let head = &report[start..];
+    let end = head
+        .find("\nA detailed walkthrough of the error")
+        .unwrap_or(head.len());
+    &head[..end]
+}
+
+/// The jar a frame of the crash report's stack in `class` names (Forge and NeoForge do), for a
+/// suspect found by its class.
+pub(super) fn class_jar(report: &str, class: &str) -> Option<String> {
+    report_stack(report)
+        .lines()
+        .filter(|line| {
+            FRAME_CLASS
+                .captures(line)
+                .is_some_and(|frame| &frame[1] == class)
+        })
+        .find_map(|line| FRAME_JAR.captures(line).map(|c| c[1].to_owned()))
+}
+
+/// The mods whose work failed in the mod loader's deferred work queue (CRASH-HEAL): Forge's and
+/// NeoForge's `DeferredWorkQueue.runTasks` throws a bare `RuntimeException` (the report reads
+/// `java.lang.RuntimeException: null` and names no mod) and attaches each failed mod task to it
+/// as `Suppressed:`. The first mod frame of each suppressed failure, with the jar it names.
+pub(super) fn deferred_failures(report: &str) -> Vec<(StackMod, Option<String>)> {
+    let stack = report_stack(report);
+    if !stack.contains("DeferredWorkQueue.runTasks")
+        && !stack.contains("DeferredWorkQueue.lambda$runTasks")
+    {
+        return Vec::new();
+    }
+    let mut found: Vec<(StackMod, Option<String>)> = Vec::new();
+    let mut open = false;
+    for line in stack.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("Suppressed:") {
+            open = true;
+            continue;
+        }
+        if !open || !trimmed.starts_with("at ") {
+            continue;
+        }
+        if let Some(stack_mod) = frame_mod(line) {
+            open = false;
+            if !found.iter().any(|(m, _)| m.owner() == stack_mod.owner()) {
+                let jar = FRAME_JAR.captures(line).map(|c| c[1].to_owned());
+                found.push((stack_mod, jar));
+            }
+        }
+    }
+    found
 }
 
 /// The mixins mods applied to the class the crash report's exception was thrown in (its top
