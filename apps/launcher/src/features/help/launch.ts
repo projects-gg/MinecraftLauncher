@@ -3,7 +3,9 @@ import { needsSignIn } from "@/features/accounts/sign-in";
 
 /**
  * Errors that already say their own fix: a game already open, a data folder being moved, no
- * account (its toast offers "Hesap ekle"), a cancel, and a full disk (its toast offers "Yer aç").
+ * account (its toast offers "Hesap ekle"), a cancel, a full disk (its toast offers "Yer aç"), and a
+ * version or a mod loader that is not to be had (its toast offers "Sürümü Değiştir"; VER-MISS:
+ * "Sorunu bul" checked nothing about it and the player tried the same launch again).
  */
 const OWN_FIX: ReadonlySet<string> = new Set([
   "OYUN-ACIK",
@@ -11,6 +13,8 @@ const OWN_FIX: ReadonlySet<string> = new Set([
   "HESAP-YOK",
   "IPTAL",
   "DISK-DOLU",
+  "SURUM-YOK",
+  "YUKLEYICI-YOK",
 ]);
 
 /**

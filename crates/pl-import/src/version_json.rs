@@ -48,19 +48,25 @@ struct RawArguments {
     game: Vec<serde_json::Value>,
 }
 
-/// Minecraft version ids: releases, pre-releases and release candidates (`1.21.4`, `1.21-pre1`),
-/// year-numbered releases (`26.1.2`), snapshots (`25w14a`) and the old alpha and beta ids.
+/// Minecraft version ids: releases, pre-releases and release candidates (`1.21.4`, `1.21-pre1`,
+/// `1.14 Pre-Release 1`), year-numbered releases and their development versions (`26.1.2`,
+/// `26.4-snapshot-10`, `26.4-pre-2`, `26.4-rc-1`), snapshots (`25w14a`) and the old alpha and
+/// beta ids.
 static VERSION_ID: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^(?:\d+\.\d+(?:\.\d+)?(?:[-_ ](?:pre|rc|pre-release |release candidate )?\d+)?|\d{2}w\d{2}[a-z~]|[abc]\d+\.\d+(?:\.\d+)?(?:_\d+)?[a-z]?|rd-\d+|inf-\d+)$",
+        r"(?i)^(?:\d+\.\d+(?:\.\d+)?(?:[-_ ](?:(?:pre|rc|snapshot)-?|pre-release |release candidate )?\d+)?|\d{2}w\d{2}[a-z~]|[abc]\d+\.\d+(?:\.\d+)?(?:_\d+)?[a-z]?|rd-\d+|inf-\d+)$",
     )
     .expect("valid version regex")
 });
 
-/// A Minecraft version inside a longer name (`Fabric 1.21.4`, `ForgeOptiFine 1.20.1`).
+/// A Minecraft version inside a longer name (`Fabric 1.21.4`, `ForgeOptiFine 1.20.1`,
+/// `fabric-loader-0.17.3-26.4-pre-2`): a development version's whole id, not its release's
+/// number (`26.4` is not out while `26.4-pre-2` is; VER-MISS).
 static VERSION_IN_NAME: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?:^|[^\d.])(\d+\.\d+(?:\.\d+)?|\d{2}w\d{2}[a-z])(?:$|[^\d.])")
-        .expect("valid version regex")
+    Regex::new(
+        r"(?:^|[^\d.])(\d+\.\d+(?:\.\d+)?(?:-(?:snapshot|pre|rc)-\d+|-(?:pre|rc)\d+)?|\d{2}w\d{2}[a-z])(?:$|[^\d.])",
+    )
+    .expect("valid version regex")
 });
 
 pub(crate) fn is_version_id(text: &str) -> bool {
@@ -206,8 +212,12 @@ pub(crate) fn read_version(text: &str, folder: &str) -> Option<VersionInfo> {
         }
     }
 
+    // `inheritsFrom` names the version it stands on: Minecraft's own, or another profile (a
+    // loader's), whose name then carries the Minecraft version (VER-MISS: it became the
+    // instance's version as it was, which Mojang does not have).
     let minecraft = minecraft_hint
-        .or_else(|| raw.inherits_from.clone().filter(|v| !v.trim().is_empty()))
+        .or_else(|| raw.inherits_from.clone().filter(|v| is_version_id(v)))
+        .or_else(|| raw.inherits_from.as_deref().and_then(version_in_name))
         .or_else(|| raw.jar.clone().filter(|v| is_version_id(v)))
         .or_else(|| is_version_id(&id).then(|| id.clone()))
         .or_else(|| version_in_name(&id))
@@ -268,8 +278,10 @@ fn clean_loader_version(version: &str) -> String {
         .to_owned()
 }
 
-/// `forge-47.2.0`, `neoforge-1.20.1-47.1.84`, `fabric-0.15.0`, `quilt-0.20.0` (CurseForge's
-/// loader names) → loader and version, without a Minecraft prefix.
+/// `forge-47.2.0`, `neoforge-1.20.1-47.1.84`, `fabric-0.16.9-1.21.1`, `quilt-0.26.4-1.21.1`
+/// (CurseForge's loader names: the app writes Fabric's and Quilt's with the Minecraft version
+/// last) → loader and version, without the Minecraft version before or after it (VER-MISS: the
+/// whole `0.16.9-1.21.1` went to Fabric, which has no such loader: BULUNAMADI.loader-version).
 pub(crate) fn parse_loader_id(id: &str, minecraft: &str) -> Option<(LoaderKind, String)> {
     let (kind, version) = id.trim().split_once('-')?;
     let kind = match kind.to_ascii_lowercase().as_str() {
@@ -279,12 +291,16 @@ pub(crate) fn parse_loader_id(id: &str, minecraft: &str) -> Option<(LoaderKind, 
         "quilt" => LoaderKind::Quilt,
         _ => return None,
     };
-    let version = version
-        .strip_prefix(&format!("{minecraft}-"))
-        .unwrap_or(version)
-        .trim()
-        .to_owned();
-    (!version.is_empty()).then_some((kind, version))
+    let minecraft = minecraft.trim();
+    let mut version = version.trim();
+    if !minecraft.is_empty() {
+        version = version
+            .strip_prefix(&format!("{minecraft}-"))
+            .or_else(|| version.strip_suffix(&format!("-{minecraft}")))
+            .unwrap_or(version)
+            .trim();
+    }
+    (!version.is_empty()).then(|| (kind, version.to_owned()))
 }
 
 /// The name an instance gets from what it runs ("Fabric 1.21.4", "Minecraft 1.8.9").
@@ -478,5 +494,73 @@ mod tests {
             "Minecraft 1.8.9"
         );
         assert_eq!(display_name(None, LoaderKind::Forge, "my-pack"), "my-pack");
+    }
+
+    /// VER-MISS: CurseForge's own names for its instances' loaders, as real
+    /// `minecraftinstance.json` files write them (`fabric-0.16.9-1.21.1`, `fabric-0.18.4-1.21.8`).
+    #[test]
+    fn curseforge_names_with_the_minecraft_version_last() {
+        assert_eq!(
+            parse_loader_id("fabric-0.16.9-1.21.1", "1.21.1"),
+            Some((LoaderKind::Fabric, "0.16.9".into()))
+        );
+        assert_eq!(
+            parse_loader_id("fabric-0.18.4-1.21.8", "1.21.8"),
+            Some((LoaderKind::Fabric, "0.18.4".into()))
+        );
+        assert_eq!(
+            parse_loader_id("quilt-0.26.4-beta.1-1.21.1", "1.21.1"),
+            Some((LoaderKind::Quilt, "0.26.4-beta.1".into()))
+        );
+        // Without the Minecraft version (or with no version known): as written.
+        assert_eq!(
+            parse_loader_id("fabric-0.18.1", "1.21.1"),
+            Some((LoaderKind::Fabric, "0.18.1".into()))
+        );
+        assert_eq!(
+            parse_loader_id("forge-47.2.0", ""),
+            Some((LoaderKind::Forge, "47.2.0".into()))
+        );
+    }
+
+    /// VER-MISS: 2026's development versions are versions, and a name carrying one gives it whole
+    /// (`26.4` alone is not out while `26.4-pre-2` is).
+    #[test]
+    fn year_numbered_development_versions() {
+        for id in [
+            "26.4-snapshot-10",
+            "26.4-pre-2",
+            "26.4-rc-1",
+            "26.1-snapshot-1",
+            "1.14 Pre-Release 1",
+            "1.21.11-rc1",
+        ] {
+            assert!(is_version_id(id), "{id}");
+        }
+        assert!(!is_version_id("1.20.1-forge-47.2.0"));
+        assert_eq!(
+            version_in_name("fabric-loader-0.17.3-26.4-pre-2").as_deref(),
+            Some("26.4-pre-2")
+        );
+        assert_eq!(
+            version_in_name("Fabric 26.4-snapshot-10").as_deref(),
+            Some("26.4-snapshot-10")
+        );
+        assert_eq!(
+            version_in_name("1.21.4-OptiFine_HD_U_J3").as_deref(),
+            Some("1.21.4")
+        );
+        let pre = read(
+            r#"{"id":"26.4-pre-2","type":"snapshot","mainClass":"net.minecraft.client.main.Main"}"#,
+        );
+        assert_eq!(pre.minecraft.as_deref(), Some("26.4-pre-2"));
+        let fabric_pre = read(
+            r#"{"id":"fabric-loader-0.17.3-26.4-pre-2","inheritsFrom":"26.4-pre-2",
+                "libraries":[{"name":"net.fabricmc:fabric-loader:0.17.3"}]}"#,
+        );
+        assert_eq!(fabric_pre.minecraft.as_deref(), Some("26.4-pre-2"));
+        // A profile standing on another profile: the Minecraft version in that one's name.
+        let chained = read(r#"{"id":"my-profile","inheritsFrom":"fabric-loader-0.16.9-1.21.4"}"#);
+        assert_eq!(chained.minecraft.as_deref(), Some("1.21.4"));
     }
 }

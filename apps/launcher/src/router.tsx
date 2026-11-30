@@ -58,7 +58,14 @@ const instanceRoute = createRoute({
   path: "/library/$instanceId",
   validateSearch: (
     search: Record<string, unknown>,
-  ): { tab?: string; browse?: string; log?: string; focus?: string; switchTo?: string } => ({
+  ): {
+    tab?: string;
+    browse?: string;
+    log?: string;
+    focus?: string;
+    switchTo?: string;
+    versions?: "pick";
+  } => ({
     tab: typeof search.tab === "string" ? search.tab : undefined,
     // Modrinth browser for "mod" | "resourcePack" | "shaderPack".
     browse: typeof search.browse === "string" ? search.browse : undefined,
@@ -73,6 +80,8 @@ const instanceRoute = createRoute({
       typeof search.switchTo === "string" && /^[A-Za-z0-9._-]{1,40}$/.test(search.switchTo)
         ? search.switchTo
         : undefined,
+    // VER-MISS: the version list opens (a launch's "Sürümü Değiştir"). Taken once.
+    versions: search.versions === "pick" ? "pick" : undefined,
   }),
   component: InstancePage,
 });
