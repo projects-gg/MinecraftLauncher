@@ -19,6 +19,15 @@ export const NO_ACCOUNT = "HESAP-YOK";
 export const PATH_LETTERS = "YOL-HARF";
 
 /**
+ * The launcher's codes for a launch whose Minecraft version Mojang's list does not have
+ * (`CmdError::version_missing`) or whose mod loader has nothing for that version
+ * (`version_repair::LOADER_UNAVAILABLE`): the toast opens the instance's version list (VER-MISS; the
+ * troubleshooter checks neither).
+ */
+export const VERSION_MISSING = "SURUM-YOK";
+export const LOADER_UNAVAILABLE = "YUKLEYICI-YOK";
+
+/**
  * The code of a launch error. The app's API keeps it on the first line of the details
  * (`lib/api/tauri.ts`), so "Ayrıntıları kopyala" copies it along; anything else reads as no code.
  * Microsoft's own error names follow the first part as they are ("MSA-invalid_grant").
@@ -31,13 +40,15 @@ export function launchErrorCode(details: string): string {
 /**
  * What a launch error's toast offers: room on a full disk ("Yer aç"), a new sign-in for a session
  * only that fixes ("Yeniden giriş yap"), an account when there is none ("Hesap ekle"), a data
- * folder Java cannot read moved ("Veri Klasörünü Taşı"), else the details.
+ * folder Java cannot read moved ("Veri Klasörünü Taşı"), another version for one that is not to be
+ * had ("Sürümü Değiştir"), else the details.
  */
 export function launchErrorAction(
   code: string,
-): "makeSpace" | "signIn" | "addAccount" | "moveData" | "copyDetails" {
+): "makeSpace" | "signIn" | "addAccount" | "moveData" | "pickVersion" | "copyDetails" {
   if (code === DISK_FULL) return "makeSpace";
   if (code === PATH_LETTERS) return "moveData";
+  if (code === VERSION_MISSING || code === LOADER_UNAVAILABLE) return "pickVersion";
   if (needsSignIn(code)) return "signIn";
   if (code === NO_ACCOUNT) return "addAccount";
   return "copyDetails";

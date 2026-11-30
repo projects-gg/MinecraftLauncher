@@ -44,5 +44,6 @@ pub mod social_discover;
 pub mod subservers;
 pub mod troubleshoot;
 pub mod updates;
+pub mod version_repair;
 pub mod versions;
 pub mod voice;

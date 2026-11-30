@@ -350,12 +350,14 @@ where
                     Some(fetching) => fetching.await,
                     None => return Err(Error::VersionNotFound(missing)),
                 };
+                // Mojang's list could not be read again: that is what went wrong (the
+                // connection, Mojang's server), not "not found" with its advice to pick another
+                // version, given for a version that may well exist (VER-MISS).
                 let refreshed = match refreshed {
                     Ok(refreshed) => refreshed,
-                    Err(error) if error.is_offline() => return Err(error),
                     Err(error) => {
-                        tracing::warn!(%error, "the version manifest could not be fetched again");
-                        return Err(Error::VersionNotFound(missing));
+                        tracing::warn!(%error, id = %missing, "the version manifest could not be fetched again");
+                        return Err(error);
                     }
                 };
                 let json = load_version_json(ctx, &current, Some(&refreshed)).await;
@@ -646,12 +648,13 @@ mod tests {
         let offline =
             resolve_refreshing(&ctx, "26.9", Some(&stale), || async { Err(Error::Offline) }).await;
         assert!(matches!(offline, Err(Error::Offline)));
-        // Any other failure of that look: not found, as before.
+        // Any other failure of that look is what is told (VER-MISS): the version may well exist,
+        // and "not found" sent the player to pick another one.
         let broken = resolve_refreshing(&ctx, "26.9", Some(&stale), || async {
             Err(Error::Invalid("not a manifest".into()))
         })
         .await;
-        assert!(matches!(broken, Err(Error::VersionNotFound(_))));
+        assert!(matches!(broken, Err(Error::Invalid(_))));
         // Offline launches (no manifest) never ask Mojang.
         let asked = std::sync::atomic::AtomicUsize::new(0);
         let unasked = resolve_refreshing(&ctx, "26.9", None, || async {

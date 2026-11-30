@@ -95,6 +95,23 @@ export function InstancePage() {
       replace: true,
     });
   }, [switchTo, loaded, instanceId, navigate]);
+  // A launch that found no such version, or no loader for it (VER-MISS), opens the version list
+  // once (another installer's version has none), then leaves the address.
+  const pickVersion = search.versions === "pick";
+  const custom = Boolean(data?.customVersion);
+  useEffect(() => {
+    if (!pickVersion || !loaded) return;
+    if (!custom) {
+      setVersionTarget(undefined);
+      setVersionsOpen(true);
+    }
+    void navigate({
+      to: "/library/$instanceId",
+      params: { instanceId },
+      search: (prev) => ({ ...prev, versions: undefined }),
+      replace: true,
+    });
+  }, [pickVersion, loaded, custom, instanceId, navigate]);
 
   const setTab = (next: InstanceTab) =>
     void navigate({
