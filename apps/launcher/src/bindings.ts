@@ -1630,6 +1630,20 @@ export const commands = {
 	 */
 	dataMoveSuggestion: () => __TAURI_INVOKE<string | null>("data_move_suggestion"),
 	/**
+	 *  What helps a disk too full for a launch or an install (DISK-ROOM): the cleanup when it frees
+	 *  what is missing, else moving the data folder to another disk of this computer that holds it
+	 *  and the download, else how much has to be freed. `details` are the error's (a room check's
+	 *  `not enough room: …` names the need and the free space) and `older_than_days` the cleanup's
+	 *  threshold for old version sets (the player's setting). Windows only: macOS and Linux keep the
+	 *  cleanup ("Yer Aç"), as does a data folder `PROJECTS_LAUNCHER_DATA_DIR` pins (it cannot move).
+	 */
+	dataRoomAdvice: (details: string, olderThanDays: number) => typedError<RoomAdviceView, CmdError>(__TAURI_INVOKE("data_room_advice", { details, olderThanDays })),
+	/**
+	 *  Windows' storage settings (DISK-ROOM's "Depolama Ayarları"): where the system shows what fills
+	 *  the disk (temporary files, the recycle bin, apps) and frees it. Other systems: an error.
+	 */
+	dataOpenStorageSettings: () => typedError<null, CmdError>(__TAURI_INVOKE("data_open_storage_settings")),
+	/**
 	 *  Copies the data folder into the picked place with progress, verifies the copy, points the
 	 *  launcher at it and restarts. Until the restart nothing in the old folder changes; on any
 	 *  failure (or `data_move_cancel`) the partial copy is removed.
@@ -10983,6 +10997,33 @@ export type RollbackOfferView = {
 	to: string,
 	/**  The mod came after the last clean game (else it was updated since). */
 	added: boolean,
+};
+
+/**  What the toast of a disk too full for a download offers. */
+export type RoomAdviceKind = 
+/**  "Yer Aç" (Settings → Veri, the cleanup), as before. */
+"cleanup" | 
+/**  "Veri Klasörünü Taşı" with `target` picked. */
+"move" | 
+/**  The launcher cannot make enough room: `short_bytes` more has to be freed on the disk. */
+"freeUp";
+
+export type RoomAdviceView = {
+	kind: RoomAdviceKind,
+	/**  Move: where the data folder goes (a `ProjectsLauncher` folder on `drive`). */
+	target: string | null,
+	/**  Move: that disk ("D:") and its free space. */
+	drive: string | null,
+	freeBytes: number | null,
+	/**
+	 *  Free up: what has to be freed on the data folder's disk (unknown after a disk filled up
+	 *  part-way through a download).
+	 */
+	shortBytes: number | null,
+	/**  Free up: the cleanup still frees a fair part of it ("Yer Aç"). */
+	cleanup: boolean,
+	/**  Free up: the system's storage settings can be opened ([`data_open_storage_settings`]). */
+	storageSettings: boolean,
 };
 
 /**

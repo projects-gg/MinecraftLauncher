@@ -741,10 +741,7 @@ async fn ensure_room(
         Some(short) => Err(CmdError::disk_short(
             short.needed,
             short.free,
-            format!(
-                "not enough room: {} bytes needed for {} bytes to download, {} bytes free",
-                short.needed, short.missing, short.free
-            ),
+            short.launch_details(),
         )),
         None => Ok(()),
     }

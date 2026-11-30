@@ -13,6 +13,8 @@
 //!   it: copy with progress and cancel, flush, verify, switch, and delete the old folders only
 //!   after the next start succeeded. Links inside it (junctions, symbolic links) are made again
 //!   in the copy, never copied through.
+//! - [`room`]: what helps a disk too full for the game (DISK-ROOM): the cleanup, moving the data
+//!   folder to another disk of this computer that has room, or freeing space elsewhere.
 //! - [`restart`]: the one-shot note an update leaves for the next start (AFK accounts to bring
 //!   back, the window, the page, the release notes).
 //! - [`reset`]: "Launcher'ı sıfırla": what a reset removes (accounts, AFK accounts, the friends
@@ -33,6 +35,7 @@ pub mod mask;
 pub mod relocate;
 pub mod reset;
 pub mod restart;
+pub mod room;
 pub mod troubleshoot;
 pub mod usage;
 

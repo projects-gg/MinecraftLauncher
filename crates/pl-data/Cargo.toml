@@ -34,8 +34,15 @@ fs4 = "1.1.0"
 
 [target.'cfg(windows)'.dependencies]
 # Junctions (folder links that need no extra rights) when the data folder moves; the same
-# `windows` build pl-auth and pl-desktop use.
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_IO"] }
+# `windows` build pl-auth and pl-desktop use. The disks a full data folder may move to (DISK-ROOM):
+# drive letters and types, file systems, and whether a disk is plugged in (USB, cards).
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
