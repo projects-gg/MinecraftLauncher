@@ -1,20 +1,20 @@
-//! CRASH-HEAL: "Sorunlu Modu Bul". When the same crash keeps coming back and its report names no
-//! mod (or the fixes offered did not help), the launcher finds the mod behind it by starting the
-//! game with some of the player's own mods set aside, halving the suspects with each start:
+//! CRASH-HEAL: "Sorunlu Modu Bul". When the same crash keeps coming back before the game gets to
+//! play and nothing names its mod, the launcher finds the mod behind it by starting the game
+//! without some of the player's own mods, halving the suspects with each start:
 //!
 //! - the suspects ([`units`]) are the player's own enabled jars, never the official pack's (its
-//!   sync owns them) nor a jar a kept one needs (setting it aside would only make a new crash), in
+//!   sync owns them) nor a jar a kept one needs (leaving it out would only make another crash), in
 //!   dependency order: a library before the mods that need it;
 //! - the first start goes without all of them: crashing all the same, the crash is not in them;
-//! - then each start sets aside the second half of the suspects and every mod that needs one of
-//!   them: crashing again, the culprit is among the mods that stayed; opening, among those set
-//!   aside;
+//! - then each start leaves out the second half of the suspects and every mod that needs one of
+//!   them: crashing the same way again, the culprit is among the mods that stayed; opening, among
+//!   those left out;
 //! - one suspect left is the culprit ([`Outcome::Found`]).
 //!
-//! Files are only renamed (`x.jar` ↔ `x.jar.disabled`), never deleted or replaced. The state file
-//! is written before any rename and lists every file the search set aside, so everything comes
-//! back at the end, when the player stops, and after a launcher that stopped halfway
-//! ([`Search::restore`]); a file the player renamed, moved or deleted meanwhile is left as it is.
+//! A start never touches the player's own folders: it plays in a folder of its own that the
+//! launcher makes for it and deletes after (the game folder without its worlds, its mods without
+//! the ones left out). The state file keeps only the plan and what the starts said, so a version
+//! switch, a data folder move or a launcher that stopped halfway leaves nothing to put back.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -24,19 +24,25 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 use crate::mods::check::{FileOrigin, FileOrigins};
 use crate::mods::scan::{ModSnapshot, RelationKind, ScannedJar};
-use crate::mods::set_enabled;
 
 /// The state file of a search, beside the instance's mod history.
 pub const SEARCH_FILE: &str = "crash-search.json";
-const SCHEMA: u32 = 1;
-const DISABLED: &str = ".disabled";
+/// 2: starts play in a folder of their own (1 renamed jars in the player's mods folder).
+const SCHEMA: u32 = 2;
+/// A start that stays on screen this long past the moment the crash came, without crashing, got
+/// past it.
+const PAST_THE_CRASH_SECS: u64 = 15;
+/// ...and this long at least.
+const MIN_OPEN_SECS: u64 = 20;
+/// Starts in a row that crash another way end the search: they no longer test the crash.
+const OTHER_CRASHES: u32 = 2;
 
 /// Where an instance keeps its search.
 pub fn search_path(instance_dir: &Path) -> PathBuf {
     instance_dir.join(".launcher").join(SEARCH_FILE)
 }
 
-/// One of the player's own jars the search may set aside.
+/// One of the player's own jars the search may leave out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Unit {
@@ -56,8 +62,23 @@ pub enum Outcome {
     Found { unit: usize },
     /// It crashes without any of the player's own mods: the crash is not in them.
     NotInMods,
-    /// The starts did not agree (the crash needs two mods together, or came and went).
+    /// The starts did not agree (the crash needs two mods together, came and went, or the starts
+    /// crashed another way).
     Unclear,
+}
+
+/// What one start said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Said {
+    /// It crashed the same way again.
+    Crashed,
+    /// It got past the moment the crash came and closed without one.
+    Opened,
+    /// It closed (or froze) before it got that far: the same start again.
+    Early,
+    /// It crashed another way: the same start again; [`OTHER_CRASHES`] in a row end the search.
+    Other,
 }
 
 /// A search in progress or ended (its state file).
@@ -65,28 +86,31 @@ pub enum Outcome {
 #[serde(rename_all = "camelCase")]
 pub struct Search {
     pub schema: u32,
-    /// The Minecraft version whose mods folder this is.
+    /// The Minecraft version whose mods these are.
     pub minecraft: String,
-    /// The mods folder the files are renamed in.
-    pub mods_dir: PathBuf,
-    /// The crash looked for, in the launcher's closed words (its kind, trace and place).
-    pub signature: String,
+    /// The crash looked for, in the launcher's closed words (its kind, its error and where the
+    /// game was): a start's crash counts only when it is the same ([`Search::same_crash`]).
+    pub shape: String,
+    /// How long the crashing game had been on screen when it crashed (seconds; 0 before its
+    /// window showed).
+    pub crashed_after_secs: u64,
     pub units: Vec<Unit>,
     /// Units that may still be the culprit, in order.
     pub suspects: Vec<usize>,
     /// Units the next start goes without.
     pub test: Vec<usize>,
-    /// Files this search set aside (`.disabled`) and has not put back.
-    pub off: Vec<String>,
     /// Starts whose result counted.
     pub starts: u32,
-    /// The last counted start crashed (`false`: it opened).
+    /// What the last start said.
     #[serde(default)]
-    pub last_crashed: Option<bool>,
+    pub last: Option<Said>,
+    /// Starts in a row that crashed another way.
+    #[serde(default)]
+    pub other_crashes: u32,
     pub outcome: Option<Outcome>,
 }
 
-/// The jars a search may set aside: the player's own enabled jars (not the official pack's, not
+/// The jars a search may leave out: the player's own enabled jars (not the official pack's, not
 /// those `excluded` names: the launcher's own), except the ones a kept jar needs, in dependency
 /// order (a jar's needs first, else by file name).
 pub fn units(
@@ -205,12 +229,12 @@ fn dependency_order<'a>(
 }
 
 impl Search {
-    /// A search for `signature` over `units` ([`units`]); `None` without any. Its first start
-    /// goes without all of them.
+    /// A search for the crash `shape` over `units` ([`units`]); `None` without any. Its first
+    /// start goes without all of them.
     pub fn new(
         minecraft: &str,
-        mods_dir: &Path,
-        signature: &str,
+        shape: &str,
+        crashed_after_secs: u64,
         units: Vec<Unit>,
     ) -> Option<Self> {
         if units.is_empty() {
@@ -220,20 +244,20 @@ impl Search {
         Some(Self {
             schema: SCHEMA,
             minecraft: minecraft.to_owned(),
-            mods_dir: mods_dir.to_path_buf(),
-            signature: signature.to_owned(),
+            shape: shape.to_owned(),
+            crashed_after_secs,
             units,
             suspects: all.clone(),
             test: all,
-            off: Vec::new(),
             starts: 0,
-            last_crashed: None,
+            last: None,
+            other_crashes: 0,
             outcome: None,
         })
     }
 
     /// The units of `set` and every unit that needs one of them.
-    fn with_dependents(&self, set: &[usize]) -> Vec<usize> {
+    pub fn with_dependents(&self, set: &[usize]) -> Vec<usize> {
         let mut out: BTreeSet<usize> = set.iter().copied().collect();
         loop {
             let before = out.len();
@@ -249,7 +273,7 @@ impl Search {
         out.into_iter().collect()
     }
 
-    /// The next start's set-aside units: the second half of the suspects with what needs them,
+    /// The next start's left-out units: the second half of the suspects with what needs them,
     /// else the first half's; `None` when neither splits the suspects.
     fn next_test(&self) -> Option<Vec<usize>> {
         let half = self.suspects.len() / 2;
@@ -285,14 +309,39 @@ impl Search {
         halvings.max(1)
     }
 
-    /// A start's result: `crashed` again with the test's units set aside, or opened. Narrows the
-    /// suspects and picks the next test, or ends the search.
-    pub fn record(&mut self, crashed: bool) {
+    /// How long a start has to stay on screen without crashing to count as opened: a while past
+    /// the moment the crash came.
+    pub fn open_after_secs(&self) -> u64 {
+        (self.crashed_after_secs + PAST_THE_CRASH_SECS).max(MIN_OPEN_SECS)
+    }
+
+    /// Whether a start's crash (its shape, as for [`Search::shape`]) is the one looked for.
+    pub fn same_crash(&self, shape: &str) -> bool {
+        self.shape.is_empty() || self.shape == shape
+    }
+
+    /// A start's result. A crash the same way or a start that opened narrows the suspects and
+    /// picks the next test, or ends the search; a start that said nothing is played again, and
+    /// starts that keep crashing another way end it as unclear.
+    pub fn record(&mut self, said: Said) {
         if self.outcome.is_some() {
             return;
         }
+        self.last = Some(said);
+        let crashed = match said {
+            Said::Early => return,
+            Said::Other => {
+                self.other_crashes += 1;
+                if self.other_crashes >= OTHER_CRASHES {
+                    self.outcome = Some(Outcome::Unclear);
+                }
+                return;
+            }
+            Said::Crashed => true,
+            Said::Opened => false,
+        };
+        self.other_crashes = 0;
         self.starts += 1;
-        self.last_crashed = Some(crashed);
         let tested: HashSet<usize> = self.test.iter().copied().collect();
         if self.starts == 1 && tested.len() == self.units.len() && crashed {
             self.outcome = Some(Outcome::NotInMods);
@@ -317,9 +366,9 @@ impl Search {
     }
 
     /// The files the next start goes without (none once the search ended).
-    pub fn wanted_off(&self) -> Vec<String> {
+    pub fn left_out(&self) -> HashSet<String> {
         if self.outcome.is_some() {
-            return Vec::new();
+            return HashSet::new();
         }
         self.test
             .iter()
@@ -336,69 +385,21 @@ impl Search {
         }
     }
 
-    /// Puts the mods folder in the state the next start needs: the test's files set aside, the
-    /// others this search set aside back. The state is saved before any rename, listing every
-    /// file that may be renamed, and again after.
-    pub async fn apply(&mut self, path: &Path) -> Result<()> {
-        let target = self.wanted_off();
-        let mut journal = self.off.clone();
-        for file in &target {
-            if !journal.contains(file) {
-                journal.push(file.clone());
-            }
-        }
-        let staged = Self {
-            off: journal.clone(),
-            ..self.clone()
+    /// The unit the search found and every unit that needs it (they cannot run without it), the
+    /// found one first.
+    pub fn found_with_dependents(&self) -> Vec<&Unit> {
+        let Some(Outcome::Found { unit }) = self.outcome else {
+            return Vec::new();
         };
-        staged.save(path).await?;
-        let mut now_off = Vec::new();
-        for file in journal {
-            let on = self.mods_dir.join(&file);
-            let off = self.mods_dir.join(format!("{file}{DISABLED}"));
-            if target.contains(&file) {
-                if on.is_file() && !off.exists() {
-                    set_enabled(&on, false).await?;
-                    now_off.push(file);
-                } else if off.is_file() && self.off.contains(&file) {
-                    now_off.push(file);
-                }
-            } else if off.is_file() && !on.exists() {
-                set_enabled(&off, true).await?;
-            }
-        }
-        self.off = now_off;
-        self.save(path).await
+        let mut places = self.with_dependents(&[unit]);
+        places.sort_by_key(|&place| place != unit);
+        places
+            .into_iter()
+            .filter_map(|place| self.units.get(place))
+            .collect()
     }
 
-    /// Ends the search at `path`: every file it set aside comes back, except `keep_off` (the
-    /// culprit the player keeps off). The state file goes. `None` without a search.
-    pub async fn restore(path: &Path, keep_off: Option<&str>) -> Result<Option<Self>> {
-        let Some(search) = Self::load(path).await else {
-            return Ok(None);
-        };
-        for file in &search.off {
-            if keep_off == Some(file.as_str()) {
-                continue;
-            }
-            let on = search.mods_dir.join(file);
-            let off = search.mods_dir.join(format!("{file}{DISABLED}"));
-            if off.is_file()
-                && !on.exists()
-                && let Err(error) = set_enabled(&off, true).await
-            {
-                tracing::warn!(%error, file, "a mod the crash search set aside did not come back");
-            }
-        }
-        match tokio::fs::remove_file(path).await {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(Error::io(path, error)),
-        }
-        Ok(Some(search))
-    }
-
-    /// The search at `path`; `None` when there is none or it cannot be read (a newer schema).
+    /// The search at `path`; `None` when there is none or it cannot be read (another schema).
     pub async fn load(path: &Path) -> Option<Self> {
         let bytes = tokio::fs::read(path).await.ok()?;
         match serde_json::from_slice::<Self>(&bytes) {
@@ -419,6 +420,16 @@ impl Search {
                 .map_err(|e| Error::io(parent, e))?;
         }
         crate::paths::write_atomic(path, &bytes).await
+    }
+
+    /// Removes the search at `path` (nothing to put back: its starts touched no file of the
+    /// player's).
+    pub async fn remove(path: &Path) -> Result<()> {
+        match tokio::fs::remove_file(path).await {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(Error::io(path, error)),
+        }
     }
 }
 

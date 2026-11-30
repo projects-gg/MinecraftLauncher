@@ -2,24 +2,31 @@
 //!
 //! - [`crash_seen`] counts a crash when it is the same as the instance's last one (its kind, trace,
 //!   place and first suspect) since a game that ended without a crash ([`game_ended_clean`]
-//!   forgets it); `crash-streak.json` beside the mod history keeps the count across restarts. The
-//!   dialog says how many times in a row it happened ([`repeated`]).
+//!   forgets it), with whether it came before the game got to play and how long the game had been
+//!   on screen; `crash-streak.json` beside the mod history keeps it across restarts. The dialog
+//!   says how many times in a row it happened ([`streak`]).
 //! - [`transient`]: a JVM that died in native code on a worker thread while the game loaded
 //!   (FreeType's fonts, 26.x) is mostly a one-off: the dialog says so and offers to play again.
 //! - "Sorunlu Modu Bul" (`features.crashSearch`, [`apply_flag`]): from the second time in a row, a
-//!   mod crash that no specific fix answers offers the search over the player's own mods
-//!   (`pl_mc::mods::search`): [`crash_search_start`]; the launch hands each start's result to
-//!   [`search_round`] and the dialog follows it ([`crash_search_state`]); [`crash_search_end`]
-//!   puts every mod back (the one found stays off when the player says so). A search a launcher
-//!   left halfway is undone when the launcher starts again ([`restore_left_searches`]).
+//!   mod crash that came before the game got to play and that no specific fix answers offers the
+//!   search over the player's own mods (`pl_mc::mods::search`). [`crash_search_start`] only
+//!   makes the plan. Each start is a launch with `LaunchSettings::crash_search`: it plays in a
+//!   folder of its own ([`start_folder`], `pl_data::search_start`: the game folder without its
+//!   worlds, its mods without the ones the start leaves out), so nothing of the player's changes
+//!   and a version switch, a data folder move or a launcher that stopped halfway leaves nothing
+//!   to put back. The launch hands the start's result to [`start_ended`] and the folder goes.
+//!   [`crash_search_end`] ends the search; the mod found (and the mods that need it) go off only
+//!   when the player says so.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use pl_lang::pick;
 use pl_mc::instance::Instance;
 use pl_mc::launch::crash::{CrashDiagnosis, CrashKind};
-use pl_mc::mods::search::{Outcome, Search, search_path};
+use pl_mc::mods::search::{Outcome, Said, Search, search_path};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
@@ -45,6 +52,8 @@ static WRITING: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(Default::defaul
 // --- the streak ---------------------------------------------------------------------------------
 
 const STREAK_FILE: &str = "crash-streak.json";
+/// The folder a search start plays in, beside the instance's notes.
+const START_FOLDER: &str = "search-start";
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,10 +61,32 @@ struct Streak {
     minecraft: String,
     signature: String,
     count: u32,
+    /// The last crash came before the game got to play (it never left its loading).
+    #[serde(default)]
+    startup: bool,
+    /// How long the game had been on screen when it crashed (seconds; 0 before its window).
+    #[serde(default)]
+    on_screen_secs: u64,
+    /// The last crash's kind, error and place ([`shape`]): what a search looks for.
+    #[serde(default)]
+    shape: String,
+}
+
+/// The instance's streak as the crash dialog reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct StreakInfo {
+    /// Times in a row (1 for a first one).
+    pub count: u32,
+    /// The crash came before the game got to play.
+    pub startup: bool,
 }
 
 fn streak_path(instance_dir: &Path) -> PathBuf {
     instance_dir.join(".launcher").join(STREAK_FILE)
+}
+
+fn start_folder_of(instance_dir: &Path) -> PathBuf {
+    instance_dir.join(".launcher").join(START_FOLDER)
 }
 
 async fn load_streak(path: &Path) -> Streak {
@@ -80,16 +111,31 @@ pub(crate) fn signature(diagnosis: &CrashDiagnosis) -> String {
         })
         .unwrap_or_default()
         .to_lowercase();
+    format!("{}|{first}", shape(diagnosis))
+}
+
+/// A crash's shape for a search: its kind, its error (the trace's first two words:
+/// `java/RuntimeException`, `exit/1`, `native/freetype`) and where the game was. A start that
+/// leaves mods out can change which mod a trace names, never what failed.
+pub(crate) fn shape(diagnosis: &CrashDiagnosis) -> String {
+    let head: Vec<&str> = diagnosis.trace.sig.split('/').take(2).collect();
     format!(
-        "{:?}|{}|{}|{first}",
+        "{:?}|{}|{}",
         diagnosis.kind,
-        diagnosis.trace.sig,
+        head.join("/"),
         diagnosis.trace.phase.unwrap_or("")
     )
 }
 
-/// Counts a crash of the instance's game: one more when it is the same as the last one.
-pub(crate) async fn crash_seen(state: &AppState, instance: &Instance, diagnosis: &CrashDiagnosis) {
+/// Counts a crash of the instance's game: one more when it is the same as the last one. `startup`:
+/// it came before the game got to play; `on_screen_secs`: how long its window had shown.
+pub(crate) async fn crash_seen(
+    state: &AppState,
+    instance: &Instance,
+    diagnosis: &CrashDiagnosis,
+    startup: bool,
+    on_screen_secs: u64,
+) {
     let Ok(instance_dir) = state.instances.instance_dir(&instance.id) else {
         return;
     };
@@ -104,8 +150,12 @@ pub(crate) async fn crash_seen(state: &AppState, instance: &Instance, diagnosis:
             minecraft: instance.mc_version.clone(),
             signature,
             count: 1,
+            ..Streak::default()
         };
     }
+    streak.startup = startup;
+    streak.on_screen_secs = on_screen_secs;
+    streak.shape = shape(diagnosis);
     let saved = match serde_json::to_vec(&streak) {
         Ok(bytes) => pl_mc::paths::write_atomic(&path, &bytes).await.err(),
         Err(_) => None,
@@ -115,16 +165,25 @@ pub(crate) async fn crash_seen(state: &AppState, instance: &Instance, diagnosis:
     }
 }
 
-/// How many times in a row the instance's last crash happened (1 for a first one).
-pub(crate) async fn repeated(state: &AppState, instance: &Instance) -> u32 {
+/// The instance's last crash streak.
+pub(crate) async fn streak(state: &AppState, instance: &Instance) -> StreakInfo {
     let Ok(instance_dir) = state.instances.instance_dir(&instance.id) else {
-        return 1;
+        return StreakInfo {
+            count: 1,
+            startup: false,
+        };
     };
     let streak = load_streak(&streak_path(&instance_dir)).await;
     if streak.minecraft == instance.mc_version {
-        streak.count.max(1)
+        StreakInfo {
+            count: streak.count.max(1),
+            startup: streak.startup,
+        }
     } else {
-        1
+        StreakInfo {
+            count: 1,
+            startup: false,
+        }
     }
 }
 
@@ -153,19 +212,35 @@ pub(crate) fn transient(diagnosis: &CrashDiagnosis, repeated: u32) -> bool {
             || trace.fault.is_some_and(|fault| fault.thread() == "worker"))
 }
 
-/// Crashes the search can answer: mods stopping the game or crashing it.
-pub(crate) fn searchable(kind: CrashKind) -> bool {
-    matches!(
-        kind,
-        CrashKind::ModError
-            | CrashKind::ModCrash
-            | CrashKind::Unknown
-            | CrashKind::IncompatibleMods
-            | CrashKind::MissingDependency
-    )
+/// Crashes the search can answer: mods stopping the game, before it got to play (an in-game crash
+/// would let every start "open" at the title screen and blame the last suspect).
+pub(crate) fn searchable(kind: CrashKind, streak: StreakInfo) -> bool {
+    streak.startup
+        && matches!(
+            kind,
+            CrashKind::ModError
+                | CrashKind::ModCrash
+                | CrashKind::Unknown
+                | CrashKind::IncompatibleMods
+                | CrashKind::MissingDependency
+        )
 }
 
 // --- "Sorunlu Modu Bul" -------------------------------------------------------------------------
+
+/// What the last start said, for the dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CrashSearchLast {
+    /// It crashed the same way again.
+    Crashed,
+    /// It opened and was closed after it got past the crash.
+    Opened,
+    /// It was closed before it got that far: the same start again.
+    Early,
+    /// It crashed another way: the same start again.
+    Other,
+}
 
 /// The search as the dialog shows it.
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -183,8 +258,8 @@ pub struct CrashSearchView {
     pub aside: Vec<String>,
     /// How many mods the next start goes without.
     pub aside_count: u32,
-    /// The last counted start crashed (`false`: it opened); `None` before the first.
-    pub last_crashed: Option<bool>,
+    /// What the last start said; `None` before the first.
+    pub last: Option<CrashSearchLast>,
     /// How it ended; `None` while it goes on.
     pub outcome: Option<CrashSearchOutcomeView>,
 }
@@ -192,11 +267,12 @@ pub struct CrashSearchView {
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CrashSearchOutcomeView {
-    /// The game opens without this mod and crashes with it.
-    Found { name: String },
+    /// The game opens without this mod and crashes with it. `needing`: the player's mods that
+    /// need it (they go off with it).
+    Found { name: String, needing: Vec<String> },
     /// It crashes without any of the player's own mods too.
     NotInMods,
-    /// The starts did not agree.
+    /// The starts did not agree, or kept crashing another way.
     Unclear,
 }
 
@@ -211,46 +287,61 @@ fn view_of(search: &Search) -> CrashSearchView {
         .map(|unit| unit.name.clone())
         .collect();
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let ended = search.outcome.is_some();
     CrashSearchView {
         starts: search.starts,
-        last_crashed: search.last_crashed,
         left: search.starts_left(),
         total: count(search.units.len()),
         suspects: count(search.suspects.len()),
-        aside_count: if search.outcome.is_some() {
-            0
-        } else {
-            count(aside.len())
-        },
-        aside: if search.outcome.is_some() {
+        aside_count: if ended { 0 } else { count(aside.len()) },
+        aside: if ended {
             Vec::new()
         } else {
             aside.into_iter().take(ASIDE_SHOWN).collect()
         },
+        last: search.last.map(|said| match said {
+            Said::Crashed => CrashSearchLast::Crashed,
+            Said::Opened => CrashSearchLast::Opened,
+            Said::Early => CrashSearchLast::Early,
+            Said::Other => CrashSearchLast::Other,
+        }),
         outcome: search.outcome.map(|outcome| match outcome {
-            Outcome::Found { unit } => CrashSearchOutcomeView::Found {
-                name: search
-                    .units
-                    .get(unit)
-                    .map(|unit| unit.name.clone())
-                    .unwrap_or_default(),
-            },
+            Outcome::Found { .. } => {
+                let mut found = search.found_with_dependents().into_iter();
+                CrashSearchOutcomeView::Found {
+                    name: found
+                        .next()
+                        .map(|unit| unit.name.clone())
+                        .unwrap_or_default(),
+                    needing: found.map(|unit| unit.name.clone()).collect(),
+                }
+            }
             Outcome::NotInMods => CrashSearchOutcomeView::NotInMods,
             Outcome::Unclear => CrashSearchOutcomeView::Unclear,
         }),
     }
 }
 
-fn instance_search_path(state: &AppState, instance_id: &str) -> CmdResult<PathBuf> {
-    let instance_dir = state
+fn instance_dir_of(state: &AppState, instance_id: &str) -> CmdResult<PathBuf> {
+    state
         .instances
         .instance_dir(instance_id)
-        .map_err(CmdError::from)?;
-    Ok(search_path(&instance_dir))
+        .map_err(CmdError::from)
 }
 
-/// Starts "Sorunlu Modu Bul" for the instance's last crash: its first start goes without every
-/// mod of the player's own (they are set aside now). Refused while the instance's game runs.
+fn search_gone() -> CmdError {
+    CmdError::new(
+        "ARAMA-YOK",
+        pick(
+            "Bu arama artık yok. Gerekirse yeniden başlat.",
+            "This search is over. Start it again if you need it.",
+        ),
+        "no crash search for the instance",
+    )
+}
+
+/// Starts "Sorunlu Modu Bul" for the instance's last crash: only its plan, nothing changes in the
+/// player's folders (each start plays in a folder of its own).
 #[tauri::command]
 #[specta::specta]
 pub async fn crash_search_start(
@@ -264,29 +355,26 @@ pub async fn crash_search_start(
         .get(&instance_id)
         .await
         .map_err(CmdError::from)?;
-    let path = instance_search_path(&state, &instance_id)?;
+    let instance_dir = instance_dir_of(&state, &instance_id)?;
+    let path = search_path(&instance_dir);
     let _writing = WRITING.lock().await;
-    // A search left from before ends first (its mods come back).
-    Search::restore(&path, None).await.map_err(CmdError::from)?;
-    let signature = crate::commands::modhealth::last_crash(&app, &instance_id)
-        .map(|diagnosis| signature(&diagnosis))
-        .unwrap_or_default();
-    let (units, mods_dir) = crate::commands::modhealth::search_units(&state, &instance).await?;
-    let Some(mut search) = Search::new(&instance.mc_version, &mods_dir, &signature, units) else {
+    let streak = load_streak(&streak_path(&instance_dir)).await;
+    let shape = crate::commands::modhealth::last_crash(&app, &instance_id)
+        .map(|diagnosis| shape(&diagnosis))
+        .unwrap_or(streak.shape);
+    let (units, _) = crate::commands::modhealth::search_units(&state, &instance).await?;
+    let Some(search) = Search::new(&instance.mc_version, &shape, streak.on_screen_secs, units)
+    else {
         return Err(CmdError::new(
             "ARAMA-MOD-YOK",
-            pl_lang::pick(
+            pick(
                 "Aranacak kendi modun yok.",
                 "You have no mods of your own to look through.",
             ),
-            "no mods of the player's own to set aside",
+            "no mods of the player's own to leave out",
         ));
     };
-    if let Err(error) = search.apply(&path).await {
-        // Whatever was set aside comes back.
-        let _ = Search::restore(&path, None).await;
-        return Err(error.into());
-    }
+    search.save(&path).await.map_err(CmdError::from)?;
     tracing::info!(instance = %instance_id, mods = search.units.len(), "crash search started");
     Ok(view_of(&search))
 }
@@ -298,75 +386,162 @@ pub async fn crash_search_state(
     state: State<'_, AppState>,
     instance_id: String,
 ) -> CmdResult<Option<CrashSearchView>> {
-    let path = instance_search_path(&state, &instance_id)?;
+    let path = search_path(&instance_dir_of(&state, &instance_id)?);
     Ok(Search::load(&path).await.as_ref().map(view_of))
 }
 
-/// Ends the instance's search: every mod it set aside comes back, except the one it found when
-/// `keep_off` (it stays turned off, as the player's own choice).
+/// Ends the instance's search. `keep_off`: the mod it found goes off, with the player's mods that
+/// need it (they cannot run without it); returns their names. Nothing else changes: the starts
+/// played in folders of their own.
 #[tauri::command]
 #[specta::specta]
 pub async fn crash_search_end(
     state: State<'_, AppState>,
     instance_id: String,
     keep_off: bool,
-) -> CmdResult<()> {
+) -> CmdResult<Vec<String>> {
     refuse_while_running(&state, &instance_id)?;
-    let path = instance_search_path(&state, &instance_id)?;
+    let instance_dir = instance_dir_of(&state, &instance_id)?;
+    let path = search_path(&instance_dir);
     let _writing = WRITING.lock().await;
-    let found = Search::load(&path).await.and_then(|search| {
-        search
-            .found()
-            .map(|unit| (search.mods_dir.clone(), unit.file.clone()))
-    });
-    Search::restore(&path, None).await.map_err(CmdError::from)?;
-    if keep_off && let Some((mods_dir, file)) = found {
-        let jar = mods_dir.join(&file);
-        if jar.is_file() {
-            pl_mc::mods::set_enabled(&jar, false)
-                .await
-                .map_err(CmdError::from)?;
+    let search = Search::load(&path).await;
+    let mut turned_off = Vec::new();
+    if keep_off && let Some(search) = &search {
+        let mods = state
+            .instances
+            .game_dir(&instance_id)
+            .map_err(CmdError::from)?
+            .join("mods");
+        for unit in search.found_with_dependents() {
+            let jar = mods.join(&unit.file);
+            if jar.is_file() {
+                pl_mc::mods::set_enabled(&jar, false)
+                    .await
+                    .map_err(CmdError::from)?;
+                turned_off.push(unit.name.clone());
+            }
         }
     }
-    Ok(())
+    Search::remove(&path).await.map_err(CmdError::from)?;
+    remove_start_folder(&instance_dir).await;
+    Ok(turned_off)
 }
 
-/// What one start of a search ended with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Round {
-    /// It crashed again.
-    Crashed,
-    /// It opened and ran past its loading.
-    Opened,
-    /// Neither said anything (closed while it opened, or frozen and closed): the same start again.
-    Nothing,
+/// Before a start's downloads: refused while another game of the instance runs, and without a
+/// search going on.
+pub(crate) async fn check_start(state: &AppState, instance_id: &str) -> CmdResult<()> {
+    if state.games.lock().of_instance(instance_id) {
+        return Err(CmdError::new(
+            "ARAMA-OYUN-ACIK",
+            pick(
+                "Arama denemesi için önce bu kurulumun açık oyununu kapat.",
+                "Close this instance's open game before the search's next try.",
+            ),
+            "another game of the instance runs",
+        ));
+    }
+    let path = search_path(&instance_dir_of(state, instance_id)?);
+    match Search::load(&path).await {
+        Some(search) if search.outcome.is_none() => Ok(()),
+        _ => Err(search_gone()),
+    }
 }
 
-/// A game of the instance ended while a search goes on: its result moves the search on (the next
-/// start's mods are set aside now, or every mod comes back when it ended). True when the instance
-/// has a search: the dialog follows it instead of the crash help.
-pub(crate) async fn search_round(state: &AppState, instance_id: &str, round: Round) -> bool {
-    let Ok(path) = instance_search_path(state, instance_id) else {
+/// The folder a start plays in, made now from the real game folder (`pl_data::search_start`):
+/// the game folder without its worlds, its mods without the ones this start leaves out. A search
+/// whose Minecraft version or mods changed since it began ends here (its plan no longer fits).
+pub(crate) async fn start_folder(
+    state: &AppState,
+    instance: &Instance,
+    game_dir: &Path,
+) -> CmdResult<PathBuf> {
+    let instance_dir = instance_dir_of(state, &instance.id)?;
+    let path = search_path(&instance_dir);
+    let _writing = WRITING.lock().await;
+    let Some(search) = Search::load(&path).await.filter(|s| s.outcome.is_none()) else {
+        return Err(search_gone());
+    };
+    let mods = game_dir.join("mods");
+    let fits = search.minecraft == instance.mc_version
+        && search
+            .units
+            .iter()
+            .all(|unit| mods.join(&unit.file).is_file());
+    if !fits {
+        let _ = Search::remove(&path).await;
+        return Err(CmdError::new(
+            "ARAMA-DEGISTI",
+            pick(
+                "Kurulumun sürümü ya da modları değiştiği için arama bitti. Gerekirse yeniden başlat.",
+                "The search ended because the instance's version or mods changed. Start it again if you need it.",
+            ),
+            "the search's Minecraft version or mods are gone",
+        ));
+    }
+    let folder = start_folder_of(&instance_dir);
+    let left_out = search.left_out();
+    let (from, to) = (game_dir.to_path_buf(), folder.clone());
+    let made = tokio::task::spawn_blocking(move || {
+        pl_data::search_start::make(&from, &to, &left_out)
+    })
+    .await
+    .map_err(CmdError::internal)?
+    .map_err(|error| {
+        CmdError::new(
+            "ARAMA-KLASOR",
+            pick(
+                "Arama denemesinin klasörü hazırlanamadı. Diskte yer olduğundan emin olup tekrar dene.",
+                "The search's try folder couldn't be prepared. Make sure there's room on the disk and try again.",
+            ),
+            error.to_string(),
+        )
+    })?;
+    tracing::info!(
+        instance = %instance.id,
+        mods = made.mods,
+        left_out = made.left_out,
+        linked = made.linked,
+        copied = made.copied,
+        "crash search start folder made"
+    );
+    Ok(folder)
+}
+
+/// A search start ended: what it said moves the search on (`crash`: its crash, analyzed;
+/// `on_screen_secs`: how long its window showed), and its folder goes. True when the instance
+/// has a search (the dialog then follows it instead of the crash help).
+pub(crate) async fn start_ended(
+    state: &AppState,
+    instance_id: &str,
+    crash: Option<&CrashDiagnosis>,
+    on_screen_secs: Option<u64>,
+) -> bool {
+    let Ok(instance_dir) = instance_dir_of(state, instance_id) else {
         return false;
     };
+    let path = search_path(&instance_dir);
     let _writing = WRITING.lock().await;
+    remove_start_folder(&instance_dir).await;
     let Some(mut search) = Search::load(&path).await else {
         return false;
     };
-    if search.outcome.is_some() {
-        // It ended and waits for the player's answer: a game of theirs meanwhile is theirs.
-        return false;
-    }
-    match round {
-        Round::Crashed => search.record(true),
-        Round::Opened => search.record(false),
-        Round::Nothing => return true,
-    }
-    if let Err(error) = search.apply(&path).await {
-        tracing::warn!(%error, "the crash search could not set the next start's mods");
+    let said = match crash {
+        // A freeze closed, or Java misreading a path: nothing about the mods.
+        Some(crash) if crash.kind == CrashKind::NotResponding || crash.trace.path_letters => {
+            Said::Early
+        }
+        Some(crash) if search.same_crash(&shape(crash)) => Said::Crashed,
+        Some(_) => Said::Other,
+        None if on_screen_secs.is_some_and(|secs| secs >= search.open_after_secs()) => Said::Opened,
+        None => Said::Early,
+    };
+    search.record(said);
+    if let Err(error) = search.save(&path).await {
+        tracing::warn!(%error, "the crash search's state was not saved");
     }
     tracing::info!(
         instance = %instance_id,
+        ?said,
         starts = search.starts,
         suspects = search.suspects.len(),
         ended = search.outcome.is_some(),
@@ -375,28 +550,35 @@ pub(crate) async fn search_round(state: &AppState, instance_id: &str, round: Rou
     true
 }
 
-/// When the launcher starts: a search a launcher left halfway is undone (its mods come back).
-pub(crate) fn restore_left_searches(app: &AppHandle) {
+async fn remove_start_folder(instance_dir: &Path) {
+    let folder = start_folder_of(instance_dir);
+    if let Err(error) = tokio::task::spawn_blocking(move || pl_data::search_start::remove(&folder))
+        .await
+        .unwrap_or(Ok(()))
+    {
+        tracing::warn!(%error, "a crash search start's folder was not deleted");
+    }
+}
+
+/// When the launcher starts: a start folder a launcher left behind goes (a search's plan stays;
+/// nothing of the player's was changed).
+pub(crate) fn remove_left_folders(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
         let Ok(instances) = state.instances.list().await else {
             return;
         };
-        for instance in instances {
-            let Ok(path) = instance_search_path(&state, &instance.id) else {
-                continue;
-            };
-            if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
-                continue;
-            }
-            let _writing = WRITING.lock().await;
-            match Search::restore(&path, None).await {
-                Ok(Some(_)) => {
-                    tracing::info!(instance = %instance.id, "a crash search left halfway was undone")
-                }
-                Ok(None) => {}
-                Err(error) => tracing::warn!(%error, "a crash search left halfway was not undone"),
+        let folders: HashSet<PathBuf> = instances
+            .iter()
+            .filter_map(|instance| state.instances.instance_dir(&instance.id).ok())
+            .map(|dir| start_folder_of(&dir))
+            .collect();
+        for folder in folders {
+            if tokio::fs::try_exists(&folder).await.unwrap_or(false)
+                && let Some(dir) = folder.parent().and_then(Path::parent)
+            {
+                remove_start_folder(dir).await;
             }
         }
     });

@@ -797,6 +797,7 @@ export const tauriApi: LauncherApi = {
           verifyFiles: prefs.verifyOnLaunch ?? false,
           ignoreModIssues: options?.ignoreModIssues ?? false,
           quickPlay: options?.quickPlay ?? null,
+          crashSearch: options?.crashSearch ?? false,
           java: options?.java ?? null,
           copyScreenshots: prefs.copyScreenshots ?? false,
           overlay: prefs.inGameOverlay ?? true,
