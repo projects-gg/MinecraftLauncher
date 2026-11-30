@@ -32,7 +32,7 @@ import {
 } from "@/features/accounts/use-own-launch";
 import { RoutePicker } from "@/features/autojoin/route-picker";
 import { useRoute } from "@/features/autojoin/use-route";
-import { launchErrorAction, WORLD_OPEN } from "@/features/disk/launch-error";
+import { droppedAgain, launchErrorAction, WORLD_OPEN } from "@/features/disk/launch-error";
 import { showRoomToast } from "@/features/disk/room-toast";
 import { useFastPackSync } from "@/features/fastpack/use-fast-pack-sync";
 import { helpsWithLaunchError, helpToastLine } from "@/features/help/launch";
@@ -782,9 +782,15 @@ export function CommandBar() {
   }, [launchKind, gameCount, queryClient]);
 
   const selectedLaunchId = selected?.id;
+  // When the last connection-dropped error was told (NET-HEAL).
+  const lastDrop = useRef<number | null>(null);
   useEffect(() => {
     if (phase.kind !== "error") return;
     const action = launchErrorAction(phase.code);
+    // The connection dropped again soon after the last time: "Devam Et" would fail the same way (a
+    // server that is filtered, a line that keeps breaking), so the troubleshooter is offered.
+    const dropAgain = action === "continue" && droppedAgain(Date.now(), lastDrop.current);
+    if (action === "continue") lastDrop.current = Date.now();
     if (phase.code === WORLD_OPEN) {
       // The world is open in the player's other game (PLAY-AGAIN): nothing to copy or to fix.
       toast(phase.message, { id: "launch-world-open" });
@@ -832,7 +838,7 @@ export function CommandBar() {
       // The toast offers what helps on this computer (DISK-ROOM): the cleanup, moving the data
       // folder to a disk with room, or Windows' storage settings; OYNA tries again after.
       void showRoomToast(phase.message, phase.details, "launch-disk");
-    } else if (action === "continue") {
+    } else if (action === "continue" && !dropAgain) {
       // The connection dropped on the way while the internet was there (NET-HEAL): what came is
       // kept, so the button starts the same launch again and it goes on from there. The line
       // drops its closing "Tekrar dene.": the button says it.
@@ -888,9 +894,10 @@ export function CommandBar() {
               }
             : undefined,
       });
-    } else if (helpsWithLaunchError(phase.code)) {
+    } else if (helpsWithLaunchError(phase.code) || dropAgain) {
       // "Sorunu bul" (HELP1): the troubleshooter checks at once, so its answers are there when the
-      // player taps; its panel keeps this error's details for "Ayrıntıları kopyala".
+      // player taps; its panel keeps this error's details for "Ayrıntıları kopyala". A connection
+      // that dropped again soon comes here too (NET-HEAL).
       useHelp.getState().launchFailed(launchId ?? selectedLaunchId ?? null, {
         code: phase.code,
         message: phase.message,
