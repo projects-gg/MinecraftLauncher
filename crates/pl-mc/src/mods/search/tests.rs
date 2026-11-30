@@ -47,23 +47,19 @@ fn units_are_the_players_own_jars_libraries_first() {
     assert_eq!(found[0].name, "beta");
 }
 
-/// Plays a search to its end with one culprit: a start crashes while the culprit is on.
+/// Plays a search to its end with one culprit: a start crashes the same way while it is in.
 fn play(search: &mut Search, culprit: usize) {
     while search.outcome.is_none() {
         let crashed = !search.test.contains(&culprit);
-        search.record(crashed);
+        search.record(if crashed { Said::Crashed } else { Said::Opened });
         assert!(search.starts <= search.max_starts(), "{search:?}");
     }
 }
 
+const SHAPE: &str = "modError|java/RuntimeException|Rendering overlay";
+
 fn search_of(units: Vec<Unit>) -> Search {
-    Search::new(
-        "26.3",
-        Path::new("mods"),
-        "modError|java/RuntimeException/none",
-        units,
-    )
-    .unwrap()
+    Search::new("26.3", SHAPE, 34, units).unwrap()
 }
 
 fn plain(count: usize) -> Vec<Unit> {
@@ -99,18 +95,18 @@ fn halving_finds_the_one_mod_behind_the_crash() {
 fn a_crash_without_any_of_them_is_not_in_them() {
     let mut search = search_of(plain(6));
     assert_eq!(
-        search.test.len(),
+        search.left_out().len(),
         6,
         "the first start goes without all of them"
     );
     assert!(search.starts_left() >= 3);
-    search.record(true);
+    search.record(Said::Crashed);
     assert_eq!(search.outcome, Some(Outcome::NotInMods));
-    assert!(search.wanted_off().is_empty());
+    assert!(search.left_out().is_empty());
 }
 
 #[test]
-fn a_library_goes_aside_with_the_mods_that_need_it() {
+fn a_library_goes_with_the_mods_that_need_it() {
     let units = vec![
         Unit {
             file: "lib.jar".into(),
@@ -141,11 +137,20 @@ fn a_library_goes_aside_with_the_mods_that_need_it() {
         play(&mut search, culprit);
         assert_eq!(search.outcome, Some(Outcome::Found { unit: culprit }));
     }
+    // A library found goes off with the mods that cannot run without it, itself first.
+    let mut search = search_of(units);
+    play(&mut search, 0);
+    let names: Vec<&str> = search
+        .found_with_dependents()
+        .iter()
+        .map(|unit| unit.name.as_str())
+        .collect();
+    assert_eq!(names, ["Lib", "A", "C"]);
 }
 
 #[test]
 fn suspects_that_cannot_be_split_end_unclear() {
-    // Two mods that need each other go aside together: no start tells them apart.
+    // Two mods that need each other go out together: no start tells them apart.
     let units = vec![
         Unit {
             file: "a.jar".into(),
@@ -159,77 +164,57 @@ fn suspects_that_cannot_be_split_end_unclear() {
         },
     ];
     let mut search = search_of(units);
-    search.record(false);
+    search.record(Said::Opened);
     assert_eq!(search.outcome, Some(Outcome::Unclear));
-    assert!(search.wanted_off().is_empty(), "everything comes back");
-    // A search that already ended counts nothing more.
-    search.record(true);
+    assert!(search.left_out().is_empty());
+    // A search that ended counts nothing more.
+    search.record(Said::Crashed);
     assert_eq!(search.starts, 1);
 }
 
-#[tokio::test]
-async fn files_are_set_aside_and_come_back() {
-    let dir = tempfile::tempdir().unwrap();
-    let mods = dir.path().join("mods");
-    tokio::fs::create_dir_all(&mods).await.unwrap();
-    for file in ["m0.jar", "m1.jar", "m2.jar", "m3.jar"] {
-        tokio::fs::write(mods.join(file), b"jar").await.unwrap();
-    }
-    // The player's own disabled jar is no business of the search.
-    tokio::fs::write(mods.join("old.jar.disabled"), b"jar")
-        .await
-        .unwrap();
-    let path = search_path(dir.path());
-    let mut search = Search::new(
-        "26.3",
-        &mods,
-        "modError|java/RuntimeException/none",
-        plain(4),
-    )
-    .unwrap();
-    search.apply(&path).await.unwrap();
-    for file in ["m0.jar", "m1.jar", "m2.jar", "m3.jar"] {
-        assert!(mods.join(format!("{file}.disabled")).is_file(), "{file}");
-    }
-    assert_eq!(Search::load(&path).await.unwrap().off.len(), 4);
-    // It opened without them: the next start sets aside the second half only.
-    search.record(false);
-    search.apply(&path).await.unwrap();
-    assert!(mods.join("m0.jar").is_file());
-    assert!(mods.join("m1.jar").is_file());
-    assert!(mods.join("m2.jar.disabled").is_file());
-    assert!(mods.join("m3.jar.disabled").is_file());
-    // The player keeps one off; everything else comes back and the state file goes.
-    let ended = Search::restore(&path, Some("m3.jar"))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(ended.off.len(), 2);
-    assert!(mods.join("m2.jar").is_file());
-    assert!(mods.join("m3.jar.disabled").is_file());
-    assert!(mods.join("old.jar.disabled").is_file());
-    assert!(!path.exists());
-    assert!(Search::restore(&path, None).await.unwrap().is_none());
+#[test]
+fn a_start_that_says_nothing_is_played_again() {
+    let mut search = search_of(plain(4));
+    let first = search.left_out();
+    search.record(Said::Early);
+    assert_eq!(search.starts, 0);
+    assert_eq!(search.left_out(), first);
+    assert_eq!(search.last, Some(Said::Early));
+    // Another crash once is played again; twice in a row ends it (the starts no longer test it).
+    search.record(Said::Other);
+    assert!(search.outcome.is_none());
+    assert_eq!(search.left_out(), first);
+    search.record(Said::Opened);
+    assert_eq!(search.other_crashes, 0, "a start that counted forgets them");
+    search.record(Said::Other);
+    search.record(Said::Other);
+    assert_eq!(search.outcome, Some(Outcome::Unclear));
+}
+
+#[test]
+fn a_start_opens_once_it_stays_past_the_crash() {
+    let search = search_of(plain(3));
+    assert!(search.same_crash(SHAPE));
+    assert!(!search.same_crash("outOfMemory|java/OutOfMemoryError|Rendering overlay"));
+    assert_eq!(search.open_after_secs(), 49);
+    let before_window = Search::new("26.3", SHAPE, 0, plain(3)).unwrap();
+    assert_eq!(before_window.open_after_secs(), 20);
 }
 
 #[tokio::test]
-async fn a_file_the_player_moved_meanwhile_is_left_alone() {
+async fn the_state_file_round_trips_and_an_older_one_is_ignored() {
     let dir = tempfile::tempdir().unwrap();
-    let mods = dir.path().join("mods");
-    tokio::fs::create_dir_all(&mods).await.unwrap();
-    tokio::fs::write(mods.join("m0.jar"), b"jar").await.unwrap();
-    tokio::fs::write(mods.join("m1.jar"), b"jar").await.unwrap();
     let path = search_path(dir.path());
-    let mut search = Search::new("26.3", &mods, "sig", plain(2)).unwrap();
-    search.apply(&path).await.unwrap();
-    // The player put m0 back by hand and deleted m1's disabled copy.
-    tokio::fs::rename(mods.join("m0.jar.disabled"), mods.join("m0.jar"))
+    let mut search = search_of(plain(5));
+    search.record(Said::Opened);
+    search.save(&path).await.unwrap();
+    assert_eq!(Search::load(&path).await, Some(search));
+    // CRASH-HEAL's first state files renamed jars: their plan does not fit; nothing reads them.
+    tokio::fs::write(&path, br#"{"schema":1,"minecraft":"26.3"}"#)
         .await
         .unwrap();
-    tokio::fs::remove_file(mods.join("m1.jar.disabled"))
-        .await
-        .unwrap();
-    Search::restore(&path, None).await.unwrap();
-    assert!(mods.join("m0.jar").is_file());
-    assert!(!mods.join("m1.jar").exists());
+    assert!(Search::load(&path).await.is_none());
+    Search::remove(&path).await.unwrap();
+    assert!(!path.exists());
+    Search::remove(&path).await.unwrap();
 }

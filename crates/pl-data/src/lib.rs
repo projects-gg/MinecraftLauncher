@@ -36,6 +36,7 @@ pub mod relocate;
 pub mod reset;
 pub mod restart;
 pub mod room;
+pub mod search_start;
 pub mod troubleshoot;
 pub mod usage;
 
