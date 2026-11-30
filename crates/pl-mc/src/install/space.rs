@@ -81,6 +81,17 @@ pub struct Shortfall {
     pub missing: u64,
 }
 
+impl Shortfall {
+    /// The details a launch's room check writes for `DISK-DOLU`: the figures only, no path. The
+    /// toast reads them back to weigh what helps (DISK-ROOM, `pl_data::room::room_in_details`).
+    pub fn launch_details(&self) -> String {
+        format!(
+            "not enough room: {} bytes needed for {} bytes to download, {} bytes free",
+            self.needed, self.missing, self.free
+        )
+    }
+}
+
 /// The first disk that cannot hold its part: the shared game files (versions, libraries, assets,
 /// Java) and the instance's own folder (the pack's files). Both live in the data folder unless a
 /// link sends the instance elsewhere, so the same free space read at both is taken for one disk

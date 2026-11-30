@@ -2,6 +2,8 @@
 // `localStorage["pl.mock.pickFolder"]` overrides the folder the picker returns (screenshots):
 // a name with "Dolu" fails like a full folder, "Küçük" lacks space.
 // `localStorage["pl.mock.unreachable"]` pretends a moved folder on that path is missing.
+// `?roomAdvice=` (or `localStorage["pl.mock.roomAdvice"]`) picks what a full disk's toast offers
+// (DISK-ROOM, with `?disk=low|full`): `move`, `freeUp`, `freeUpCleanup`, `freeUpUnknown`; else the cleanup.
 // `localStorage["pl.mock.resetBlocked"] = "game"` refuses "Launcher'ı sıfırla" as an open game does
 // (running AFK accounts the dialog shows itself, before any typing; `?afk=none` has none).
 import type { DataApi, DataOverview, MoveProgress } from "./data-types";
@@ -31,6 +33,19 @@ const moveCancelled = () =>
       "Move cancelled. Your data is still in its old place.",
     ),
   );
+
+/** The preview's pick for a full disk's toast (DISK-ROOM). */
+function roomAdviceFlag(): string {
+  try {
+    return (
+      new URLSearchParams(window.location.search).get("roomAdvice") ??
+      localStorage.getItem("pl.mock.roomAdvice") ??
+      ""
+    );
+  } catch {
+    return "";
+  }
+}
 
 export function createMockData(): DataApi {
   const state: DataOverview = {
@@ -89,6 +104,27 @@ export function createMockData(): DataApi {
       // Screenshots of YOL-HARF's "Veri Klasörünü Taşı": set the place it offers.
       return localStorage.getItem("pl.mock.moveSuggestion");
     },
+    async roomAdvice() {
+      await delay(260);
+      switch (roomAdviceFlag()) {
+        case "move":
+          return {
+            kind: "move",
+            target: "D:\\ProjectsLauncher",
+            drive: "D:",
+            freeBytes: 412.6 * GB,
+          };
+        case "freeUp":
+          return { kind: "freeUp", shortBytes: 900 * MB, cleanup: false, storageSettings: true };
+        case "freeUpCleanup":
+          return { kind: "freeUp", shortBytes: 900 * MB, cleanup: true, storageSettings: true };
+        case "freeUpUnknown":
+          return { kind: "freeUp", cleanup: false, storageSettings: true };
+        default:
+          return { kind: "cleanup" };
+      }
+    },
+    async openStorageSettings() {},
     async move(_picked, onProgress) {
       cancelled = false;
       const totalBytes = Math.round(6.8 * GB);
