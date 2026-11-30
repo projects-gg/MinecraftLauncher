@@ -222,7 +222,40 @@ export interface ModHealthApi {
   undoRollback(instanceId: string, modId: string, jobId: string): Promise<void>;
   /** Opens what explains the instance's last crash: its report, the JVM's log or the game's log. */
   openCrashFile(instanceId: string): Promise<void>;
+  /**
+   * "Sorunlu Modu Bul" (CRASH-HEAL): starts the search for the instance's last crash; its first
+   * start goes without every mod of the player's own (set aside now).
+   */
+  searchStart(instanceId: string): Promise<CrashSearch>;
+  /** The instance's search, if one goes on or ended waiting for the player's answer. */
+  searchState(instanceId: string): Promise<CrashSearch | null>;
+  /** Ends the search: every mod comes back, the one it found stays off with `keepOff`. */
+  searchEnd(instanceId: string, keepOff: boolean): Promise<void>;
 }
+
+/** "Sorunlu Modu Bul" as the dialog shows it (CRASH-HEAL). */
+export interface CrashSearch {
+  /** Starts whose result counted. */
+  starts: number;
+  /** Starts still to come, about. */
+  left: number;
+  /** The player's own mods it looks through. */
+  total: number;
+  /** Mods that may still be the one. */
+  suspects: number;
+  /** A few of the mods the next start goes without, and how many there are. */
+  aside: string[];
+  asideCount: number;
+  /** The last counted start crashed (`false`: it opened); `null` before the first. */
+  lastCrashed: boolean | null;
+  /** How it ended; `null` while it goes on. */
+  outcome: CrashSearchOutcome | null;
+}
+
+export type CrashSearchOutcome =
+  | { kind: "found"; name: string }
+  | { kind: "notInMods" }
+  | { kind: "unclear" };
 
 // --- crashes -----------------------------------------------------------------------------------
 

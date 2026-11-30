@@ -94,4 +94,9 @@ export const tauriModHealth: ModHealthApi = {
   async openCrashFile(instanceId) {
     await ok(commands.crashOpenFile(instanceId));
   },
+  searchStart: (instanceId) => ok(commands.crashSearchStart(instanceId)),
+  searchState: (instanceId) => ok(commands.crashSearchState(instanceId)),
+  async searchEnd(instanceId, keepOff) {
+    await ok(commands.crashSearchEnd(instanceId, keepOff));
+  },
 };

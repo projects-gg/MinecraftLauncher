@@ -205,6 +205,54 @@ async fn sources_for(
     (origins, titles, pack_state)
 }
 
+/// The instance's last crash, attributed to its mods (CRASH-HEAL: the search looks for it).
+pub(crate) fn last_crash(app: &AppHandle, instance_id: &str) -> Option<CrashDiagnosis> {
+    health(app).crashes.lock().get(instance_id).cloned()
+}
+
+/// The mods "Sorunlu Modu Bul" may set aside (`pl_mc::mods::search::units`), by the names players
+/// know them by, and the mods folder of the active set. The launcher's own overlay jar is never
+/// one of them.
+pub(crate) async fn search_units(
+    state: &AppState,
+    instance: &Instance,
+) -> CmdResult<(Vec<pl_mc::mods::search::Unit>, PathBuf)> {
+    let game_dir = state
+        .instances
+        .game_dir(&instance.id)
+        .map_err(CmdError::from)?;
+    let instance_dir = state
+        .instances
+        .instance_dir(&instance.id)
+        .map_err(CmdError::from)?;
+    let mods_dir = game_dir.join("mods");
+    let snapshot = scan(mods_dir.clone()).await;
+    let (origins, titles, _) =
+        sources_for(state, instance, &instance_dir, &game_dir, &snapshot).await;
+    Ok((
+        search_units_of(&snapshot, &origins, &titles, &game_dir),
+        mods_dir,
+    ))
+}
+
+fn search_units_of(
+    snapshot: &ModSnapshot,
+    origins: &FileOrigins,
+    titles: &Titles,
+    game_dir: &Path,
+) -> Vec<pl_mc::mods::search::Unit> {
+    let owned = crate::overlay::owned_files(game_dir);
+    let mut units = pl_mc::mods::search::units(snapshot, origins, &|file| {
+        pl_overlay::install::is_owned(&owned, file)
+    });
+    for unit in &mut units {
+        if let Some(title) = titles.of(&unit.file) {
+            unit.name = title.to_owned();
+        }
+    }
+    units
+}
+
 pub(crate) async fn scan(mods_dir: PathBuf) -> ModSnapshot {
     tokio::task::spawn_blocking(move || ModScanner::shared().scan_dir(&mods_dir))
         .await
@@ -1367,11 +1415,14 @@ pub struct CrashSuspectView {
     pub strong: bool,
 }
 
-/// Reasons strong enough to offer "Bu modu kapat" for the mod.
+/// Reasons strong enough to offer "Bu modu kapat" for the mod. A mod that needs one that is not
+/// installed goes off too (CRASH-HEAL: when "Onar" cannot fetch what it needs, the game still opens
+/// without it).
 fn turn_off_reason(reason: SuspectReason) -> bool {
     matches!(
         reason,
-        SuspectReason::MixinFailed
+        SuspectReason::RequiresMissing
+            | SuspectReason::MixinFailed
             | SuspectReason::LoadingFailed
             | SuspectReason::NamedInReport
             | SuspectReason::Incompatible
@@ -1457,6 +1508,8 @@ pub(crate) async fn crash_view(
     let mut reinstall = false;
     let mut suspects = Vec::new();
     let mut rollback = crate::commands::rollback::CrashOffer::default();
+    // CRASH-HEAL: the player's own mods a search could look through.
+    let mut own_mods = 0usize;
     let modded = instance.loader.kind != LoaderKind::Vanilla;
     // Graphics drivers, memory, JVM options and security software: no mod actions, and no
     // suspects to find (the analyzer names none), so the mods folder is not read and a JVM
@@ -1542,6 +1595,17 @@ pub(crate) async fn crash_view(
         {
             turn_off = Some(TurnOffView { file, name });
         }
+        if crate::commands::crash_heal::on()
+            && let Ok(game_dir) = state.instances.game_dir(&instance.id)
+        {
+            own_mods = search_units_of(
+                &checked.snapshot,
+                &checked.origins,
+                &checked.titles,
+                &game_dir,
+            )
+            .len();
+        }
         let has_jars = !checked.snapshot.jars.is_empty();
         reinstall = has_jars
             && (mod_crash(diagnosis.kind)
@@ -1555,6 +1619,15 @@ pub(crate) async fn crash_view(
             .insert(instance.id.clone(), diagnosis.clone());
     }
     let memory = memory_advice(&diagnosis, instance);
+    // CRASH-HEAL: how many times in a row it happened, whether it is mostly a one-off, and from
+    // the second time a mod crash no specific fix answers offers "Sorunlu Modu Bul".
+    let repeated = crate::commands::crash_heal::repeated(state, instance).await;
+    let transient = crate::commands::crash_heal::transient(&diagnosis, repeated);
+    let search = crate::commands::crash_heal::on()
+        && repeated >= 2
+        && own_mods > 0
+        && crate::commands::crash_heal::searchable(diagnosis.kind)
+        && rollback.offer.is_none();
     // The file that explains the crash: its report, the JVM's log or the game's own log of the run.
     let open_file = state
         .instances
@@ -1605,6 +1678,9 @@ pub(crate) async fn crash_view(
         rollback: rollback.offer.map(Box::new),
         rollback_note: rollback.note.map(Box::new),
         open_file,
+        repeated,
+        transient,
+        search,
     }
 }
 

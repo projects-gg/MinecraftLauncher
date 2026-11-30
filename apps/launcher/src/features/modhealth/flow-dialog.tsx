@@ -9,6 +9,7 @@ import {
   FolderSimple,
   Info,
   Lifebuoy,
+  MagnifyingGlass,
   Package,
   SlidersHorizontal,
   Trash,
@@ -51,6 +52,7 @@ import { Checklist, type ChecklistRow } from "./checklist";
 import { type FlowStep, retryOptions, useModFlow } from "./flow";
 import { IssueList } from "./issue-list";
 import { useKeysStep } from "./key-clash";
+import { useSearchStep } from "./search-step";
 import {
   crashHint,
   crashTitle,
@@ -300,6 +302,16 @@ export function ModFlowDialog() {
   };
   // The pack's mod keys clash (KEYS2): asked before the launch, in this dialog.
   const keys = useKeysStep({ step, instanceId, session: flow.session, playNow: () => playNow() });
+  // "Sorunlu Modu Bul" (CRASH-HEAL): each of its starts goes past the mod check (the search wants
+  // the start's own result).
+  const searchStep = useSearchStep({
+    step,
+    instanceId,
+    playNow: () => playNow(true),
+    close,
+    back,
+    reinstall: () => go({ kind: "reinstall" }),
+  });
 
   let title: ReactNode = "";
   let titleKey = "none";
@@ -440,8 +452,14 @@ export function ModFlowDialog() {
           ) : null}
         </AnimatePresence>
         <p className="text-[14.5px] leading-relaxed text-bone-100">
-          {crashHint(t, kind, crash.hint)}
+          {crash.transient ? t("crashHeal.transient") : crashHint(t, kind, crash.hint)}
           {memoryLine ? <span className="mt-1 block text-ash-300">{memoryLine}</span> : null}
+          {/* CRASH-HEAL: the same crash again, said once (the search block says it too). */}
+          {(crash.repeated ?? 1) >= 2 && !crash.search ? (
+            <span className="mt-1 block text-ash-300">
+              {t("crashHeal.repeated", { count: crash.repeated })}
+            </span>
+          ) : null}
         </p>
         {strong.length > 0 ? (
           <section>
@@ -551,11 +569,58 @@ export function ModFlowDialog() {
             </motion.div>
           ) : null}
         </AnimatePresence>
+        {/* CRASH-HEAL: the same mod crash again and nothing names its mod: "Sorunlu Modu Bul".
+            Its button sits here only beside a more specific fix in the footer. */}
+        <AnimatePresence initial={false}>
+          {crash.search && instanceId && !rolledBack && !turnedOff ? (
+            <motion.div
+              key="search"
+              {...rise(prefs.reduce, 4, 0.24)}
+              className="flex items-start gap-3 rounded-[var(--radius-panel)] bg-gold-500/[0.07] py-2.5 pr-2.5 pl-3.5 ring-1 ring-gold-400/15"
+            >
+              <MagnifyingGlass size={18} className="mt-[2px] shrink-0 text-gold-300" aria-hidden />
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-[13.5px] font-medium text-bone-50">
+                  {t("crashHeal.repeated", { count: crash.repeated ?? 2 })}
+                </p>
+                <p className="text-[13px] leading-relaxed text-ash-300">
+                  {t("crashHeal.searchLead")}
+                </p>
+              </div>
+              {crash.turnOff ||
+              crash.repairable ||
+              rollback ||
+              crash.resetJvmArgs ||
+              crash.memory ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="shrink-0 self-center"
+                  disabled={busy !== null}
+                  onClick={() => go({ kind: "search", fresh: true })}
+                >
+                  {t("crashHeal.searchAction")}
+                </Button>
+              ) : null}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
       </div>
     );
     const settings = kind && settingsKinds.has(kind) && !crash.repairable;
     // "Kur ve oyna" for a Java crash of an instance on a custom Java (J1).
     const javaFix = Boolean(settings && customJava && !crash.turnOff);
+    // CRASH-HEAL: with nothing more specific to offer, "Sorunlu Modu Bul" is the footer's action.
+    const searchInFooter = Boolean(
+      crash.search &&
+        !crash.turnOff &&
+        !crash.repairable &&
+        !rollback &&
+        !crash.resetJvmArgs &&
+        !crash.memory &&
+        !javaFix,
+    );
+    const openSearch = () => go({ kind: "search", fresh: true });
     footer = (
       <div className="flex w-full items-center gap-1.5">
         {/* What explains this crash (its report, the JVM's log, else the game's own log of the
@@ -701,10 +766,22 @@ export function ModFlowDialog() {
                       ? t("modHealth.crash.increase")
                       : t("modHealth.crash.decrease")}
                   </Button>
-                ) : !crash.turnOff && !javaFix ? (
-                  <Button variant="primary" onClick={close}>
-                    {t("modHealth.crash.ok")}
+                ) : searchInFooter ? (
+                  <Button variant="primary" disabled={busy !== null} onClick={openSearch}>
+                    {t("crashHeal.searchAction")}
                   </Button>
+                ) : !crash.turnOff && !javaFix ? (
+                  <>
+                    {/* CRASH-HEAL: not a dead end: playing again is the next step. */}
+                    {crash.reinstall && !rollback ? null : (
+                      <Button variant="ghost" onClick={close}>
+                        {t("crashHeal.close")}
+                      </Button>
+                    )}
+                    <Button variant="primary" onClick={() => playNow()}>
+                      {t("crashHeal.playAgain")}
+                    </Button>
+                  </>
                 ) : null}
                 {javaFix && instanceId ? (
                   <Button
@@ -797,6 +874,9 @@ export function ModFlowDialog() {
     );
   } else if (keys) {
     ({ titleKey, title, body, footer } = keys);
+  } else if (searchStep) {
+    ({ titleKey, title, body, footer } = searchStep);
+    dismissible = searchStep.dismissible;
   } else if (step?.kind === "repair") {
     const result = repair.result;
     const steps: RepairStep[] = result?.steps ?? repair.progress?.steps ?? [];

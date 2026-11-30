@@ -18,7 +18,12 @@ export type FlowStep =
   /** The pack's mod keys clash in an older options.txt: asked before the launch (KEYS2). */
   | { kind: "keys"; check: ModCheck }
   | { kind: "repair"; scope: RepairScope }
-  | { kind: "reinstall" };
+  | { kind: "reinstall" }
+  /**
+   * "Sorunlu Modu Bul" (CRASH-HEAL): what it does before it starts, then each start's mods and how
+   * it ended. `fresh`: opened from a crash, so an ended search is not shown again.
+   */
+  | { kind: "search"; fresh?: boolean };
 
 interface ModFlowState {
   instanceId: string | null;

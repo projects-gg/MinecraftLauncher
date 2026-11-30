@@ -375,7 +375,15 @@ export type LaunchEvent =
       rollbackNote?: RollbackNote | null;
       /** What the file button opens: the crash report, the JVM's log or the game's own log. */
       openFile?: CrashFileKind | null;
+      /** CRASH-HEAL: how many times in a row this crash happened (1 for a first one). */
+      repeated?: number;
+      /** A native crash while the game loaded that is mostly a one-off: "Tekrar Oyna" first. */
+      transient?: boolean;
+      /** "Sorunlu Modu Bul" is offered. */
+      search?: boolean;
     }
+  /** CRASH-HEAL: a start of "Sorunlu Modu Bul" ended: the dialog shows the search's next step. */
+  | { type: "crashSearch"; instanceId: string }
   | { type: "error"; message: string; details: string }
   /** `cancelLaunch` stopped the launch before the game started (not an error). */
   | { type: "cancelled" }

@@ -645,8 +645,9 @@ static INVALID_MOD_FILE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"File (\S[^\n]*?\.jar) is (?:not a valid mod file|not a jar file)")
         .expect("valid regex")
 });
+/// The block form of "Suspected Mods": indented entries, which Forge separates with blank lines.
 static SUSPECTED_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^[ \t]*Suspected Mods?:[ \t]*\n((?:[ \t]+[^\n]*(?:\n|$))*)")
+    Regex::new(r"(?m)^[ \t]*Suspected Mods?:[ \t]*\n((?:[ \t]+[^\n]*(?:\n|$)|[ \t]*\n)*)")
         .expect("valid regex")
 });
 static SUSPECTED_LINE: LazyLock<Regex> = LazyLock::new(|| {
@@ -668,6 +669,10 @@ static FML_FRAME: LazyLock<Regex> = LazyLock::new(|| {
 static MIXIN_HANDLER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\$[a-z]{3}\d{3}\$([a-z][a-z0-9_\-]{1,63})\$").expect("valid regex")
 });
+
+/// Mods that only handle crashes (they catch the game's and write the report): a report names them
+/// as suspects, their frames sit in every stack (CRASH-HEAL).
+const CRASH_HELPERS: [&str; 2] = ["notenoughcrashes", "crash_assistant"];
 
 /// Ids of the game, Java and the loaders: never suspects.
 const PLATFORM_IDS: [&str; 12] = [
@@ -953,7 +958,12 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     // The game wrote its crash report while it was on screen, and the report's own stack names
     // mods (their mixins, their classes at its top): a mod failed in game (TELEM-FIX). Only the
     // report counts: the output's earlier stacks are of errors the game lived through.
+    // On the loading screen ("Rendering overlay": the mods' resources and their loading work) the
+    // game had not started yet: a mod stopped it from starting (CRASH-HEAL).
     let (kind, mut suspects) = match in_game_mod_suspects(kind, input).filter(|_| !path_letters) {
+        Some(found) if report.is_some_and(on_loading_screen) && !entered_world(input.output) => {
+            (CrashKind::ModError, found)
+        }
         Some(found) => (CrashKind::ModCrash, found),
         None => (kind, suspects),
     };
@@ -1016,6 +1026,24 @@ fn in_game_mod_suspects(kind: CrashKind, input: &CrashInput<'_>) -> Option<Vec<C
     // The loader's and the report's own words, else the mods of the report's stack.
     let found = collect_suspects(report, CrashKind::Unknown);
     (!found.is_empty()).then_some(found)
+}
+
+/// The game's crash report was written on its loading screen (its description is "Rendering
+/// overlay"): the mods' resources and loading work were running.
+fn on_loading_screen(report: &str) -> bool {
+    report
+        .lines()
+        .any(|line| line.trim_end() == "Description: Rendering overlay")
+}
+
+/// The run's output shows the game in a world (single player or a server): a loading screen
+/// after that is a resource reload while playing (a server's resource pack), not the start.
+fn entered_world(output: &str) -> bool {
+    output.lines().any(|line| {
+        (line.contains("]: Loaded ") && line.contains(" advancements"))
+            || line.contains("]: Connecting to ")
+            || line.contains("[CHAT]")
+    })
 }
 
 /// The JVM did not start because of one of the player's own JVM arguments: the option it
@@ -1571,6 +1599,19 @@ impl Suspects {
         if platform(&suspect.mod_id) {
             return;
         }
+        let helper = suspect.mod_id.as_deref().is_some_and(|id| {
+            CRASH_HELPERS
+                .iter()
+                .any(|helper| helper.eq_ignore_ascii_case(id))
+        });
+        if helper
+            && matches!(
+                suspect.reason,
+                SuspectReason::NamedInReport | SuspectReason::InStackTrace
+            )
+        {
+            return;
+        }
         match self
             .0
             .iter_mut()
@@ -1621,6 +1662,9 @@ fn collect_suspects(text: &str, kind: CrashKind) -> Vec<CrashSuspect> {
         mixin_failures(&text, &mut found);
     }
     let knock_on = loading_failures(&text, &mut found);
+    if matches!(kind, CrashKind::ModError | CrashKind::Unknown) {
+        deferred_failures(&text, &mut found);
+    }
     invalid_mod_files(&text, &mut found);
     if kind == CrashKind::CorruptedFiles {
         broken_jars(&text, &mut found);
@@ -2194,10 +2238,27 @@ fn broken_jars(text: &str, found: &mut Suspects) {
     }
 }
 
+/// Mods whose tasks failed in Forge's or NeoForge's deferred work ([`trace::deferred_failures`]):
+/// the report names no mod, each failure hangs on its bare exception as `Suppressed:`.
+fn deferred_failures(text: &str, found: &mut Suspects) {
+    for (stack_mod, jar) in trace::deferred_failures(text) {
+        let mut suspect = match stack_mod {
+            trace::StackMod::Id(id) => CrashSuspect::new(SuspectReason::LoadingFailed).id(&id),
+            trace::StackMod::Class(class) => CrashSuspect {
+                class_name: Some(class),
+                ..CrashSuspect::new(SuspectReason::LoadingFailed)
+            },
+        };
+        suspect.file = jar;
+        found.push(suspect);
+    }
+}
+
 fn suspected_section(text: &str, found: &mut Suspects) {
+    let mut named: Vec<CrashSuspect> = Vec::new();
     for block in SUSPECTED_BLOCK.captures_iter(text) {
         for c in SUSPECTED_LINE.captures_iter(&block[1]) {
-            found.push(
+            named.push(
                 CrashSuspect::new(SuspectReason::NamedInReport)
                     .id(&c[2])
                     .named(Some(&c[1]))
@@ -2207,12 +2268,23 @@ fn suspected_section(text: &str, found: &mut Suspects) {
     }
     for line in SUSPECTED_INLINE.captures_iter(text) {
         for c in SUSPECTED_ITEM.captures_iter(&line[1]) {
-            found.push(
+            named.push(
                 CrashSuspect::new(SuspectReason::NamedInReport)
                     .id(&c[2])
                     .named(Some(&c[1])),
             );
         }
+    }
+    // Mods that carry other mods' code (ModernFix's config and model wrappers) come last: the
+    // report lists them first when their frame sits below the failing mod's.
+    let (carriers, others): (Vec<_>, Vec<_>) = named.into_iter().partition(|suspect| {
+        suspect
+            .mod_id
+            .as_deref()
+            .is_some_and(|id| trace::StackMod::Id(id.to_owned()).carrier())
+    });
+    for suspect in others.into_iter().chain(carriers) {
+        found.push(suspect);
     }
 }
 
@@ -2223,15 +2295,25 @@ fn suspected_section(text: &str, found: &mut Suspects) {
 /// Mixin handler names among the first lines of its stacks (the report's stack, not the earlier
 /// errors the output also quotes, is the crash's).
 fn stack_frames(text: &str, found: &mut Suspects) {
-    let mods = match text.find(trace::REPORT_HEADER) {
+    let mods: Vec<trace::StackMod> = match text.find(trace::REPORT_HEADER) {
         Some(at) => {
             let report = &text[at..];
             let mods = trace::stack_mods(report);
             if mods.is_empty() {
                 thrower_mixins(report, found);
+                if found.0.is_empty() {
+                    bad_resource_namespace(report, found);
+                }
                 return;
             }
-            mods
+            let found_mods: Vec<CrashSuspect> = suspects_of_stack(mods, report);
+            for suspect in found_mods {
+                if found.0.len() >= 3 {
+                    return;
+                }
+                found.push(suspect);
+            }
+            return;
         }
         None => text
             .lines()
@@ -2258,6 +2340,43 @@ fn stack_frames(text: &str, found: &mut Suspects) {
                 ..CrashSuspect::new(SuspectReason::InStackTrace)
             },
         });
+    }
+}
+
+/// Stack suspects, mods that carry other mods' code last; a class's suspect takes the jar its
+/// frame names (Forge and NeoForge).
+fn suspects_of_stack(mods: Vec<trace::StackMod>, report: &str) -> Vec<CrashSuspect> {
+    let (carriers, others): (Vec<_>, Vec<_>) = mods.into_iter().partition(|m| m.carrier());
+    others
+        .into_iter()
+        .chain(carriers)
+        .map(|stack_mod| match stack_mod {
+            trace::StackMod::Id(id) => CrashSuspect::new(SuspectReason::InStackTrace).id(&id),
+            trace::StackMod::Class(class) => CrashSuspect {
+                file: trace::class_jar(report, &class),
+                class_name: Some(class),
+                ..CrashSuspect::new(SuspectReason::InStackTrace)
+            },
+        })
+        .collect()
+}
+
+/// A resource the game could not read names its mod by its namespace
+/// (`ResourceLocationException: Non [a-z0-9/._-] character in path of location: foo:bar(1)`):
+/// the last resort when no mod's frame is in the stack (the game's own model or texture loading
+/// read the mod's file).
+static BAD_RESOURCE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:ResourceLocationException|IdentifierException): [^\n]*?(?:location|identifier): ([a-z0-9_.\-]{2,64}):")
+        .expect("valid regex")
+});
+
+fn bad_resource_namespace(report: &str, found: &mut Suspects) {
+    const SHARED: [&str; 3] = ["minecraft", "c", "realms"];
+    if let Some(c) = BAD_RESOURCE.captures(report) {
+        let namespace = &c[1];
+        if !SHARED.contains(&namespace) && !is_platform_id(namespace) {
+            found.push(CrashSuspect::new(SuspectReason::NamedInReport).id(namespace));
+        }
     }
 }
 
@@ -4713,5 +4832,87 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
         );
         assert_eq!(d.kind, CrashKind::Unknown);
         assert!(d.hint_tr.contains("Sorun Yardımcısı"), "{}", d.hint_tr);
+    }
+
+    /// CRASH-HEAL (2.2.13: `java/RuntimeException/none` on "Rendering overlay", 15 times on one
+    /// computer): Forge's deferred work throws a bare `RuntimeException: null` and hangs each mod
+    /// task's failure on it as `Suppressed:`; the report's own "Suspected Mods" is NONE. The mod
+    /// whose task failed is named, with the jar its frame gives (Zepalesque/The-Aether-Redux#135:
+    /// the NeoForge build of Aether Redux on Forge).
+    #[test]
+    fn deferred_work_failures_name_their_mod() {
+        let report = sample!("forge-1.20.1-deferred-work-suppressed-crash-report.txt");
+        let d = analyze_shown("", Some(&report), Some(-1));
+        assert_eq!(d.kind, CrashKind::ModError, "{d:?}");
+        assert_eq!(d.trace.sig, "java/RuntimeException/mod");
+        assert_eq!(d.trace.phase, Some("Rendering overlay"));
+        let first = &d.suspects[0];
+        assert_eq!(first.reason, SuspectReason::LoadingFailed);
+        assert_eq!(
+            first.class_name.as_deref(),
+            Some("net.zepalesque.redux.Redux")
+        );
+        assert_eq!(
+            first.file.as_deref(),
+            Some("aether-redux-2.0.17-1.20.1-neoforge.jar")
+        );
+        // The output's own words ("Mod loading has failed") made it a mod error already.
+        let d = analyze_shown(
+            "[Render thread/FATAL]: Mod loading has failed\n",
+            Some(&report),
+            Some(-1),
+        );
+        assert_eq!(d.kind, CrashKind::ModError);
+        assert_eq!(d.suspects[0].reason, SuspectReason::LoadingFailed);
+        assert_eq!(d.trace.sig, "java/RuntimeException/mod");
+    }
+
+    /// A Forge report lists "Suspected Mods" with blank lines between them and a mod that only
+    /// wraps the failing one's config handler first (Wall-ev/MaidsoulKitchen#34): every entry is
+    /// read and the wrapper (ModernFix) comes last.
+    #[test]
+    fn every_suspected_mod_is_read_and_wrappers_come_last() {
+        let report = sample!("forge-1.20.1-config-event-bad-resource-crash-report.txt");
+        let d = analyze_shown("", Some(&report), Some(-1));
+        assert_eq!(d.kind, CrashKind::ModError, "{d:?}");
+        let named: Vec<&str> = d
+            .suspects
+            .iter()
+            .filter(|s| s.reason == SuspectReason::NamedInReport)
+            .filter_map(|s| s.mod_id.as_deref())
+            .collect();
+        assert_eq!(named, ["maidsoulkitchen", "modernfix"]);
+        assert_eq!(d.mods[0], "Maidsoul Kitchen");
+        assert_eq!(d.trace.sig, "java/ResourceLocationException/mod");
+    }
+
+    /// A resource the game's own loading could not read names its mod by its namespace when no
+    /// mod's frame is in the stack; the game's namespaces never do.
+    #[test]
+    fn a_bad_resource_names_its_namespace_as_last_resort() {
+        let report = |location: &str| {
+            format!(
+                "---- Minecraft Crash Report ----\nDescription: Rendering overlay\n\nnet.minecraft.ResourceLocationException: Non [a-z0-9/._-] character in path of location: {location}\n\tat net.minecraft.resources.ResourceLocation.m_245185_(ResourceLocation.java:236) ~[client-1.20.1-srg.jar%23368!/:?] {{}}\n\tat net.minecraft.client.resources.model.ModelBakery.m_119362_(ModelBakery.java:120) ~[client-1.20.1-srg.jar%23368!/:?] {{}}\n"
+            )
+        };
+        let d = analyze_shown("", Some(&report("coolfurniture:block/Chair(1)")), Some(-1));
+        assert_eq!(d.kind, CrashKind::ModError, "{d:?}");
+        assert_eq!(d.suspects[0].mod_id.as_deref(), Some("coolfurniture"));
+        assert_eq!(d.suspects[0].reason, SuspectReason::NamedInReport);
+        let d = analyze_shown("", Some(&report("minecraft:textures/Block.png")), Some(-1));
+        assert!(d.suspects.is_empty(), "{:?}", d.suspects);
+    }
+
+    /// Crash helpers (Not Enough Crashes) are named by every report they write: never suspects.
+    #[test]
+    fn crash_helpers_are_never_suspects() {
+        let report = "---- Minecraft Crash Report ----\nDescription: Initializing game\n\njava.lang.IllegalStateException: odd\n\tat net.minecraft.class_310.<init>(class_310.java:1) ~[?:?]\n\n-- Head --\nThread: Render thread\nSuspected Mods: Not Enough Crashes (notenoughcrashes), Dream Burst (dreamburst)\n";
+        let d = analyze_report(report);
+        let ids: Vec<&str> = d
+            .suspects
+            .iter()
+            .filter_map(|s| s.mod_id.as_deref())
+            .collect();
+        assert_eq!(ids, ["dreamburst"]);
     }
 }

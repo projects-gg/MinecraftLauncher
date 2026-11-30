@@ -1,0 +1,42 @@
+// CRASH-HEAL: the crash dialog when a crash keeps coming back, and "Sorunlu Modu Bul".
+export const trCrashHeal = {
+  repeated_one: "Bu hata {{count}}. kez oldu.",
+  repeated_other: "Bu hata üst üste {{count}}. kez oldu.",
+  searchLead:
+    "Launcher, oyunu bazı modların kapalıyken birkaç kez açarak hatayı yapan modu bulabilir.",
+  searchAction: "Sorunlu Modu Bul",
+  transient:
+    "Minecraft yüklenirken kendi kodunda bir hata oldu. Bu çoğu zaman bir kerelik olur, tekrar oyna.",
+  playAgain: "Tekrar Oyna",
+  close: "Kapat",
+  search: {
+    title: "Sorunlu Modu Bul",
+    starts: "Oyun birkaç kez açılacak. Her seferinde eklediğin modların bir kısmı kapalı olacak.",
+    menu: "Oyun ana menüye gelirse oyunu kapat. Çökerse launcher bir sonraki denemeye kendisi geçer.",
+    back: "Bitince ya da durdurunca modların eski hâline döner.",
+    start: "Başla",
+    cancel: "Vazgeç",
+    lastOpened: "Önceki denemede oyun açıldı.",
+    lastCrashed: "Önceki denemede oyun yine çöktü.",
+    aside_one: "Bu denemede {{names}} kapalı.",
+    aside_other: "Bu denemede {{count}} mod kapalı: {{names}}.",
+    more: "{{names}} ve {{count}} mod daha",
+    next: "Oyna'ya bas. Oyun ana menüye gelirse kapat.",
+    left_one: "Yaklaşık 1 deneme kaldı.",
+    left_other: "Yaklaşık {{count}} deneme kaldı.",
+    play: "Oyna",
+    stop: "Durdur",
+    stopped: "Modların eski hâline döndü.",
+    foundTitle: "Sorunlu Mod Bulundu",
+    found: "{{name}} kapalıyken oyun açılıyor, açıkken çöküyor.",
+    keep: "Kapalı Tut ve Oyna",
+    allOn: "Hepsini Açık Bırak",
+    kept: "{{name}} kapalı kalacak. Mod listesinden istediğin zaman açabilirsin.",
+    notInModsTitle: "Sorun Eklediğin Modlarda Değil",
+    notInMods: "Oyun, eklediğin modların hepsi kapalıyken de çöktü. Modların geri açıldı.",
+    unclearTitle: "Tek Bir Mod Bulunamadı",
+    unclear:
+      "Denemeler aynı sonucu vermedi. Hata birkaç modun birlikte çalışmasından olabilir. Modların geri açıldı.",
+    reinstall: "Yeniden Yükle",
+  },
+};

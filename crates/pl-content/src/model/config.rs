@@ -494,8 +494,8 @@ pub fn fill_placeholders(text: &str, lookup: &dyn Fn(&str) -> Option<String>) ->
 
 /// Feature flags; everything is on unless Studio turns it off, except `friends`, `teams`, `chat`,
 /// `skins`, `worlds`, `fastPacks`, `subServers`, `overlayJars`, `phoneAfk`, `voice`, `socNext`,
-/// `telemetry`, `packEdit`, `aotCache`, `aotLite`, `serverAccounts`, `iasSync`, `modRollback` and
-/// `customVersions`, which stay off until Studio turns them on.
+/// `telemetry`, `packEdit`, `aotCache`, `aotLite`, `serverAccounts`, `iasSync`, `modRollback`,
+/// `customVersions` and `crashSearch`, which stay off until Studio turns them on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Features {
@@ -611,6 +611,13 @@ pub struct Features {
     /// while it was on still launch.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub custom_versions: bool,
+    /// "Sorunlu Modu Bul" (CRASH-HEAL): when the same mod crash comes back and no fix answers
+    /// it, the desktop launcher's crash dialog offers to find the mod by starting the game with
+    /// some of the player's own mods set aside (halving them each start; every mod comes back at
+    /// the end). Off by default; written only when on. Off, nothing is offered; a search already
+    /// going on still ends and gives its mods back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub crash_search: bool,
 }
 
 impl Default for Features {
@@ -639,6 +646,7 @@ impl Default for Features {
             ias_sync: false,
             mod_rollback: false,
             custom_versions: false,
+            crash_search: false,
         }
     }
 }

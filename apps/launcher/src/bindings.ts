@@ -769,6 +769,12 @@ export const commands = {
 	 *  own log of the run.
 	 */
 	openFile: CrashFileKind | null,
+	/**  CRASH-HEAL: how many times in a row this crash happened (1 for a first one). */
+	repeated: number,
+	/**  A native crash while the game loaded that is mostly a one-off: told so, "Tekrar Oyna" first. */
+	transient: boolean,
+	/**  "Sorunlu Modu Bul" is offered (`crash_search_start`). */
+	search: boolean,
 } | null, CmdError>(__TAURI_INVOKE("troubleshoot_crash", { instanceId })),
 	/**
 	 *  The system's date and time settings (the clock row's fix): Windows' Settings page, macOS's
@@ -1545,6 +1551,35 @@ export const commands = {
 	 *  the JVM's fatal error log or the game's log of the run, in the system's text viewer.
 	 */
 	crashOpenFile: (instanceId: string) => typedError<null, CmdError>(__TAURI_INVOKE("crash_open_file", { instanceId })),
+	/**
+	 *  Starts "Sorunlu Modu Bul" for the instance's last crash: its first start goes without every
+	 *  mod of the player's own (they are set aside now). Refused while the instance's game runs.
+	 */
+	crashSearchStart: (instanceId: string) => typedError<CrashSearchView, CmdError>(__TAURI_INVOKE("crash_search_start", { instanceId })),
+	/**  The instance's search, if one goes on or ended waiting for the player's answer. */
+	crashSearchState: (instanceId: string) => typedError<{
+	/**  Starts whose result counted. */
+	starts: number,
+	/**  Starts still to come, about. */
+	left: number,
+	/**  The player's own mods it looks through. */
+	total: number,
+	/**  Mods that may still be the one. */
+	suspects: number,
+	/**  The mods the next start goes without (their names, a few). */
+	aside: string[],
+	/**  How many mods the next start goes without. */
+	asideCount: number,
+	/**  The last counted start crashed (`false`: it opened); `None` before the first. */
+	lastCrashed: boolean | null,
+	/**  How it ended; `None` while it goes on. */
+	outcome: CrashSearchOutcomeView | null,
+} | null, CmdError>(__TAURI_INVOKE("crash_search_state", { instanceId })),
+	/**
+	 *  Ends the instance's search: every mod it set aside comes back, except the one it found when
+	 *  `keep_off` (it stays turned off, as the player's own choice).
+	 */
+	crashSearchEnd: (instanceId: string, keepOff: boolean) => typedError<null, CmdError>(__TAURI_INVOKE("crash_search_end", { instanceId, keepOff })),
 	/**
 	 *  Settings → Java: the launcher's runtimes, then the Javas on the computer, then custom paths
 	 *  that are neither, each with the instances that use it. `rescan` looks for system Javas again.
@@ -5206,6 +5241,34 @@ export type CrashKind =
 /**  A mod's code failed while the game was on screen. */
 "modCrash" | "unknown";
 
+export type CrashSearchOutcomeView = 
+/**  The game opens without this mod and crashes with it. */
+{ kind: "found"; name: string } | 
+/**  It crashes without any of the player's own mods too. */
+{ kind: "notInMods" } | 
+/**  The starts did not agree. */
+{ kind: "unclear" };
+
+/**  The search as the dialog shows it. */
+export type CrashSearchView = {
+	/**  Starts whose result counted. */
+	starts: number,
+	/**  Starts still to come, about. */
+	left: number,
+	/**  The player's own mods it looks through. */
+	total: number,
+	/**  Mods that may still be the one. */
+	suspects: number,
+	/**  The mods the next start goes without (their names, a few). */
+	aside: string[],
+	/**  How many mods the next start goes without. */
+	asideCount: number,
+	/**  The last counted start crashed (`false`: it opened); `None` before the first. */
+	lastCrashed: boolean | null,
+	/**  How it ended; `None` while it goes on. */
+	outcome: CrashSearchOutcomeView | null,
+};
+
 /**  A mod the crash points at, for the UI. */
 export type CrashSuspectView = {
 	name: string,
@@ -5252,6 +5315,12 @@ export type CrashView = {
 	 *  own log of the run.
 	 */
 	openFile: CrashFileKind | null,
+	/**  CRASH-HEAL: how many times in a row this crash happened (1 for a first one). */
+	repeated: number,
+	/**  A native crash while the game loaded that is mostly a one-off: told so, "Tekrar Oyna" first. */
+	transient: boolean,
+	/**  "Sorunlu Modu Bul" is offered (`crash_search_start`). */
+	search: boolean,
 };
 
 export type CreatedInstance = {
@@ -7021,7 +7090,7 @@ export type LaunchEventView = {
 	type: "progress",
 } & ProgressView | 
 /**  The network is unreachable: continuing with installed files only. */
-({ type: "offline" }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | ({ type: "launching" }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
+({ type: "offline" }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; instanceId?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | ({ type: "launching" }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; instanceId?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
 /**  The game process started; its window is not on screen yet ("Açılıyor"). */
 ({ type: "started"; pid: number | null; 
 /**
@@ -7035,20 +7104,25 @@ game: number;
  */
 firstStart: boolean; 
 /**  The account it plays with: "Oyunda" for that account alone (PLAY-ACCT). */
-account: GameAccount }) & { changedFiles?: never; changelog?: never; code?: never; count?: never; minecraft?: never; mods?: never; name?: never; names?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
+account: GameAccount }) & { changedFiles?: never; changelog?: never; code?: never; count?: never; instanceId?: never; minecraft?: never; mods?: never; name?: never; names?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
 /**  The game's window is on screen ("Oyunda"); sent once, never after the exit. */
-({ type: "windowShown" }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | ({ type: "exited"; code: number | null; runtimeSecs: number }) & { account?: never; changedFiles?: never; changelog?: never; count?: never; firstStart?: never; game?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; version?: never } | {
+({ type: "windowShown" }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; instanceId?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | ({ type: "exited"; code: number | null; runtimeSecs: number }) & { account?: never; changedFiles?: never; changelog?: never; count?: never; firstStart?: never; game?: never; instanceId?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; version?: never } | {
 	type: "crashed",
-} & CrashView | {
+} & CrashView | 
+/**
+ *  CRASH-HEAL: a start of "Sorunlu Modu Bul" ended (crashed, opened or said nothing): the
+ *  dialog shows the search's next step (`crash_search_state`) instead of the crash help.
+ */
+({ type: "crashSearch"; instanceId: string }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | {
 	type: "error",
 } & CmdError | 
 /**
  *  `launch_cancel` stopped the launch before the game started (downloads and installs end,
  *  partial files go); the command bar simply returns to idle.
  */
-({ type: "cancelled" }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
+({ type: "cancelled" }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; instanceId?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
 /**  The official pack moved to a new version during this launch. */
-({ type: "packUpdated"; name: string; version: string; changelog: string | null; changedFiles: number }) & { account?: never; code?: never; count?: never; firstStart?: never; game?: never; minecraft?: never; mods?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never } | 
+({ type: "packUpdated"; name: string; version: string; changelog: string | null; changedFiles: number }) & { account?: never; code?: never; count?: never; firstStart?: never; game?: never; instanceId?: never; minecraft?: never; mods?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never } | 
 /**
  *  Changes the player made in the mods folder were adopted, files could not be read, or the
  *  mods folder was installed again (a non-blocking notice; details in the mod center).
@@ -7060,19 +7134,19 @@ account: GameAccount }) & { changedFiles?: never; changelog?: never; code?: neve
  *  The pack no longer offers this Minecraft version: the installed set was launched as it
  *  is. `recommended` is the version the pack recommends now.
  */
-({ type: "packVersionDropped"; minecraft: string; recommended: string | null }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; runtimeSecs?: never; version?: never } | 
+({ type: "packVersionDropped"; minecraft: string; recommended: string | null }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; instanceId?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; runtimeSecs?: never; version?: never } | 
 /**
  *  REPAIR-RB: the pack moved past the version of a mod that crashed the game, which the
  *  player had gone back from: the hold ended and the pack's new version is installed (told
  *  once). `names` are the mods' titles.
  */
-({ type: "packRollbackEnded"; names: string[] }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; minecraft?: never; mods?: never; name?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
+({ type: "packRollbackEnded"; names: string[] }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; instanceId?: never; minecraft?: never; mods?: never; name?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
 /**
  *  "Devam et" into a world while a mod breaks the game's quick play into worlds and no overlay
  *  of this launcher opens it instead (`pl_mc::launch::world_entry`): the game starts on its
  *  title screen, where the player opens the world. `mods` names those mods.
  */
-({ type: "worldFromTitle"; mods: string[] }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; minecraft?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
+({ type: "worldFromTitle"; mods: string[] }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; instanceId?: never; minecraft?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
 /**
  *  The mods would certainly stop the game: it was not started (the player chooses
  *  "Onar", "Yine de başlat" or "İptal").
@@ -7112,12 +7186,12 @@ account: GameAccount }) & { changedFiles?: never; changelog?: never; code?: neve
  *  files (at most three, newest first) for thumbnails; their folder is allowed in the asset
  *  protocol.
  */
-({ type: "newScreenshots"; count: number; recent: string[] }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; firstStart?: never; game?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
+({ type: "newScreenshots"; count: number; recent: string[] }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; firstStart?: never; game?: never; instanceId?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recommended?: never; runtimeSecs?: never; version?: never } | 
 /**
  *  "Ekran görüntülerini panoya kopyala" could not put a new screenshot on the clipboard
  *  (sent once per session, during the game; the page shows a quiet notice).
  */
-({ type: "screenshotNotCopied" }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never };
+({ type: "screenshotNotCopied" }) & { account?: never; changedFiles?: never; changelog?: never; code?: never; count?: never; firstStart?: never; game?: never; instanceId?: never; minecraft?: never; mods?: never; name?: never; names?: never; pid?: never; recent?: never; recommended?: never; runtimeSecs?: never; version?: never };
 
 /**  Download preferences from Settings → İndirmeler, and how this launch starts. */
 export type LaunchSettings = {

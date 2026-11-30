@@ -3,13 +3,17 @@
 //   warnings), "partial" (like "blocked", but one problem survives "Onar"); empty = healthy.
 // - `localStorage["pl.mock.crash"]`: the next launch crashes: "mod", "memory", "reserve",
 //   "graphics" or "java" (read by the mock launch in mock.ts); "rollback", "rollback-repeat" and
-//   "rollback-none" for REPAIR-RB's "Önceki Sürüme Dön".
+//   "rollback-none" for REPAIR-RB's "Önceki Sürüme Dön"; "repeat" (the same mod error a third time,
+//   "Sorunlu Modu Bul" offered) and "transient" (a one-off native crash while loading) for CRASH-HEAL.
+// - `localStorage["pl.mock.search"]`: CRASH-HEAL's search as the dialog finds it: "running",
+//   "found", "notInMods" or "unclear"; empty = none until "Başla".
 // - `localStorage["pl.mock.keys"]`: "clash": the official instance's options.txt still has the
 //   pack's clashing mod keys (KEYS2) and an unbound push to talk (KEYS3); the first launch of the
 //   preview asks about them.
 import type {
   CrashFileKind,
   CrashKind,
+  CrashSearch,
   CrashSuspect,
   HealthIssue,
   KeyChange,
@@ -36,6 +40,72 @@ function flag(key: string): string {
 
 export const mockModsScenario = () => flag("pl.mock.mods");
 export const mockCrashScenario = () => flag("pl.mock.crash");
+
+/** CRASH-HEAL's search in the preview: a start sets aside half of the suspects. */
+const SEARCH_MODS = [
+  "Better Clouds",
+  "Falling Leaves",
+  "Visuality",
+  "Wakes",
+  "Particle Rain",
+  "Entity Model Features",
+  "3D Skin Layers",
+  "Continuity",
+  "Effective",
+  "Ambient Sounds",
+  "Presence Footsteps",
+  "Sound Physics Remastered",
+];
+
+let mockSearch: CrashSearch | null = null;
+
+function presetSearch(): CrashSearch | null {
+  const base: CrashSearch = {
+    starts: 2,
+    left: 2,
+    total: SEARCH_MODS.length,
+    suspects: 6,
+    aside: SEARCH_MODS.slice(6, 10),
+    asideCount: 6,
+    lastCrashed: false,
+    outcome: null,
+  };
+  switch (flag("pl.mock.search")) {
+    case "running":
+      return base;
+    case "found":
+      return {
+        ...base,
+        starts: 5,
+        left: 0,
+        suspects: 1,
+        aside: [],
+        asideCount: 0,
+        outcome: { kind: "found", name: "Visuality" },
+      };
+    case "notInMods":
+      return {
+        ...base,
+        starts: 1,
+        left: 0,
+        aside: [],
+        asideCount: 0,
+        lastCrashed: true,
+        outcome: { kind: "notInMods" },
+      };
+    case "unclear":
+      return {
+        ...base,
+        starts: 6,
+        left: 0,
+        aside: [],
+        asideCount: 0,
+        outcome: { kind: "unclear" },
+      };
+    default:
+      return null;
+  }
+}
 
 /**
  * What the real table changes in a file from before it (crates/pl-mc/data/key-bindings.json):
@@ -409,6 +479,34 @@ export const mockModHealth: ModHealthApi = {
     await delay(600);
   },
   async openCrashFile() {},
+  async searchStart() {
+    await delay(500);
+    // A preset state shows what a later start looks like (screenshots).
+    mockSearch = presetSearch() ?? {
+      starts: 0,
+      left: 5,
+      total: SEARCH_MODS.length,
+      suspects: SEARCH_MODS.length,
+      aside: SEARCH_MODS.slice(0, 4),
+      asideCount: SEARCH_MODS.length,
+      lastCrashed: null,
+      outcome: null,
+    };
+    return mockSearch;
+  },
+  async searchState() {
+    await delay(120);
+    return mockSearch ?? presetSearch();
+  },
+  async searchEnd() {
+    await delay(300);
+    mockSearch = null;
+    try {
+      localStorage.removeItem("pl.mock.search");
+    } catch {
+      // The preview keeps going without storage.
+    }
+  },
 };
 
 /** The crash a mock launch reports for `localStorage["pl.mock.crash"]`. */
@@ -427,6 +525,9 @@ export function mockCrash(instanceId: string, scenario: string) {
     rollback: null as RollbackOffer | null,
     rollbackNote: null as RollbackNote | null,
     openFile: "gameLog" as CrashFileKind | null,
+    repeated: 1,
+    transient: false,
+    search: false,
   };
   const kinds: Record<string, CrashKind> = {
     mod: "modError",
@@ -443,6 +544,10 @@ export function mockCrash(instanceId: string, scenario: string) {
     rollback: "modCrash",
     "rollback-repeat": "modCrash",
     "rollback-none": "modCrash",
+    // CRASH-HEAL: the same mod error a third time (the 2.2.13 "Rendering overlay" case), and a
+    // one-off native crash while the game loaded.
+    repeat: "modError",
+    transient: "unknown",
   };
   const kind = kinds[scenario] ?? "unknown";
   switch (scenario) {
@@ -533,6 +638,27 @@ export function mockCrash(instanceId: string, scenario: string) {
             },
       };
     }
+    case "repeat":
+      return {
+        ...base,
+        kind,
+        title: "Bir mod oyunun açılmasını engelledi",
+        hint: "",
+        reinstall: true,
+        crashReport: "C:\\Oyunlar\\Projects\\crash-reports\\crash-2026-11-30_15.44.02-client.txt",
+        openFile: "crashReport" as CrashFileKind,
+        repeated: 3,
+        search: true,
+      };
+    case "transient":
+      return {
+        ...base,
+        kind,
+        title: "",
+        hint: "",
+        transient: true,
+        openFile: "jvmLog" as CrashFileKind,
+      };
     case "freeze":
     case "overlay":
       return { ...base, kind, title: "", hint: "" };
