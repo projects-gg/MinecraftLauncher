@@ -942,6 +942,16 @@ pub(crate) async fn ready_game_files(
         prepared.manifest
     };
     lap(clock, "pack");
+    // An instance an import gave another launcher's names for its versions takes the names the
+    // sources know (VER-MISS: SURUM-YOK, BULUNAMADI.loader-version).
+    if !beside {
+        crate::commands::version_repair::repair_instance_version(
+            state,
+            instance,
+            manifest.as_ref(),
+        )
+        .await;
+    }
     // Background: the shared game files download without the instance lock (what the instance
     // follows now tells a change made meanwhile).
     drop(background_guard.take());
@@ -1034,14 +1044,7 @@ pub(crate) async fn ready_game_files(
             .find(|v| v.stable)
             .map(|v| v.version)
             .ok_or_else(|| {
-                CmdError::new(
-                    "YUKLEYICI-YOK",
-                    pick(
-                        "Bu Minecraft sürümü için seçilen mod yükleyici bulunamadı.",
-                        "The chosen mod loader wasn't found for this Minecraft version.",
-                    ),
-                    format!("{kind:?} for {}", instance.mc_version),
-                )
+                crate::commands::version_repair::loader_unavailable(kind, &instance.mc_version)
             })?,
         }),
     };
@@ -1070,26 +1073,31 @@ pub(crate) async fn ready_game_files(
     if modded {
         bar.enter(LaunchPart::Loader);
     }
+    // A loader version the loader's source does not have (another launcher's name for it) is
+    // replaced by its newest; the instance keeps that once its files are in place (VER-MISS).
+    let mut replaced_loader = None;
     let version_id = match (instance.custom_id(), &loader_version) {
         (Some(custom), _) => custom.to_owned(),
         (None, None) => instance.mc_version.clone(),
         (None, Some(loader_version)) => {
-            step(cancel, async {
-                pl_mc::loaders::install_loader_profile(
+            let verify = if first_install {
+                VerifyMode::Full
+            } else {
+                VerifyMode::Size
+            };
+            let (id, replaced) = step(
+                cancel,
+                crate::commands::version_repair::install_loader_profile_or_newest(
                     ctx,
-                    &instance.mc_version,
-                    instance.loader.kind,
+                    instance,
                     loader_version,
-                    install_options(if first_install {
-                        VerifyMode::Full
-                    } else {
-                        VerifyMode::Size
-                    }),
-                )
-                .await
-                .map_err(CmdError::from)
-            })
-            .await?
+                    offline,
+                    || install_options(verify),
+                ),
+            )
+            .await?;
+            replaced_loader = replaced;
+            id
         }
     };
     lap(clock, "loader");
@@ -1171,6 +1179,9 @@ pub(crate) async fn ready_game_files(
         if !unchanged {
             return Err(CmdError::new(CHANGED, "", "the instance changed meanwhile"));
         }
+    }
+    if let Some(version) = replaced_loader.take() {
+        crate::commands::version_repair::keep_loader_version(state, instance, version).await;
     }
     let _ = write_marker(
         instance_dir,

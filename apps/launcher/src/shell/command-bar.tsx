@@ -867,6 +867,30 @@ export function CommandBar() {
             : undefined,
         });
       });
+    } else if (action === "pickVersion") {
+      // The instance's Minecraft version, or its mod loader for that version, is not to be had
+      // (VER-MISS): the button opens the instance's version list. Another installer's version
+      // (CUSTOM-VER) has no list; its message says what to do.
+      const instanceId = launchId ?? selectedLaunchId ?? null;
+      const custom = queryClient
+        .getQueryData<InstanceSummary[]>(["instances"])
+        ?.find((i) => i.id === instanceId)?.customVersion;
+      toast.error(phase.message, {
+        id: "launch-version",
+        duration: 12_000,
+        action:
+          instanceId && !custom
+            ? {
+                label: t("modCenter.version.change"),
+                onClick: () =>
+                  void navigate({
+                    to: "/library/$instanceId",
+                    params: { instanceId },
+                    search: { versions: "pick" },
+                  }),
+              }
+            : undefined,
+      });
     } else if (helpsWithLaunchError(phase.code)) {
       // "Sorunu bul" (HELP1): the troubleshooter checks at once, so its answers are there when the
       // player taps; its panel keeps this error's details for "Ayrıntıları kopyala".
