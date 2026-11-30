@@ -223,14 +223,17 @@ export interface ModHealthApi {
   /** Opens what explains the instance's last crash: its report, the JVM's log or the game's log. */
   openCrashFile(instanceId: string): Promise<void>;
   /**
-   * "Sorunlu Modu Bul" (CRASH-HEAL): starts the search for the instance's last crash; its first
-   * start goes without every mod of the player's own (set aside now).
+   * "Sorunlu Modu Bul" (CRASH-HEAL): starts the search for the instance's last crash (its plan
+   * only: each start plays in a folder of its own, a launch with `crashSearch`).
    */
   searchStart(instanceId: string): Promise<CrashSearch>;
   /** The instance's search, if one goes on or ended waiting for the player's answer. */
   searchState(instanceId: string): Promise<CrashSearch | null>;
-  /** Ends the search: every mod comes back, the one it found stays off with `keepOff`. */
-  searchEnd(instanceId: string, keepOff: boolean): Promise<void>;
+  /**
+   * Ends the search. `keepOff`: the mod it found goes off with the mods that need it; returns
+   * their names.
+   */
+  searchEnd(instanceId: string, keepOff: boolean): Promise<string[]>;
 }
 
 /** "Sorunlu Modu Bul" as the dialog shows it (CRASH-HEAL). */
@@ -246,16 +249,19 @@ export interface CrashSearch {
   /** A few of the mods the next start goes without, and how many there are. */
   aside: string[];
   asideCount: number;
-  /** The last counted start crashed (`false`: it opened); `null` before the first. */
-  lastCrashed: boolean | null;
+  /**
+   * What the last start said: it crashed the same way, it opened, it closed before it got far
+   * enough (the same start again), it crashed another way (the same start again); `null` before
+   * the first.
+   */
+  last: "crashed" | "opened" | "early" | "other" | null;
   /** How it ended; `null` while it goes on. */
   outcome: CrashSearchOutcome | null;
 }
 
 export type CrashSearchOutcome =
-  | { kind: "found"; name: string }
-  | { kind: "notInMods" }
-  | { kind: "unclear" };
+  /** `needing`: the player's mods that need it (they go off with it). */
+  { kind: "found"; name: string; needing: string[] } | { kind: "notInMods" } | { kind: "unclear" };
 
 // --- crashes -----------------------------------------------------------------------------------
 

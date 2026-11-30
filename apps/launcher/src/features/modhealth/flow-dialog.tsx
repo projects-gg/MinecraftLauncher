@@ -307,7 +307,14 @@ export function ModFlowDialog() {
   const searchStep = useSearchStep({
     step,
     instanceId,
-    playNow: () => playNow(true),
+    // A start plays in the search's own folder, straight to the title screen, past the mod check
+    // (the search wants the start's own result).
+    playStart: () => {
+      const id = instanceId;
+      close();
+      if (id) void play(id, { crashSearch: true, ignoreModIssues: true, autoJoin: false });
+    },
+    play: () => playNow(),
     close,
     back,
     reinstall: () => go({ kind: "reinstall" }),

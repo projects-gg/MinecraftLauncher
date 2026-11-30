@@ -67,7 +67,7 @@ function presetSearch(): CrashSearch | null {
     suspects: 6,
     aside: SEARCH_MODS.slice(6, 10),
     asideCount: 6,
-    lastCrashed: false,
+    last: "opened",
     outcome: null,
   };
   switch (flag("pl.mock.search")) {
@@ -81,7 +81,7 @@ function presetSearch(): CrashSearch | null {
         suspects: 1,
         aside: [],
         asideCount: 0,
-        outcome: { kind: "found", name: "Visuality" },
+        outcome: { kind: "found", name: "Visuality", needing: ["Visuality Addons"] },
       };
     case "notInMods":
       return {
@@ -90,7 +90,7 @@ function presetSearch(): CrashSearch | null {
         left: 0,
         aside: [],
         asideCount: 0,
-        lastCrashed: true,
+        last: "crashed",
         outcome: { kind: "notInMods" },
       };
     case "unclear":
@@ -489,7 +489,7 @@ export const mockModHealth: ModHealthApi = {
       suspects: SEARCH_MODS.length,
       aside: SEARCH_MODS.slice(0, 4),
       asideCount: SEARCH_MODS.length,
-      lastCrashed: null,
+      last: null,
       outcome: null,
     };
     return mockSearch;
@@ -498,14 +498,18 @@ export const mockModHealth: ModHealthApi = {
     await delay(120);
     return mockSearch ?? presetSearch();
   },
-  async searchEnd() {
+  async searchEnd(_instanceId, keepOff) {
     await delay(300);
+    const found = mockSearch ?? presetSearch();
     mockSearch = null;
     try {
       localStorage.removeItem("pl.mock.search");
     } catch {
       // The preview keeps going without storage.
     }
+    return keepOff && found?.outcome?.kind === "found"
+      ? [found.outcome.name, ...found.outcome.needing]
+      : [];
   },
 };
 

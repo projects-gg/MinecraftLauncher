@@ -1,14 +1,16 @@
 // CRASH-HEAL: "Sorunlu Modu Bul" as a step of the mod health dialog. Before it starts: what
-// happens (a few starts with some of the player's own mods off, close the game at the main menu,
-// everything comes back). While it goes on: how the last start ended, which mods this start goes
-// without, about how many starts are left, "Oyna" and "Durdur". When it ends: the mod it found
-// ("Kapalı Tut ve Oyna", "Hepsini Açık Bırak"), or that the crash is not in the player's mods.
+// happens (a few starts with some of the player's own mods out, each in a folder of its own with no
+// worlds, close the game at the main menu). While it goes on: what the last start said, which mods
+// this start goes without, about how many starts are left, "Oyna" and "Durdur". When it ends: the
+// mod it found and the mods that need it ("Kapalı Tut ve Oyna", "Hepsini Açık Bırak"), or that the
+// crash is not in the player's mods.
 import {
-  ArrowCounterClockwise,
   CheckCircle,
+  FolderSimple,
   Info,
   MagnifyingGlass,
   Play,
+  Warning,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { Button, toast } from "@pl/ui";
@@ -71,22 +73,50 @@ function Line({ icon, index, children }: { icon: ReactNode; index: number; child
   );
 }
 
+/** The icon and sentence of what the last start said. */
+function lastLine(t: TFunction, last: NonNullable<CrashSearch["last"]>) {
+  switch (last) {
+    case "opened":
+      return {
+        icon: <CheckCircle size={19} weight="fill" className="shrink-0 text-jade-400" />,
+        text: t("crashHeal.search.lastOpened"),
+      };
+    case "crashed":
+      return {
+        icon: <WarningCircle size={19} weight="fill" className="shrink-0 text-flare-400" />,
+        text: t("crashHeal.search.lastCrashed"),
+      };
+    case "other":
+      return {
+        icon: <Warning size={19} weight="fill" className="shrink-0 text-gold-300" />,
+        text: t("crashHeal.search.lastOther"),
+      };
+    default:
+      return {
+        icon: <Info size={19} className="shrink-0 text-ash-300" />,
+        text: t("crashHeal.search.lastEarly"),
+      };
+  }
+}
+
 /**
- * The search step: null when the dialog shows another step. `playNow` starts the instance's next
- * start (past the mod check: the search wants each start's own result), `close` closes the
- * dialog, `back` returns to the crash help, `reinstall` opens "Yeniden Yükle".
+ * The search step: null when the dialog shows another step. `playStart` plays the search's next
+ * start (in its own folder), `play` plays the instance as usual (after the found mod went off),
+ * `close` closes the dialog, `back` returns to the crash help, `reinstall` opens "Yeniden Yükle".
  */
 export function useSearchStep({
   step,
   instanceId,
-  playNow,
+  playStart,
+  play,
   close,
   back,
   reinstall,
 }: {
   step: FlowStep | null;
   instanceId: string | null;
-  playNow: () => void;
+  playStart: () => void;
+  play: () => void;
   close: () => void;
   back: () => void;
   reinstall: () => void;
@@ -111,11 +141,6 @@ export function useSearchStep({
   // From a crash, a search that ended before is not shown again: a new one can start.
   const loaded = query.data ?? null;
   const search = step.fresh && loaded?.outcome && !started ? null : loaded;
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["content-scan", instanceId] });
-    void queryClient.invalidateQueries({ queryKey: ["mod-center", instanceId] });
-    void queryClient.invalidateQueries({ queryKey: ["mod-check", instanceId] });
-  };
   const run = async (kind: NonNullable<typeof busy>, action: () => Promise<void>) => {
     if (busy) return;
     setBusy(kind);
@@ -132,14 +157,17 @@ export function useSearchStep({
       const view = await api.modHealth.searchStart(instanceId);
       queryClient.setQueryData(searchKey(instanceId), view);
       setStarted(true);
-      refresh();
     });
-  const end = (kind: "stop" | "keep" | "allOn", keepOff: boolean, then: () => void) =>
+  const end = (kind: "stop" | "keep" | "allOn", keepOff: boolean, then: (off: string[]) => void) =>
     run(kind, async () => {
-      await api.modHealth.searchEnd(instanceId, keepOff);
+      const off = await api.modHealth.searchEnd(instanceId, keepOff);
       queryClient.setQueryData(searchKey(instanceId), null);
-      refresh();
-      then();
+      if (off.length > 0) {
+        void queryClient.invalidateQueries({ queryKey: ["content-scan", instanceId] });
+        void queryClient.invalidateQueries({ queryKey: ["mod-center", instanceId] });
+        void queryClient.invalidateQueries({ queryKey: ["mod-check", instanceId] });
+      }
+      then(off);
     });
   const icon = (node: ReactNode, tone = "text-gold-300") => (
     <span className={tone} aria-hidden>
@@ -163,8 +191,8 @@ export function useSearchStep({
           <Line index={1} icon={icon(<MagnifyingGlass size={19} />)}>
             {t("crashHeal.search.menu")}
           </Line>
-          <Line index={2} icon={icon(<ArrowCounterClockwise size={19} />)}>
-            {t("crashHeal.search.back")}
+          <Line index={2} icon={icon(<FolderSimple size={19} />)}>
+            {t("crashHeal.search.safe")}
           </Line>
         </ul>
       ),
@@ -189,27 +217,24 @@ export function useSearchStep({
   const outcome = search.outcome;
   if (!outcome) {
     // A start is next: what the last one said, which mods this one goes without.
+    const last = search.last ? lastLine(t, search.last) : null;
     return {
-      titleKey: `search:run:${search.starts}`,
+      titleKey: `search:run:${search.starts}:${search.last ?? "none"}`,
       title: t("crashHeal.search.title"),
       dismissible: busy === null,
       body: (
         <div className="space-y-4">
           <AnimatePresence initial={false}>
-            {search.lastCrashed !== null ? (
+            {last ? (
               <motion.p
-                key={`last-${search.starts}`}
+                key={`last-${search.starts}-${search.last}`}
                 {...rise(prefs.reduce, 4, 0.24)}
-                className="flex items-center gap-2.5 text-[14px] font-medium text-bone-50"
+                className="flex items-start gap-2.5 text-[14px] font-medium text-bone-50"
               >
-                {search.lastCrashed ? (
-                  <WarningCircle size={19} weight="fill" className="shrink-0 text-flare-400" />
-                ) : (
-                  <CheckCircle size={19} weight="fill" className="shrink-0 text-jade-400" />
-                )}
-                {search.lastCrashed
-                  ? t("crashHeal.search.lastCrashed")
-                  : t("crashHeal.search.lastOpened")}
+                <span className="mt-[2px]" aria-hidden>
+                  {last.icon}
+                </span>
+                <span className="min-w-0 text-pretty">{last.text}</span>
               </motion.p>
             ) : null}
           </AnimatePresence>
@@ -240,7 +265,7 @@ export function useSearchStep({
           >
             {t("crashHeal.search.stop")}
           </Button>
-          <Button variant="primary" disabled={busy !== null} onClick={playNow}>
+          <Button variant="primary" disabled={busy !== null} onClick={playStart}>
             {t("crashHeal.search.play")}
           </Button>
         </>
@@ -254,13 +279,22 @@ export function useSearchStep({
       title: t("crashHeal.search.foundTitle"),
       dismissible: busy === null,
       body: (
-        <motion.p
-          {...rise(prefs.reduce, 4, 0.26)}
-          className="flex items-start gap-2.5 text-[14.5px] leading-relaxed text-bone-100"
-        >
-          <CheckCircle size={19} weight="fill" className="mt-[2px] shrink-0 text-jade-400" />
-          <span className="min-w-0">{t("crashHeal.search.found", { name: outcome.name })}</span>
-        </motion.p>
+        <motion.div {...rise(prefs.reduce, 4, 0.26)} className="space-y-1.5">
+          <p className="flex items-start gap-2.5 text-[14.5px] leading-relaxed text-bone-100">
+            <CheckCircle size={19} weight="fill" className="mt-[2px] shrink-0 text-jade-400" />
+            <span className="min-w-0 text-pretty">
+              {t("crashHeal.search.found", { name: outcome.name })}
+            </span>
+          </p>
+          {outcome.needing.length > 0 ? (
+            <p className="pl-[29px] text-[13px] text-pretty text-ash-300">
+              {t("crashHeal.search.needing", {
+                count: outcome.needing.length,
+                names: joinNames(outcome.needing),
+              })}
+            </p>
+          ) : null}
+        </motion.div>
       ),
       footer: (
         <>
@@ -277,9 +311,13 @@ export function useSearchStep({
             aria-busy={busy === "keep"}
             className={busy === "keep" ? "scale-[0.97]" : undefined}
             onClick={() =>
-              void end("keep", true, () => {
-                toast.success(t("crashHeal.search.kept", { name: outcome.name }));
-                playNow();
+              void end("keep", true, (off) => {
+                if (off.length > 0) {
+                  toast.success(
+                    t("crashHeal.search.kept", { count: off.length, names: joinNames(off) }),
+                  );
+                }
+                play();
               })
             }
           >
@@ -290,7 +328,7 @@ export function useSearchStep({
     };
   }
 
-  // Not in the player's mods, or the starts did not agree: every mod is back already.
+  // Not in the player's mods, or the starts did not agree.
   const notInMods = outcome.kind === "notInMods";
   return {
     titleKey: `search:${outcome.kind}`,
@@ -302,7 +340,7 @@ export function useSearchStep({
         className="flex items-start gap-2.5 text-[14.5px] leading-relaxed text-bone-100"
       >
         <Info size={18} className="mt-[3px] shrink-0 text-ash-300" aria-hidden />
-        <span className="min-w-0">
+        <span className="min-w-0 text-pretty">
           {notInMods ? t("crashHeal.search.notInMods") : t("crashHeal.search.unclear")}
         </span>
       </motion.p>

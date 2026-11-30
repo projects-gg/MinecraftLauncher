@@ -458,6 +458,11 @@ export interface LaunchOptions {
    * keeps the account it played with (PLAY-ACCT).
    */
   account?: GameAccount;
+  /**
+   * CRASH-HEAL: a start of "Sorunlu Modu Bul": the game plays in the search's own folder (no
+   * worlds, some mods left out) and its result moves the search on.
+   */
+  crashSearch?: boolean;
 }
 
 /**
