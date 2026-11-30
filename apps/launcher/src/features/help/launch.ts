@@ -3,7 +3,8 @@ import { needsSignIn } from "@/features/accounts/sign-in";
 
 /**
  * Errors that already say their own fix: a game already open, a data folder being moved, no
- * account (its toast offers "Hesap ekle"), a cancel, and a full disk (its toast offers "Yer aç").
+ * account (its toast offers "Hesap ekle"), a cancel, a full disk (its toast offers "Yer aç") and
+ * a connection that dropped on the way (its toast offers "Devam Et", NET-HEAL).
  */
 const OWN_FIX: ReadonlySet<string> = new Set([
   "OYUN-ACIK",
@@ -11,6 +12,7 @@ const OWN_FIX: ReadonlySet<string> = new Set([
   "HESAP-YOK",
   "IPTAL",
   "DISK-DOLU",
+  "AG-KOPTU",
 ]);
 
 /**

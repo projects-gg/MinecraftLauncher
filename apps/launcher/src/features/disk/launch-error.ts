@@ -9,6 +9,12 @@ export const DISK_FULL = "DISK-DOLU";
  */
 export const WORLD_OPEN = "DUNYA-ACIK";
 
+/**
+ * The launcher's code for a launch whose connection dropped on the way while the internet was
+ * there (`CmdError::CONNECTION_DROPPED`, NET-HEAL): what came is kept, the toast offers to go on.
+ */
+export const CONNECTION_DROPPED = "AG-KOPTU";
+
 /** The launcher's code for a launch with no account to play with (`launch.rs`). */
 export const NO_ACCOUNT = "HESAP-YOK";
 
@@ -31,12 +37,14 @@ export function launchErrorCode(details: string): string {
 /**
  * What a launch error's toast offers: room on a full disk ("Yer aç"), a new sign-in for a session
  * only that fixes ("Yeniden giriş yap"), an account when there is none ("Hesap ekle"), a data
- * folder Java cannot read moved ("Veri Klasörünü Taşı"), else the details.
+ * folder Java cannot read moved ("Veri Klasörünü Taşı"), the same launch again after a connection
+ * that dropped ("Devam Et"), else the details.
  */
 export function launchErrorAction(
   code: string,
-): "makeSpace" | "signIn" | "addAccount" | "moveData" | "copyDetails" {
+): "makeSpace" | "signIn" | "addAccount" | "moveData" | "continue" | "copyDetails" {
   if (code === DISK_FULL) return "makeSpace";
+  if (code === CONNECTION_DROPPED) return "continue";
   if (code === PATH_LETTERS) return "moveData";
   if (needsSignIn(code)) return "signIn";
   if (code === NO_ACCOUNT) return "addAccount";
