@@ -33,6 +33,7 @@ import {
 import { RoutePicker } from "@/features/autojoin/route-picker";
 import { useRoute } from "@/features/autojoin/use-route";
 import { launchErrorAction, WORLD_OPEN } from "@/features/disk/launch-error";
+import { showRoomToast } from "@/features/disk/room-toast";
 import { useFastPackSync } from "@/features/fastpack/use-fast-pack-sync";
 import { helpsWithLaunchError, helpToastLine } from "@/features/help/launch";
 import { openHelp, useHelp } from "@/features/help/store";
@@ -826,15 +827,9 @@ export function CommandBar() {
       });
     } else if (action === "makeSpace") {
       // The disk cannot hold the download: nothing was fetched yet (or the half-done file went).
-      // Settings → Veri shows what can go and how much room it makes; OYNA tries again after.
-      toast.error(phase.message, {
-        id: "launch-disk",
-        duration: 10_000,
-        action: {
-          label: t("disk.makeSpace"),
-          onClick: () => void navigate({ to: "/settings", search: { section: "data" } }),
-        },
-      });
+      // The toast offers what helps on this computer (DISK-ROOM): the cleanup, moving the data
+      // folder to a disk with room, or Windows' storage settings; OYNA tries again after.
+      void showRoomToast(phase.message, phase.details, "launch-disk");
     } else if (action === "moveData") {
       // The data folder's path has letters Java cannot read on this computer (CRASH-DIAG): the
       // button opens Settings → Veri ve Depolama's move with a place of English letters picked. A

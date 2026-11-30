@@ -53,6 +53,24 @@ export const tauriData: DataApi = {
     return { ...p, freeBytes: p.freeBytes ?? undefined };
   },
   moveSuggestion: () => commands.dataMoveSuggestion(),
+  async roomAdvice(details, olderThanDays) {
+    const a = await ok(commands.dataRoomAdvice(details, olderThanDays));
+    if (a.kind === "move" && a.target && a.drive && a.freeBytes !== null) {
+      return { kind: "move", target: a.target, drive: a.drive, freeBytes: a.freeBytes };
+    }
+    if (a.kind === "freeUp") {
+      return {
+        kind: "freeUp",
+        shortBytes: a.shortBytes ?? undefined,
+        cleanup: a.cleanup,
+        storageSettings: a.storageSettings,
+      };
+    }
+    return { kind: "cleanup" };
+  },
+  async openStorageSettings() {
+    await ok(commands.dataOpenStorageSettings());
+  },
   async move(picked, onProgress) {
     const channel = new Channel<MoveProgressView>();
     channel.onmessage = (p) => onProgress({ ...p, stage: p.stage as MoveStage });
