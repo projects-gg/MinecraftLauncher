@@ -307,6 +307,8 @@ pub(crate) fn apply_snapshot(state: &AppState, snapshot: &ContentSnapshot) {
     );
     // "Önceki Sürüme Dön" (REPAIR-RB): clean games are recorded and crashes offer it while on.
     crate::commands::rollback::apply_flag(snapshot.config.features.mod_rollback);
+    // "Sorunlu Modu Bul" (CRASH-HEAL): repeated crashes offer the search while on.
+    crate::commands::crash_heal::apply_flag(snapshot.config.features.crash_search);
     // "Özel Sürümler" (CUSTOM-VER): other installers' versions are listed while on.
     crate::commands::custom_versions::apply_flag(snapshot.config.features.custom_versions);
     // SRV-ACC: the friends service is asked for server accounts only while "Sunucu Hesapları" is

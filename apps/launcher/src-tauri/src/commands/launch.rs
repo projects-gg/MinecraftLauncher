@@ -78,6 +78,12 @@ pub struct CrashView {
     /// What `crash_open_file` opens: the crash report, the JVM's fatal error log or the game's
     /// own log of the run.
     pub open_file: Option<pl_mc::launch::crash_file::CrashFileKind>,
+    /// CRASH-HEAL: how many times in a row this crash happened (1 for a first one).
+    pub repeated: u32,
+    /// A native crash while the game loaded that is mostly a one-off: told so, "Tekrar Oyna" first.
+    pub transient: bool,
+    /// "Sorunlu Modu Bul" is offered (`crash_search_start`).
+    pub search: bool,
 }
 
 /// A mod the crash dialog can turn off.
@@ -126,6 +132,12 @@ pub enum LaunchEventView {
         runtime_secs: u64,
     },
     Crashed(CrashView),
+    /// CRASH-HEAL: a start of "Sorunlu Modu Bul" ended (crashed, opened or said nothing): the
+    /// dialog shows the search's next step (`crash_search_state`) instead of the crash help.
+    #[serde(rename_all = "camelCase")]
+    CrashSearch {
+        instance_id: String,
+    },
     Error(CmdError),
     /// `launch_cancel` stopped the launch before the game started (downloads and installs end,
     /// partial files go); the command bar simply returns to idle.
@@ -1985,6 +1997,26 @@ async fn prepare_and_spawn(
         }
         // Usage data: the games a cache sped up (TELEM-JVM).
         crate::telemetry::game_ran(aot_use);
+        // CRASH-HEAL: a start of "Sorunlu Modu Bul" counts its result, and the dialog follows the
+        // search instead of the crash help (a game frozen and closed, or closed while it opened,
+        // says nothing: the same start again).
+        let round = match exit.crash.as_ref() {
+            Some(crash)
+                if crash.trace.path_letters
+                    || crash.kind == pl_mc::launch::crash::CrashKind::NotResponding =>
+            {
+                crate::commands::crash_heal::Round::Nothing
+            }
+            Some(_) => crate::commands::crash_heal::Round::Crashed,
+            None if exit.play_time().is_some() => crate::commands::crash_heal::Round::Opened,
+            None => crate::commands::crash_heal::Round::Nothing,
+        };
+        let searched = crate::commands::crash_heal::search_round(&state, &id, round).await;
+        if searched && exit.crash.is_none() {
+            let _ = events.send(LaunchEventView::CrashSearch {
+                instance_id: id.clone(),
+            });
+        }
         if let Some(diagnosis) = exit.crash.as_ref().filter(|crash| crash.trace.path_letters) {
             // Java read a path of ours with a letter the system's code page lacks ("?" in a native
             // library's path): no crash of the game's to tell or to repair, the folder has to
@@ -2012,26 +2044,38 @@ async fn prepare_and_spawn(
             {
                 request_file_check(&files_dir);
             }
-            // REPAIR-RB: a mod that went back and crashed again is no longer held.
-            crate::commands::rollback::crash_seen(
-                &app,
-                &state,
-                &crashed_instance,
-                &diagnosis,
-                java_major,
-            )
-            .await;
-            let view = modhealth::crash_view(
-                &app,
-                &state,
-                &crashed_instance,
-                java_major,
-                diagnosis.clone(),
-            )
-            .await;
-            // The troubleshooter's "Son çökme" row, also after a restart (HELP1).
-            crate::commands::troubleshoot::remember_crash(&app, &id, diagnosis, java_major, &view);
-            let _ = events.send(LaunchEventView::Crashed(view));
+            if searched {
+                // A start of the search crashed: the dialog goes on with the search.
+                let _ = events.send(LaunchEventView::CrashSearch {
+                    instance_id: id.clone(),
+                });
+            } else {
+                // REPAIR-RB: a mod that went back and crashed again is no longer held.
+                crate::commands::rollback::crash_seen(
+                    &app,
+                    &state,
+                    &crashed_instance,
+                    &diagnosis,
+                    java_major,
+                )
+                .await;
+                // CRASH-HEAL: the same crash again counts in its streak.
+                crate::commands::crash_heal::crash_seen(&state, &crashed_instance, &diagnosis)
+                    .await;
+                let view = modhealth::crash_view(
+                    &app,
+                    &state,
+                    &crashed_instance,
+                    java_major,
+                    diagnosis.clone(),
+                )
+                .await;
+                // The troubleshooter's "Son çökme" row, also after a restart (HELP1).
+                crate::commands::troubleshoot::remember_crash(
+                    &app, &id, diagnosis, java_major, &view,
+                );
+                let _ = events.send(LaunchEventView::Crashed(view));
+            }
         }
         // A start that never reached the game (closed or crashed while it opened, or crashed on
         // its loading screen) adds no play time and does not count as played. Two games of one
@@ -2043,10 +2087,13 @@ async fn prepare_and_spawn(
                 if let Err(error) = state.instances.record_session(&id, played).await {
                     tracing::warn!(%error, "could not record play time");
                 }
-                if exit.crash.is_none() {
+                // A start of "Sorunlu Modu Bul" with mods set aside is no game that worked.
+                if exit.crash.is_none() && !searched {
                     crate::commands::troubleshoot::played_without_crash(&app, &id);
                     // REPAIR-RB: the mods of a game that worked (in the background).
                     crate::commands::rollback::game_ended_clean(&app, &id);
+                    // CRASH-HEAL: its crash streak is over.
+                    crate::commands::crash_heal::game_ended_clean(&app, &id);
                 }
             }
             None => tracing::info!(
