@@ -114,8 +114,8 @@ async fn send(request: reqwest::RequestBuilder, timeout: Duration) -> Probe {
     let result = request.timeout(timeout).send().await;
     let elapsed = started.elapsed();
     let received_at = SystemTime::now();
-    if result.is_ok() {
-        crate::answered::note();
+    if let Ok(response) = &result {
+        crate::answered::note(response.url().as_str());
     }
     match result {
         Ok(response) => Probe {

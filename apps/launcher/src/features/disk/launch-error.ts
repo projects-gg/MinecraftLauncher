@@ -61,3 +61,17 @@ export function launchErrorAction(
   if (code === NO_ACCOUNT) return "addAccount";
   return "copyDetails";
 }
+
+/**
+ * How long a second dropped connection counts as the same trouble (NET-HEAL, review P2-5): the same
+ * server failing every time, a filter on the way, a line that keeps breaking.
+ */
+export const DROP_AGAIN_MS = 10 * 60_000;
+
+/**
+ * A connection that dropped again soon after the last time (`lastDrop`, ms): "Devam Et" would fail
+ * the same way, so the toast offers the troubleshooter ("Sorunu bul") instead.
+ */
+export function droppedAgain(now: number, lastDrop: number | null): boolean {
+  return lastDrop !== null && now >= lastDrop && now - lastDrop < DROP_AGAIN_MS;
+}

@@ -96,12 +96,20 @@ impl NetError {
         }
     }
 
-    /// The failure came after a server answered (NET-HEAL): during the batch or, for any failure,
-    /// a moment before ([`crate::answered_within`] [`crate::answered::RECENT`]). The network was
-    /// there, so "no internet" would be wrong: the connection broke or the server did not answer.
+    /// The failure came from a server that answered a moment before (NET-HEAL): during the batch
+    /// or within [`crate::answered::RECENT`]; for a batch, every server whose files did not come.
+    /// The connection to it broke, so "no internet" would be wrong. A server that never answered
+    /// (a filtered address, a blocked host) is not reached: retrying the same way would not help.
     pub fn reached(&self) -> bool {
-        matches!(self, Self::Batch { reached: true, .. })
-            || crate::answered_within(crate::answered::RECENT)
+        let recently = |url: &str| crate::url_answered_within(url, crate::answered::RECENT);
+        match self {
+            Self::Batch { reached, .. } => *reached,
+            Self::Request { url, .. } | Self::Status { url, .. } | Self::Json { url, .. } => {
+                recently(url)
+            }
+            Self::AllMirrorsFailed { what, .. } => recently(what),
+            _ => false,
+        }
     }
 
     /// What went wrong, in closed words for usage data (DL-CAUSE): never a URL, a path or a text
