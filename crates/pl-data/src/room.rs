@@ -181,6 +181,17 @@ pub fn other_disks(current: &Path) -> Vec<Disk> {
     }
 }
 
+/// The disks to weigh for a move: [`other_disks`], or none when the data folder cannot move (a
+/// folder `PROJECTS_LAUNCHER_DATA_DIR` pins). A pinned folder then gets the advice of a computer
+/// with no other disk: the cleanup, or how much to free with the system's storage settings.
+pub fn move_candidates(current: &Path, movable: bool) -> Vec<Disk> {
+    if movable {
+        other_disks(current)
+    } else {
+        Vec::new()
+    }
+}
+
 /// Debug builds' stand-in for the other disks ([`OTHER_DISKS_ENV`]).
 fn disks_override() -> Option<Vec<Disk>> {
     #[cfg(debug_assertions)]
@@ -580,6 +591,36 @@ mod tests {
         );
         // The cleanup frees more than the guess: it goes first.
         let clean = advise(situation(None, 10 * MB, 3 * GB), &disks, &current, || 0);
+        assert_eq!(clean, Advice::Cleanup);
+    }
+
+    #[test]
+    fn a_pinned_folder_is_never_offered_a_move() {
+        let place = tempfile::tempdir().unwrap();
+        let current = place.path().join("data");
+        let pinned = move_candidates(&current, false);
+        assert!(pinned.is_empty());
+        // Nothing to clean: how much to free, as on a computer with no other disk.
+        let advice = advise(
+            situation(Some(1200 * MB), 300 * MB, 0),
+            &pinned,
+            &current,
+            || 0,
+        );
+        assert_eq!(
+            advice,
+            Advice::FreeUp {
+                short: Some(900 * MB),
+                cleanup: false
+            }
+        );
+        // The cleanup still comes first when it frees what is missing.
+        let clean = advise(
+            situation(Some(1200 * MB), 300 * MB, GB),
+            &pinned,
+            &current,
+            || 0,
+        );
         assert_eq!(clean, Advice::Cleanup);
     }
 
