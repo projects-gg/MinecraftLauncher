@@ -35,6 +35,17 @@ export interface MovePlan {
 
 export type MoveStage = "scanning" | "copying" | "verifying";
 
+/**
+ * What the toast of a disk too full for the game offers (DISK-ROOM): the cleanup ("Yer Aç"),
+ * moving the data folder to another disk of this computer with room (`target` on `drive`), or how
+ * much has to be freed (unknown after a disk filled up part-way), with the cleanup when it still
+ * frees a fair part, else Windows' storage settings.
+ */
+export type RoomAdvice =
+  | { kind: "cleanup" }
+  | { kind: "move"; target: string; drive: string; freeBytes: number }
+  | { kind: "freeUp"; shortBytes?: number; cleanup: boolean; storageSettings: boolean };
+
 export interface MoveProgress {
   stage: MoveStage;
   doneBytes: number;
@@ -60,6 +71,13 @@ export interface DataApi {
    * (YOL-HARF); `null` when the folder has no such letters or cannot move from here.
    */
   moveSuggestion(): Promise<string | null>;
+  /**
+   * What helps a disk too full for a launch or an install (DISK-ROOM). `details` are the error's;
+   * `olderThanDays` the cleanup's threshold for old version sets (the player's setting).
+   */
+  roomAdvice(details: string, olderThanDays: number): Promise<RoomAdvice>;
+  /** Windows' storage settings ("Depolama Ayarları"). */
+  openStorageSettings(): Promise<void>;
   /** Copies, verifies and switches; the launcher restarts shortly after this resolves. */
   move(picked: string, onProgress: (progress: MoveProgress) => void): Promise<void>;
   cancelMove(): Promise<void>;

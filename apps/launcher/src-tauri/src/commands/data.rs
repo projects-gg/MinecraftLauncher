@@ -648,6 +648,160 @@ pub fn data_move_suggestion(state: State<'_, AppState>) -> Option<String> {
     relocate::suggested_target(Path::new(&format!("{drive}\\")), &state.root).map(|p| display(&p))
 }
 
+// ---------------------------------------------------------------------------------------------
+// A disk too full for the game (DISK-ROOM)
+
+/// What the toast of a disk too full for a download offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum RoomAdviceKind {
+    /// "Yer Aç" (Settings → Veri, the cleanup), as before.
+    Cleanup,
+    /// "Veri Klasörünü Taşı" with `target` picked.
+    Move,
+    /// The launcher cannot make enough room: `short_bytes` more has to be freed on the disk.
+    FreeUp,
+}
+
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomAdviceView {
+    pub kind: RoomAdviceKind,
+    /// Move: where the data folder goes (a `ProjectsLauncher` folder on `drive`).
+    pub target: Option<String>,
+    /// Move: that disk ("D:") and its free space.
+    pub drive: Option<String>,
+    pub free_bytes: Option<u64>,
+    /// Free up: what has to be freed on the data folder's disk (unknown after a disk filled up
+    /// part-way through a download).
+    pub short_bytes: Option<u64>,
+    /// Free up: the cleanup still frees a fair part of it ("Yer Aç").
+    pub cleanup: bool,
+    /// Free up: the system's storage settings can be opened ([`data_open_storage_settings`]).
+    pub storage_settings: bool,
+}
+
+impl RoomAdviceView {
+    fn cleanup() -> Self {
+        Self {
+            kind: RoomAdviceKind::Cleanup,
+            target: None,
+            drive: None,
+            free_bytes: None,
+            short_bytes: None,
+            cleanup: true,
+            storage_settings: false,
+        }
+    }
+}
+
+/// What helps a disk too full for a launch or an install (DISK-ROOM): the cleanup when it frees
+/// what is missing, else moving the data folder to another disk of this computer that holds it
+/// and the download, else how much has to be freed. `details` are the error's (a room check's
+/// `not enough room: …` names the need and the free space) and `older_than_days` the cleanup's
+/// threshold for old version sets (the player's setting). Windows only: macOS and Linux keep the
+/// cleanup ("Yer Aç"), as does a data folder `PROJECTS_LAUNCHER_DATA_DIR` pins (it cannot move).
+#[tauri::command]
+#[specta::specta]
+pub async fn data_room_advice(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    details: String,
+    older_than_days: u32,
+) -> CmdResult<RoomAdviceView> {
+    if !cfg!(windows) {
+        return Ok(RoomAdviceView::cleanup());
+    }
+    let root = state.root.clone();
+    let needed = pl_data::room::room_in_details(&details).map(|(needed, _)| needed);
+    let measured = root.clone();
+    let free = tauri::async_runtime::spawn_blocking(move || {
+        crate::commands::launch::free_space(&measured)
+    })
+    .await
+    .ok()
+    .flatten();
+    let Some(free) = free else {
+        return Ok(RoomAdviceView::cleanup());
+    };
+    // What Settings → Veri could free on that disk: old version sets, unused game files,
+    // leftovers, and the launcher trash (it empties itself, but a full disk can empty it now).
+    let sets_and_files =
+        crate::commands::cleanup::cleanup_summary(app.clone(), state.clone(), older_than_days)
+            .await
+            .map_or(0, |summary| summary.reclaimable_bytes);
+    let trash = crate::commands::cleanup::cleanup_trash(state.clone())
+        .await
+        .map_or(0, |trash| trash.bytes);
+    let situation = pl_data::room::Situation {
+        needed,
+        free,
+        reclaimable: sets_and_files.saturating_add(trash),
+    };
+    let pinned = pinned_by_environment();
+    let advice = tauri::async_runtime::spawn_blocking(move || {
+        let disks = if pinned {
+            Vec::new()
+        } else {
+            pl_data::room::other_disks(&root)
+        };
+        pl_data::room::advise(situation, &disks, &root, || pl_data::usage::dir_size(&root))
+    })
+    .await
+    .map_err(CmdError::internal)?;
+    tracing::info!(
+        ?needed,
+        free,
+        reclaimable = situation.reclaimable,
+        ?advice,
+        "room advice for a full disk"
+    );
+    Ok(match advice {
+        pl_data::room::Advice::Cleanup => RoomAdviceView::cleanup(),
+        pl_data::room::Advice::Move { target, disk } => RoomAdviceView {
+            kind: RoomAdviceKind::Move,
+            target: Some(display(&target)),
+            drive: Some(disk.label()),
+            free_bytes: Some(disk.free),
+            short_bytes: None,
+            cleanup: false,
+            storage_settings: false,
+        },
+        pl_data::room::Advice::FreeUp { short, cleanup } => RoomAdviceView {
+            kind: RoomAdviceKind::FreeUp,
+            target: None,
+            drive: None,
+            free_bytes: None,
+            short_bytes: short,
+            cleanup,
+            storage_settings: true,
+        },
+    })
+}
+
+/// Windows' storage settings (DISK-ROOM's "Depolama Ayarları"): where the system shows what fills
+/// the disk (temporary files, the recycle bin, apps) and frees it. Other systems: an error.
+#[tauri::command]
+#[specta::specta]
+pub fn data_open_storage_settings(app: AppHandle) -> CmdResult<()> {
+    let failed = |details: String| {
+        CmdError::new(
+            "DEPOLAMA-AYARLARI",
+            pick(
+                "Depolama ayarları açılamadı. Bilgisayarının ayarlarından yer açabilirsin.",
+                "Couldn't open the storage settings. You can free up space in your system settings.",
+            ),
+            details,
+        )
+    };
+    if !cfg!(windows) {
+        return Err(failed("no storage settings page on this system".to_owned()));
+    }
+    app.opener()
+        .open_url("ms-settings:storagesense", None::<&str>)
+        .map_err(|error| failed(error.to_string()))
+}
+
 /// Checks the folder the user picked and estimates the move (size, free space). Nothing is
 /// written yet.
 #[tauri::command]
