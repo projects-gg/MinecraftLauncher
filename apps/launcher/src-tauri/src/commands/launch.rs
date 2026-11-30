@@ -1886,7 +1886,10 @@ async fn prepare_and_spawn(
     let leads = {
         let mut games = state.games.lock();
         // Games of one folder share its crash reports from now on.
-        for other in games.in_folder(&options.game_dir) {
+        // A search start (CRASH-HEAL) counts as a game of the real folder: its jars are open
+        // through the start's hard links, so an OYNA beside it changes none of the folder's
+        // files, as beside any game of it.
+        for other in games.in_folder(&game_dir) {
             other.shared_folder.store(true, Ordering::SeqCst);
             shared_folder.store(true, Ordering::SeqCst);
         }
@@ -1894,7 +1897,7 @@ async fn prepare_and_spawn(
         games.push(RunningGame {
             id: game_id,
             instance_id: instance.id.clone(),
-            game_dir: options.game_dir.clone(),
+            game_dir: game_dir.clone(),
             process: Arc::clone(&process),
             adopted: false,
             account: Some(game_account),

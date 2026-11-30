@@ -481,21 +481,37 @@ pub(crate) async fn start_folder(
     let folder = start_folder_of(&instance_dir);
     let left_out = search.left_out();
     let (from, to) = (game_dir.to_path_buf(), folder.clone());
-    let made = tokio::task::spawn_blocking(move || {
-        pl_data::search_start::make(&from, &to, &left_out)
-    })
-    .await
-    .map_err(CmdError::internal)?
-    .map_err(|error| {
-        CmdError::new(
-            "ARAMA-KLASOR",
-            pick(
-                "Arama denemesinin klasörü hazırlanamadı. Diskte yer olduğundan emin olup tekrar dene.",
-                "The search's try folder couldn't be prepared. Make sure there's room on the disk and try again.",
-            ),
-            error.to_string(),
-        )
-    })?;
+    let made =
+        tokio::task::spawn_blocking(move || pl_data::search_start::make(&from, &to, &left_out))
+            .await
+            .map_err(CmdError::internal)?;
+    let made = match made {
+        Ok(made) => made,
+        Err(error) => {
+            // Nothing half made stays behind.
+            remove_start_folder(&instance_dir).await;
+            return Err(match error {
+                // A disk without folder links (exFAT, FAT32) or a network share: the start would
+                // miss what the game reads.
+                pl_data::search_start::MakeError::Link { .. } => CmdError::new(
+                    "ARAMA-BAGLANTI",
+                    pick(
+                        "Arama denemesi bu diskte hazırlanamadı. Veri klasörünü bilgisayarının kendi diskine taşıyıp tekrar dene.",
+                        "The search's try couldn't be prepared on this disk. Move the data folder to your computer's own disk and try again.",
+                    ),
+                    error.to_string(),
+                ),
+                pl_data::search_start::MakeError::Io(_) => CmdError::new(
+                    "ARAMA-KLASOR",
+                    pick(
+                        "Arama denemesinin klasörü hazırlanamadı. Diskte yer olduğundan emin olup tekrar dene.",
+                        "The search's try folder couldn't be prepared. Make sure there's room on the disk and try again.",
+                    ),
+                    error.to_string(),
+                ),
+            });
+        }
+    };
     tracing::info!(
         instance = %instance.id,
         mods = made.mods,
