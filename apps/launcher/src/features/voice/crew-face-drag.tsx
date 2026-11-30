@@ -283,8 +283,8 @@ function FaceGhost({
     >
       <motion.span
         className="relative block"
-        initial={{ opacity: 0, transform: reduce ? "none" : "scale(1)" }}
-        animate={{ opacity: 1, transform: reduce ? "none" : "scale(1.12)" }}
+        initial={{ opacity: 0, transform: "scale(1)" }}
+        animate={{ opacity: 1, transform: reduce ? "scale(1)" : "scale(1.12)" }}
         transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
       >
         <span

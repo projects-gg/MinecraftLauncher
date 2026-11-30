@@ -267,10 +267,10 @@ function Done({ result, desktop }: { result: CloudMoveData; desktop: AfkAccount 
     <div className="flex flex-col items-center gap-3 py-2 text-center">
       <motion.span
         className="chamfer grid size-[72px] place-items-center bg-obsidian-800 [--cut:10px]"
-        initial={{ opacity: 0, transform: reduce ? "none" : "scale(0.92)" }}
+        initial={{ opacity: 0, transform: reduce ? "scale(1)" : "scale(0.92)" }}
         animate={{
           opacity: 1,
-          transform: reduce ? "none" : "scale(1)",
+          transform: "scale(1)",
           transition: { duration: 0.34, ease: easeOutExpo },
         }}
       >
