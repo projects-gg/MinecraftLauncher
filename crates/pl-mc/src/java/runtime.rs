@@ -518,24 +518,13 @@ pub async fn install_runtime(
     };
 
     // Not installed yet (or a full check of the current build): in place.
-    let manifest = download_manifest(ctx, entry, &root, &options.cancel).await?;
-    install_files(
+    install_in_place(
         ctx,
         &root,
-        &manifest,
+        (component, platform_key),
+        entry,
         verify,
-        &options.cancel,
-        options.progress.clone(),
-    )
-    .await?;
-    write_marker(
-        &root,
-        &RuntimeMarker {
-            component: component.to_owned(),
-            platform: platform_key.to_owned(),
-            version: entry.version.name.clone(),
-            manifest_sha1: entry.manifest.sha1.clone(),
-        },
+        options,
     )
     .await?;
 
@@ -547,6 +536,51 @@ pub async fn install_runtime(
         )));
     }
     Ok(installed)
+}
+
+/// Installs `entry` into `root` in place. Its marker goes first, so a download that stops half-way
+/// never leaves a runtime that reads as installed (NET-HEAL review, REL-2214: a failed download falls
+/// back to the installed copy, which must then be whole); it comes back once every file is in
+/// place, and until then the next launch checks the files and fetches only what is missing.
+async fn install_in_place(
+    ctx: &McContext,
+    root: &Path,
+    (component, platform): (&str, &str),
+    entry: &RuntimeEntry,
+    verify: VerifyMode,
+    options: &EnsureJavaOptions,
+) -> Result<()> {
+    remove_marker(root).await?;
+    let manifest = download_manifest(ctx, entry, root, &options.cancel).await?;
+    install_files(
+        ctx,
+        root,
+        &manifest,
+        verify,
+        &options.cancel,
+        options.progress.clone(),
+    )
+    .await?;
+    write_marker(
+        root,
+        &RuntimeMarker {
+            component: component.to_owned(),
+            platform: platform.to_owned(),
+            version: entry.version.name.clone(),
+            manifest_sha1: entry.manifest.sha1.clone(),
+        },
+    )
+    .await
+}
+
+/// Forgets that the runtime in `root` is installed (its files are about to change in place).
+async fn remove_marker(root: &Path) -> Result<()> {
+    let path = root.join(MARKER_FILE);
+    match tokio::fs::remove_file(&path).await {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(Error::io(&path, error)),
+    }
 }
 
 /// Executable bits for files that already existed, and symlinks (Unix only).
@@ -738,6 +772,64 @@ mod tests {
         assert_eq!(installed.info.version, "21.0.7");
         assert_eq!(installed.path, root.join("bin").join("java"));
         assert_eq!(std::fs::read_to_string(&cache).unwrap(), cached);
+    }
+
+    /// A runtime download that stops half-way leaves no runtime that reads as installed (NET-HEAL
+    /// review, REL-2214): its marker went before its files started to change, so a launch falls
+    /// back to the game's own system Java or says why, never to a half-finished runtime.
+    #[tokio::test]
+    async fn a_half_finished_runtime_does_not_read_as_installed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut config = pl_net::HttpConfig::new("pl-mc-test");
+        config.retries = 0;
+        let ctx = McContext::new(
+            pl_net::Http::new(config).unwrap(),
+            crate::paths::DataDirs::new(tmp.path()),
+        )
+        .with_platform(Platform::new(Os::Linux, Arch::X86_64, "6.1"));
+        let root = ctx.dirs.runtime_dir("java-runtime-delta", "linux").unwrap();
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        std::fs::write(root.join("bin").join("java"), b"").unwrap();
+        let marker = RuntimeMarker {
+            component: "java-runtime-delta".into(),
+            platform: "linux".into(),
+            version: "21.0.7".into(),
+            manifest_sha1: "dd".into(),
+        };
+        std::fs::write(root.join(MARKER_FILE), serde_json::to_vec(&marker).unwrap()).unwrap();
+        assert!(
+            installed_runtime(&ctx, "java-runtime-delta")
+                .await
+                .is_some()
+        );
+
+        // A port nothing listens on: the download fails.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let entry: RuntimeEntry = serde_json::from_value(serde_json::json!({
+            "manifest": {"sha1": "dd", "size": 4, "url": format!("http://127.0.0.1:{port}/m.json")},
+            "version": {"name": "21.0.7", "released": "2025-01-01T00:00:00+00:00"}
+        }))
+        .unwrap();
+        let result = install_in_place(
+            &ctx,
+            &root,
+            ("java-runtime-delta", "linux"),
+            &entry,
+            VerifyMode::Full,
+            &EnsureJavaOptions::default(),
+        )
+        .await;
+        assert!(result.is_err());
+        assert!(
+            installed_runtime(&ctx, "java-runtime-delta")
+                .await
+                .is_none(),
+            "a half-finished runtime read as installed"
+        );
     }
 
     #[tokio::test]

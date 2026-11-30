@@ -33,6 +33,7 @@ import {
 import { RoutePicker } from "@/features/autojoin/route-picker";
 import { useRoute } from "@/features/autojoin/use-route";
 import { droppedAgain, launchErrorAction, WORLD_OPEN } from "@/features/disk/launch-error";
+import { dismissLaunchErrors, LAUNCH_ERROR_TOAST_MS } from "@/features/disk/launch-toast";
 import { showRoomToast } from "@/features/disk/room-toast";
 import { useFastPackSync } from "@/features/fastpack/use-fast-pack-sync";
 import { helpsWithLaunchError, helpToastLine } from "@/features/help/launch";
@@ -782,6 +783,12 @@ export function CommandBar() {
   }, [launchKind, gameCount, queryClient]);
 
   const selectedLaunchId = selected?.id;
+  // A new launch: the last one's error has been told, its toast goes (they stay a minute,
+  // LAUNCH_ERROR_TOAST_MS).
+  const launching = phase.kind === "working" || phase.kind === "launching";
+  useEffect(() => {
+    if (launching) dismissLaunchErrors();
+  }, [launching]);
   // When the last connection-dropped error was told (NET-HEAL).
   const lastDrop = useRef<number | null>(null);
   useEffect(() => {
@@ -808,7 +815,7 @@ export function CommandBar() {
       // Its own line: the backend's ends with what the button says ("... yeniden giriş yap.").
       toast.error(name ? t("telemFix.signedOut", { name }) : t("qol.launch.signedOut"), {
         id: "launch-sign-in",
-        duration: 10_000,
+        duration: LAUNCH_ERROR_TOAST_MS,
         action: {
           label: t("accounts.center.relogin"),
           onClick: () => {
@@ -824,7 +831,7 @@ export function CommandBar() {
       const again = lastPlay();
       toast.info(t("qol.launch.noAccount"), {
         id: "launch-no-account",
-        duration: 10_000,
+        duration: LAUNCH_ERROR_TOAST_MS,
         action: {
           label: t("accounts.add"),
           onClick: () => {
@@ -837,7 +844,7 @@ export function CommandBar() {
       // The disk cannot hold the download: nothing was fetched yet (or the half-done file went).
       // The toast offers what helps on this computer (DISK-ROOM): the cleanup, moving the data
       // folder to a disk with room, or Windows' storage settings; OYNA tries again after.
-      void showRoomToast(phase.message, phase.details, "launch-disk");
+      void showRoomToast(phase.message, phase.details, "launch-disk", LAUNCH_ERROR_TOAST_MS);
     } else if (action === "continue" && !dropAgain) {
       // The connection dropped on the way while the internet was there (NET-HEAL): what came is
       // kept, so the button starts the same launch again and it goes on from there. The line
@@ -845,7 +852,7 @@ export function CommandBar() {
       const again = lastPlay();
       toast.error(helpToastLine(phase.message), {
         id: "launch-dropped",
-        duration: 10_000,
+        duration: LAUNCH_ERROR_TOAST_MS,
         action: again
           ? { label: t("netHeal.continue"), onClick: () => resumePlay(again) }
           : undefined,
@@ -858,7 +865,7 @@ export function CommandBar() {
       void api.data.moveSuggestion().then((picked) => {
         toast.error(message, {
           id: "launch-path-letters",
-          duration: 15_000,
+          duration: LAUNCH_ERROR_TOAST_MS,
           action: picked
             ? {
                 label: t("dataSettings.moveDialog.title"),
@@ -880,7 +887,7 @@ export function CommandBar() {
         ?.find((i) => i.id === instanceId)?.customVersion;
       toast.error(phase.message, {
         id: "launch-version",
-        duration: 12_000,
+        duration: LAUNCH_ERROR_TOAST_MS,
         action:
           instanceId && !custom
             ? {
@@ -906,11 +913,13 @@ export function CommandBar() {
       // The line without its "Tekrar dene.": the toast's button is "Sorunu bul".
       toast.error(helpToastLine(phase.message), {
         id: "launch-help",
-        duration: 10_000,
+        duration: LAUNCH_ERROR_TOAST_MS,
         action: { label: t("help.find"), onClick: openHelp },
       });
     } else {
       toast.error(phase.message, {
+        id: "launch-error",
+        duration: LAUNCH_ERROR_TOAST_MS,
         action: {
           label: t("common.copyDetails"),
           onClick: () => void copyDetails(phase.details),

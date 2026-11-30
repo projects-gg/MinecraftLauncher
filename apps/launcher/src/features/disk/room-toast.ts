@@ -59,7 +59,13 @@ async function adviceFor(details: string): Promise<RoomAdvice | null> {
  * Shows the toast of a launch or an install that a disk could not hold (`DISK-DOLU`): the
  * launcher's `message` (how much is needed and free), what helps below it and its button.
  */
-export async function showRoomToast(message: string, details: string, id: string) {
+export async function showRoomToast(
+  message: string,
+  details: string,
+  id: string,
+  /** How long it stays (a launch's error stays a minute, `LAUNCH_ERROR_TOAST_MS`). */
+  duration?: number,
+) {
   const shown = roomToast(await adviceFor(details));
   const t = i18n.t.bind(i18n);
   const action =
@@ -85,7 +91,7 @@ export async function showRoomToast(message: string, details: string, id: string
         : { label: t("disk.makeSpace"), onClick: openMakeSpace };
   toast.error(message, {
     id,
-    duration: shown.line ? 15_000 : 10_000,
+    duration: duration ?? (shown.line ? 15_000 : 10_000),
     description: shown.line ? t(shown.line.key, shown.line.values) : undefined,
     action,
   });

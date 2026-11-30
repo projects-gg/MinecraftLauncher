@@ -21,8 +21,8 @@ use crate::platform::Arch;
 use crate::version::ResolvedVersion;
 
 pub use detect::{
-    detect_system_javas, detect_system_javas_quick, find_system_java, parse_java_properties,
-    parse_major, probe_java,
+    detect_system_javas, detect_system_javas_quick, find_exact_system_java, find_system_java,
+    parse_java_properties, parse_major, probe_java,
 };
 pub use release::{ReleaseInfo, read_release, resolve_custom_java, vendor_label};
 pub use requirement::{
@@ -162,8 +162,24 @@ pub async fn ensure_java(
                     tracing::warn!(%error, "runtime update failed, using the installed copy");
                     return Ok(installed);
                 }
-                if let Some(system) = find_system_java(major).await {
-                    tracing::warn!(%error, path = %system.path.display(), "using system Java instead");
+                // Mojang publishes no runtime for this computer: a system Java of the game's major
+                // version, or from 17 on a newer one. A download of the runtime that failed (the
+                // line broke, a server did not answer) only takes the game's own major version
+                // (NET-HEAL review, REL-2214): never a Java the game or its mod loader was not made
+                // for; the next launch gets Mojang's runtime.
+                let system = if matches!(error, Error::Unsupported(_)) {
+                    find_system_java(major).await
+                } else {
+                    find_exact_system_java(major).await
+                };
+                if let Some(system) = system {
+                    tracing::warn!(
+                        %error,
+                        path = %system.path.display(),
+                        have = system.info.major,
+                        need = major,
+                        "using system Java instead"
+                    );
                     return Ok(system);
                 }
                 Err(match error {
