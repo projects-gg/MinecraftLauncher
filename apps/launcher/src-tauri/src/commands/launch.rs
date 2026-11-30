@@ -245,6 +245,12 @@ pub struct LaunchSettings {
     /// (`pl_overlay::route_pick`).
     #[serde(default)]
     pub route: Option<String>,
+    /// CRASH-HEAL: a start of "Sorunlu Modu Bul" (`crate::commands::crash_heal`): the game plays
+    /// in the search's own folder (the game folder without its worlds, its mods without the ones
+    /// this start leaves out), without quick play or a recorded cache, and its result moves the
+    /// search on.
+    #[serde(default)]
+    pub crash_search: bool,
 }
 
 /// One line of the running game's log, emitted as the `game-log` event.
@@ -1332,6 +1338,10 @@ async fn prepare_and_spawn(
     // Another game runs in this folder (PLAY-AGAIN): it holds the folder's files, so this launch
     // changes none of them.
     let beside = state.games.lock().in_folder(&game_dir).next().is_some();
+    // CRASH-HEAL: a search start needs its search, and no other game of the instance beside it.
+    if settings.crash_search {
+        crate::commands::crash_heal::check_start(state, instance_id).await?;
+    }
     // Straight into a world that another game has open: Minecraft would not open it (its lock),
     // after half a minute of loading. Said before anything is downloaded.
     if let Some(QuickPlay::Singleplayer { world }) = &settings.quick_play
@@ -1562,6 +1572,12 @@ async fn prepare_and_spawn(
         "game memory"
     );
     let mut options = instance.to_launch_options(installed.java.path.clone(), game_dir.clone());
+    // CRASH-HEAL: a search start plays in a folder of its own, made now from this one: nothing of
+    // the player's changes, and no world can be opened with mods missing.
+    if settings.crash_search {
+        options.game_dir =
+            crate::commands::crash_heal::start_folder(state, &instance, &game_dir).await?;
+    }
     options.min_memory_mb = Some(memory.min_mb);
     options.max_memory_mb = Some(memory.max_mb);
     options.launcher_name = "Projects Launcher".to_owned();
@@ -1617,6 +1633,10 @@ async fn prepare_and_spawn(
         auto_join,
         resolved.supports_quick_play(),
     );
+    // A search start goes nowhere but the title screen.
+    if settings.crash_search {
+        options.quick_play = None;
+    }
     // AUTOJOIN: the Projects sub-server picked beside "Doğrudan sunucuya bağlan", only for OYNA to
     // the instance's own server with our overlay mod in place; the mod sends its command once,
     // after the lobby says its login is done. The command comes from the signed config.
@@ -1687,6 +1707,10 @@ async fn prepare_and_spawn(
             Some(AotPlan::Train { .. })
         )
     {
+        aot = None;
+    }
+    // A search start (its own mods) neither uses nor records a cache.
+    if settings.crash_search {
         aot = None;
     }
     match aot.as_ref().map(|aot| &aot.plan) {
@@ -1862,7 +1886,7 @@ async fn prepare_and_spawn(
     let leads = {
         let mut games = state.games.lock();
         // Games of one folder share its crash reports from now on.
-        for other in games.in_folder(&game_dir) {
+        for other in games.in_folder(&options.game_dir) {
             other.shared_folder.store(true, Ordering::SeqCst);
             shared_folder.store(true, Ordering::SeqCst);
         }
@@ -1870,7 +1894,7 @@ async fn prepare_and_spawn(
         games.push(RunningGame {
             id: game_id,
             instance_id: instance.id.clone(),
-            game_dir: game_dir.clone(),
+            game_dir: options.game_dir.clone(),
             process: Arc::clone(&process),
             adopted: false,
             account: Some(game_account),
@@ -1944,6 +1968,7 @@ async fn prepare_and_spawn(
     let mut crashed_instance = instance.clone();
     crashed_instance.memory = memory;
     let files_dir = instance_dir.clone();
+    let search_start = settings.crash_search;
     tauri::async_runtime::spawn(async move {
         let exit = process.wait().await;
         // A page suspended while the game ran must bring the window back and tell about a
@@ -1994,21 +2019,17 @@ async fn prepare_and_spawn(
         }
         // Usage data: the games a cache sped up (TELEM-JVM).
         crate::telemetry::game_ran(aot_use);
-        // CRASH-HEAL: a start of "Sorunlu Modu Bul" counts its result, and the dialog follows the
-        // search instead of the crash help (a game frozen and closed, or closed while it opened,
-        // says nothing: the same start again).
-        let round = match exit.crash.as_ref() {
-            Some(crash)
-                if crash.trace.path_letters
-                    || crash.kind == pl_mc::launch::crash::CrashKind::NotResponding =>
-            {
-                crate::commands::crash_heal::Round::Nothing
-            }
-            Some(_) => crate::commands::crash_heal::Round::Crashed,
-            None if exit.play_time().is_some() => crate::commands::crash_heal::Round::Opened,
-            None => crate::commands::crash_heal::Round::Nothing,
-        };
-        let searched = crate::commands::crash_heal::search_round(&state, &id, round).await;
+        // CRASH-HEAL: a start of "Sorunlu Modu Bul" played in a folder of its own: what it said
+        // moves the search on, the folder goes, and the dialog follows the search instead of the
+        // crash help.
+        let searched = search_start
+            && crate::commands::crash_heal::start_ended(
+                &state,
+                &id,
+                exit.crash.as_ref(),
+                exit.on_screen_secs,
+            )
+            .await;
         if searched && exit.crash.is_none() {
             let _ = events.send(LaunchEventView::CrashSearch {
                 instance_id: id.clone(),
@@ -2028,8 +2049,11 @@ async fn prepare_and_spawn(
                 "a native library's path reached Java with letters replaced by '?'",
             )));
         } else if let Some(diagnosis) = exit.crash.clone() {
-            // Usage data: the crash's kind and its coarse trace (TELEMETRY, TELEM-FIX, TELEM-JVM).
-            crate::telemetry::game_crashed(&diagnosis, aot_use);
+            // Usage data: the crash's kind and its coarse trace (TELEMETRY, TELEM-FIX, TELEM-JVM);
+            // not a search start's (it crashes on purpose, with mods left out).
+            if !search_start {
+                crate::telemetry::game_crashed(&diagnosis, aot_use);
+            }
             // Damaged game or Java files: the next launch checks every file by its hash
             // (CRASH-DIAG). Not for a damaged mod jar: that check does not reach the mods folder,
             // the crash dialog names the mod.
@@ -2056,9 +2080,16 @@ async fn prepare_and_spawn(
                     java_major,
                 )
                 .await;
-                // CRASH-HEAL: the same crash again counts in its streak.
-                crate::commands::crash_heal::crash_seen(&state, &crashed_instance, &diagnosis)
-                    .await;
+                // CRASH-HEAL: the same crash again counts in its streak, with whether the game had
+                // got to play.
+                crate::commands::crash_heal::crash_seen(
+                    &state,
+                    &crashed_instance,
+                    &diagnosis,
+                    exit.play_time().is_none(),
+                    exit.on_screen_secs.unwrap_or(0),
+                )
+                .await;
                 let view = modhealth::crash_view(
                     &app,
                     &state,
@@ -2085,7 +2116,7 @@ async fn prepare_and_spawn(
                     tracing::warn!(%error, "could not record play time");
                 }
                 // A start of "Sorunlu Modu Bul" with mods set aside is no game that worked.
-                if exit.crash.is_none() && !searched {
+                if exit.crash.is_none() && !search_start {
                     crate::commands::troubleshoot::played_without_crash(&app, &id);
                     // REPAIR-RB: the mods of a game that worked (in the background).
                     crate::commands::rollback::game_ended_clean(&app, &id);

@@ -1621,12 +1621,15 @@ pub(crate) async fn crash_view(
     let memory = memory_advice(&diagnosis, instance);
     // CRASH-HEAL: how many times in a row it happened, whether it is mostly a one-off, and from
     // the second time a mod crash no specific fix answers offers "Sorunlu Modu Bul".
-    let repeated = crate::commands::crash_heal::repeated(state, instance).await;
+    let streak = crate::commands::crash_heal::streak(state, instance).await;
+    let repeated = streak.count;
     let transient = crate::commands::crash_heal::transient(&diagnosis, repeated);
+    // Only a crash that came before the game got to play: a start that reaches the title screen
+    // then tells it apart.
     let search = crate::commands::crash_heal::on()
         && repeated >= 2
         && own_mods > 0
-        && crate::commands::crash_heal::searchable(diagnosis.kind)
+        && crate::commands::crash_heal::searchable(diagnosis.kind, streak)
         && rollback.offer.is_none();
     // The file that explains the crash: its report, the JVM's log or the game's own log of the run.
     let open_file = state

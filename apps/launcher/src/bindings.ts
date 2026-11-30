@@ -1552,8 +1552,8 @@ export const commands = {
 	 */
 	crashOpenFile: (instanceId: string) => typedError<null, CmdError>(__TAURI_INVOKE("crash_open_file", { instanceId })),
 	/**
-	 *  Starts "Sorunlu Modu Bul" for the instance's last crash: its first start goes without every
-	 *  mod of the player's own (they are set aside now). Refused while the instance's game runs.
+	 *  Starts "Sorunlu Modu Bul" for the instance's last crash: only its plan, nothing changes in the
+	 *  player's folders (each start plays in a folder of its own).
 	 */
 	crashSearchStart: (instanceId: string) => typedError<CrashSearchView, CmdError>(__TAURI_INVOKE("crash_search_start", { instanceId })),
 	/**  The instance's search, if one goes on or ended waiting for the player's answer. */
@@ -1570,16 +1570,17 @@ export const commands = {
 	aside: string[],
 	/**  How many mods the next start goes without. */
 	asideCount: number,
-	/**  The last counted start crashed (`false`: it opened); `None` before the first. */
-	lastCrashed: boolean | null,
+	/**  What the last start said; `None` before the first. */
+	last: CrashSearchLast | null,
 	/**  How it ended; `None` while it goes on. */
 	outcome: CrashSearchOutcomeView | null,
 } | null, CmdError>(__TAURI_INVOKE("crash_search_state", { instanceId })),
 	/**
-	 *  Ends the instance's search: every mod it set aside comes back, except the one it found when
-	 *  `keep_off` (it stays turned off, as the player's own choice).
+	 *  Ends the instance's search. `keep_off`: the mod it found goes off, with the player's mods that
+	 *  need it (they cannot run without it); returns their names. Nothing else changes: the starts
+	 *  played in folders of their own.
 	 */
-	crashSearchEnd: (instanceId: string, keepOff: boolean) => typedError<null, CmdError>(__TAURI_INVOKE("crash_search_end", { instanceId, keepOff })),
+	crashSearchEnd: (instanceId: string, keepOff: boolean) => typedError<string[], CmdError>(__TAURI_INVOKE("crash_search_end", { instanceId, keepOff })),
 	/**
 	 *  Settings → Java: the launcher's runtimes, then the Javas on the computer, then custom paths
 	 *  that are neither, each with the instances that use it. `rescan` looks for system Javas again.
@@ -5241,12 +5242,26 @@ export type CrashKind =
 /**  A mod's code failed while the game was on screen. */
 "modCrash" | "unknown";
 
+/**  What the last start said, for the dialog. */
+export type CrashSearchLast = 
+/**  It crashed the same way again. */
+"crashed" | 
+/**  It opened and was closed after it got past the crash. */
+"opened" | 
+/**  It was closed before it got that far: the same start again. */
+"early" | 
+/**  It crashed another way: the same start again. */
+"other";
+
 export type CrashSearchOutcomeView = 
-/**  The game opens without this mod and crashes with it. */
-{ kind: "found"; name: string } | 
+/**
+ *  The game opens without this mod and crashes with it. `needing`: the player's mods that
+ *  need it (they go off with it).
+ */
+{ kind: "found"; name: string; needing: string[] } | 
 /**  It crashes without any of the player's own mods too. */
 { kind: "notInMods" } | 
-/**  The starts did not agree. */
+/**  The starts did not agree, or kept crashing another way. */
 { kind: "unclear" };
 
 /**  The search as the dialog shows it. */
@@ -5263,8 +5278,8 @@ export type CrashSearchView = {
 	aside: string[],
 	/**  How many mods the next start goes without. */
 	asideCount: number,
-	/**  The last counted start crashed (`false`: it opened); `None` before the first. */
-	lastCrashed: boolean | null,
+	/**  What the last start said; `None` before the first. */
+	last: CrashSearchLast | null,
 	/**  How it ended; `None` while it goes on. */
 	outcome: CrashSearchOutcomeView | null,
 };
@@ -7241,6 +7256,13 @@ export type LaunchSettings = {
 	 *  (`pl_overlay::route_pick`).
 	 */
 	route?: string | null,
+	/**
+	 *  CRASH-HEAL: a start of "Sorunlu Modu Bul" (`crate::commands::crash_heal`): the game plays
+	 *  in the search's own folder (the game folder without its worlds, its mods without the ones
+	 *  this start leaves out), without quick play or a recorded cache, and its result moves the
+	 *  search on.
+	 */
+	crashSearch?: boolean,
 };
 
 export type LeftoverKindView = "cache" | "startCache" | "downloads" | "logs" | "crashReports";

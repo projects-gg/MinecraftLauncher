@@ -200,8 +200,8 @@ pub fn run() {
             start_auto_afk(app.handle().clone(), resumed_afk);
             // A version switch a crash interrupted is finished before anything uses the folders.
             commands::versions::recover_unfinished_switches(app.handle().clone());
-            // A crash search a launcher left halfway gives its mods back (CRASH-HEAL).
-            commands::crash_heal::restore_left_searches(app.handle());
+            // A crash search start's folder a launcher left behind goes (CRASH-HEAL).
+            commands::crash_heal::remove_left_folders(app.handle());
             // Trash limits and leftovers: shortly after start, then daily (pl_data::housekeeping).
             commands::cleanup::start_housekeeping(app.handle());
             // The launcher's Java runtimes: newer builds staged and swapped in while no game runs.
