@@ -12,6 +12,7 @@ import { useMissedWaiting } from "@/features/voice/store";
 import { MovableMenu, openMenuFromKeyboard } from "@/shell/movable-menu";
 import { usePlace } from "@/stores/placement";
 import {
+  CountTick,
   EntryCue,
   EntryTip,
   entryLabel,
@@ -21,7 +22,7 @@ import {
   waitingWords,
 } from "./entry";
 import { onlineFriends, whatWaits } from "./model";
-import { enter, glide, leave, pop, swap, useSocialMotion } from "./motion";
+import { enter, glide, leave, pop, useSocialMotion } from "./motion";
 import { useWaitPrefs } from "./next/wait-prefs";
 import { SocialFace } from "./social-face";
 import { useSocialPrefs, useSocialUi } from "./store";
@@ -101,14 +102,20 @@ function Pill() {
             {/* Moved here: it lights up once it has landed. */}
             <EntryCue cue={arrived ? 1 : 0} delay={0.42} className="inset-0 rounded-full" />
             {faces.length ? (
-              <span className="flex items-center">
+              // Its own stacking context: a face on its way out (popped out of the row, still
+              // fading) stays under the count and the gold mark that come after it.
+              <span className="isolate flex items-center">
                 <AnimatePresence initial={false} mode="popLayout">
                   {faces.map((friend, index) => (
                     <motion.span
                       key={friend.id}
                       layout={layout ? "position" : false}
                       transition={{ layout: glide }}
-                      className="relative flex rounded-full ring-2 ring-obsidian-950"
+                      // An opaque disc under each face: a letter's quiet plate (a friend with no
+                      // picture, or one still loading) is see-through, and in the overlapping row
+                      // the face behind showed through it, so it read as a hole. A face on its
+                      // way out (popped out of the row) fades under its neighbours (UI-POLISH).
+                      className="relative flex rounded-full bg-obsidian-950 ring-2 ring-obsidian-950 data-[motion-pop-id]:z-0!"
                       style={{ marginLeft: index ? -7 : 0, zIndex: faces.length - index }}
                       // Layout glides compose with `scale` (not a transform string).
                       initial={{ opacity: 0, scale: reduce ? 1 : 0.85 }}
@@ -138,11 +145,7 @@ function Pill() {
             ) : null}
             {online.length ? (
               <span className="relative inline-flex font-display text-[13px] font-semibold text-bone-50 tabular-nums">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.span key={online.length} {...swap(reduce, 0.18)}>
-                    {online.length}
-                  </motion.span>
-                </AnimatePresence>
+                <CountTick value={online.length} />
               </span>
             ) : null}
             <AnimatePresence initial={false}>

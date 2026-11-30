@@ -54,12 +54,17 @@ export function crossfade(duration = 0.22) {
   };
 }
 
-/** Small marks (badges, faces): grow in from 85%, never from nothing. */
+/**
+ * Small marks (badges, faces): grow in from 85%, never from nothing. Reduced motion keeps
+ * "scale(1)", not "none": motion fills a missing scale with 0, so a mark on screen when reduced
+ * motion turned on (the system's setting, Remote Desktop, "Animasyonları azalt") went to scale(0)
+ * and vanished (UI-POLISH, measured; entry.tsx's moveMotion had the same fix).
+ */
 export function pop(reduce: boolean, duration = 0.22) {
-  const from = reduce ? "none" : "scale(0.85)";
+  const from = reduce ? "scale(1)" : "scale(0.85)";
   return {
     initial: { opacity: 0, transform: from },
-    animate: { opacity: 1, transform: reduce ? "none" : "scale(1)", transition: enter(duration) },
+    animate: { opacity: 1, transform: "scale(1)", transition: enter(duration) },
     exit: { opacity: 0, transform: from, transition: leave(duration) },
   };
 }

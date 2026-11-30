@@ -169,7 +169,7 @@ export function EmojiPickerButton({
                   }}
                   initial={{
                     opacity: 0,
-                    transform: reduce ? "none" : "translateY(4px) scale(0.985)",
+                    transform: reduce ? "translateY(0px) scale(1)" : "translateY(4px) scale(0.985)",
                   }}
                   animate={{
                     opacity: 1,
@@ -178,7 +178,7 @@ export function EmojiPickerButton({
                   }}
                   exit={{
                     opacity: 0,
-                    transform: reduce ? "none" : "translateY(2px) scale(0.99)",
+                    transform: reduce ? "translateY(0px) scale(1)" : "translateY(2px) scale(0.99)",
                     transition: { duration: exitOf(0.14), ease: easeOutExpo },
                   }}
                 >
