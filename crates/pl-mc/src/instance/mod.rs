@@ -7,6 +7,7 @@ pub mod keys;
 pub mod memory;
 pub mod mod_configs;
 pub mod model;
+pub mod names;
 pub mod official;
 pub mod options;
 pub mod packs;
@@ -36,6 +37,7 @@ pub use model::{
     Hooks, INSTANCE_SCHEMA_VERSION, Instance, InstanceIcon, InstanceLoader, ManagedPack,
     MemorySettings, NewInstance, ServerAddress, WindowSettings,
 };
+pub use names::VersionNames;
 pub use official::{
     OFFICIAL_CHOICE_FILE, OFFICIAL_INSTANCE_NAME, OfficialChoice, OfficialEnsure, find_official,
 };

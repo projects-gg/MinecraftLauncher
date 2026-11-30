@@ -7,7 +7,7 @@
 
 use pl_lang::pick;
 use pl_mc::install::{InstallOptions, McContext};
-use pl_mc::instance::Instance;
+use pl_mc::instance::{Instance, VersionNames};
 use pl_mc::loaders::{LoaderFallback, LoaderKind};
 use pl_mc::version::VersionManifest;
 
@@ -35,7 +35,8 @@ pub(crate) fn loader_unavailable(kind: LoaderKind, mc: &str) -> CmdError {
 /// ([`pl_mc::version::repair::closest_id`]), and a Fabric or Quilt version with the Minecraft
 /// version written after it loses it. Saved, so the instance reads right everywhere; a version
 /// that is not out (or newer than the list) stays as it is. The official pack follows its pack and
-/// another installer's version is its own: neither is touched.
+/// another installer's version is its own: neither is touched. The save changes only these names,
+/// on the instance as it is on disk then ([`save_names`]).
 pub(crate) async fn repair_instance_version(
     state: &AppState,
     instance: &mut Instance,
@@ -44,6 +45,7 @@ pub(crate) async fn repair_instance_version(
     if instance.managed_pack.is_some() || instance.custom_id().is_some() {
         return;
     }
+    let read = VersionNames::of(instance);
     let mut changed = false;
     if let Some(manifest) = manifest
         && let Some(id) = pl_mc::version::repair::closest_id(manifest, &instance.mc_version)
@@ -65,9 +67,23 @@ pub(crate) async fn repair_instance_version(
         instance.loader.version = Some(clean);
         changed = true;
     }
-    if changed && let Err(error) = state.instances.update(instance).await {
-        // This launch goes on with the repaired names; the next one repairs them again.
-        tracing::warn!(%error, instance = %instance.id, "could not save the repaired version");
+    if changed {
+        save_names(state, &instance.id, &read, VersionNames::of(instance)).await;
+    }
+}
+
+/// Saves the names a launch repaired from `read` on the instance as it is on disk now
+/// ([`VersionNames::apply`]; VER-MISS review P3-10: the launch's whole copy, read before its
+/// downloads and from background preparation too, carried an older name and memory over the
+/// player's change made meanwhile). A failed save leaves the launch going on with the repaired
+/// names; the next one repairs them again.
+async fn save_names(state: &AppState, id: &str, read: &VersionNames, repaired: VersionNames) {
+    let result = state
+        .instances
+        .modify(id, |saved| repaired.apply(saved, read))
+        .await;
+    if let Err(error) = result {
+        tracing::warn!(%error, instance = %id, "could not save the repaired version names");
     }
 }
 
@@ -121,8 +137,7 @@ pub(crate) async fn keep_loader_version(
     instance: &mut Instance,
     version: String,
 ) {
+    let read = VersionNames::of(instance);
     instance.loader.version = Some(version);
-    if let Err(error) = state.instances.update(instance).await {
-        tracing::warn!(%error, instance = %instance.id, "could not save the replaced loader version");
-    }
+    save_names(state, &instance.id, &read, VersionNames::of(instance)).await;
 }
