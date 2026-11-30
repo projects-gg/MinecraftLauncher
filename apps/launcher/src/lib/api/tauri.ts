@@ -335,7 +335,12 @@ function launchEvent(e: LaunchEventView): LaunchEvent {
         rollback: e.rollback,
         rollbackNote: e.rollbackNote,
         openFile: e.openFile,
+        repeated: e.repeated,
+        transient: e.transient,
+        search: e.search,
       };
+    case "crashSearch":
+      return { type: "crashSearch", instanceId: e.instanceId };
     case "javaMismatch": {
       const { type, ...prompt } = e;
       return { type, ...javaPrompt(prompt) };

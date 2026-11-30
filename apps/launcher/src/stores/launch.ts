@@ -600,6 +600,11 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
           else showCrash(crash);
           break;
         }
+        case "crashSearch":
+          if (!mine()) break;
+          // CRASH-HEAL: a start of "Sorunlu Modu Bul" ended: the dialog goes on with the search.
+          useModFlow.getState().open(event.instanceId, "crash", { kind: "search" });
+          break;
         case "modsBlocked":
           if (!current) break;
           // The game was not started: the player picks "Onar", "Yine de başlat" or "İptal".
