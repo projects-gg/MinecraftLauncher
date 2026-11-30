@@ -117,7 +117,7 @@ export function createMockData(): DataApi {
         case "freeUp":
           return { kind: "freeUp", shortBytes: 900 * MB, cleanup: false, storageSettings: true };
         case "freeUpCleanup":
-          return { kind: "freeUp", shortBytes: 3 * GB, cleanup: true, storageSettings: true };
+          return { kind: "freeUp", shortBytes: 900 * MB, cleanup: true, storageSettings: true };
         case "freeUpUnknown":
           return { kind: "freeUp", cleanup: false, storageSettings: true };
         default:

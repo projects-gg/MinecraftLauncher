@@ -8,7 +8,7 @@ export const trDisk = {
   /** A disk too full for the game (DISK-ROOM): the line under the launcher's message. */
   room: {
     /** Another disk of this computer has room; the button ("Veri Klasörünü Taşı") moves it there. */
-    otherDisk: "{{drive}} diskinde {{free}} boş. Veri klasörünü oraya taşı.",
+    otherDisk: "{{drive}} diskinde {{free}} boş.",
     /** The launcher cannot make enough room: what is still missing on this disk. */
     short: "Bu diskte {{short}} daha yer açman gerekiyor.",
     /** Opens Windows' storage settings, where the system frees space. */
