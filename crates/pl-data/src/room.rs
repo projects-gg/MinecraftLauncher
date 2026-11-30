@@ -157,10 +157,11 @@ pub fn drive_letter(path: &Path) -> Option<char> {
     }
 }
 
-/// The other disks of this computer the data folder may move to, with their free space: fixed
-/// and internal (no USB drives, memory cards, virtual or network drives: unplugged, the data would
-/// be gone), NTFS or ReFS (the move makes the folder's links again there). The disk of `current`
-/// is left out. Empty on other systems (a second disk is a mount point there, not offered).
+/// The other disks of this computer the data folder may move to, with their free space: only disks
+/// that prove they are built in ([`built_in`]: unplugged, the data would be gone; a network disk
+/// is not this computer's), NTFS or ReFS (the move makes the folder's links again there). The disk
+/// of `current` is left out. Empty on other systems (a second disk is a mount point there, not
+/// offered).
 pub fn other_disks(current: &Path) -> Vec<Disk> {
     if let Some(disks) = disks_override() {
         let here = drive_letter(current);
@@ -208,28 +209,63 @@ fn parse_disks(value: &str) -> Option<Vec<Disk>> {
     Some(disks)
 }
 
+/// What a disk says about itself: Windows' answers for the physical disk behind a drive letter.
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct DeviceFacts {
+    /// The device descriptor's `STORAGE_BUS_TYPE`.
+    bus: i32,
+    /// The device descriptor's removable media.
+    removable_media: bool,
+    /// Hot-plug info: removable media, media swapped while running, a device pulled out while
+    /// running (USB and eSATA disks, Thunderbolt and USB4 enclosures, which report an NVMe bus).
+    media_removable: bool,
+    media_hotplug: bool,
+    device_hotplug: bool,
+}
+
+/// Buses of disks built into a computer: SCSI, ATA, RAID, SAS, SATA, Storage Spaces, NVMe,
+/// storage class memory, UFS. Not unknown (0), ATAPI, 1394, SSA, Fibre Channel, USB, iSCSI, SD,
+/// MMC, virtual or file-backed virtual disks, nor NVMe over fabrics.
+#[cfg(any(windows, test))]
+const BUILT_IN_BUSES: [i32; 9] = [1, 3, 8, 10, 11, 16, 17, 18, 19];
+
+/// Only a disk that proves it is built in is offered: every answer came back, its bus is a built-in
+/// one, its media is not removable and neither it nor its media can be pulled out while running.
+#[cfg(any(windows, test))]
+fn built_in(facts: Option<DeviceFacts>) -> bool {
+    facts.is_some_and(|facts| {
+        BUILT_IN_BUSES.contains(&facts.bus)
+            && !facts.removable_media
+            && !facts.media_removable
+            && !facts.media_hotplug
+            && !facts.device_hotplug
+    })
+}
+
 #[cfg(windows)]
 mod windows_disks {
     use std::path::PathBuf;
 
-    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Storage::FileSystem::{
         CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW,
         GetLogicalDrives, GetVolumeInformationW, OPEN_EXISTING,
     };
     use windows::Win32::System::IO::DeviceIoControl;
     use windows::Win32::System::Ioctl::{
+        IOCTL_STORAGE_GET_DEVICE_NUMBER, IOCTL_STORAGE_GET_HOTPLUG_INFO,
         IOCTL_STORAGE_QUERY_PROPERTY, PropertyStandardQuery, STORAGE_DEVICE_DESCRIPTOR,
-        STORAGE_PROPERTY_QUERY, StorageDeviceProperty,
+        STORAGE_DEVICE_NUMBER, STORAGE_HOTPLUG_INFO, STORAGE_PROPERTY_QUERY, StorageDeviceProperty,
     };
     use windows::core::HSTRING;
 
-    use super::Disk;
+    use super::{DeviceFacts, Disk, built_in};
 
     /// `GetDriveTypeW`'s answer for a fixed disk.
     const DRIVE_FIXED: u32 = 3;
-    /// Buses of disks that come and go: 1394, USB, SD, MMC, virtual, file-backed virtual.
-    const PLUGGED: [i32; 6] = [4, 7, 12, 13, 14, 15];
+    /// `STORAGE_DEVICE_NUMBER::DeviceType` of a disk (`FILE_DEVICE_DISK`).
+    const FILE_DEVICE_DISK: u32 = 7;
 
     pub(super) fn list(here: Option<char>) -> Vec<Disk> {
         // SAFETY: no arguments; a bit mask of the drive letters in use.
@@ -244,7 +280,7 @@ mod windows_disks {
                 // SAFETY: a valid, nul-terminated root path.
                 if unsafe { GetDriveTypeW(&wide) } != DRIVE_FIXED
                     || !keeps_links(&wide)
-                    || comes_and_goes(letter)
+                    || !built_in(device_facts(letter))
                 {
                     return None;
                 }
@@ -268,15 +304,25 @@ mod windows_disks {
         file_system.eq_ignore_ascii_case("NTFS") || file_system.eq_ignore_ascii_case("ReFS")
     }
 
-    /// A USB disk, a memory card or a virtual disk (its media removable, or on such a bus). A disk
-    /// that does not say is kept: fixed and NTFS already.
-    fn comes_and_goes(letter: char) -> bool {
-        let volume = HSTRING::from(format!("\\\\.\\{letter}:"));
-        // SAFETY: no access rights asked (only the device's description is read); the handle is
-        // closed below.
-        let Ok(handle) = (unsafe {
+    /// A handle closed when dropped.
+    struct Handle(HANDLE);
+
+    impl Drop for Handle {
+        fn drop(&mut self) {
+            // SAFETY: the handle came from CreateFileW and is closed once.
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+
+    /// A volume or a disk opened without access rights: only its descriptions are read.
+    fn open(path: &str) -> Option<Handle> {
+        let path = HSTRING::from(path);
+        // SAFETY: a valid, nul-terminated device path; the handle is closed by `Handle`.
+        unsafe {
             CreateFileW(
-                &volume,
+                &path,
                 0,
                 FILE_SHARE_READ | FILE_SHARE_WRITE,
                 None,
@@ -284,9 +330,34 @@ mod windows_disks {
                 FILE_FLAGS_AND_ATTRIBUTES(0),
                 None,
             )
-        }) else {
-            return false;
-        };
+        }
+        .ok()
+        .map(Handle)
+    }
+
+    /// A fixed-size answer to `code` (no input); `None` unless the device gave all of it.
+    fn answer<T: Default>(handle: &Handle, code: u32) -> Option<T> {
+        let mut out = T::default();
+        let mut returned = 0u32;
+        // SAFETY: `out` lives through the call and its size is given.
+        unsafe {
+            DeviceIoControl(
+                handle.0,
+                code,
+                None,
+                0,
+                Some(std::ptr::from_mut(&mut out).cast()),
+                size_of::<T>() as u32,
+                Some(&mut returned),
+                None,
+            )
+        }
+        .ok()?;
+        (returned as usize >= size_of::<T>()).then_some(out)
+    }
+
+    /// The device descriptor's bus and removable media.
+    fn descriptor(disk: &Handle) -> Option<(i32, bool)> {
         let query = STORAGE_PROPERTY_QUERY {
             PropertyId: StorageDeviceProperty,
             QueryType: PropertyStandardQuery,
@@ -296,9 +367,9 @@ mod windows_disks {
         let mut buffer = [0u64; 128];
         let mut returned = 0u32;
         // SAFETY: both buffers live through the call and their sizes are given.
-        let asked = unsafe {
+        unsafe {
             DeviceIoControl(
-                handle,
+                disk.0,
                 IOCTL_STORAGE_QUERY_PROPERTY,
                 Some(std::ptr::from_ref(&query).cast()),
                 size_of::<STORAGE_PROPERTY_QUERY>() as u32,
@@ -307,18 +378,38 @@ mod windows_disks {
                 Some(&mut returned),
                 None,
             )
-        };
-        // SAFETY: the handle came from CreateFileW above.
-        unsafe {
-            let _ = CloseHandle(handle);
         }
-        if asked.is_err() || (returned as usize) < size_of::<STORAGE_DEVICE_DESCRIPTOR>() - 1 {
-            return false;
+        .ok()?;
+        if (returned as usize) < size_of::<STORAGE_DEVICE_DESCRIPTOR>() - 1 {
+            return None;
         }
         // SAFETY: the buffer is u64-aligned and holds at least the descriptor's fixed part.
         let descriptor =
             unsafe { std::ptr::read(buffer.as_ptr().cast::<STORAGE_DEVICE_DESCRIPTOR>()) };
-        descriptor.RemovableMedia || PLUGGED.contains(&descriptor.BusType.0)
+        Some((descriptor.BusType.0, descriptor.RemovableMedia))
+    }
+
+    /// What the physical disk behind a drive letter says about itself: the volume names its disk
+    /// (a volume over several disks names none), the disk its bus and hot-plug info. `None` when
+    /// any answer is missing.
+    pub(super) fn device_facts(letter: char) -> Option<DeviceFacts> {
+        let number = {
+            let volume = open(&format!(r"\\.\{letter}:"))?;
+            answer::<STORAGE_DEVICE_NUMBER>(&volume, IOCTL_STORAGE_GET_DEVICE_NUMBER)?
+        };
+        if number.DeviceType != FILE_DEVICE_DISK {
+            return None;
+        }
+        let disk = open(&format!(r"\\.\PhysicalDrive{}", number.DeviceNumber))?;
+        let (bus, removable_media) = descriptor(&disk)?;
+        let hotplug = answer::<STORAGE_HOTPLUG_INFO>(&disk, IOCTL_STORAGE_GET_HOTPLUG_INFO)?;
+        Some(DeviceFacts {
+            bus,
+            removable_media,
+            media_removable: hotplug.MediaRemovable,
+            media_hotplug: hotplug.MediaHotplug,
+            device_hotplug: hotplug.DeviceHotplug,
+        })
     }
 }
 
@@ -542,6 +633,53 @@ mod tests {
                 },
             ])
         );
+    }
+
+    fn facts(bus: i32) -> DeviceFacts {
+        DeviceFacts {
+            bus,
+            removable_media: false,
+            media_removable: false,
+            media_hotplug: false,
+            device_hotplug: false,
+        }
+    }
+
+    #[test]
+    fn only_disks_that_prove_they_are_built_in_are_offered() {
+        // SCSI, ATA, RAID, SAS, SATA, Storage Spaces, NVMe, storage class memory, UFS.
+        for bus in [1, 3, 8, 10, 11, 16, 17, 18, 19] {
+            assert!(built_in(Some(facts(bus))), "bus {bus}");
+        }
+        // Unknown, ATAPI, 1394, SSA, Fibre Channel, USB, iSCSI, SD, MMC, virtual, file-backed
+        // virtual, NVMe over fabrics.
+        for bus in [0, 2, 4, 5, 6, 7, 9, 12, 13, 14, 15, 20] {
+            assert!(!built_in(Some(facts(bus))), "bus {bus}");
+        }
+        // A Thunderbolt or USB4 enclosure says NVMe but can be pulled out while running.
+        let enclosure = DeviceFacts {
+            device_hotplug: true,
+            ..facts(17)
+        };
+        assert!(!built_in(Some(enclosure)));
+        for removable in [
+            DeviceFacts {
+                removable_media: true,
+                ..facts(11)
+            },
+            DeviceFacts {
+                media_removable: true,
+                ..facts(11)
+            },
+            DeviceFacts {
+                media_hotplug: true,
+                ..facts(11)
+            },
+        ] {
+            assert!(!built_in(Some(removable)), "{removable:?}");
+        }
+        // A disk that did not answer is not offered.
+        assert!(!built_in(None));
     }
 
     #[cfg(windows)]
