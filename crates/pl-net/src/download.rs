@@ -165,7 +165,8 @@ pub struct Downloader {
     /// full.
     #[cfg(test)]
     disk_full_after: Option<u64>,
-    /// Tests only: what [`crate::answered_within`] says (the tests of one process share it).
+    /// Tests only: what [`crate::url_answered_within`] says for every server (the tests of one
+    /// process share it); a server that answered during the batch still counts.
     #[cfg(test)]
     answered_lately: Option<bool>,
 }
@@ -203,6 +204,14 @@ enum FileResult {
 }
 
 impl FileResult {
+    /// What its attempts ran into, when they ran into something.
+    fn error(&self) -> Option<&NetError> {
+        match self {
+            Self::Failed(error) | Self::Waited(Some(error)) => Some(error),
+            Self::Skipped | Self::Downloaded(_) | Self::Waited(None) => None,
+        }
+    }
+
     /// Another, gentler pass may bring it: it waited, or it failed on the way or on a busy server.
     fn worth_patience(&self) -> bool {
         match self {
@@ -358,14 +367,19 @@ impl Downloader {
             results[index] = Some(result);
         }
 
-        // The second pass: only while the network is there (else the first failures said it all).
-        let worth =
-            |result: &Option<FileResult>| result.as_ref().is_some_and(FileResult::worth_patience);
-        let again: Vec<usize> = (0..items.len()).filter(|&i| worth(&results[i])).collect();
-        if !again.is_empty()
-            && !disk_full.is_cancelled()
-            && (health.answered() || self.answered_lately())
-        {
+        // The second pass: the files that may come yet, from servers that answered during the batch
+        // or a moment before (NET-HEAL). A server that never answered (a filtered address, a
+        // blocked host) is not waited for: its files fail now and tell the troubleshooter's way.
+        let again: Vec<usize> = (0..items.len())
+            .filter(|&i| {
+                results[i].as_ref().is_some_and(|result| {
+                    result.worth_patience()
+                        && failed_at(result.error(), &items[i])
+                            .is_some_and(|url| self.reached(&health, url))
+                })
+            })
+            .collect();
+        if !again.is_empty() && !disk_full.is_cancelled() {
             tracing::info!(
                 files = again.len(),
                 of = items.len(),
@@ -441,10 +455,14 @@ impl Downloader {
             total: items.len(),
             ..Default::default()
         };
-        let mut failures = Vec::new();
-        let mut waited = 0;
+        // Every file that did not come is a failure, whatever stopped it (review P3-8: a file the
+        // patient pass gave up before an attempt said anything used to pass for done). Failures
+        // with an error of their own come first: they tell the cause.
+        let mut failed = Vec::new();
+        let mut unfinished = Vec::new();
         for (index, result) in results {
             let item = &items[index];
+            let origin = item.urls.first().map_or("none", |url| url_origin(url));
             match result {
                 FileResult::Skipped => summary.skipped += 1,
                 FileResult::Downloaded(bytes) => {
@@ -454,26 +472,32 @@ impl Downloader {
                 FileResult::Failed(NetError::Cancelled) => return Err(NetError::Cancelled),
                 FileResult::Failed(e) | FileResult::Waited(Some(e)) => {
                     tracing::warn!(dest = %item.dest.display(), error = %e, "download failed");
-                    let origin = item.urls.first().map_or("none", |url| url_origin(url));
-                    failures.push((e, origin));
+                    let text = e.to_string();
+                    failed.push(Missed {
+                        offline: e.is_network() || looks_offline(&text),
+                        reached: failed_at(Some(&e), item)
+                            .is_some_and(|url| self.reached(&health, url)),
+                        cause: e.cause(),
+                        origin,
+                        text,
+                    });
                 }
-                FileResult::Waited(None) => waited += 1,
+                FileResult::Waited(None) => {
+                    tracing::warn!(dest = %item.dest.display(), "download did not finish");
+                    unfinished.push(Missed {
+                        text: "the download did not finish: nothing came for a while".to_owned(),
+                        cause: "timeout",
+                        origin,
+                        offline: true,
+                        reached: failed_at(None, item)
+                            .is_some_and(|url| self.reached(&health, url)),
+                    });
+                }
             }
         }
-
-        if let Some((first, origin)) = failures.first() {
-            let offline = failures
-                .iter()
-                .all(|(e, _)| e.is_network() || looks_offline(&e.to_string()));
-            return Err(NetError::Batch {
-                failed: failures.len() + waited,
-                total: summary.total,
-                first: first.to_string(),
-                offline,
-                cause: first.cause(),
-                origin,
-                reached: health.answered() || self.answered_lately(),
-            });
+        failed.append(&mut unfinished);
+        if let Some(error) = batch_error(&failed, summary.total) {
+            return Err(error);
         }
         if summary.downloaded > 0 {
             // How fast a batch came (LIGHT): one line a batch, so a slow install says where.
@@ -491,13 +515,17 @@ impl Downloader {
         Ok(summary)
     }
 
-    /// Whether a server answered this process a moment ago ([`crate::answered_within`]).
-    fn answered_lately(&self) -> bool {
+    /// The server of `url` answered during the batch or a moment before (NET-HEAL,
+    /// [`crate::url_answered_within`]): a failure with it is a line that broke, worth waiting for.
+    fn reached(&self, health: &Health, url: &str) -> bool {
+        if health.answered(url) {
+            return true;
+        }
         #[cfg(test)]
         if let Some(answered) = self.answered_lately {
             return answered;
         }
-        crate::answered_within(crate::answered::RECENT)
+        crate::url_answered_within(url, crate::answered::RECENT)
     }
 
     /// One pass over `todo` (an item's index and what an earlier pass ran into), `at_once` at a
@@ -668,7 +696,7 @@ impl Downloader {
             _ = options.cancel.cancelled() => return Err(NetError::Cancelled),
             r = request(client, url, resume_from) => r.map_err(request_error)?,
         };
-        run.health.note_answer();
+        run.health.note_answer(url);
         if resume_from > 0 && !resumes(&response, resume_from) {
             let status = response.status();
             resume_from = 0;
@@ -869,8 +897,8 @@ async fn request(
 /// What a batch learned about the connection (NET-HEAL).
 #[derive(Default)]
 struct Health {
-    /// A server answered (any status) during the batch.
-    answered: AtomicBool,
+    /// The servers that answered (any status) during the batch ([`crate::answered::server_of`]).
+    answered: parking_lot::Mutex<HashSet<String>>,
     /// Downloads that failed on the way since a file last came.
     streak: AtomicUsize,
     /// [`BREAK_AFTER`] of them in a row: the first pass starts nothing more.
@@ -878,13 +906,16 @@ struct Health {
 }
 
 impl Health {
-    fn answered(&self) -> bool {
-        self.answered.load(Ordering::Relaxed)
+    /// Whether the server of `url` answered during the batch.
+    fn answered(&self, url: &str) -> bool {
+        crate::answered::server_of(url).is_some_and(|server| self.answered.lock().contains(&server))
     }
 
-    fn note_answer(&self) {
-        self.answered.store(true, Ordering::Relaxed);
-        crate::answered::note();
+    fn note_answer(&self, url: &str) {
+        if let Some(server) = crate::answered::server_of(url) {
+            self.answered.lock().insert(server);
+        }
+        crate::answered::note(url);
     }
 
     fn came(&self) {
@@ -1024,6 +1055,45 @@ async fn watch_progress(counters: Arc<Counters>, patience: Duration, give_up: Ca
             return;
         }
     }
+}
+
+/// The address a file's failure came from: its error's, else the file's first.
+fn failed_at<'a>(error: Option<&'a NetError>, item: &'a DownloadItem) -> Option<&'a str> {
+    match error {
+        Some(
+            NetError::Request { url, .. }
+            | NetError::Status { url, .. }
+            | NetError::Json { url, .. },
+        ) => Some(url),
+        _ => item.urls.first().map(String::as_str),
+    }
+}
+
+/// A file of a batch that did not come, as the batch's error tells it.
+struct Missed {
+    text: String,
+    cause: &'static str,
+    origin: &'static str,
+    /// It looked like the connection (DNS, connect, a timeout, a dropped transfer).
+    offline: bool,
+    /// Its server answered during the batch or a moment before.
+    reached: bool,
+}
+
+/// The batch's error when any file did not come (`None` when all came): the first one's words,
+/// "offline" when every one looked like the connection, "reached" when every one's server had
+/// answered (NET-HEAL: one server that never answered keeps the troubleshooter's way).
+fn batch_error(missed: &[Missed], total: usize) -> Option<NetError> {
+    let first = missed.first()?;
+    Some(NetError::Batch {
+        failed: missed.len(),
+        total,
+        first: first.text.clone(),
+        offline: missed.iter().all(|m| m.offline),
+        cause: first.cause,
+        origin: first.origin,
+        reached: missed.iter().all(|m| m.reached),
+    })
 }
 
 /// A failure a later attempt may get past: the connection (no connection, a timeout, a dropped
@@ -1253,6 +1323,148 @@ mod tests {
         assert!(!worth_patience(&NetError::NoSource(PathBuf::new())));
     }
 
+    /// Every file that did not come fails the batch, an unfinished one without an error of its own
+    /// too (review P3-8); one server that never answered keeps the batch "not reached".
+    #[test]
+    fn every_file_that_did_not_come_fails_the_batch() {
+        let unfinished = |reached| Missed {
+            text: "the download did not finish".to_owned(),
+            cause: "timeout",
+            origin: "assets",
+            offline: true,
+            reached,
+        };
+        assert!(batch_error(&[], 10).is_none());
+        match batch_error(&[unfinished(true)], 10) {
+            Some(NetError::Batch {
+                failed: 1,
+                total: 10,
+                cause: "timeout",
+                offline: true,
+                reached: true,
+                ..
+            }) => {}
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(
+            batch_error(&[unfinished(true), unfinished(false)], 10),
+            Some(NetError::Batch {
+                failed: 2,
+                reached: false,
+                ..
+            })
+        ));
+    }
+
+    /// The patient pass gives up while the last files are on their first attempt: they did not
+    /// come, so the batch fails (review P3-8: it used to report them done).
+    #[tokio::test]
+    async fn files_given_up_before_any_error_still_fail_the_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let content = sample(8 * 1024);
+        // One file comes, eight attempts break (the first pass stops), two files come in the
+        // patient pass, then the server goes silent.
+        let plan: Plan = Arc::new(|number, _| match number {
+            0 | 9 | 10 => Reply::Serve,
+            1..=8 => Reply::Close,
+            _ => Reply::Hang,
+        });
+        let (base, _asked) = flaky_server(content.clone(), plan).await;
+        let items = checked_items(&base, &content, dir.path(), 6);
+        let mut downloader = downloader();
+        downloader.answered_lately = Some(false);
+        downloader.patience = Duration::from_secs(1);
+        let options = DownloadOptions {
+            concurrency: 1,
+            ..DownloadOptions::default()
+        };
+        let error = tokio::time::timeout(
+            Duration::from_secs(120),
+            downloader.download_all(items, &options),
+        )
+        .await
+        .expect("the batch kept running")
+        .unwrap_err();
+        match &error {
+            NetError::Batch {
+                failed,
+                total,
+                reached,
+                ..
+            } => {
+                assert_eq!((*failed, *total), (3, 6), "{error:?}");
+                assert!(*reached, "{error:?}");
+            }
+            other => panic!("{other:?}"),
+        }
+        for i in 0..3 {
+            let file = dir.path().join(format!("file{i}"));
+            assert_eq!(std::fs::read(file).unwrap(), content, "file{i}");
+        }
+    }
+
+    /// One server answers, another never does (a filtered address, a blocked host): the batch does
+    /// not wait for the silent one and is not "reached", so the player gets the troubleshooter's
+    /// way rather than "the connection dropped" with a button that fails the same way (review
+    /// P2-5). The answering server's files are in place.
+    #[tokio::test]
+    async fn a_server_that_never_answers_is_not_waited_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let content = sample(8 * 1024);
+        let plan: Plan = Arc::new(|_, _| Reply::Serve);
+        let (good, _asked) = flaky_server(content.clone(), plan).await;
+        let silent = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let mut items = checked_items(&good, &content, dir.path(), 4);
+        items.extend((0..4).map(|i| {
+            DownloadItem::new(
+                format!("http://127.0.0.1:{silent}/f{i}"),
+                dir.path().join(format!("silent{i}")),
+            )
+            .size(Some(10))
+        }));
+        let mut downloader = downloader();
+        downloader.answered_lately = Some(false);
+        downloader.patience = Duration::from_secs(30);
+        let options = DownloadOptions {
+            concurrency: 4,
+            ..DownloadOptions::default()
+        };
+        let started = Instant::now();
+        let error = tokio::time::timeout(
+            Duration::from_secs(120),
+            downloader.download_all(items, &options),
+        )
+        .await
+        .expect("the batch kept running")
+        .unwrap_err();
+        let took = started.elapsed();
+        match &error {
+            NetError::Batch {
+                failed,
+                total,
+                reached,
+                offline,
+                ..
+            } => {
+                assert_eq!((*failed, *total), (4, 8), "{error:?}");
+                assert!(!*reached && *offline, "{error:?}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(
+            took < Duration::from_secs(25),
+            "waited for a silent server: {took:?}"
+        );
+        for i in 0..4 {
+            let file = dir.path().join(format!("file{i}"));
+            assert_eq!(std::fs::read(file).unwrap(), content, "file{i}");
+        }
+    }
+
     /// Lanes narrow by a quarter on each failure on the way (not below the floor) and widen by
     /// one with each file that comes, up to the batch's number (NET-HEAL).
     #[tokio::test]
@@ -1290,13 +1502,16 @@ mod tests {
         Close,
         /// Half of what it would send, then the connection closes.
         Half,
+        /// The connection stays open and nothing is sent.
+        Hang,
     }
 
     type Plan = Arc<dyn Fn(usize, Duration) -> Reply + Send + Sync>;
 
     /// A local HTTP server for `content` (ranges as in `range_server`) that asks `plan`, for each
     /// request (its number from 0, and the time since the first one), whether to answer, to close
-    /// the connection without a word, or to send half and close. Records every request's range.
+    /// the connection without a word, to send half and close, or to keep silent. Records every
+    /// request's range.
     async fn flaky_server(content: Vec<u8>, plan: Plan) -> (String, Asked) {
         use tokio::io::AsyncReadExt;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1333,6 +1548,11 @@ mod tests {
                     let since = first.lock().get_or_insert_with(Instant::now).elapsed();
                     let reply = plan(number, since);
                     if reply == Reply::Close {
+                        return;
+                    }
+                    if reply == Reply::Hang {
+                        tokio::time::sleep(Duration::from_secs(600)).await;
+                        drop(socket);
                         return;
                     }
                     let total = content.len();

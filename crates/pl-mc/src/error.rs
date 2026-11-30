@@ -115,13 +115,13 @@ impl Error {
         }
     }
 
-    /// A server answered a moment before this failed, or during the batch that failed (NET-HEAL):
-    /// the connection broke or a server was out of reach. Not a computer without internet, so the
-    /// player hears that the download stopped, not that there is no internet.
+    /// The server that failed had answered a moment before, or during the batch that failed
+    /// (NET-HEAL, [`pl_net::NetError::reached`]): the connection to it broke. Not a computer without
+    /// internet, so the player hears that the download stopped. A server that never answered, and
+    /// an offline launch (Mojang's list did not answer it), keep the troubleshooter's way.
     pub fn reached_network(&self) -> bool {
         match self {
             Self::Net(e) => e.reached(),
-            Self::Offline => pl_net::answered_within(pl_net::answered::RECENT),
             _ => false,
         }
     }

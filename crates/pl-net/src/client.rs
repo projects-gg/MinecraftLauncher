@@ -111,7 +111,7 @@ impl Http {
         loop {
             let outcome = self.client.get(url).send().await;
             if outcome.is_ok() {
-                crate::answered::note();
+                crate::answered::note(url);
             }
             let retryable = match &outcome {
                 Ok(resp) => is_retryable_status(resp.status()),
