@@ -80,6 +80,9 @@ pub struct Search {
     pub off: Vec<String>,
     /// Starts whose result counted.
     pub starts: u32,
+    /// The last counted start crashed (`false`: it opened).
+    #[serde(default)]
+    pub last_crashed: Option<bool>,
     pub outcome: Option<Outcome>,
 }
 
@@ -224,6 +227,7 @@ impl Search {
             test: all,
             off: Vec::new(),
             starts: 0,
+            last_crashed: None,
             outcome: None,
         })
     }
@@ -288,6 +292,7 @@ impl Search {
             return;
         }
         self.starts += 1;
+        self.last_crashed = Some(crashed);
         let tested: HashSet<usize> = self.test.iter().copied().collect();
         if self.starts == 1 && tested.len() == self.units.len() && crashed {
             self.outcome = Some(Outcome::NotInMods);

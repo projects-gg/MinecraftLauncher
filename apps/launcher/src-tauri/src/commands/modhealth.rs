@@ -1415,11 +1415,14 @@ pub struct CrashSuspectView {
     pub strong: bool,
 }
 
-/// Reasons strong enough to offer "Bu modu kapat" for the mod.
+/// Reasons strong enough to offer "Bu modu kapat" for the mod. A mod that needs one that is not
+/// installed goes off too (CRASH-HEAL: when "Onar" cannot fetch what it needs, the game still opens
+/// without it).
 fn turn_off_reason(reason: SuspectReason) -> bool {
     matches!(
         reason,
-        SuspectReason::MixinFailed
+        SuspectReason::RequiresMissing
+            | SuspectReason::MixinFailed
             | SuspectReason::LoadingFailed
             | SuspectReason::NamedInReport
             | SuspectReason::Incompatible

@@ -183,6 +183,8 @@ pub struct CrashSearchView {
     pub aside: Vec<String>,
     /// How many mods the next start goes without.
     pub aside_count: u32,
+    /// The last counted start crashed (`false`: it opened); `None` before the first.
+    pub last_crashed: Option<bool>,
     /// How it ended; `None` while it goes on.
     pub outcome: Option<CrashSearchOutcomeView>,
 }
@@ -211,6 +213,7 @@ fn view_of(search: &Search) -> CrashSearchView {
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     CrashSearchView {
         starts: search.starts,
+        last_crashed: search.last_crashed,
         left: search.starts_left(),
         total: count(search.units.len()),
         suspects: count(search.suspects.len()),
