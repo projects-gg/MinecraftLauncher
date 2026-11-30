@@ -1671,7 +1671,9 @@ export const commands = {
 	 *  and the download, else how much has to be freed. `details` are the error's (a room check's
 	 *  `not enough room: …` names the need and the free space) and `older_than_days` the cleanup's
 	 *  threshold for old version sets (the player's setting). Windows only: macOS and Linux keep the
-	 *  cleanup ("Yer Aç"), as does a data folder `PROJECTS_LAUNCHER_DATA_DIR` pins (it cannot move).
+	 *  cleanup ("Yer Aç"). A data folder `PROJECTS_LAUNCHER_DATA_DIR` pins cannot move: it gets the
+	 *  advice of a computer with no other disk (the cleanup, or how much to free with the storage
+	 *  settings).
 	 */
 	dataRoomAdvice: (details: string, olderThanDays: number) => typedError<RoomAdviceView, CmdError>(__TAURI_INVOKE("data_room_advice", { details, olderThanDays })),
 	/**
