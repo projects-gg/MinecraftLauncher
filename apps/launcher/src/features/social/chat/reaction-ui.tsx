@@ -235,7 +235,7 @@ function Chip({
               ? "bg-[color-mix(in_oklab,white_14%,var(--color-obsidian-800))] hover:bg-[color-mix(in_oklab,white_20%,var(--color-obsidian-800))]"
               : "bg-obsidian-800 hover:bg-obsidian-700",
           )}
-          initial={fresh ? { opacity: 0, transform: reduce ? "none" : "scale(0.6)" } : false}
+          initial={fresh ? { opacity: 0, transform: reduce ? "scale(1)" : "scale(0.6)" } : false}
           animate={{
             opacity: 1,
             transform: "scale(1)",
@@ -243,7 +243,7 @@ function Chip({
               ? { duration: 0.16 }
               : { type: "spring", stiffness: 520, damping: 26, mass: 0.7 },
           }}
-          exit={{ opacity: 0, transform: reduce ? "none" : "scale(0.7)", transition: CHIP_IN }}
+          exit={{ opacity: 0, transform: reduce ? "scale(1)" : "scale(0.7)", transition: CHIP_IN }}
         >
           <span
             aria-hidden

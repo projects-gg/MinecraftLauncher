@@ -42,12 +42,16 @@ export function fade(duration = 0.18) {
   };
 }
 
-/** Small labels (badges): grow in from 90%, never from nothing. */
+/**
+ * Small labels (badges): grow in from 90%, never from nothing. Reduced motion keeps "scale(1)", not
+ * "none": motion fills a missing scale with 0, so a label on screen when reduced motion turned on
+ * went to scale(0) and vanished (UI-POLISH; social/motion.ts `pop`).
+ */
 export function pop(reduce: boolean, duration = 0.2) {
-  const from = reduce ? "none" : "scale(0.9)";
+  const from = reduce ? "scale(1)" : "scale(0.9)";
   return {
     initial: { opacity: 0, transform: from },
-    animate: { opacity: 1, transform: reduce ? "none" : "scale(1)", transition: enter(duration) },
+    animate: { opacity: 1, transform: "scale(1)", transition: enter(duration) },
     exit: { opacity: 0, transform: from, transition: leave(duration) },
   };
 }
