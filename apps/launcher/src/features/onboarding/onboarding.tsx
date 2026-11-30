@@ -132,6 +132,7 @@ function ImportCardSlot({ hidden }: { hidden: boolean }) {
 export function Onboarding() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const set = usePrefs((s) => s.set);
   const selectInstance = usePrefs((s) => s.selectInstance);
   const particlesOn = usePrefs((s) => s.particles);
@@ -189,7 +190,13 @@ export function Onboarding() {
       .then((instance) => {
         if (instance && !usePrefs.getState().selectedInstanceId) selectInstance(instance.id);
       })
-      .catch(() => {});
+      .catch(() => {})
+      // The list read before it was made said "no instance": the library showed "Hiç kurulum
+      // yok" for a moment when opened next (REL-2213 P3), as Home's offer could (UI-POLISH).
+      .finally(() => {
+        void queryClient.invalidateQueries({ queryKey: ["instances"] });
+        void queryClient.invalidateQueries({ queryKey: ["official-status"] });
+      });
     finish();
   };
 
