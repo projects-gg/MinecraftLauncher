@@ -383,10 +383,11 @@ impl Search {
             }
             let on = search.mods_dir.join(file);
             let off = search.mods_dir.join(format!("{file}{DISABLED}"));
-            if off.is_file() && !on.exists() {
-                if let Err(error) = set_enabled(&off, true).await {
-                    tracing::warn!(%error, file, "a mod the crash search set aside did not come back");
-                }
+            if off.is_file()
+                && !on.exists()
+                && let Err(error) = set_enabled(&off, true).await
+            {
+                tracing::warn!(%error, file, "a mod the crash search set aside did not come back");
             }
         }
         match tokio::fs::remove_file(path).await {
