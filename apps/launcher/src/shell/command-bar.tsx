@@ -33,7 +33,11 @@ import {
 import { RoutePicker } from "@/features/autojoin/route-picker";
 import { useRoute } from "@/features/autojoin/use-route";
 import { droppedAgain, launchErrorAction, WORLD_OPEN } from "@/features/disk/launch-error";
-import { dismissLaunchErrors, LAUNCH_ERROR_TOAST_MS } from "@/features/disk/launch-toast";
+import {
+  dismissLaunchErrors,
+  launchErrorTurn,
+  launchToastOptions,
+} from "@/features/disk/launch-toast";
 import { showRoomToast } from "@/features/disk/room-toast";
 import { useFastPackSync } from "@/features/fastpack/use-fast-pack-sync";
 import { helpsWithLaunchError, helpToastLine } from "@/features/help/launch";
@@ -784,7 +788,7 @@ export function CommandBar() {
 
   const selectedLaunchId = selected?.id;
   // A new launch: the last one's error has been told, its toast goes (they stay a minute,
-  // LAUNCH_ERROR_TOAST_MS).
+  // launch-toast.ts).
   const launching = phase.kind === "working" || phase.kind === "launching";
   useEffect(() => {
     if (launching) dismissLaunchErrors();
@@ -814,8 +818,7 @@ export function CommandBar() {
       const again = lastPlay();
       // Its own line: the backend's ends with what the button says ("... yeniden giriş yap.").
       toast.error(name ? t("telemFix.signedOut", { name }) : t("qol.launch.signedOut"), {
-        id: "launch-sign-in",
-        duration: LAUNCH_ERROR_TOAST_MS,
+        ...launchToastOptions("launch-sign-in"),
         action: {
           label: t("accounts.center.relogin"),
           onClick: () => {
@@ -830,8 +833,7 @@ export function CommandBar() {
       // account is there. Nothing failed, a step is missing: the neutral info mark.
       const again = lastPlay();
       toast.info(t("qol.launch.noAccount"), {
-        id: "launch-no-account",
-        duration: LAUNCH_ERROR_TOAST_MS,
+        ...launchToastOptions("launch-no-account"),
         action: {
           label: t("accounts.add"),
           onClick: () => {
@@ -844,15 +846,18 @@ export function CommandBar() {
       // The disk cannot hold the download: nothing was fetched yet (or the half-done file went).
       // The toast offers what helps on this computer (DISK-ROOM): the cleanup, moving the data
       // folder to a disk with room, or Windows' storage settings; OYNA tries again after.
-      void showRoomToast(phase.message, phase.details, "launch-disk", LAUNCH_ERROR_TOAST_MS);
+      // It waits a moment for the launcher's advice: a launch started meanwhile has it never come.
+      const still = launchErrorTurn();
+      void showRoomToast(phase.message, phase.details, "launch-disk", () =>
+        still() ? launchToastOptions("launch-disk") : null,
+      );
     } else if (action === "continue" && !dropAgain) {
       // The connection dropped on the way while the internet was there (NET-HEAL): what came is
       // kept, so the button starts the same launch again and it goes on from there. The line
       // drops its closing "Tekrar dene.": the button says it.
       const again = lastPlay();
       toast.error(helpToastLine(phase.message), {
-        id: "launch-dropped",
-        duration: LAUNCH_ERROR_TOAST_MS,
+        ...launchToastOptions("launch-dropped"),
         action: again
           ? { label: t("netHeal.continue"), onClick: () => resumePlay(again) }
           : undefined,
@@ -862,10 +867,12 @@ export function CommandBar() {
       // button opens Settings → Veri ve Depolama's move with a place of English letters picked. A
       // folder that cannot move from here (pinned) gets the message alone.
       const message = phase.message;
+      // It waits for the suggestion: a launch started meanwhile has it never come.
+      const still = launchErrorTurn();
       void api.data.moveSuggestion().then((picked) => {
+        if (!still()) return;
         toast.error(message, {
-          id: "launch-path-letters",
-          duration: LAUNCH_ERROR_TOAST_MS,
+          ...launchToastOptions("launch-path-letters"),
           action: picked
             ? {
                 label: t("dataSettings.moveDialog.title"),
@@ -886,8 +893,7 @@ export function CommandBar() {
         .getQueryData<InstanceSummary[]>(["instances"])
         ?.find((i) => i.id === instanceId)?.customVersion;
       toast.error(phase.message, {
-        id: "launch-version",
-        duration: LAUNCH_ERROR_TOAST_MS,
+        ...launchToastOptions("launch-version"),
         action:
           instanceId && !custom
             ? {
@@ -912,14 +918,12 @@ export function CommandBar() {
       });
       // The line without its "Tekrar dene.": the toast's button is "Sorunu bul".
       toast.error(helpToastLine(phase.message), {
-        id: "launch-help",
-        duration: LAUNCH_ERROR_TOAST_MS,
+        ...launchToastOptions("launch-help"),
         action: { label: t("help.find"), onClick: openHelp },
       });
     } else {
       toast.error(phase.message, {
-        id: "launch-error",
-        duration: LAUNCH_ERROR_TOAST_MS,
+        ...launchToastOptions("launch-error"),
         action: {
           label: t("common.copyDetails"),
           onClick: () => void copyDetails(phase.details),

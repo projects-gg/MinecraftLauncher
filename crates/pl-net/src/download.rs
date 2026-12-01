@@ -161,12 +161,15 @@ pub struct Downloader {
     keep_partial: bool,
     /// How long the patient pass waits with nothing coming before it gives up ([`PATIENCE`]).
     patience: Duration,
+    /// How long it waits for a server that has not answered at all ([`NEW_SERVER_PATIENCE`]).
+    new_server_patience: Duration,
     /// Tests only: a write that would take a file past this many bytes fails as if the disk were
     /// full.
     #[cfg(test)]
     disk_full_after: Option<u64>,
-    /// Tests only: what [`crate::url_answered_within`] says for every server (the tests of one
-    /// process share it); a server that answered during the batch still counts.
+    /// Tests only: whether servers answered a moment before the batch, for any server and for each
+    /// one ([`crate::url_answered_within`]; the tests of one process share that clock); a server
+    /// that answered during the batch still counts.
     #[cfg(test)]
     answered_lately: Option<bool>,
 }
@@ -204,14 +207,6 @@ enum FileResult {
 }
 
 impl FileResult {
-    /// What its attempts ran into, when they ran into something.
-    fn error(&self) -> Option<&NetError> {
-        match self {
-            Self::Failed(error) | Self::Waited(Some(error)) => Some(error),
-            Self::Skipped | Self::Downloaded(_) | Self::Waited(None) => None,
-        }
-    }
-
     /// Another, gentler pass may bring it: it waited, or it failed on the way or on a busy server.
     fn worth_patience(&self) -> bool {
         match self {
@@ -234,6 +229,8 @@ enum PassKind {
 struct Pass<'a> {
     kind: PassKind,
     lanes: Option<&'a Lanes>,
+    /// When the pass began (a server that never answered gets [`NEW_SERVER_PATIENCE`] of it).
+    since: Instant,
 }
 
 /// What both passes of a batch share.
@@ -257,6 +254,7 @@ impl Downloader {
             http,
             keep_partial: false,
             patience: PATIENCE,
+            new_server_patience: NEW_SERVER_PATIENCE,
             #[cfg(test)]
             disk_full_after: None,
             #[cfg(test)]
@@ -269,6 +267,14 @@ impl Downloader {
     /// from there. Any downloader resumes such a file when the whole file can be checked.
     pub fn keeping_partial_files(mut self) -> Self {
         self.keep_partial = true;
+        self
+    }
+
+    /// The same downloader with another patience for its second pass: how long it waits with
+    /// nothing coming before it gives up ([`PATIENCE`] by default; a server that never answered
+    /// gets at most this too).
+    pub fn with_patience(mut self, patience: Duration) -> Self {
+        self.patience = patience;
         self
     }
 
@@ -356,6 +362,7 @@ impl Downloader {
         let lanes = Lanes::new(at_once);
         let quick = Pass {
             kind: PassKind::Quick,
+            since: Instant::now(),
             lanes: Some(&lanes),
         };
         let everything = (0..items.len()).map(|index| (index, None)).collect();
@@ -367,19 +374,15 @@ impl Downloader {
             results[index] = Some(result);
         }
 
-        // The second pass: the files that may come yet, from servers that answered during the batch
-        // or a moment before (NET-HEAL). A server that never answered (a filtered address, a
-        // blocked host) is not waited for: its files fail now and tell the troubleshooter's way.
+        // The second pass: the files that may come yet, while the network is there (a server
+        // answered during the batch or a moment before; NET-HEAL). That includes a server first
+        // asked while the line hiccups (a new install's asset server, a router refusing the first
+        // burst of connections). Whether a failure then reads as a dropped connection or as no
+        // answer at all (the troubleshooter's way) is decided per server, below.
         let again: Vec<usize> = (0..items.len())
-            .filter(|&i| {
-                results[i].as_ref().is_some_and(|result| {
-                    result.worth_patience()
-                        && failed_at(result.error(), &items[i])
-                            .is_some_and(|url| self.reached(&health, url))
-                })
-            })
+            .filter(|&i| results[i].as_ref().is_some_and(FileResult::worth_patience))
             .collect();
-        if !again.is_empty() && !disk_full.is_cancelled() {
+        if !again.is_empty() && !disk_full.is_cancelled() && self.network_there(&health) {
             tracing::info!(
                 files = again.len(),
                 of = items.len(),
@@ -407,6 +410,7 @@ impl Downloader {
             ));
             let patient = Pass {
                 kind: PassKind::Patient,
+                since: Instant::now(),
                 lanes: None,
             };
             for (index, result) in self
@@ -515,8 +519,22 @@ impl Downloader {
         Ok(summary)
     }
 
+    /// The network is there: some server answered during the batch or a moment before (NET-HEAL,
+    /// review round 2). The patient pass runs then, for every file that may come yet.
+    fn network_there(&self, health: &Health) -> bool {
+        if health.any_answered() {
+            return true;
+        }
+        #[cfg(test)]
+        if let Some(answered) = self.answered_lately {
+            return answered;
+        }
+        crate::answered::any_answered_within(crate::answered::RECENT)
+    }
+
     /// The server of `url` answered during the batch or a moment before (NET-HEAL,
-    /// [`crate::url_answered_within`]): a failure with it is a line that broke, worth waiting for.
+    /// [`crate::url_answered_within`]): a failure with it is a line that broke (AG-KOPTU), not a
+    /// server that never answered (AG-YOK, the troubleshooter's way).
     fn reached(&self, health: &Health, url: &str) -> bool {
         if health.answered(url) {
             return true;
@@ -594,6 +612,18 @@ impl Downloader {
             for attempt in 0..=retries {
                 if options.cancel.is_cancelled() {
                     return stopped(run, last_error);
+                }
+                // A server that has never answered gets a shorter wait in the patient pass than
+                // one whose line broke (review round 2): long enough for a hiccup at the first
+                // contact, short enough that a filtered or blocked server is told within it.
+                if pass.kind == PassKind::Patient
+                    && pass.since.elapsed() >= self.patience.min(self.new_server_patience)
+                    && !self.reached(run.health, url)
+                {
+                    return match last_error {
+                        Some(error) => FileResult::Failed(error),
+                        None => FileResult::Waited(None),
+                    };
                 }
                 // The line broke: what has not come yet waits for the second pass.
                 if pass.kind == PassKind::Quick && run.health.broken() {
@@ -906,6 +936,11 @@ struct Health {
 }
 
 impl Health {
+    /// Whether any server answered during the batch.
+    fn any_answered(&self) -> bool {
+        !self.answered.lock().is_empty()
+    }
+
     /// Whether the server of `url` answered during the batch.
     fn answered(&self, url: &str) -> bool {
         crate::answered::server_of(url).is_some_and(|server| self.answered.lock().contains(&server))
@@ -1134,6 +1169,9 @@ const LANES_FLOOR: usize = 4;
 const PATIENT_AT_ONCE: usize = 32;
 const PATIENT_RETRIES: u32 = 6;
 const PATIENCE: Duration = Duration::from_secs(40);
+/// How long the patient pass waits for a server that has not answered at all (review round 2):
+/// a hiccup at the first contact passes within it, a filtered or blocked server is told after it.
+const NEW_SERVER_PATIENCE: Duration = Duration::from_secs(15);
 const WATCH_EVERY: Duration = Duration::from_millis(500);
 
 /// The bytes an interrupted download left in its part file: some, and fewer than the whole file.
@@ -1403,12 +1441,13 @@ mod tests {
         }
     }
 
-    /// One server answers, another never does (a filtered address, a blocked host): the batch does
-    /// not wait for the silent one and is not "reached", so the player gets the troubleshooter's
-    /// way rather than "the connection dropped" with a button that fails the same way (review
-    /// P2-5). The answering server's files are in place.
+    /// One server answers, another never does (a filtered address, a blocked host): the patient
+    /// pass gives the silent one a short time of its own (the network is there; a busy batch's
+    /// patience would be longer), then the batch fails as not "reached", so the player gets AG-YOK
+    /// and the troubleshooter's way rather than "the connection dropped" (review P2-5, round 2).
+    /// The answering server's files are in place.
     #[tokio::test]
-    async fn a_server_that_never_answers_is_not_waited_for() {
+    async fn a_server_that_never_answers_still_reads_as_not_reached() {
         let dir = tempfile::tempdir().unwrap();
         let content = sample(8 * 1024);
         let plan: Plan = Arc::new(|_, _| Reply::Serve);
@@ -1428,7 +1467,9 @@ mod tests {
         }));
         let mut downloader = downloader();
         downloader.answered_lately = Some(false);
+        // A busy batch's patience is long; a server that never answered gets a short one.
         downloader.patience = Duration::from_secs(30);
+        downloader.new_server_patience = Duration::from_secs(2);
         let options = DownloadOptions {
             concurrency: 4,
             ..DownloadOptions::default()
@@ -1457,11 +1498,57 @@ mod tests {
         }
         assert!(
             took < Duration::from_secs(25),
-            "waited for a silent server: {took:?}"
+            "not given up within the patience: {took:?}"
         );
         for i in 0..4 {
             let file = dir.path().join(format!("file{i}"));
             assert_eq!(std::fs::read(file).unwrap(), content, "file{i}");
+        }
+    }
+
+    /// A server first asked while the line hiccups (a new install's asset server; a router that
+    /// refuses the first burst of connections) gets the patient pass because another server
+    /// answered, and every file comes once it answers (review round 2: per-server patience made
+    /// it fail at once as "no internet").
+    #[tokio::test]
+    async fn a_new_server_that_hiccups_at_first_still_gets_the_patient_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let content = sample(8 * 1024);
+        let (good, _) = flaky_server(content.clone(), Arc::new(|_, _| Reply::Serve)).await;
+        let hiccup: Plan = Arc::new(|_, since| {
+            if since >= Duration::from_secs(4) {
+                Reply::Serve
+            } else {
+                Reply::Close
+            }
+        });
+        let (late, _) = flaky_server(content.clone(), hiccup).await;
+        let mut items = checked_items(&good, &content, dir.path(), 2);
+        items.extend((0..6).map(|i| {
+            DownloadItem::new(
+                format!("{late}/late{i}"),
+                dir.path().join(format!("late{i}")),
+            )
+            .sha1(crate::hash_bytes(&content, crate::HashAlgo::Sha1))
+            .size(Some(content.len() as u64))
+        }));
+        let mut downloader = downloader();
+        downloader.answered_lately = Some(false);
+        let options = DownloadOptions {
+            concurrency: 4,
+            ..DownloadOptions::default()
+        };
+        let summary = tokio::time::timeout(
+            Duration::from_secs(120),
+            downloader.download_all(items, &options),
+        )
+        .await
+        .expect("the batch kept running")
+        .unwrap();
+        assert_eq!(summary.downloaded, 8);
+        for i in 0..6 {
+            let file = dir.path().join(format!("late{i}"));
+            assert_eq!(std::fs::read(file).unwrap(), content, "late{i}");
         }
     }
 

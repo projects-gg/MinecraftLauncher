@@ -71,6 +71,16 @@ pub fn url_answered_within(url: &str, window: Duration) -> bool {
     since(last, now_ms(), window)
 }
 
+/// Whether any server answered this process within `window`: the network is there, so a batch
+/// gives a server that has not answered yet (one first asked while the line hiccups) its time.
+pub(crate) fn any_answered_within(window: Duration) -> bool {
+    let last = LAST
+        .get()
+        .and_then(|last| last.lock().values().copied().max())
+        .unwrap_or(0);
+    since(last, now_ms(), window)
+}
+
 /// `last` (0: never) is within `window` of `now` (both [`now_ms`] values).
 fn since(last: u64, now: u64, window: Duration) -> bool {
     last != 0 && now.saturating_sub(last) <= u64::try_from(window.as_millis()).unwrap_or(u64::MAX)
@@ -110,6 +120,7 @@ mod tests {
     fn an_answer_counts_for_its_own_server_only() {
         let window = Duration::from_secs(5);
         note("http://127.0.0.1:1/answered");
+        assert!(any_answered_within(window));
         assert!(url_answered_within("http://127.0.0.1:1/other-file", window));
         assert!(!url_answered_within("http://127.0.0.1:2/never", window));
         assert!(!url_answered_within("not an address", window));

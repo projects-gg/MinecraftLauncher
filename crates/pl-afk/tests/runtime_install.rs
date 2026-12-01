@@ -71,7 +71,8 @@ async fn serve(path: &'static str, body: Vec<u8>) -> String {
 fn downloader() -> Downloader {
     let mut config = HttpConfig::new("pl-afk-test");
     config.retries = 0;
-    Downloader::new(Http::new(config).unwrap())
+    // An unreachable mirror is given up at once: the tests are about what happens after.
+    Downloader::new(Http::new(config).unwrap()).with_patience(std::time::Duration::from_secs(1))
 }
 
 fn release(version: &str, urls: Vec<String>, zip: &[u8]) -> AfkClientRelease {
