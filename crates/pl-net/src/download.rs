@@ -161,6 +161,8 @@ pub struct Downloader {
     keep_partial: bool,
     /// How long the patient pass waits with nothing coming before it gives up ([`PATIENCE`]).
     patience: Duration,
+    /// How long it waits for a server that has not answered at all ([`NEW_SERVER_PATIENCE`]).
+    new_server_patience: Duration,
     /// Tests only: a write that would take a file past this many bytes fails as if the disk were
     /// full.
     #[cfg(test)]
@@ -227,6 +229,8 @@ enum PassKind {
 struct Pass<'a> {
     kind: PassKind,
     lanes: Option<&'a Lanes>,
+    /// When the pass began (a server that never answered gets [`NEW_SERVER_PATIENCE`] of it).
+    since: Instant,
 }
 
 /// What both passes of a batch share.
@@ -250,6 +254,7 @@ impl Downloader {
             http,
             keep_partial: false,
             patience: PATIENCE,
+            new_server_patience: NEW_SERVER_PATIENCE,
             #[cfg(test)]
             disk_full_after: None,
             #[cfg(test)]
@@ -262,6 +267,14 @@ impl Downloader {
     /// from there. Any downloader resumes such a file when the whole file can be checked.
     pub fn keeping_partial_files(mut self) -> Self {
         self.keep_partial = true;
+        self
+    }
+
+    /// The same downloader with another patience for its second pass: how long it waits with
+    /// nothing coming before it gives up ([`PATIENCE`] by default; a server that never answered
+    /// gets at most this too).
+    pub fn with_patience(mut self, patience: Duration) -> Self {
+        self.patience = patience;
         self
     }
 
@@ -349,6 +362,7 @@ impl Downloader {
         let lanes = Lanes::new(at_once);
         let quick = Pass {
             kind: PassKind::Quick,
+            since: Instant::now(),
             lanes: Some(&lanes),
         };
         let everything = (0..items.len()).map(|index| (index, None)).collect();
@@ -396,6 +410,7 @@ impl Downloader {
             ));
             let patient = Pass {
                 kind: PassKind::Patient,
+                since: Instant::now(),
                 lanes: None,
             };
             for (index, result) in self
@@ -597,6 +612,18 @@ impl Downloader {
             for attempt in 0..=retries {
                 if options.cancel.is_cancelled() {
                     return stopped(run, last_error);
+                }
+                // A server that has never answered gets a shorter wait in the patient pass than
+                // one whose line broke (review round 2): long enough for a hiccup at the first
+                // contact, short enough that a filtered or blocked server is told within it.
+                if pass.kind == PassKind::Patient
+                    && pass.since.elapsed() >= self.patience.min(self.new_server_patience)
+                    && !self.reached(run.health, url)
+                {
+                    return match last_error {
+                        Some(error) => FileResult::Failed(error),
+                        None => FileResult::Waited(None),
+                    };
                 }
                 // The line broke: what has not come yet waits for the second pass.
                 if pass.kind == PassKind::Quick && run.health.broken() {
@@ -1142,6 +1169,9 @@ const LANES_FLOOR: usize = 4;
 const PATIENT_AT_ONCE: usize = 32;
 const PATIENT_RETRIES: u32 = 6;
 const PATIENCE: Duration = Duration::from_secs(40);
+/// How long the patient pass waits for a server that has not answered at all (review round 2):
+/// a hiccup at the first contact passes within it, a filtered or blocked server is told after it.
+const NEW_SERVER_PATIENCE: Duration = Duration::from_secs(15);
 const WATCH_EVERY: Duration = Duration::from_millis(500);
 
 /// The bytes an interrupted download left in its part file: some, and fewer than the whole file.
@@ -1412,10 +1442,10 @@ mod tests {
     }
 
     /// One server answers, another never does (a filtered address, a blocked host): the patient
-    /// pass still gives the silent one its time (the network is there), then the batch fails within
-    /// the patience as not "reached", so the player gets AG-YOK and the troubleshooter's way rather
-    /// than "the connection dropped" (review P2-5, round 2). The answering server's files are in
-    /// place.
+    /// pass gives the silent one a short time of its own (the network is there; a busy batch's
+    /// patience would be longer), then the batch fails as not "reached", so the player gets AG-YOK
+    /// and the troubleshooter's way rather than "the connection dropped" (review P2-5, round 2).
+    /// The answering server's files are in place.
     #[tokio::test]
     async fn a_server_that_never_answers_still_reads_as_not_reached() {
         let dir = tempfile::tempdir().unwrap();
@@ -1437,7 +1467,9 @@ mod tests {
         }));
         let mut downloader = downloader();
         downloader.answered_lately = Some(false);
-        downloader.patience = Duration::from_secs(3);
+        // A busy batch's patience is long; a server that never answered gets a short one.
+        downloader.patience = Duration::from_secs(30);
+        downloader.new_server_patience = Duration::from_secs(2);
         let options = DownloadOptions {
             concurrency: 4,
             ..DownloadOptions::default()

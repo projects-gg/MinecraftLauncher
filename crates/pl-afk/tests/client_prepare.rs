@@ -235,7 +235,11 @@ impl Env {
                     connect_spacing: Duration::ZERO,
                     ..ManagerConfig::default()
                 },
-                downloader: Some(Downloader::new(Http::new(config).unwrap())),
+                // An unreachable mirror is given up at once: the tests are about what happens after.
+                downloader: Some(
+                    Downloader::new(Http::new(config).unwrap())
+                        .with_patience(Duration::from_secs(1)),
+                ),
                 release_source: source.map(Source::release_source),
                 spawner: Some(self.spawner.clone()),
                 launcher_nickname: "Hazar".into(),
