@@ -48,6 +48,12 @@ export function roomToast(advice: RoomAdvice | null): RoomToast {
   return { action: "storageSettings", line };
 }
 
+/** How long a full disk's toast stays and what happens when it goes (a launch error's, `launch-toast.ts`). */
+export interface RoomToastTiming {
+  duration: number;
+  onDismiss?: () => void;
+}
+
 /** Asks the launcher what helps, with a time limit (the toast never waits long for its button). */
 async function adviceFor(details: string): Promise<RoomAdvice | null> {
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), ADVICE_WAIT_MS));
@@ -63,10 +69,15 @@ export async function showRoomToast(
   message: string,
   details: string,
   id: string,
-  /** How long it stays (a launch's error stays a minute, `LAUNCH_ERROR_TOAST_MS`). */
-  duration?: number,
+  /**
+   * How long it stays, asked once the advice came (a launch's error: `launchToastOptions`); `null`
+   * when it should not come up at all any more (a newer launch started meanwhile).
+   */
+  timing?: () => RoomToastTiming | null,
 ) {
   const shown = roomToast(await adviceFor(details));
+  const time = timing?.();
+  if (time === null) return;
   const t = i18n.t.bind(i18n);
   const action =
     shown.action === "moveData" && shown.target
@@ -91,7 +102,8 @@ export async function showRoomToast(
         : { label: t("disk.makeSpace"), onClick: openMakeSpace };
   toast.error(message, {
     id,
-    duration: duration ?? (shown.line ? 15_000 : 10_000),
+    duration: time?.duration ?? (shown.line ? 15_000 : 10_000),
+    onDismiss: time?.onDismiss,
     description: shown.line ? t(shown.line.key, shown.line.values) : undefined,
     action,
   });
