@@ -47,6 +47,13 @@ interface ModFlowState {
   go: (step: FlowStep) => void;
   back: () => boolean;
   close: () => void;
+  /**
+   * Counts the search starts and games that ended (CRASH-HEAL): the search step reads the search
+   * again on each, focus or not (a start ends while the launcher sits behind the game).
+   */
+  searchTick: number;
+  /** A search start or a game ended: the search step reads the search again. */
+  searchChanged: () => void;
 }
 
 export const useModFlow = create<ModFlowState>()((set, get) => ({
@@ -70,6 +77,8 @@ export const useModFlow = create<ModFlowState>()((set, get) => ({
     return true;
   },
   close: () => set({ step: null, history: [] }),
+  searchTick: 0,
+  searchChanged: () => set((s) => ({ searchTick: s.searchTick + 1 })),
 }));
 
 /**

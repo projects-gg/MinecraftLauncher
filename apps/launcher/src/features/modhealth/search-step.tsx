@@ -17,12 +17,12 @@ import { Button, toast } from "@pl/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { showError } from "@/features/content/jobs";
 import { enter, rise, stagger, useMotionPrefs } from "@/features/modcenter/motion";
 import { api, type CrashSearch } from "@/lib/api";
-import type { FlowStep } from "./flow";
+import { type FlowStep, useModFlow } from "./flow";
 import { joinNames } from "./texts";
 
 /** What the flow dialog shows for the search step. */
@@ -107,6 +107,7 @@ function lastLine(t: TFunction, last: NonNullable<CrashSearch["last"]>) {
 export function useSearchStep({
   step,
   instanceId,
+  session,
   playStart,
   play,
   close,
@@ -115,6 +116,8 @@ export function useSearchStep({
 }: {
   step: FlowStep | null;
   instanceId: string | null;
+  /** The flow's session: a new flow starts afresh. */
+  session: number;
   playStart: () => void;
   play: () => void;
   close: () => void;
@@ -136,6 +139,19 @@ export function useSearchStep({
     refetchOnMount: "always",
     retry: false,
   });
+  // A new flow starts afresh.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per flow opened
+  useEffect(() => {
+    setStarted(false);
+    setBusy(null);
+  }, [session]);
+  // A start (or a game) ended: the search moved on, read it again, focus or not. The dialog stays
+  // mounted while closed, so nothing else would ask.
+  const tick = useModFlow((s) => s.searchTick);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per start that ended
+  useEffect(() => {
+    if (active) void query.refetch();
+  }, [tick, session]);
   if (step?.kind !== "search" || !instanceId) return null;
 
   // From a crash, a search that ended before is not shown again: a new one can start.

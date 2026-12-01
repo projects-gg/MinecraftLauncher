@@ -42,7 +42,7 @@ vi.mock("@/features/modcenter/notices", () => ({
 }));
 vi.mock("@/features/modhealth/flow", () => ({
   announceModWarnings: vi.fn(),
-  useModFlow: { getState: () => ({ open: flowOpen }) },
+  useModFlow: { getState: () => ({ open: flowOpen, searchChanged: vi.fn() }) },
 }));
 vi.mock("./prefs", () => ({
   usePrefs: { getState: () => ({ selectInstance: vi.fn(), onGameStart: "keep" }) },
