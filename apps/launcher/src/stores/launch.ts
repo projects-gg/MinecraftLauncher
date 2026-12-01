@@ -602,7 +602,9 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
         }
         case "crashSearch":
           if (!mine()) break;
-          // CRASH-HEAL: a start of "Sorunlu Modu Bul" ended: the dialog goes on with the search.
+          // CRASH-HEAL: a start of "Sorunlu Modu Bul" ended: the dialog goes on with the search,
+          // read again (its next start, or what it found).
+          useModFlow.getState().searchChanged();
           useModFlow.getState().open(event.instanceId, "crash", { kind: "search" });
           break;
         case "modsBlocked":
@@ -663,6 +665,8 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
           const game = mine();
           // A game "İptal" closed while it opened: the bar went back already.
           if (!game) break;
+          // A search start that ended moves its search on (CRASH-HEAL): read it again.
+          useModFlow.getState().searchChanged();
           const games = get().games.filter((g) => g.run !== run);
           set({ games });
           if (get().progress === run) set({ progress: 0 });

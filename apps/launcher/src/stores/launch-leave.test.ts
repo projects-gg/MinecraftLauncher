@@ -60,7 +60,7 @@ vi.mock("@/features/modcenter/notices", () => ({
 }));
 vi.mock("@/features/modhealth/flow", () => ({
   announceModWarnings: vi.fn(),
-  useModFlow: { getState: () => ({ open: vi.fn() }) },
+  useModFlow: { getState: () => ({ open: vi.fn(), searchChanged: vi.fn() }) },
 }));
 vi.mock("./prefs", () => ({ usePrefs: { getState: () => prefs } }));
 

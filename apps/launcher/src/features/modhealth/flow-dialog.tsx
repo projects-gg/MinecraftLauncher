@@ -307,6 +307,7 @@ export function ModFlowDialog() {
   const searchStep = useSearchStep({
     step,
     instanceId,
+    session: flow.session,
     // A start plays in the search's own folder, straight to the title screen, past the mod check
     // (the search wants the start's own result).
     playStart: () => {
