@@ -190,10 +190,10 @@ describe("ConsoleActionCard", () => {
     expect(screen.getByText("Bu komut çalışsın mı?")).not.toBeNull();
     expect(screen.getByText("/party accept FrostyOtter88")).not.toBeNull();
     expect(screen.getByText("Sunucu mesajından, 17:25:20")).not.toBeNull();
-    expect(document.activeElement?.textContent).toBe("Vazgeç");
+    expect(document.activeElement?.textContent).toBe("Vazgeçin");
     fireEvent.keyDown(screen.getByRole("group"), { key: "Escape" });
     expect(onCancel).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByText("Çalıştır"));
+    fireEvent.click(screen.getByText("Çalıştırın"));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
@@ -228,9 +228,9 @@ describe("ConsoleDirection", () => {
         <ConsoleDirection dir={undefined} lang="tr" />
       </p>,
     );
-    expect(screen.getByRole("img", { name: "Sana gelen özel mesaj" })).not.toBeNull();
-    const out = screen.getByRole("img", { name: "Senin özel mesajın" });
-    expect(out.textContent).toBe("Sen");
+    expect(screen.getByRole("img", { name: "Size gelen özel mesaj" })).not.toBeNull();
+    const out = screen.getByRole("img", { name: "Özel mesajınız" });
+    expect(out.textContent).toBe("Siz");
     expect(container.querySelectorAll("span[role=img]").length).toBe(2);
     // No glyph of the server's: our icons are drawn.
     expect(container.textContent).not.toContain("✉");

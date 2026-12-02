@@ -311,7 +311,7 @@ describe("DialogCard", () => {
     expect(screen.getByText("Bu komut çalışsın mı?")).not.toBeNull();
     expect(screen.getByText("/trade send diamond 16 hayir")).not.toBeNull();
     expect(screen.getByText("Sunucu penceresinden, 17:30:00")).not.toBeNull();
-    fireEvent.click(screen.getByText("Çalıştır"));
+    fireEvent.click(screen.getByText("Çalıştırın"));
     expect(onAct).toHaveBeenCalledWith({
       i: 1,
       inputs: { amount: "16", note: "", fast: "false", item: "diamond" },
@@ -334,14 +334,14 @@ describe("DialogCard", () => {
     fireEvent.click(screen.getByText("Kurallar"));
     expect(screen.getByText("projects.gg").className).toContain("font-semibold");
     expect(screen.getByText("projects.gg/kurallar")).not.toBeNull();
-    fireEvent.click(screen.getByText("Aç"));
+    fireEvent.click(screen.getByText("Açın"));
     expect(onClick).toHaveBeenCalledWith({ a: "open_url", v: "https://projects.gg/kurallar" });
     // The game closes (or keeps, or waits) after a link too: the client is told of the press.
     const inputs = { amount: "16", note: "", fast: "false", item: "diamond" };
     expect(onAct).toHaveBeenCalledWith({ i: 2, inputs });
     fireEvent.click(screen.getByText("Kabul"));
     expect(onAct).toHaveBeenCalledWith({ i: 3, inputs });
-    fireEvent.click(screen.getByText("Pencereyi kapat"));
+    fireEvent.click(screen.getByText("Pencereyi kapatın"));
     expect(onAct).toHaveBeenCalledWith({ cancel: true });
   });
 
@@ -360,7 +360,7 @@ describe("DialogCard", () => {
     expect(icon("Gönder")?.getAttribute("fill")).toBe(green);
     expect(icon("Kurallar")?.getAttribute("fill")).toBe("currentColor");
     expect(icon("Kabul")).toBeNull();
-    expect(screen.getByText("Pencereyi kapat")).not.toBeNull();
+    expect(screen.getByText("Pencereyi kapatın")).not.toBeNull();
     const closing = { ...raw, buttons: [...raw.buttons, { i: 4, label: "Vazgeç", a: "close" }] };
     rerender(
       <TooltipProvider>
@@ -373,7 +373,7 @@ describe("DialogCard", () => {
       </TooltipProvider>,
     );
     expect(screen.getByText("Vazgeç")).not.toBeNull();
-    expect(screen.queryByText("Pencereyi kapat")).toBeNull();
+    expect(screen.queryByText("Pencereyi kapatın")).toBeNull();
   });
 
   it("draws each input as the game does: a checkbox, radios or a list, a slider in its words", () => {

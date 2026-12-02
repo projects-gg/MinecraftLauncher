@@ -259,19 +259,19 @@ describe("the keyboard", () => {
     const menu = screen.getByRole("menu", { name: "Altın Elma" });
     expect(words(menu)).toEqual(["Altın Elma"]);
     expect(rows(menu)).toEqual([
-      ["Al", "Enter"],
-      ["Yarısını Al", null],
-      ["Envantere Taşı", "Shift+Enter"],
-      ["Elde Tut", null],
-      ["Kullan", null],
-      ["Bir Tane At", "Q"],
-      ["Yığını At", "Ctrl+Q"],
+      ["Alın", "Enter"],
+      ["Yarısını Alın", null],
+      ["Envantere Taşıyın", "Shift+Enter"],
+      ["Elde Tutun", null],
+      ["Kullanın", null],
+      ["Bir Tane Atın", "Q"],
+      ["Yığını Atın", "Ctrl+Q"],
     ]);
     // A solid surface over the game's window.
     expect(menu.classList.contains("pl-inv-menu")).toBe(true);
     // The floating tooltip makes way for the menu's own.
     expect(has(tooltip(), "data-shown")).toBe(false);
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Elde Tut" }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Elde Tutun" }));
     expect(sent.map((s) => s.op)).toEqual([{ action: "hold", slot: 2 }]);
     // The held frame moves at once (the account's hand is the player's own screen).
     const frame = document.querySelector<HTMLElement>(".pl-inv-held");
@@ -291,7 +291,7 @@ describe("the keyboard", () => {
     ]);
     // The window's close button stays in place, unavailable, while the slot's menu is open.
     const close = screen.getByRole("button", {
-      name: "Menüyü Oyunda Kapat",
+      name: "Menüyü Oyunda Kapatın",
       hidden: true,
     }) as HTMLButtonElement;
     expect(close.disabled).toBe(true);
@@ -323,13 +323,13 @@ describe("a finger", () => {
     const menu = screen.getByRole("menu", { name: "Netherit Kazma" });
     expect(words(menu)).toContain("Verimlilik V");
     expect(sent).toHaveLength(0);
-    // Under a finger the rows carry no keys; one item drops as "At".
+    // Under a finger the rows carry no keys; one item drops as "Atın".
     expect(rows(menu)).toEqual([
-      ["Al", null],
-      ["Araç Çubuğuna Taşı", null],
-      ["At", null],
+      ["Alın", null],
+      ["Araç Çubuğuna Taşıyın", null],
+      ["Atın", null],
     ]);
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Araç Çubuğuna Taşı" }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Araç Çubuğuna Taşıyın" }));
     expect(sent[0]?.op).toMatchObject({ slot: 22, mode: "quick_move" });
   });
 
@@ -343,9 +343,9 @@ describe("a finger", () => {
     const hand = document.querySelector(".pl-inv-hand");
     expect(hand?.querySelector("[data-item]")?.getAttribute("data-item")).toBe("minecraft:diamond");
     expect(hand?.querySelector(".pl-inv-count")?.getAttribute("data-text")).toBe("9");
-    expect(status()).toBe("Bırakmak için bir yuvaya dokun.");
+    expect(status()).toBe("Bırakmak için bir yuvaya dokunun.");
     // The way back in words, beside the hint.
-    expect(screen.getByRole("button", { name: "Yerine Koy" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Yerine Koyun" })).toBeTruthy();
   });
 
   it("puts a carried stack back with a tap on the hand slot", async () => {
@@ -354,7 +354,7 @@ describe("a finger", () => {
     fireEvent.pointerUp(cell("inv:13"), finger);
     await sent[0]?.answer({ ok: true });
     act(() => frame(withCursor(SAMPLE_INVENTORY, 13)));
-    fireEvent.click(screen.getByRole("button", { name: "Yerine Koy: Elmas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yerine Koyun: Elmas" }));
     // Back where it came from, as Esc and a press outside the window do.
     expect(sent.map((s) => s.op)).toEqual([pickup("inv", 13), pickup("inv", 13)]);
   });
@@ -362,7 +362,7 @@ describe("a finger", () => {
   it("shows the tooltip with a tap where nothing moves", () => {
     const { onOp } = mount({ window: SAMPLE_CHEST, mode: "view" });
     // Looking only says so all along; a tap is the tooltip and nothing else.
-    expect(status()).toBe("Bu envanterde değişiklik yapamazsın.");
+    expect(status()).toBe("Bu envanterde değişiklik yapamazsınız.");
     // The line keeps its size and its colour through the shared cn (UI-CN).
     const line = document.querySelector('.pl-inv-bar p[aria-hidden="true"]');
     expect(line?.className).toContain("text-meta");
@@ -423,10 +423,10 @@ describe("answers", () => {
     const { sent } = mount();
     fireEvent.pointerDown(cell("inv:13"), { ...mouse, button: 0 });
     await sent[0]?.answer({ error: { code: "rate_limited", retryAfter: 2 } });
-    expect(status()).toBe("Biraz yavaşla. Son tıklama sayılmadı.");
+    expect(status()).toBe("Biraz yavaşlayın. Son tıklama sayılmadı.");
     fireEvent.pointerDown(cell("inv:14"), { ...mouse, button: 0 });
     expect(sent).toHaveLength(1);
-    expect(status()).toBe("Biraz yavaşla. Son tıklama sayılmadı.");
+    expect(status()).toBe("Biraz yavaşlayın. Son tıklama sayılmadı.");
     act(() => vi.advanceTimersByTime(10_000));
     expect(sent).toHaveLength(1);
     fireEvent.pointerDown(cell("inv:14"), { ...mouse, button: 0 });
@@ -436,7 +436,9 @@ describe("answers", () => {
   it("keeps everything still in a trade, the close button too", () => {
     const { onOp } = mount({ window: SAMPLE_CHEST, locked: true });
     expect(status()).toBe("Takas sürerken envanter kilitli.");
-    const close = screen.getByRole("button", { name: "Menüyü Oyunda Kapat" }) as HTMLButtonElement;
+    const close = screen.getByRole("button", {
+      name: "Menüyü Oyunda Kapatın",
+    }) as HTMLButtonElement;
     expect(close.disabled).toBe(true);
     expect(flashed()).toBe(false);
     fireEvent.pointerDown(cell("win:0"), { ...mouse, button: 0 });
