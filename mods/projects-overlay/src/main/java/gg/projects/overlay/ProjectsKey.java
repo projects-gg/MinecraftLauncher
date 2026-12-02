@@ -10,7 +10,7 @@ import net.minecraft.client.Minecraft;
 /**
  * A key of the overlay, listed under "Projects" in Minecraft's Controls with its default: the overlay key (F7,
  * {@link OverlayKey}) and the chat emoji picker's (F9, {@link EmojiKey}). Players rebind them there or from the settings
- * page's "Kısayol" rows, whose "Varsayılana dön" puts them back ({@link #shortcut}); every hint names the key bound now
+ * page's "Kısayol" rows, whose "Varsayılana Dönün" puts them back ({@link #shortcut}); every hint names the key bound now
  * ({@link #keyName}) and goes without a key cap while none is.
  */
 public abstract class ProjectsKey extends KeyMapping {

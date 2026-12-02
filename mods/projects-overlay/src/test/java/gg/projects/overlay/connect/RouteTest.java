@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** The Projects sub-server picked beside "Doğrudan sunucuya bağlan", sent once after the lobby's ready (AUTOJOIN). */
+/** The Projects sub-server picked beside "Doğrudan Sunucuya Bağlanın", sent once after the lobby's ready (AUTOJOIN). */
 class RouteTest {
     /** The same vector as pl-overlay's route_jvm_arg test. */
     private static final String SKYBLOCK =

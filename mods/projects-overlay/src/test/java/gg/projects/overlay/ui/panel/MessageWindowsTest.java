@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * CHAT3 (OVL-SOC2): when the panel offers "Düzenle" and "Sil" on a message, as the launcher does (the service decides
+ * CHAT3 (OVL-SOC2): when the panel offers "Düzenleyin" and "Silin" on a message, as the launcher does (the service decides
  * anyway): the player's own, confirmed message, edited for 15 minutes (not a sticker), deleted for a week.
  */
 class MessageWindowsTest {

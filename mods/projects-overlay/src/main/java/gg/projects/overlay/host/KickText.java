@@ -32,10 +32,10 @@ public final class KickText {
     static String line(Refusal refusal, String host, boolean turkish) {
         String who = host == null || host.isBlank() ? null : host;
         return switch (refusal) {
-            case NAME -> turkish ? "Bu adla giremezsin." : "You can't join with this name.";
+            case NAME -> turkish ? "Bu adla giremezsiniz." : "You can't join with this name.";
             case NAME_TAKEN -> turkish ? "Bu ad bu dünyada başka birine ait." : "Someone else uses this name in this world.";
             case FULL -> turkish ? "Dünya dolu." : "The world is full.";
-            case REMOVED -> turkish ? "Bu dünyadan çıkarıldın." : "You were removed from this world.";
+            case REMOVED -> turkish ? "Bu dünyadan çıkarıldınız." : "You were removed from this world.";
             case CLOSED -> who == null
                 ? (turkish ? "Dünya paylaşımı kapandı." : "The world stopped being shared.")
                 : (turkish ? who + " paylaşımı kapattı." : who + " stopped sharing their world.");

@@ -12,86 +12,86 @@ import java.util.List;
  * sender's name in crew chat). The groups: being together (join, play together, message, Discord, add as a friend),
  * the friend list (favourite, online notice, category, crew invite), the crew the menu opened from (moderator,
  * leadership, remove from the crew; OVL-UX3, a sender in crew chat), the player's open world (send off), the
- * relationship (unfriend, block, report). Someone in the player's voice room (VOICE-O) gets their volume and "Benim için
- * sustur" first, then what the player's role may do to them in the room, as the launcher's menu leads with them; a
- * friend's menu leads with "Sesli arama başlat" (OVL-SOC, the owner: "arkadaşlarda sağ tıklayıp sesli arama başlat"),
- * asked first, or "Odaya davet et" in its place while the player's room may take them. A row shows only where the rules
+ * relationship (unfriend, block, report). Someone in the player's voice room (VOICE-O) gets their volume and "Kendiniz için
+ * Susturun" first, then what the player's role may do to them in the room, as the launcher's menu leads with them; a
+ * friend's menu leads with "Sesli Arama Başlatın" (OVL-SOC, the owner: "arkadaşlarda sağ tıklayıp sesli arama başlat"),
+ * asked first, or "Odaya Davet Edin" in its place while the player's room may take them. A row shows only where the rules
  * allow it. Pure, so it is tested on its own.
  */
 public final class FriendMenu {
     /** A row's action. */
     public enum Action {
-        /** "Katıl": their server, or their world when they invited the player. */
+        /** "Katılın": their server, or their world when they invited the player. */
         JOIN,
-        /** "Birlikte oyna": the launcher's play-together invite to where the player plays. Soft "Davet gönderildi". */
+        /** "Birlikte Oynayın": the launcher's play-together invite to where the player plays. Soft "Davet gönderildi". */
         INVITE,
         /**
-         * "Dünyana çağır": in a singleplayer world, an invite to it that opens it to friends first when it is not open
-         * yet ({@link WorldInvites}; the launcher's world invite). Soft "Dünyana çağrıldı" once it went.
+         * "Dünyanıza Çağırın": in a singleplayer world, an invite to it that opens it to friends first when it is not open
+         * yet ({@link WorldInvites}; the launcher's world invite). Soft "Dünyanıza Çağrıldı" once it went.
          */
         WORLD_INVITE,
-        /** "Mesaj gönder": their conversation in the panel. */
+        /** "Mesaj Gönderin": their conversation in the panel. */
         MESSAGE,
-        /** "Discord'dan mesaj at": their Discord profile, opened by the launcher. */
+        /** "Discord'dan Mesaj Atın": their Discord profile, opened by the launcher. */
         DISCORD,
         /**
-         * "Arkadaş ekle" on a crewmate who is not a friend (OVL-UX2; a soft "İstek gönderildi" once asked), or "İsteği
-         * kabul et" when they asked first.
+         * "Arkadaş Ekleyin" on a crewmate who is not a friend (OVL-UX2; a soft "İstek gönderildi" once asked), or "İsteği
+         * Kabul Edin" when they asked first.
          */
         ADD_FRIEND,
-        /** "Favorilere ekle" / "Favorilerden çıkar" (OVL-UX2). */
+        /** "Favorilere Ekleyin" / "Favorilerden Çıkarın" (OVL-UX2). */
         FAVORITE,
-        /** "Çevrimiçi olunca bildir", a check (OVL-UX2). */
+        /** "Çevrimiçi Olunca Bildirim", a check (OVL-UX2). */
         ALERT,
-        /** "Kategoriye taşı": a list of the player's categories (OVL-UX2). */
+        /** "Kategoriye Taşıyın": a list of the player's categories (OVL-UX2). */
         MOVE,
-        /** "Ekibe davet et": the crew, or a list of them with several (OVL-UX2). */
+        /** "Ekibe Davet Edin": the crew, or a list of them with several (OVL-UX2). */
         CREW_INVITE,
-        /** "Moderatör yap" in a crew the player leads (OVL-UX3); soft while it has its 4 moderators. */
+        /** "Moderatör Yapın" in a crew the player leads (OVL-UX3); soft while it has its 4 moderators. */
         MAKE_MODERATOR,
-        /** "Moderatörlükten al" (OVL-UX3). */
+        /** "Moderatörlükten Alın" (OVL-UX3). */
         UNMAKE_MODERATOR,
-        /** "Liderliği devret", asked first (OVL-UX3). */
+        /** "Liderliği Devredin", asked first (OVL-UX3). */
         MAKE_FOUNDER,
-        /** "Ekipten çıkar", asked first (OVL-UX3). */
+        /** "Ekipten Çıkarın", asked first (OVL-UX3). */
         REMOVE_MEMBER,
-        /** "Dünyadan çıkar": a guest of the player's open world, asked first (world sharing's own words). */
+        /** "Dünyadan Çıkarın": a guest of the player's open world, asked first (world sharing's own words). */
         REMOVE_FROM_WORLD,
-        /** "Arkadaşlıktan çıkar", asked first. */
+        /** "Arkadaşlıktan Çıkarın", asked first. */
         UNFRIEND,
-        /** "Engelle", asked first. */
+        /** "Engelleyin", asked first. */
         BLOCK,
-        /** "Rapor et": the report dialog. */
+        /** "Rapor Edin": the report dialog. */
         REPORT,
         /** VOICE-O: "Ses seviyesi" of someone in the player's room: a list of steps, theirs checked. */
         VOLUME,
-        /** VOICE-O: "Benim için sustur", a check. */
+        /** VOICE-O: "Kendiniz için Susturun", a check. */
         MUTE_FOR_ME,
-        /** VOICE-O: "Herkes için sustur" (a leader's or moderator's). */
+        /** VOICE-O: "Herkes için Susturun" (a leader's or moderator's). */
         VOICE_MUTE,
-        /** VOICE-O: "Herkes için susturmayı kaldır". */
+        /** VOICE-O: "Herkes için Susturmayı Kaldırın". */
         VOICE_UNMUTE,
         /**
-         * VOICE-O: "Odadan çıkar", asked first (the launcher's 5 s "Geri al" has no place in the game; one sentence keeps a
+         * VOICE-O: "Odadan Çıkarın", asked first (the launcher's 5 s "Geri Alın" has no place in the game; one sentence keeps a
          * slip of the hand from throwing someone out).
          */
         VOICE_KICK,
-        /** VOICE-O: "Moderatör yap" in a friend room the player leads. */
+        /** VOICE-O: "Moderatör Yapın" in a friend room the player leads. */
         VOICE_MOD,
-        /** VOICE-O: "Moderatörlükten al". */
+        /** VOICE-O: "Moderatörlükten Alın". */
         VOICE_UNMOD,
         /**
-         * "Sesli arama başlat" (OVL-SOC; VOICE-O's "Ara"), asked first ("Ayşe aransın mı?": the call rings at the friend,
+         * "Sesli Arama Başlatın" (OVL-SOC; VOICE-O's "Arayın"), asked first ("Ayşe aransın mı?": the call rings at the friend,
          * so a slip of the hand never calls anyone).
          */
         CALL,
-        /** VOICE-O: "Odaya davet et"; soft while it rings ("Aranıyor…", done) or the room is full. */
+        /** VOICE-O: "Odaya Davet Edin"; soft while it rings ("Aranıyor…", done) or the room is full. */
         CALL_INVITE,
-        /** OVL-SOC 2: "Kabul et" on a friend request (its menu: a right click, Enter on its row). */
+        /** OVL-SOC 2: "Kabul Edin" on a friend request (its menu: a right click, Enter on its row). */
         ACCEPT_REQUEST,
-        /** OVL-SOC 2: "Reddet" on a friend request (no question: the launcher's × asks none either). */
+        /** OVL-SOC 2: "Reddedin" on a friend request (no question: the launcher's × asks none either). */
         DECLINE_REQUEST,
-        /** OVL-SOC2: "İsteği geri çek" on a friend request the player sent. */
+        /** OVL-SOC2: "İsteği Geri Çekin" on a friend request the player sent. */
         CANCEL_REQUEST,
         /** OVL-SOC 2: the status switcher's "Çevrimiçi" ({@code on}: the status now). */
         STATUS_ONLINE,
@@ -114,9 +114,9 @@ public final class FriendMenu {
 
     /**
      * A row. {@code disabled}: soft, cannot be picked; {@code done}: worded as what already happened ("Davet
-     * gönderildi", "Dünyana çağrıldı", "İstek gönderildi"); {@code on}: a mark that is set (the favourite's filled star,
+     * gönderildi", "Dünyanıza Çağrıldı", "İstek gönderildi"); {@code on}: a mark that is set (the favourite's filled star,
      * the online notice's check); {@code sub}: it opens a list (categories, several crews); {@code accept}: "Arkadaş
-     * ekle" answers their request ("İsteği kabul et").
+     * Ekleyin" answers their request ("İsteği Kabul Edin").
      */
     public record Row(Action action, boolean disabled, boolean done, boolean on, boolean sub, boolean accept) {
         public Row(Action action, boolean disabled, boolean done) {
@@ -145,7 +145,7 @@ public final class FriendMenu {
         READY,
         /** The player asked: soft "İstek gönderildi". */
         SENT,
-        /** They asked: "İsteği kabul et". */
+        /** They asked: "İsteği Kabul Edin". */
         RECEIVED
     }
 
@@ -155,9 +155,9 @@ public final class FriendMenu {
      *
      * @param roles     the player names moderators there (leads it, and the service offers roles); a crew has as many
      *                  moderators as its leader names (CREW-MODS)
-     * @param leader    the player leads the crew: "Liderliği devret"
-     * @param moderator they are a moderator: "Moderatörlükten al" instead of "Moderatör yap"
-     * @param removable the player may remove them: "Ekipten çıkar"
+     * @param leader    the player leads the crew: "Liderliği Devredin"
+     * @param moderator they are a moderator: "Moderatörlükten Alın" instead of "Moderatör Yapın"
+     * @param removable the player may remove them: "Ekipten Çıkarın"
      */
     public record Crew(boolean roles, boolean leader, boolean moderator, boolean removable) {
     }
@@ -165,12 +165,12 @@ public final class FriendMenu {
     /**
      * Voice chat about them (VOICE-O; the launcher's {@code PersonInput.voice}).
      *
-     * @param offer       what voice chat offers them: "Ara" ({@code CALL}), "Odaya davet et" ({@code INVITE}; soft while
+     * @param offer       what voice chat offers them: "Arayın" ({@code CALL}), "Odaya Davet Edin" ({@code INVITE}; soft while
      *                    it rings or the room is full), or nothing
-     * @param inRoom      they are in the player's room: their volume and "Benim için sustur" lead the menu
-     * @param mutedForMe  "Benim için sustur" is on for them
-     * @param mutedForAll a moderator muted them for everyone ("Herkes için susturmayı kaldır")
-     * @param moderator   they moderate the friend room ("Moderatörlükten al")
+     * @param inRoom      they are in the player's room: their volume and "Kendiniz için Susturun" lead the menu
+     * @param mutedForMe  "Kendiniz için Susturun" is on for them
+     * @param mutedForAll a moderator muted them for everyone ("Herkes için Susturmayı Kaldırın")
+     * @param moderator   they moderate the friend room ("Moderatörlükten Alın")
      * @param canMute     the player's role may mute them for everyone
      * @param canKick     ... take them out of the room
      * @param canMod      ... make them a moderator or take it back (friend rooms, the leader)
@@ -183,10 +183,10 @@ public final class FriendMenu {
      * Everything a person's menu depends on.
      *
      * @param friend        they are on the player's friend list (else a crewmate from crew chat)
-     * @param joinable      "Katıl" makes sense now (on a server the game is not on, or their world invite)
+     * @param joinable      "Katılın" makes sense now (on a server the game is not on, or their world invite)
      * @param people        the launcher takes the menu's frames (its welcome lists {@code people})
      * @param online        the launcher's bridge is connected now
-     * @param invite        "Birlikte oyna" can go to where the player plays (the welcome lists {@code invite})
+     * @param invite        "Birlikte Oynayın" can go to where the player plays (the welcome lists {@code invite})
      * @param inviteWaiting an invite to them went in the last five minutes
      * @param world         what an invite to the player's singleplayer world may do ({@code NONE}: not in one)
      * @param guest         they are a guest of the player's open world
@@ -194,11 +194,11 @@ public final class FriendMenu {
      * @param discord       their Discord profile is known
      * @param people2       the launcher takes the rest of the person menu (its welcome lists {@code people2})
      * @param fav           one of the player's favourites
-     * @param alert         "Çevrimiçi olunca bildir" is on for them
-     * @param categories    the player has friend categories ("Kategoriye taşı")
+     * @param alert         "Çevrimiçi Olunca Bildirim" is on for them
+     * @param categories    the player has friend categories ("Kategoriye Taşıyın")
      * @param team          their place in the crews the player may invite to
-     * @param teams         how many crews could be shown ("Ekibe davet et" opens a list with more than one)
-     * @param addFriend     a crewmate who is not a friend: "Arkadaş ekle" and its state
+     * @param teams         how many crews could be shown ("Ekibe Davet Edin" opens a list with more than one)
+     * @param addFriend     a crewmate who is not a friend: "Arkadaş Ekleyin" and its state
      * @param crew          the crew rows of the crew chat the menu opened from (OVL-UX3), or null
      * @param voice         voice chat about them (VOICE-O), or null where the launcher says nothing of it
      */
@@ -278,7 +278,7 @@ public final class FriendMenu {
             }
             out.add(null);
         }
-        // Being together, led by voice chat's row for a friend (OVL-SOC): "Sesli arama başlat", or "Odaya davet et"
+        // Being together, led by voice chat's row for a friend (OVL-SOC): "Sesli Arama Başlatın", or "Odaya Davet Edin"
         // while the player's room may take them (soft while it rings or the room is full).
         if (in.friend()) {
             VoiceState.Offer offer = voice == null || voice.offer() == null ? VoiceState.Offer.NONE : voice.offer();

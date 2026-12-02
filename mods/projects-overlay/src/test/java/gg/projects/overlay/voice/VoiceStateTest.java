@@ -41,7 +41,7 @@ class VoiceStateTest {
 
         @Override
         public String justYou() {
-            return "Yalnız sen";
+            return "Yalnız siz";
         }
 
         @Override
@@ -181,7 +181,7 @@ class VoiceStateTest {
         apply("{\"t\":\"voice\",\"on\":true,\"room\":{\"id\":\"f1\",\"people\":[]},\"calling\":{\"id\":\"f-can\","
             + "\"name\":\"Can\"}}");
         assertEquals("Can", VoiceState.title(state.room(), state.calling(), WORDS), "alone, waiting for the friend");
-        assertEquals("Yalnız sen", VoiceState.title(state.room(), null, WORDS));
+        assertEquals("Yalnız siz", VoiceState.title(state.room(), null, WORDS));
         assertEquals("A, B ve 3 kişi daha", VoiceState.names(List.of("A", "B", "C", "D", "E"), WORDS));
         assertEquals("A, B, C", VoiceState.names(List.of("A", "B", "C"), WORDS));
     }

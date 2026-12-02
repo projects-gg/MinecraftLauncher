@@ -23,7 +23,7 @@ import org.joml.Matrix3x2fStack;
 /**
  * A crew tag's bubble in the panel (TEAM6 §6.3, the launcher's tag card without its actions): the crew's mark, its
  * name with the tag, its motto (two lines at most), "Kuruluş Eylül 2026 · 12 üye" and, in a crew of the player's,
- * "Sen de bu ekiptesin". Requests, reports and wearing a tag stay in the launcher: nothing here can be pressed.
+ * "Siz de bu ekiptesiniz". Requests, reports and wearing a tag stay in the launcher: nothing here can be pressed.
  *
  * <p>It opens 350 ms after the pointer comes to rest on a chip (600 ms after a friend row with a chip is picked with the
  * keys), at once and without motion when it moves from one chip to another, and closes 120 ms after the pointer has

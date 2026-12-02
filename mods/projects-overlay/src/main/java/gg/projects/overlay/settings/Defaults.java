@@ -6,7 +6,7 @@ import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
 /**
- * What the settings page's "Varsayılana dön" puts back, and what its "Geri al" restores: the overlay's display
+ * What the settings page's "Varsayılana Dönün" puts back, and what its "Geri Alın" restores: the overlay's display
  * settings ({@link OverlaySettings#reset()}) and every key the page offers (the overlay key, kept by the game in
  * {@code options.txt}). The button is on while any of them differs from its default (OVL-FIX: a changed key alone
  * left it off). The language is not among them: it is the player's own pick, kept by the launcher for every game.
@@ -45,7 +45,7 @@ public final class Defaults {
 
     /**
      * Puts back the defaults: the display settings through {@code apply} (the first-time hint and the recent stickers
-     * stay), each changed key to its default. Returns what "Geri al" needs, or null when everything was at its default.
+     * stay), each changed key to its default. Returns what "Geri Alın" needs, or null when everything was at its default.
      */
     public static Undo reset(OverlaySettings current, Consumer<UnaryOperator<OverlaySettings>> apply,
         List<? extends Key> keys) {
@@ -68,7 +68,7 @@ public final class Defaults {
     }
 
     /**
-     * "Geri al": the settings and keys as they were before the reset. What is not a display preference (what the key
+     * "Geri Alın": the settings and keys as they were before the reset. What is not a display preference (what the key
      * hint learnt, the recent stickers and emojis) stays as it is now.
      */
     public static void undo(Undo undo, Consumer<UnaryOperator<OverlaySettings>> apply, List<? extends Key> keys) {

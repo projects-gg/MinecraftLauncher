@@ -21,11 +21,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 /**
- * Crew chat's own line (OVL-SOC2; the owner: "sürekli launcherı açmak gerekmesin sosyal işler için"): "Ekibi çağır" while
+ * Crew chat's own line (OVL-SOC2; the owner: "sürekli launcherı açmak gerekmesin sosyal işler için"): "Ekibi Çağırın" while
  * the player may call this crew and no call is open, and the crew's next plan ("Bugün 21:00 · 3", "+1" for more) or
- * "Plan yap" while there is none and the player may make one. Quiet pills in the conversation chips' language (no gold:
+ * "Plan Yapın" while there is none and the player may make one. Quiet pills in the conversation chips' language (no gold:
  * none of them is the page's one action); a press calls the crew, or opens the plans over the panel (their answers,
- * "Plan yap"). Keys as the chips: ← and → pick a pill, Enter or Space presses it. Nothing runs while it is hidden, and
+ * "Plan Yapın"). Keys as the chips: ← and → pick a pill, Enter or Space presses it. Nothing runs while it is hidden, and
  * it lays out only when the state or the crew changed.
  */
 public final class CrewBar extends PanelWidget {
@@ -37,10 +37,10 @@ public final class CrewBar extends PanelWidget {
 
     /** What a pill does. */
     public interface Actions {
-        /** "Ekibi çağır". */
+        /** "Ekibi Çağırın". */
         void call(String crew);
 
-        /** The crew's plans over the panel ({@code make}: straight to "Plan yap"). */
+        /** The crew's plans over the panel ({@code make}: straight to "Plan Yapın"). */
         void plans(String crew, boolean make);
     }
 
@@ -157,7 +157,7 @@ public final class CrewBar extends PanelWidget {
         }
     }
 
-    /** Presses "Ekibi çağır" ({@code call}) or the plan pill as a click would (the scenario driver); false without it. */
+    /** Presses "Ekibi Çağırın" ({@code call}) or the plan pill as a click would (the scenario driver); false without it. */
     public boolean pressForDriver(boolean call) {
         for (int i = 0; i < pills.size(); i++) {
             if ((pills.get(i).kind == Kind.CALL) == call) {

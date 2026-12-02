@@ -18,8 +18,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 /**
- * "Katıl", asked once: where the player is going (Projects, or the other server's address, shown in full),
- * that this game closes for it (a singleplayer world is saved first), "Vazgeç" and "Bağlan". Over the panel,
+ * "Katılın", asked once: where the player is going (Projects, or the other server's address, shown in full),
+ * that this game closes for it (a singleplayer world is saved first), "Vazgeçin" and "Bağlanın". Over the panel,
  * which stays where it was; Esc goes back to it.
  */
 public final class JoinScreen extends Screen {

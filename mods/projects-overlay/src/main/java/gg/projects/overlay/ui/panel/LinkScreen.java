@@ -22,8 +22,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * A link from the chat, asked once before the browser opens (CHAT2 §9; leaving the game for a browser should
- * never happen by accident): which site it goes to, the address itself, "Vazgeç" (where the focus starts) and
- * "Aç". Only a link the launcher let the player press and the mod's own check passes ({@link LinkRule}) gets
+ * never happen by accident): which site it goes to, the address itself, "Vazgeçin" (where the focus starts) and
+ * "Açın". Only a link the launcher let the player press and the mod's own check passes ({@link LinkRule}) gets
  * here; the game's own way of opening a link opens it. Over the panel, which stays where it was.
  */
 public final class LinkScreen extends Screen {
@@ -146,7 +146,7 @@ public final class LinkScreen extends Screen {
         Draw.frame(g, Frames.DIALOG, cardX, cardY, WIDTH, cardH);
         float x = cardX + PAD;
         float y = cardY + PAD;
-        // The icon of what "Aç" does, as "Sunucuya bağlan" carries "Bağlan"'s (no globe: decoration).
+        // The icon of what "Açın" does, as "Sunucuya Bağlanın" carries "Bağlanın"'s (no globe: decoration).
         Draw.icon(g, Icon.OPEN, 12, x, y + 1, Theme.GOLD_300);
         Draw.text(g, Fonts.display(), title, x + 17, Fonts.centeredY(Fonts.Face.DISPLAY, y + 7), Theme.BONE_50);
         y += 14 + 4;

@@ -30,7 +30,7 @@ import org.joml.Matrix3x2fStack;
 
 /**
  * The chat picker's emoji tab (OVL-SOC; the owner: "çıkartmalar var da emoji yok"; the launcher's picker panel,
- * {@code features/emoji/picker-panel.tsx}): over the message field, under the picker's tabs, "Emoji ara" (a search in
+ * {@code features/emoji/picker-panel.tsx}): over the message field, under the picker's tabs, "Emoji arayın" (a search in
  * the overlay's language that finds English too, {@link EmojiFinder}), then "Son kullanılanlar" and the launcher's
  * groups in its order, a grid of the emoji the overlay draws as pictures (at chat size: the faces' 8-pixel pictures, one
  * device pixel each at every GUI scale), the group rail under it (it follows the scroll; a press jumps), and the name of

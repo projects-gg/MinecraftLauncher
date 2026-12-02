@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * VOICE-O: voice chat's rows (the launcher's menus.ts personMenu): someone in the player's room gets their volume and
- * "Benim için sustur" first, then the player's role's rows. OVL-SOC: a friend's menu leads with "Sesli arama başlat"
- * (asked first), or "Odaya davet et" in its place.
+ * "Kendiniz için Susturun" first, then the player's role's rows. OVL-SOC: a friend's menu leads with "Sesli Arama Başlatın"
+ * (asked first), or "Odaya Davet Edin" in its place.
  */
 class FriendMenuVoiceTest {
     /** A friend on Projects with chat on and a Discord profile. */
@@ -94,7 +94,7 @@ class FriendMenuVoiceTest {
             new Voice(VoiceState.Offer.CALL, false, false, false, false, false, false, false), true)));
         assertEquals(List.of(Action.CALL, Action.JOIN, Action.INVITE, Action.MESSAGE, Action.DISCORD),
             call.subList(0, 5));
-        // "Odaya davet et" takes its place while the player's room may take them.
+        // "Odaya Davet Edin" takes its place while the player's room may take them.
         List<Action> inviting = actions(FriendMenu.plan(friend(
             new Voice(VoiceState.Offer.INVITE, false, false, false, false, false, false, false), true)));
         assertEquals(Action.CALL_INVITE, inviting.get(0));

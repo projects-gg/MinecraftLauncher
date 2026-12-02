@@ -66,10 +66,10 @@ class FriendMenu2Test {
     @Test
     void theMarksSayWhatTheyAre() {
         List<Row> plan = FriendMenu.plan(friend(true, true, Team.NONE, 0));
-        assertTrue(row(plan, Action.FAVORITE).on(), "Favorilerden çıkar");
+        assertTrue(row(plan, Action.FAVORITE).on(), "Favorilerden Çıkarın");
         assertTrue(row(plan, Action.ALERT).on(), "its check");
         assertNull(row(plan, Action.CREW_INVITE), "no crew to invite to");
-        // No categories: no "Kategoriye taşı".
+        // No categories: no "Kategoriye Taşıyın".
         Input none = new Input(true, true, true, true, true, false, Offer.NONE, false, true, true, true, false, false,
             false, Team.NONE, 0, AddFriend.HIDDEN);
         assertNull(row(FriendMenu.plan(none), Action.MOVE));
@@ -80,7 +80,7 @@ class FriendMenu2Test {
         // Invited to the one crew: the row says so and waits.
         Row invited = row(FriendMenu.plan(friend(false, false, Team.INVITED, 1)), Action.CREW_INVITE);
         assertTrue(invited.disabled() && invited.done());
-        // Every crew full: soft, still "Ekibe davet et".
+        // Every crew full: soft, still "Ekibe Davet Edin".
         Row full = row(FriendMenu.plan(friend(false, false, Team.FULL, 1)), Action.CREW_INVITE);
         assertTrue(full.disabled() && !full.done());
         // In every crew: no row (the launcher's member state).
@@ -111,7 +111,7 @@ class FriendMenu2Test {
         expected.add(null);
         expected.addAll(List.of(Action.BLOCK, Action.REPORT));
         assertEquals(expected, actions(plan));
-        // They asked first: "İsteği kabul et".
+        // They asked first: "İsteği Kabul Edin".
         assertTrue(row(FriendMenu.plan(crewmate(AddFriend.RECEIVED, true)), Action.ADD_FRIEND).accept());
         // Asked already: "İstek gönderildi", soft with its check.
         Row sent = row(FriendMenu.plan(crewmate(AddFriend.SENT, true)), Action.ADD_FRIEND);
@@ -136,7 +136,7 @@ class FriendMenu2Test {
         expected.add(null);
         expected.addAll(List.of(Action.BLOCK, Action.REPORT));
         assertEquals(expected, actions(FriendMenu.plan(mate)));
-        // Never "Birlikte oyna", "Mesaj gönder" or the friend list's rows for someone who is not a friend.
+        // Never "Birlikte Oynayın", "Mesaj Gönderin" or the friend list's rows for someone who is not a friend.
         for (Action action : List.of(Action.INVITE, Action.WORLD_INVITE, Action.MESSAGE, Action.FAVORITE,
             Action.ALERT, Action.MOVE, Action.CREW_INVITE, Action.UNFRIEND)) {
             assertNull(row(FriendMenu.plan(mate), action), action.name());

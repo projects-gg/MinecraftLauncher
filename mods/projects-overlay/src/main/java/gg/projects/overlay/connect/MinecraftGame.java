@@ -90,7 +90,7 @@ public final class MinecraftGame implements Connector.Game, WorldResume.Game {
         if (Compat.screen(Minecraft.getInstance()) instanceof OverlayScreen panel) {
             panel.close();
         }
-        // A friend's world says so without a name ("Arkadaşının dünyasına bağlanılıyor…", as the launcher): the label
+        // A friend's world says so without a name ("Arkadaşınızın dünyasına bağlanılıyor…", as the launcher): the label
         // would need a suffix after the name.
         String text = target.label() != null ? Texts.str("connect.travel.world")
             : hidden(target) ? Texts.str("connect.travel.hidden")
@@ -142,7 +142,7 @@ public final class MinecraftGame implements Connector.Game, WorldResume.Game {
     public void open(String world) {
         Minecraft mc = Minecraft.getInstance();
         // What the game's own quick play does with --quickPlaySingleplayer: its questions (an old world's backup, an
-        // experimental one) come as they would; "Vazgeç" goes back to the title screen.
+        // experimental one) come as they would; "Vazgeçin" goes back to the title screen.
         mc.createWorldOpenFlows().openWorld(world, () -> Compat.setScreen(mc, new TitleScreen()));
     }
 

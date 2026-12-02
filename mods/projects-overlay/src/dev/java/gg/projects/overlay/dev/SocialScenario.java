@@ -47,7 +47,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Development-only scenario for OVL-SOC, enabled with {@code -Dprojects.overlay.dev.script=social} and the mock launcher's
  * {@code --voice --people --people2 --chat2 --lang tr}: the friend list's presence dots (in game, in the launcher,
- * "Rahatsız etmeyin", offline), a friend's menu led by "Sesli arama başlat" and its question, the call it starts, the
+ * "Rahatsız etmeyin", offline), a friend's menu led by "Sesli Arama Başlatın" and its question, the call it starts, the
  * conversation chips' dots, crew chat's "Sesli" (the crew's rooms, a press joining "Oda 2", its speaking ring), the
  * picker's emoji tab (groups, a search, a pick into the message) and its sticker tab. Everything through the overlay's own
  * paths (frames from the mock launcher, the overlay's presses); no OS input. Results and screenshots go to
@@ -64,7 +64,7 @@ import org.slf4j.LoggerFactory;
  * with the pictures), and pictures and letters taking turns in slices on the friend list, the room page and the HUD:
  * frame times and the overlay's own drawing time for each.
  *
- * <p>FIX-209 ({@code -Dprojects.overlay.dev.script=invite}, the mock's {@code --avatars <dir>}): "Birlikte oyna" cards
+ * <p>FIX-209 ({@code -Dprojects.overlay.dev.script=invite}, the mock's {@code --avatars <dir>}): "Birlikte Oynayın" cards
  * with the friend's face, a picture and a letter.
  *
  * <p>OVL-SOC2 ({@code -Dprojects.overlay.dev.script=soc2}, the mock's {@code --voice --people --people2 --chat2 --next
@@ -72,8 +72,8 @@ import org.slf4j.LoggerFactory;
  * new sections, one screenshot each ({@code soc2-NN-<name>.png}, results in {@code soc2-results.json}).
  *
  * <p>OVL-SHARE ({@code -Dprojects.overlay.dev.script=share}, the mock's {@code --voice --people --people2 --share}):
- * PixelAvci live in the room (the strip's sign, the room page's row), "Oyunu paylaş", the player's share starting and
- * live with two watching, "Paylaşımı durdur", "Oyunu paylaş" dim with why, a share note, and a message and an invite
+ * PixelAvci live in the room (the strip's sign, the room page's row), "Oyunu Paylaşın", the player's share starting and
+ * live with two watching, "Paylaşımı Durdurun", "Oyunu Paylaşın" dim with why, a share note, and a message and an invite
  * as they come while the game is shared ({@code share-NN-<name>.png}).
  */
 public final class SocialScenario implements ClientModInitializer {
@@ -204,7 +204,7 @@ public final class SocialScenario implements ClientModInitializer {
                 String.valueOf(OverlayClient.get().state().friend("f-zeynep").presence()));
             shot(mc, "friends-presence");
         });
-        // A friend's menu: "Sesli arama başlat" first, then its question (out of the mock's room first: someone in the
+        // A friend's menu: "Sesli Arama Başlatın" first, then its question (out of the mock's room first: someone in the
         // player's room gets volume rows instead).
         step(0.1, "leave the room", mc -> OverlayClient.get().voiceLeave());
         step(0.5, "menu", mc -> need(mc).openFriendMenu("f-ayse", true));
@@ -301,7 +301,7 @@ public final class SocialScenario implements ClientModInitializer {
         // A nickname's real name over the friend's menu.
         step(0.3, "menu", mc -> need(mc).openFriendMenu("f-ayse", true));
         step(0.5, "shot menu", mc -> shot(mc, "menu-real-name"));
-        // OVL-FIX 2.0.7: a right click near the row's left end, "Sesli arama başlat": the question stays over the
+        // OVL-FIX 2.0.7: a right click near the row's left end, "Sesli Arama Başlatın": the question stays over the
         // panel (BATCH-206 saw it half over the game).
         step(0.1, "leave the room", mc -> OverlayClient.get().voiceLeave());
         step(0.4, "menu at the pointer", mc -> {
@@ -472,7 +472,7 @@ public final class SocialScenario implements ClientModInitializer {
 
     /**
      * FIX-209's scenario ({@code -Dprojects.overlay.dev.script=invite}, the mock's {@code --avatars <dir>}): a friend's
-     * "Birlikte oyna" card with their picture (PixelAvci), then a second one from a friend without a picture (KorAtesi:
+     * "Birlikte Oynayın" card with their picture (PixelAvci), then a second one from a friend without a picture (KorAtesi:
      * the letter) above it.
      */
     private void script5() {
@@ -484,11 +484,11 @@ public final class SocialScenario implements ClientModInitializer {
 
     /**
      * OVL-SOC2's scenario ({@code -Dprojects.overlay.dev.script=soc2}, the mock's {@code --soc2}): the new cards three at
-     * a time (only while the panel is closed; each three push the last ones out); the friends page's "Arkadaş ekle" and
-     * "Ekibe katıl", "İstekler" (a friend request, a crew invite, a join request) and "Gönderilenler" at the list's end;
-     * "Arkadaş ekle" with the player's code, a code that leads nowhere and a friend's code; "Ekibe katıl" with a crew's
-     * code; crew chat's own line ("Ekibi çağır", "Bugün 21:00 · 2 +1"), a call and a second one too soon; the crew's
-     * plans and "Plan yap"; the settings' card kinds, friend notifications and blocked people.
+     * a time (only while the panel is closed; each three push the last ones out); the friends page's "Arkadaş Ekleyin" and
+     * "Ekibe Katılın", "İstekler" (a friend request, a crew invite, a join request) and "Gönderilenler" at the list's end;
+     * "Arkadaş Ekleyin" with the player's code, a code that leads nowhere and a friend's code; "Ekibe Katılın" with a crew's
+     * code; crew chat's own line ("Ekibi Çağırın", "Bugün 21:00 · 2 +1"), a call and a second one too soon; the crew's
+     * plans and "Plan Yapın"; the settings' card kinds, friend notifications and blocked people.
      */
     /** OVL-SHARE: screen sharing in the room. */
     private void script7() {
@@ -592,7 +592,7 @@ public final class SocialScenario implements ClientModInitializer {
             list.mouseScrolled(list.getX() + list.getWidth() / 2.0, list.getY() + list.getHeight() / 2.0, 0, -100);
         });
         step(0.8, "shot sent", mc -> shot(mc, "friends-sent"));
-        // "Arkadaş ekle": the player's code, a code that leads nowhere, a friend's code.
+        // "Arkadaş Ekleyin": the player's code, a code that leads nowhere, a friend's code.
         step(0.1, "add friend", mc -> need(mc).openAddForDriver(false));
         step(0.6, "shot add", mc -> shot(mc, "add-friend"));
         step(0.1, "find nobody", mc -> dialog(mc, AddScreen.class).findForDriver("PRJ-0000-0000"));
@@ -604,7 +604,7 @@ public final class SocialScenario implements ClientModInitializer {
             shot(mc, "add-friend-found");
         });
         step(0.1, "close add", mc -> dialog(mc, AddScreen.class).onClose());
-        // "Ekibe katıl": a crew's code.
+        // "Ekibe Katılın": a crew's code.
         step(0.4, "join crew", mc -> need(mc).openAddForDriver(true));
         step(0.5, "find crew", mc -> dialog(mc, AddScreen.class).findForDriver("EKP-YLD7-3QK2"));
         step(0.8, "shot crew found", mc -> {
@@ -613,7 +613,7 @@ public final class SocialScenario implements ClientModInitializer {
             shot(mc, "add-crew-found");
         });
         step(0.1, "close join", mc -> dialog(mc, AddScreen.class).onClose());
-        // Crew chat's own line: "Ekibi çağır" and the next plan; a call, then a second one too soon.
+        // Crew chat's own line: "Ekibi Çağırın" and the next plan; a call, then a second one too soon.
         step(0.4, "chats", mc -> need(mc).showPage(OverlayScreen.Page.CHATS));
         step(0.3, "crew chat", mc -> need(mc).showConversation("crew:gece"));
         step(0.8, "shot crew bar", mc -> {
@@ -631,7 +631,7 @@ public final class SocialScenario implements ClientModInitializer {
                 OverlayClient.get().state().callWaitUntil(System.currentTimeMillis()) > 0);
             shot(mc, "crew-call-wait");
         });
-        // The crew's plans over the panel, then "Plan yap".
+        // The crew's plans over the panel, then "Plan Yapın".
         step(0.1, "plans", mc -> results.addProperty("plansPill", widget(mc, CrewBar.class).pressForDriver(false)));
         step(0.8, "shot plans", mc -> shot(mc, "plans"));
         step(0.1, "make", mc -> results.addProperty("makeForm",

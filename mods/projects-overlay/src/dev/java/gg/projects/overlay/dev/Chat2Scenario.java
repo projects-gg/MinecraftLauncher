@@ -263,7 +263,7 @@ public final class Chat2Scenario implements ClientModInitializer {
                     return;
                 }
                 if (at(0, 3.5)) {
-                    // The note is gone: open the quick strip and take its last cell, "Yanıtla".
+                    // The note is gone: open the quick strip and take its last cell, "Yanıtlayın".
                     key(panel, InputConstants.KEY_RETURN);
                     for (int i = 0; i < 6; i++) {
                         key(panel, InputConstants.KEY_RIGHT);

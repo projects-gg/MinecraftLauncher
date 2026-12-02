@@ -42,19 +42,19 @@ public enum Icon {
     // The friend menu (OVL-UX), with the launcher's person menu signs (person-menu.tsx).
     /** A friend row's "…". */
     DOTS("DotsThree"),
-    /** "Mesaj gönder". */
+    /** "Mesaj Gönderin". */
     MESSAGE("ChatCircle"),
-    /** "Birlikte oyna": the launcher's play-together invite (its sign there too). */
+    /** "Birlikte Oynayın": the launcher's play-together invite (its sign there too). */
     PLAY_INVITE("PaperPlaneTilt"),
-    /** "Dünyana çağır": an invite to the player's own world (HOST1), the launcher's sign for it. */
+    /** "Dünyanıza Çağırın": an invite to the player's own world (HOST1), the launcher's sign for it. */
     WORLD_INVITE("DoorOpen"),
-    /** "Dünyadan çıkar". */
+    /** "Dünyadan Çıkarın". */
     SEND_OFF("SignOut"),
-    /** "Arkadaşlıktan çıkar" (the same outline as {@link #USER_MINUS}). */
+    /** "Arkadaşlıktan Çıkarın" (the same outline as {@link #USER_MINUS}). */
     UNFRIEND("UserMinus"),
-    /** "Engelle". */
+    /** "Engelleyin". */
     BLOCK("Prohibit"),
-    /** "Rapor et". */
+    /** "Rapor Edin". */
     REPORT("Flag"),
     /** A report reason not picked, and the one picked. */
     RADIO_OFF("Circle"),
@@ -63,56 +63,56 @@ public enum Icon {
     WAVE("HandWaving"),
     /**
      * Discord's own symbol (its brand assets, the launcher's {@code discord-symbol-white.png}), uncoloured: the Discord
-     * account in that question and "Discord'dan mesaj at". Phosphor's drawing of it read as a blob at the menu's size
+     * account in that question and "Discord'dan Mesaj Atın". Phosphor's drawing of it read as a blob at the menu's size
      * (the owner: "discord logosu orijinali gibi olmamış").
      */
     DISCORD("DiscordMark"),
-    /** "Arkadaşlarını çağır" (HOST1): the launcher's "Arkadaşlarınla oyna" carries the same sign. */
+    /** "Arkadaşlarınızı Çağırın" (HOST1): the launcher's "Arkadaşlarınızla Oynayın" carries the same sign. */
     USER_PLUS("UserPlus"),
-    /** "Dünyadan çıkar" on a guest's row (HOST1). */
+    /** "Dünyadan Çıkarın" on a guest's row (HOST1). */
     USER_MINUS("UserMinus"),
-    /** The "Paylaşımı kapat" question (HOST1): the world is the player's alone again. */
+    /** The "Paylaşımı Kapatın" question (HOST1): the world is the player's alone again. */
     LOCK("LockSimple"),
     // The rest of the launcher's person menu (OVL-UX2), with its signs.
-    /** "Favorilere ekle", and the list's star (filled: a favourite; "Favorilerden çıkar"). */
+    /** "Favorilere Ekleyin", and the list's star (filled: a favourite; "Favorilerden Çıkarın"). */
     STAR("Star"),
     STAR_FILL("StarFill"),
-    /** "Çevrimiçi olunca bildir": filled while it is on (with the row's check). */
+    /** "Çevrimiçi Olunca Bildirim": filled while it is on (with the row's check). */
     BELL_FILL("BellFill"),
-    /** "Kategoriye taşı". */
+    /** "Kategoriye Taşıyın". */
     FOLDER("FolderSimple"),
-    /** "İsteği kabul et" on a crewmate who asked first. */
+    /** "İsteği Kabul Edin" on a crewmate who asked first. */
     USER_CHECK("UserCheck"),
     // A crewmate's crew rows and "Yeni kategori…" (OVL-UX3), with the launcher's signs.
-    /** "Moderatör yap" and "Moderatörlükten al". */
+    /** "Moderatör Yapın" and "Moderatörlükten Alın". */
     SHIELD_STAR("ShieldStar"),
-    /** "Liderliği devret". */
+    /** "Liderliği Devredin". */
     CROWN("Crown"),
-    /** "Yeni kategori…" at the end of "Kategoriye taşı"'s list. */
+    /** "Yeni kategori…" at the end of "Kategoriye Taşıyın"'s list. */
     FOLDER_PLUS("FolderSimplePlus"),
     // Voice chat (VOICE-O), with the launcher's signs.
     /** A voice room (the panel's strip). */
     HEADSET("Headset"),
-    /** The microphone open ("Mikrofon"; "Herkes için susturmayı kaldır"). */
+    /** The microphone open ("Mikrofon"; "Herkes için Susturmayı Kaldırın"). */
     MIC("Microphone"),
-    /** The microphone closed, and "Herkes için sustur". */
+    /** The microphone closed, and "Herkes için Susturun". */
     MIC_OFF("MicrophoneSlash"),
-    /** Hearing ("Sağırlaştır" off): the headphones, as players say it ("kulaklık"). */
+    /** Hearing ("Sağırlaştırın" off): the headphones, as players say it ("kulaklık"). */
     HEADPHONES("Headphones"),
     /**
-     * Deafened ("Sağırlaştır" on; the microphone is off with it): the headphones with Phosphor's slash, cut as its
+     * Deafened ("Sağırlaştırın" on; the microphone is off with it): the headphones with Phosphor's slash, cut as its
      * slashed icons are (VOICE-KEYS; Phosphor has no HeadphonesSlash; the launcher draws the same).
      */
     DEAF("Headphones", true),
-    /** "Benim için sustur". */
+    /** "Kendiniz için Susturun". */
     MUTE_FOR_ME("SpeakerSimpleSlash"),
-    /** "Ara", and a ring's "Katıl". */
+    /** "Arayın", and a ring's "Katılın". */
     PHONE("Phone"),
-    /** "Odaya davet et". */
+    /** "Odaya Davet Edin". */
     PHONE_PLUS("PhonePlus"),
-    /** A ring's "Reddet". */
+    /** A ring's "Reddedin". */
     PHONE_X("PhoneX"),
-    /** "Ayrıl" ("İptal" while the player's call rings). */
+    /** "Ayrılın" ("İptal" while the player's call rings). */
     PHONE_OFF("PhoneDisconnect"),
     // Crew chat's "Sesli" ("Yeni oda") and the chat's emoji picker (OVL-SOC), with the launcher's signs.
     PLUS("Plus"),

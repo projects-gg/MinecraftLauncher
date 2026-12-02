@@ -14,7 +14,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
 /**
- * The pause menu's "Arkadaşlarını çağır" (HOST1, host1.md §4.8): the Projects button in the top right corner of a
+ * The pause menu's "Arkadaşlarınızı Çağırın" (HOST1, host1.md §4.8): the Projects button in the top right corner of a
  * singleplayer world's pause menu (top left when another mod has that corner), added after the menu is built, its own
  * layout untouched. Dimmed with "Launcher açık olmalı." while the launcher is away. While the world is open to friends
  * the game's own sharing button is dimmed: two ways of sharing one world would fight.

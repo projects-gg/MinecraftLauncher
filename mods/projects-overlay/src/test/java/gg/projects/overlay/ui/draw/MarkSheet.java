@@ -169,7 +169,7 @@ public final class MarkSheet {
         text(strong, 8.5f, k, "Kuzey_77", tx + 33, gy + 12, Theme.BONE_50);
         badgeBeside(k, tx + 33 + titleW, gy + 12, "orange", "star", "seal", 1f);
         text(medium, 8.5f, k, "Akşam bedwars?", tx + 33, gy + 23, Theme.BONE_300);
-        text(medium, 7.5f, k, "Açmak için F7 tuşuna bas", tx + 33, gy + 36, Theme.ASH_300);
+        text(medium, 7.5f, k, "Açmak için F7 tuşuna basın", tx + 33, gy + 36, Theme.ASH_300);
         // The tooltips: one badge, then several.
         float px = gx + 175;
         float py = gy + 64;

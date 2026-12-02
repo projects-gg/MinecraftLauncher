@@ -24,19 +24,19 @@ import net.minecraft.util.FormattedCharSequence;
  * Voice chat in the panel (VOICE-O; voice.md §5.3, the launcher's room panel and incoming card): the card at the top of
  * the panel, and the room page.
  *
- * <p>The card: a ring for the player on every page ("Kaan_07 arıyor", who else is in the room, "Reddet" with the red
- * receiver and "Katıl" with the gold one) and, in a room, its strip on the chats and friends pages: the room's title, how
- * it stands while it is not live, the faces of the others with their speaking rings, and "Mikrofon", "Sağırlaştır" and
- * "Ayrıl" as icons (the microphone and hearing in flare while off, leaving in flare under the pointer). A press on the
+ * <p>The card: a ring for the player on every page ("Kaan_07 arıyor", who else is in the room, "Reddedin" with the red
+ * receiver and "Katılın" with the gold one) and, in a room, its strip on the chats and friends pages: the room's title, how
+ * it stands while it is not live, the faces of the others with their speaking rings, and "Mikrofon", "Sağırlaştırın" and
+ * "Ayrılın" as icons (the microphone and hearing in flare while off, leaving in flare under the pointer). A press on the
  * strip opens the page.
  *
  * <p>The page: the room's title and crew, everyone in it ({@link VoiceList}; a press or a right click on someone opens
- * their menu, volume first) and "Mikrofon", "Sağırlaştır", "Ayrıl" along the bottom with their words. Out of the room the
+ * their menu, volume first) and "Mikrofon", "Sağırlaştırın", "Ayrılın" along the bottom with their words. Out of the room the
  * page goes back by itself. Speaking changes move only the rings; nothing else is laid out for them.
  */
 final class VoicePanel {
     private static final int RING_H = 34;
-    /** OVL-SHARE: one of the player's shares on the room page (what it shows, who watches, "Paylaşımı durdur"). */
+    /** OVL-SHARE: one of the player's shares on the room page (what it shows, who watches, "Paylaşımı Durdurun"). */
     private static final int SHARE_ROW = 24;
     /** The player's shares the page lists (Studio lets a player run up to three). */
     private static final int SHARE_ROWS = 3;
@@ -58,13 +58,13 @@ final class VoicePanel {
     final ActionButton pageMic;
     final ActionButton pageDeaf;
     final ActionButton pageLeave;
-    /** OVL-SHARE: "Oyunu paylaş", and "Paylaşımı durdur" on each of the player's shares. */
+    /** OVL-SHARE: "Oyunu Paylaşın", and "Paylaşımı Durdurun" on each of the player's shares. */
     final ActionButton shareGame;
     final ActionButton[] shareStops = new ActionButton[SHARE_ROWS];
-    /** SQOL-O: "Duraklat" / "Sürdür" on each of the player's shares (while the launcher takes live changes). */
+    /** SQOL-O: "Duraklatın" / "Sürdürün" on each of the player's shares (while the launcher takes live changes). */
     final ActionButton[] shareHolds = new ActionButton[SHARE_ROWS];
     private final int[] shareN = new int[SHARE_ROWS];
-    /** SQOL-O: what each row's "Duraklat" / "Sürdür" asks for ({@code true}: pause). */
+    /** SQOL-O: what each row's "Duraklatın" / "Sürdürün" asks for ({@code true}: pause). */
     private final boolean[] holdOn = new boolean[SHARE_ROWS];
 
     private int seenRevision = -1;
@@ -129,22 +129,22 @@ final class VoicePanel {
             this::shareGame);
         for (int i = 0; i < SHARE_ROWS; i++) {
             int index = i;
-            // Quiet like the bar's "Ayrıl": a share stops at once and starts again with one press.
+            // Quiet like the bar's "Ayrılın": a share stops at once and starts again with one press.
             shareStops[i] = new ActionButton(ActionButton.Style.SECONDARY, Texts.tr("share.stop"), null,
                 () -> overlay.voiceShareStop(shareN[index]));
-            // SQOL-O: as quiet: a pause hides the picture at once and "Sürdür" brings it back with one press.
+            // SQOL-O: as quiet: a pause hides the picture at once and "Sürdürün" brings it back with one press.
             shareHolds[i] = new ActionButton(ActionButton.Style.SECONDARY, Texts.tr("share.pause"), null,
                 () -> hold(index));
         }
     }
 
-    /** SQOL-O: "Duraklat" or "Sürdür" on a row: once, until the next state (or a note) says how it went. */
+    /** SQOL-O: "Duraklatın" or "Sürdürün" on a row: once, until the next state (or a note) says how it went. */
     private void hold(int index) {
         shareHolds[index].active = false;
         overlay.voiceShareHold(shareN[index], holdOn[index]);
     }
 
-    /** "Oyunu paylaş": once; the next state (the share starting) or a note says how it went. */
+    /** "Oyunu Paylaşın": once; the next state (the share starting) or a note says how it went. */
     private void shareGame() {
         shareGame.active = false;
         overlay.voiceShareGame();
@@ -431,7 +431,7 @@ final class VoicePanel {
         pageSub = sub == null ? null : Texts.visual(Texts.fit(small, sub, width));
         y += 12 + (pageSub == null ? 0 : 10) + 6;
         int by = bottom - ActionButton.HEIGHT;
-        // A third of the panel: "İptal" while the player's call rings (the strip's icon says "Aramayı iptal et").
+        // A third of the panel: "İptal" while the player's call rings (the strip's icon says "Aramayı İptal Edin").
         pageLeave.setMessage(Texts.tr(room.people().isEmpty() && v.calling() != null ? "voice.cancel"
             : "voice.room.leave"));
         // LABEL-FIT: thirds while every label fits one, else by what each needs ("Microphone" keeps its icon longer).
@@ -460,26 +460,26 @@ final class VoicePanel {
     }
 
     /**
-     * SQOL-O: whether a share's row offers "Duraklat" / "Sürdür": the launcher takes live changes, the room took the
+     * SQOL-O: whether a share's row offers "Duraklatın" / "Sürdürün": the launcher takes live changes, the room took the
      * share, and it is live or the player paused it (a closed window's share waits for the launcher's own choices).
      */
     private static boolean holdable(VoiceState v, VoiceState.MyShare share) {
         return v.shareEdit() && share.live() && (share.hold().isEmpty() || share.paused());
     }
 
-    /** A share row's height: its words, and (SQOL-O) a line of its own for "Duraklat" and "Paylaşımı durdur". */
+    /** A share row's height: its words, and (SQOL-O) a line of its own for "Duraklatın" and "Paylaşımı Durdurun". */
     private static int shareRowHeight(VoiceState v, VoiceState.MyShare share) {
         return holdable(v, share) ? SHARE_ROW + ActionButton.HEIGHT + 4 : SHARE_ROW;
     }
 
     /**
-     * OVL-SHARE: the player's shares and "Oyunu paylaş" above the page's bar, up from {@code bottom}: each share's row
-     * (what it shows, "Başlıyor…" or who watches, "Paylaşımı durdur"), then "Oyunu paylaş" while it shows (dim with one
+     * OVL-SHARE: the player's shares and "Oyunu Paylaşın" above the page's bar, up from {@code bottom}: each share's row
+     * (what it shows, "Başlıyor…" or who watches, "Paylaşımı Durdurun"), then "Oyunu Paylaşın" while it shows (dim with one
      * quiet line saying why). Returns where the list above them ends.
      *
-     * <p>SQOL-O: a share the launcher takes live changes for shows "Duraklat" ("Sürdür" while paused) beside "Paylaşımı
-     * durdur" on a line of its own under its words (the narrow panel keeps both words whole); its words say how its
-     * watchers see it ("Duraklatıldı", "Pencere küçültüldü", "Paylaştığın pencere kapandı", "Oyun kapandı").
+     * <p>SQOL-O: a share the launcher takes live changes for shows "Duraklatın" ("Sürdürün" while paused) beside "Paylaşımı
+     * Durdurun" on a line of its own under its words (the narrow panel keeps both words whole); its words say how its
+     * watchers see it ("Duraklatıldı", "Pencere küçültüldü", "Paylaştığınız pencere kapandı", "Oyun kapandı").
      */
     private int layoutShare(int x, int width, int bottom) {
         shareLines.clear();
@@ -515,7 +515,7 @@ final class VoicePanel {
             boolean holdable = holdable(v, share);
             int textW;
             if (holdable) {
-                // Its buttons on a line of their own, at the row's right: "Duraklat" ("Sürdür"), "Paylaşımı durdur".
+                // Its buttons on a line of their own, at the row's right: "Duraklatın" ("Sürdürün"), "Paylaşımı Durdurun".
                 ActionButton hold = shareHolds[i];
                 boolean pause = !share.paused();
                 holdOn[i] = pause;

@@ -70,7 +70,7 @@ class VoiceShareTest {
         assertEquals("hold", mine.st());
         assertTrue(state.liveShare("u-kaan").minimized() && !state.liveShare("u-kaan").held());
         assertEquals("", state.liveShare("u-ece").st(), "a state this build does not know is live");
-        // An older launcher says none of it: no "Duraklat", everything live.
+        // An older launcher says none of it: no "Duraklatın", everything live.
         apply("{\"t\":\"voice-share\",\"mine\":[{\"n\":1,\"kind\":\"game\",\"live\":true}]}");
         assertFalse(state.shareEdit() || state.myShares().get(0).paused());
         assertEquals("{\"t\":\"voice-share-hold\",\"n\":1,\"on\":true}", Protocol.voiceShareHold(1, true).toString());

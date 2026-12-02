@@ -10,7 +10,7 @@ import gg.projects.overlay.bridge.Protocol;
  * <li>the mod tells it {@code pending}, asks the launcher for its permit ({@code link-want}) and hands the permit
  * on ({@code intent}), or says it has none ({@code none});</li>
  * <li>after ProBot checked the permit the server sends its question; the mod shows it once no other screen is
- * open and sends the player's explicit "Evet, eşle" or "Hayır". Escape, closing it and leaving send nothing.</li>
+ * open and sends the player's explicit "Eşleyin" or "Hayır". Escape, closing it and leaving send nothing.</li>
  * </ol>
  * Nothing goes to a server that is not Projects, nothing goes unasked, and the permit is never kept: it passes
  * from the launcher's answer straight to the server that asked. Pure: the game side comes in as arguments and
@@ -145,7 +145,7 @@ public final class CodelessLink {
         return shown;
     }
 
-    /** The player pressed "Evet, eşle" ({@code yes}) or "Hayır" on the question on screen. */
+    /** The player pressed "Eşleyin" ({@code yes}) or "Hayır" on the question on screen. */
     public void answer(LinkMessages.Question question, boolean yes) {
         if (question == null || question != shown) {
             return;

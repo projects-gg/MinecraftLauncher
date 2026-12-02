@@ -40,7 +40,7 @@ import net.minecraft.util.FormattedCharSequence;
  * with a box to tick, up to the world's room. Guests: the friends in the session, "Dünyada" / "Bağlanıyor" /
  * "Çağrıldı", the game name when it is not their own, and on the row under the pointer (or picked with the keys) the
  * sign that sends them off. A row whose state changes fades in place and the rows below glide (the sliding markers'
- * spring); under reduced motion only the fades stay. Arrow keys move, Space or Enter ticks or opens "Dünyadan çıkar".
+ * spring); under reduced motion only the fades stay. Arrow keys move, Space or Enter ticks or opens "Dünyadan Çıkarın".
  */
 public final class HostList extends PanelWidget {
     public enum Mode { PICK, GUESTS }
@@ -122,7 +122,7 @@ public final class HostList extends PanelWidget {
     }
 
     /**
-     * Ticks these friends again when nothing is ticked (a failed opening's, so "Tekrar dene" works); those not on the
+     * Ticks these friends again when nothing is ticked (a failed opening's, so "Tekrar Deneyin" works); those not on the
      * list drop out when it is shown.
      */
     public void restorePicks(List<String> ids) {

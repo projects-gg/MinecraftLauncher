@@ -45,7 +45,7 @@ import net.minecraft.util.FormattedCharSequence;
 /**
  * Friends, the ones in a game first, then those in the launcher, then the rest quietly: a face with the presence dot
  * (OVL-SOC, {@link PresenceDot}: bright jade in a game, the softer jade in the launcher, gold with its bar on "Rahatsız
- * etmeyin", none offline), the name and where they are, "Katıl" when the player can go to them, and a "…" at the
+ * etmeyin", none offline), the name and where they are, "Katılın" when the player can go to them, and a "…" at the
  * row's end.
  *
  * <p>The row opens the friend's conversation (a click, Enter; OVL-UX, the owner: "sol tık mesajı açsın"); where there is
@@ -67,10 +67,10 @@ import net.minecraft.util.FormattedCharSequence;
  * in Turkish order.
  *
  * <p>OVL-SOC 2: "İstekler" leads the list while someone asked the player to be friends (the launcher's rows: their face,
- * "Seni eklemek istiyor", "Kabul et" and the × that declines); the row's own press, Enter, a right click or Shift+F10
- * opens their two answers in the person menu. With a filter ({@link #setFilter}; the panel's "Arkadaşlarında ara")
+ * "Sizi eklemek istiyor", "Kabul Edin" and the × that declines); the row's own press, Enter, a right click or Shift+F10
+ * opens their two answers in the person menu. With a filter ({@link #setFilter}; the panel's "Arkadaşlarınızda arayın")
  * only the friends whose name, or real name under a nickname, has it show, at once, the requests staying; none left
- * says "Aramana uyan arkadaş yok.".
+ * says "Aramanıza uyan arkadaş yok.".
  */
 public final class FriendList extends PanelWidget {
     private static final int ROW_H = 24;
@@ -90,7 +90,7 @@ public final class FriendList extends PanelWidget {
 
     /** What a row does. */
     public interface Actions {
-        /** "Katıl" on a friend. */
+        /** "Katılın" on a friend. */
         void join(String friendId);
 
         /** SHARE-LIVE: the card on a friend's "YAYINDA" opened: asks the launcher for share {@code n}'s picture. */
@@ -108,7 +108,7 @@ public final class FriendList extends PanelWidget {
         /** Their menu: at the pointer (a right click) or under the "…" ({@code anchor}). */
         void menu(String friendId, PersonMenu.Anchor anchor, boolean keys);
 
-        /** OVL-SOC 2: "Kabul et" ({@code accept}) or the × ("Reddet") on a friend request. */
+        /** OVL-SOC 2: "Kabul Edin" ({@code accept}) or the × ("Reddedin") on a friend request. */
         default void answer(String requestId, String name, boolean accept) {
         }
 
@@ -116,12 +116,12 @@ public final class FriendList extends PanelWidget {
         default void requestMenu(String requestId, String name, PersonMenu.Anchor anchor, boolean keys) {
         }
 
-        /** OVL-SOC2: "Arkadaş ekle" ({@code crew} false) or "Ekibe katıl" at the list's top. */
+        /** OVL-SOC2: "Arkadaş Ekleyin" ({@code crew} false) or "Ekibe Katılın" at the list's top. */
         default void add(boolean crew) {
         }
 
         /**
-         * OVL-SOC2: the chip ({@code accept}: "Katıl", "Kabul et") or the × on a crew invite, a join request or a
+         * OVL-SOC2: the chip ({@code accept}: "Katılın", "Kabul Edin") or the × on a crew invite, a join request or a
          * request the player sent, by the row's key ({@code invite:<crew>}, {@code ask:<crew>:<id>}, {@code out:<id>}).
          */
         default void answerRow(String key, boolean accept) {
@@ -160,14 +160,14 @@ public final class FriendList extends PanelWidget {
         TagChip chip;
         /** BADGES-UI: their profile badges the catalogue knows, the most important (the one drawn) first. */
         List<OverlayState.MarkDef> marks = List.of();
-        /** OVL-SOC 2: a friend request ("Kabul et" and the ×), not a friend. */
+        /** OVL-SOC 2: a friend request ("Kabul Edin" and the ×), not a friend. */
         boolean request;
         /** The person's name as the list knows it (a request's answer names them). */
         String person = "";
-        /** OVL-SOC2: what the row is, its chip's words ("Kabul et", "Katıl"; none on a sent request). */
+        /** OVL-SOC2: what the row is, its chip's words ("Kabul Edin", "Katılın"; none on a sent request). */
         Kind kind = Kind.FRIEND;
         FormattedCharSequence chipText;
-        /** OVL-SOC2: a top pill ("Arkadaş ekle", "Ekibe katıl"): where it starts, how wide, its sign. */
+        /** OVL-SOC2: a top pill ("Arkadaş Ekleyin", "Ekibe Katılın"): where it starts, how wide, its sign. */
         float pillX;
         float pillW;
         Icon icon;
@@ -210,7 +210,7 @@ public final class FriendList extends PanelWidget {
     private long lastFrame;
     private String joinLabel = "";
     private String emptyText = "";
-    // OVL-SOC 2: "Kabul et" on a request, and the filter (folded; empty: everyone).
+    // OVL-SOC 2: "Kabul Edin" on a request, and the filter (folded; empty: everyone).
     private FormattedCharSequence acceptLine = FormattedCharSequence.EMPTY;
     private float acceptWidth;
     private String filter = "";
@@ -295,7 +295,7 @@ public final class FriendList extends PanelWidget {
     /**
      * Lays the list out again when the friends changed.
      *
-     * @param canJoin whether "Katıl" makes sense for a friend now (not already on their server, connected)
+     * @param canJoin whether "Katılın" makes sense for a friend now (not already on their server, connected)
      */
     public void refresh(OverlayState state, Predicate<OverlayState.Friend> canJoin) {
         if (state.revision() == revision && getWidth() == laidOutWidth && state.badgeRevision() == badgeRevision
@@ -311,7 +311,7 @@ public final class FriendList extends PanelWidget {
         joinLabel = Texts.str("friend.join");
         joinLine = Texts.visual(joinLabel);
         // Not signed in (or the launcher not there yet), the panel's card above says why: the list says nothing more
-        // (BETA-13's smoke: "Arkadaşlar için launcher'da giriş yap." centred under the card's own sentence).
+        // (BETA-13's smoke: "Arkadaşlar için launcher'da giriş yapın." centred under the card's own sentence).
         emptyText = state.signedIn() ? Texts.str("friends.empty") : "";
         emptyLine = Texts.visual(emptyText);
         emptyWidth = small.width(emptyText);
@@ -369,7 +369,7 @@ public final class FriendList extends PanelWidget {
     }
 
     /**
-     * OVL-SOC2: the list's top: "Arkadaş ekle" and, with crews, "Ekibe katıl", two quiet pills on one line (each its own
+     * OVL-SOC2: the list's top: "Arkadaş Ekleyin" and, with crews, "Ekibe Katılın", two quiet pills on one line (each its own
      * stop for the keys).
      */
     private float addRow(OverlayState state, float y) {
@@ -456,7 +456,7 @@ public final class FriendList extends PanelWidget {
         y += HEADER_H;
         Font strong = Fonts.strong();
         Font small = Fonts.small();
-        // "Kabul et" and the × keep their places on every request row.
+        // "Kabul Edin" and the × keep their places on every request row.
         int nameRoom = getWidth() - FACE - 8 - (int) acceptWidth - 6 - DOTS - DOTS_GAP;
         String wants = Texts.str("friend.wants_to_add");
         for (OverlayState.Request r : asked) {
@@ -478,7 +478,7 @@ public final class FriendList extends PanelWidget {
             rows.add(row);
             y += ROW_H;
         }
-        // OVL-SOC2: an invite to a crew: who invited, "Seni Gece Kuşları ekibine davet etti", "Katıl" and the ×.
+        // OVL-SOC2: an invite to a crew: who invited, "Sizi Gece Kuşları ekibine davet etti", "Katılın" and the ×.
         String joinWord = Texts.str("friend.crew_join");
         float joinW = small.width(joinWord) + 14;
         for (OverlayState.Invite i : invites) {
@@ -503,7 +503,7 @@ public final class FriendList extends PanelWidget {
             y += ROW_H;
         }
         // OVL-SOC2: someone asks to join one of the player's crews: their face, "Gece Kuşları ekibine katılmak
-        // istiyor", "Kabul et" and the ×.
+        // istiyor", "Kabul Edin" and the ×.
         for (OverlayState.Ask a : asks) {
             Row row = new Row();
             row.kind = Kind.ASK;
@@ -572,7 +572,7 @@ public final class FriendList extends PanelWidget {
         y += HEADER_H;
         Font strong = Fonts.strong();
         Font small = Fonts.small();
-        // The "…" keeps its place on every row (OVL-UX): names and places end before it and "Katıl".
+        // The "…" keeps its place on every row (OVL-UX): names and places end before it and "Katılın".
         int nameRoom = getWidth() - FACE - 8 - (int) joinWidth - 6 - DOTS - DOTS_GAP;
         friends.sort(order(titleKey, canJoin));
         for (OverlayState.Friend f : friends) {
@@ -825,7 +825,7 @@ public final class FriendList extends PanelWidget {
         }
         if (row != null && row.request && (event.isSelection() || event.isConfirmation()
             || event.key() == Compat.KEY_MENU || (event.key() == InputConstants.KEY_F10 && event.hasShiftDown()))) {
-            // A request: its two answers under its ×, "Kabul et" lit.
+            // A request: its two answers under its ×, "Kabul Edin" lit.
             PanelInput.usedKeyboard();
             actions.requestMenu(row.id, row.person, dotsAnchor(row), true);
             return true;
@@ -1068,8 +1068,8 @@ public final class FriendList extends PanelWidget {
                 }
             }
             if (row.request) {
-                // OVL-SOC 2: "Kabul et" (gold words while lit, as "Katıl") and the × that declines, always there;
-                // quiet while its answer is on its way. OVL-SOC2: a crew invite's "Katıl"; a sent request only its ×.
+                // OVL-SOC 2: "Kabul Edin" (gold words while lit, as "Katılın") and the × that declines, always there;
+                // quiet while its answer is on its way. OVL-SOC2: a crew invite's "Katılın"; a sent request only its ×.
                 boolean waiting = waiting(row);
                 if (waiting) {
                     lit = false;

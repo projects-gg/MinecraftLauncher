@@ -49,7 +49,7 @@ import org.slf4j.LoggerFactory;
  * Development-only scenario for OVL-UX, enabled with {@code -Dprojects.overlay.dev.script=people} and the mock launcher's
  * {@code --chat2 --team6 --people --host --no-probe}: in a flat test world, the friend list with the player's own tag in
  * the header and its bubble, a row under the driver's pointer (never the OS pointer) with its "…", a friend's menu at the
- * pointer, from the keys (Shift+F10, arrows) and under the "…", "Birlikte oyna" opening the world to a friend in one step
+ * pointer, from the keys (Shift+F10, arrows) and under the "…", "Birlikte Oynayın" opening the world to a friend in one step
  * (HOST1) and soft for an offline one, a guest of the world sent off after its question, the unfriend and block questions, the report dialog empty and filled and its note, a row's press opening an existing and a new
  * conversation (its first message makes it real), the tag taken off, English, the pause menu's Projects button at GUI
  * scales 1 to 4 and in a small window (checked clear of every other button), reached with Tab and opened with Enter, and
@@ -214,7 +214,7 @@ public final class PeopleScenario implements ClientModInitializer {
         });
         step(0.3, "shot menu arrows", mc -> shot(mc, "menu-keys-down"));
         step(0.1, "esc", mc -> key(need(mc), InputConstants.KEY_ESCAPE, 0));
-        // In this singleplayer world the menu invites to it ("Dünyana çağır", HOST1): soft for Can, who is offline.
+        // In this singleplayer world the menu invites to it ("Dünyanıza Çağırın", HOST1): soft for Can, who is offline.
         step(0.4, "menu under dots (Can, offline)", mc -> need(mc).openFriendMenu("f-can", false));
         step(0.4, "shot menu under dots", mc -> shot(mc, "menu-dots-offline"));
         step(0.1, "esc", mc -> key(need(mc), InputConstants.KEY_ESCAPE, 0));
@@ -250,7 +250,7 @@ public final class PeopleScenario implements ClientModInitializer {
             results.addProperty("ayseSentOff",
                 WorldInvites.guest(OverlayClient.get().state().host(), "f-ayse") == null);
         });
-        // "Arkadaşlıktan çıkar": its question; "Vazgeç" first, then for real.
+        // "Arkadaşlıktan Çıkarın": its question; "Vazgeçin" first, then for real.
         step(0.4, "Zeynep's menu", mc -> need(mc).openFriendMenu("f-zeynep", false));
         step(0.3, "unfriend", mc -> need(mc).pressMenu(FriendMenu.Action.UNFRIEND));
         step(0.4, "shot unfriend question", mc -> {
@@ -265,12 +265,12 @@ public final class PeopleScenario implements ClientModInitializer {
             shot(mc, "note-unfriended");
             results.addProperty("zeynepGone", OverlayClient.get().state().friend("f-zeynep") == null);
         });
-        // "Engelle": its question says what a block means.
+        // "Engelleyin": its question says what a block means.
         step(0.2, "Deniz's menu", mc -> need(mc).openFriendMenu("f-deniz", false));
         step(0.3, "block", mc -> need(mc).pressMenu(FriendMenu.Action.BLOCK));
         step(0.4, "shot block question", mc -> shot(mc, "ask-block"));
         step(0.1, "cancel", mc -> need(mc).answerMenu(false));
-        // "Rapor et": the dialog, then filled, then sent. The driver's pointer rests in a corner: the dialog stands
+        // "Rapor Edin": the dialog, then filled, then sent. The driver's pointer rests in a corner: the dialog stands
         // where the game's own (unmoved) pointer would light a row.
         step(0.3, "Elif's menu", mc -> {
             PanelInput.pointAt(1, 1);
@@ -526,11 +526,11 @@ public final class PeopleScenario implements ClientModInitializer {
 
     /**
      * OVL-UX2 on the chat page: a friend's chip has their menu (a right click; Shift+F10 on the chosen chip leaves out
-     * "Mesaj gönder"), a sender's name in crew chat has theirs (a friend's whole menu, a crewmate's own: a friend
+     * "Mesaj Gönderin"), a sender's name in crew chat has theirs (a friend's whole menu, a crewmate's own: a friend
      * request, a block, a report), and the note of an action taken there shows in the conversation's line.
      */
     private void people2Chats() {
-        // Ayşe's conversation on screen; a right click on Mert's chip opens his menu ("Mesaj gönder" opens his).
+        // Ayşe's conversation on screen; a right click on Mert's chip opens his menu ("Mesaj Gönderin" opens his).
         step2(0.2, "Ayşe's conversation", mc -> need(mc).showConversation("dm:ayse"));
         step2(0.5, "chip menu", mc -> need(mc).openChipMenu("dm:mert", false));
         step2(0.4, "shot chip menu", mc -> {
@@ -538,7 +538,7 @@ public final class PeopleScenario implements ClientModInitializer {
             results.addProperty("chipMenuFor", String.valueOf(need(mc).menuFriend()));
         });
         step2(0.1, "esc", this::escMenu);
-        // Shift+F10 on the chosen chip: Ayşe's menu, without "Mesaj gönder" (her conversation is on screen).
+        // Shift+F10 on the chosen chip: Ayşe's menu, without "Mesaj Gönderin" (her conversation is on screen).
         step2(0.3, "chip menu from keys", mc -> need(mc).openChipMenu("dm:ayse", true));
         step2(0.4, "shot chip menu keys", mc -> shot(mc, "chip-menu-keys"));
         step2(0.1, "esc", this::escMenu);

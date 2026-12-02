@@ -70,7 +70,7 @@ class FriendMenuTest {
         assertFalse(invite.disabled() || invite.done());
         Row invited = row(FriendMenu.plan(new Input(false, true, true, false, false, Offer.INVITED, false, true,
             false)), Action.WORLD_INVITE);
-        assertTrue(invited.disabled() && invited.done(), "Dünyana çağrıldı");
+        assertTrue(invited.disabled() && invited.done(), "Dünyanıza Çağrıldı");
         Row full = row(FriendMenu.plan(new Input(false, true, true, false, false, Offer.FULL, false, true, false)),
             Action.WORLD_INVITE);
         assertTrue(full.disabled() && !full.done());

@@ -6,7 +6,7 @@
 - message: one soft mallet note (B5) that dies away in about a third of a second. Quiet by design: it
   comes with every new message.
 - call: two notes a fifth apart (G5, then D6), the launcher's "success" interval, a little longer and
-  brighter, for crew calls and "Birlikte oyna" invites.
+  brighter, for crew calls and "Birlikte Oynayın" invites.
 
 A note is a few sine partials with their own decays (a vibraphone-like bar: the fundamental, a soft
 octave and a quick fourth partial that gives the mallet's tap), a 3 ms rounded attack and no reverb, so

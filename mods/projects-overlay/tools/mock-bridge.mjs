@@ -11,7 +11,7 @@
 // The game's scenario driver sends {"t":"dev","cmd":...} frames to script the scenario; the real launcher
 // ignores unknown frame types, so these exist only here. Frames follow ovl1.md §3 and the additions in
 // docs/tasks/ovl2-protocol.md (L1-L16, and "connect" with its "connect-result").
-// {"t":"dev","cmd":"connect","host":"localhost","port":25599} makes the mock send the launcher's "Bağlan".
+// {"t":"dev","cmd":"connect","host":"localhost","port":25599} makes the mock send the launcher's "Bağlanın".
 // Each mod frame is written to --log, so a run's connect-result answers can be checked afterwards.
 // --team6 plays crew tags (docs/tasks/ovl2-protocol.md, TEAM6-O): "tags" in the welcome, the cards ("badges")
 // before the snapshot, friends', crew messages' and toasts' "badge", the crews' "ekibe katıldı" lines ("note");
@@ -91,9 +91,9 @@
 // only logged. Dev command "card" (with "kind": request, friend, online, projects, crew-invite, crew-ask, crew-in, plan,
 // missed; or "kinds", a few one after another) sends that card as the launcher would.
 // --share (with --voice; OVL-SHARE) plays screen sharing in the voice room to a mod whose hello lists "voice" and
-// "share": "voice-share" with PixelAvci sharing the game and "Oyunu paylaş" ready; "voice-share-game" starts the
+// "share": "voice-share" with PixelAvci sharing the game and "Oyunu Paylaşın" ready; "voice-share-game" starts the
 // player's game share (starting, then live with two watching), "voice-share-stop" ends it. Dev commands: "share-dim"
-// ("Oyunu paylaş" dim with "why", default "not-allowed"), "share-ready", "share-note" (a "voice-notice" with "kind",
+// ("Oyunu Paylaşın" dim with "why", default "not-allowed"), "share-ready", "share-note" (a "voice-notice" with "kind",
 // default "share-closed", and "reason", default "idle"), "share-private" (a message, an invite and a crew's call as the
 // launcher sends them while the game is in the player's share: nobody's, nothing said).
 // SHARE-LIVE (with --share): PixelAvci's share says its number, how many watch and its picture's time ("n", "watchers",
@@ -516,7 +516,7 @@ const LISTS = {
   crewmates: true,
   asked: ["u-cem"],
   asking: [],
-  // Crewmates who are not friends, on Projects now and with a known Discord profile ("Katıl", Discord).
+  // Crewmates who are not friends, on Projects now and with a known Discord profile ("Katılın", Discord).
   projects: ["u-cem"],
   discord: ["u-cem"],
 };
@@ -633,7 +633,7 @@ const soc2 = {
     crewChat: false,
     joinRequests: true,
   },
-  /** "Ekibi çağır" presses this connection (the second one waits). */
+  /** "Ekibi Çağırın" presses this connection (the second one waits). */
   calls: 0,
   /** The player's join request to Yildiz Takimi waits ("requested"). */
   asked: false,
@@ -1058,7 +1058,7 @@ function onVoice(socket, frame) {
 }
 
 /** Dev commands of voice chat (the scenario driver's). */
-/** OVL-SHARE: "Oyunu paylaş" and "Paylaşımı durdur", answered as the launcher would. */
+/** OVL-SHARE: "Oyunu Paylaşın" and "Paylaşımı Durdurun", answered as the launcher would. */
 function onShare(socket, frame) {
   const view = shareMock.view;
   if (frame.t === "voice-share-game") {
@@ -2418,7 +2418,7 @@ function onDev(socket, frame) {
       incoming(socket, "dm:ayse", "PixelAvci", "Akşam bedwars var mı? Ekip toplanıyor.");
       break;
     case "invite-in": {
-      // FIX-209: a friend's "Birlikte oyna" reaches the player (the launcher's words come from the mod); `by` names the
+      // FIX-209: a friend's "Birlikte Oynayın" reaches the player (the launcher's words come from the mod); `by` names the
       // friend for their picture (OVL-AVATARS A4), a friend without one keeps the letter.
       const friend =
         state.friends.find((f) => f.id === (frame.friend ?? "f-ayse")) ?? state.friends[0];
@@ -2521,7 +2521,7 @@ function onDev(socket, frame) {
       welcome(socket);
       break;
     case "invite-off":
-      // The player left Projects: "Birlikte oyna" cannot go any more.
+      // The player left Projects: "Birlikte Oynayın" cannot go any more.
       inviteOn = false;
       welcome(socket);
       break;
@@ -2567,7 +2567,7 @@ function onDev(socket, frame) {
       break;
     }
     case "connect": {
-      // The launcher's "Bağlan" after the player confirmed there (a crew call, an invite, a plan).
+      // The launcher's "Bağlanın" after the player confirmed there (a crew call, an invite, a plan).
       const out = { t: "connect", id: frame.id ?? `c${nextId++}`, host: frame.host };
       if (frame.port !== undefined) {
         out.port = frame.port;

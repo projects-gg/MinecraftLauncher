@@ -20,12 +20,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 /**
- * "Arkadaş ekle" and "Ekibe katıl" over the panel (OVL-SOC2; the launcher's add page and "Kodla ya da bağlantıyla
- * katıl"): one field for a friend's code, a crew's code or an invite link, "Bul", then what the code leads to (their
- * face and name, or the crew and how many are in it) with the one gold action it allows ("İstek gönder", "Kabul et",
- * "Ekibe katıl", "Katılma isteği gönder"), or why not in a quiet line. Nothing goes before "Bul": a wrong code never
- * reaches someone. Under it the player's own code with "Kopyala" (the game's clipboard). The action closes the dialog;
- * how it went is said under the friend list. Esc and "Kapat" go back to the panel.
+ * "Arkadaş Ekleyin" and "Ekibe Katılın" over the panel (OVL-SOC2; the launcher's add page and "Kodla ya da bağlantıyla
+ * katılın"): one field for a friend's code, a crew's code or an invite link, "Bulun", then what the code leads to (their
+ * face and name, or the crew and how many are in it) with the one gold action it allows ("İstek Gönderin", "Kabul Edin",
+ * "Ekibe Katılın", "Katılma İsteği Gönderin"), or why not in a quiet line. Nothing goes before "Bulun": a wrong code never
+ * reaches someone. Under it the player's own code with "Kopyalayın" (the game's clipboard). The action closes the dialog;
+ * how it went is said under the friend list. Esc and "Kapatın" go back to the panel.
  */
 public final class AddScreen extends Screen {
     private static final int WIDTH = 236;
@@ -41,7 +41,7 @@ public final class AddScreen extends Screen {
     private final OverlayScreen panel;
     private final OverlayClient overlay;
     private final OverlayState state;
-    /** Opened as "Ekibe katıl" (its title and the field's words; any code still works). */
+    /** Opened as "Ekibe Katılın" (its title and the field's words; any code still works). */
     private final boolean crew;
     private ComposerField field;
     private ActionButton find;
@@ -56,11 +56,11 @@ public final class AddScreen extends Screen {
     private int resultY;
     private int codeY;
     private long openedAt;
-    /** The code the last "Bul" asked about, as typed (null: none yet), when, and whether its answer never came. */
+    /** The code the last "Bulun" asked about, as typed (null: none yet), when, and whether its answer never came. */
     private String asked;
     private long askedAt;
     private boolean timedOut;
-    /** When "Kopyala" was pressed (its "Kopyalandı" shows a moment). */
+    /** When "Kopyalayın" was pressed (its "Kopyalandı" shows a moment). */
     private long copiedAt;
     /** How long "Aranıyor…" waits for its answer. */
     private static final long FIND_WAIT_MS = 10_000;
@@ -158,7 +158,7 @@ public final class AddScreen extends Screen {
         OverlayState.Found found = state.found();
         if (asked == null) {
             if (!crew) {
-                // Before the first "Bul": what a code looks like, quietly.
+                // Before the first "Bulun": what a code looks like, quietly.
                 resultLines = Texts.wrap(small, Texts.str("add.none.invalid"), textW, 2);
                 resultInk = Theme.ASH_400;
             }
@@ -224,7 +224,7 @@ public final class AddScreen extends Screen {
         resultLines = line.isEmpty() ? List.of() : List.of(Texts.visual(Texts.fit(small, line, room)));
     }
 
-    /** "Bul": what the typed code leads to (the answer lays the dialog out again). */
+    /** "Bulun": what the typed code leads to (the answer lays the dialog out again). */
     private void find() {
         String code = field.getValue().trim();
         if (code.isEmpty()) {
@@ -238,14 +238,14 @@ public final class AddScreen extends Screen {
         rebuildWidgets();
     }
 
-    /** Types {@code code} into the field and presses "Bul", as the player would (the scenario driver). */
+    /** Types {@code code} into the field and presses "Bulun", as the player would (the scenario driver). */
     public void findForDriver(String code) {
         field.setValue(code);
         find();
     }
 
     /** The found row's action; how it went is said under the friend list. */
-    /** "Kopyala": the code to the clipboard, "Kopyalandı" beside it for a moment. */
+    /** "Kopyalayın": the code to the clipboard, "Kopyalandı" beside it for a moment. */
     private void copy() {
         overlay.copyCode();
         copiedAt = System.currentTimeMillis();
@@ -285,7 +285,7 @@ public final class AddScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         PanelInput.usedKeyboard();
         if (getFocused() == field && event.isConfirmation()) {
-            // Enter in the field: "Bul" for a new code, the action for the one found.
+            // Enter in the field: "Bulun" for a new code, the action for the one found.
             if (!field.getValue().trim().equals(asked) || action == null) {
                 find();
             } else {

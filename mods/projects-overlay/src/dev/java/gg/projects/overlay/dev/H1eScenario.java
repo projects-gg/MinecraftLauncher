@@ -45,8 +45,8 @@ import org.slf4j.LoggerFactory;
  * thread, the file goes and one JSON line goes to {@code <out>/events.jsonl}. {@code <out>/state.json} is rewritten
  * every second. Commands: {@code world <folder> [survival|creative] [flat|normal]}, {@code title}, {@code pause}, {@code page},
  * {@code panel}, {@code close}, {@code invite <friend>} (the overlay's {@link HostController#inviteFriend}),
- * {@code menu-invite <friend>} (the friend menu's own "Dünyana çağır" on the open panel), {@code share <mode>
- * <commands> <friend>...} (the world page's "Davet et"), {@code stop}, {@code remove <guest>}, {@code join <friend>},
+ * {@code menu-invite <friend>} (the friend menu's own "Dünyanıza Çağırın" on the open panel), {@code share <mode>
+ * <commands> <friend>...} (the world page's "Davet Edin"), {@code stop}, {@code remove <guest>}, {@code join <friend>},
  * {@code shot <name>}, {@code perf start|stop}, {@code chat <text>}, {@code cmd <command>}, {@code leave},
  * {@code quit}.
  */

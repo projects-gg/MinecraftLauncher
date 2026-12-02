@@ -165,7 +165,7 @@ public final class VoiceState {
             return "game".equals(kind);
         }
 
-        /** SQOL-O: the player paused it ("Sürdür" brings it back). */
+        /** SQOL-O: the player paused it ("Sürdürün" brings it back). */
         public boolean paused() {
             return "paused".equals(hold);
         }
@@ -207,13 +207,13 @@ public final class VoiceState {
     /** What someone's menu offers of voice chat (the launcher's {@code callOffer}). */
     public enum Offer {
         NONE,
-        /** "Ara". */
+        /** "Arayın". */
         CALL,
-        /** "Odaya davet et". */
+        /** "Odaya Davet Edin". */
         INVITE,
         /** The player's call or invite rings at them ("Aranıyor…", off). */
         RINGING,
-        /** The room has no place left ("Odaya davet et", off). */
+        /** The room has no place left ("Odaya Davet Edin", off). */
         FULL
     }
 
@@ -233,7 +233,7 @@ public final class VoiceState {
     private String shareGame = "";
     private String shareWhy = "";
     private List<MyShare> myShares = List.of();
-    /** SQOL-O: the player's live shares change here now ("Duraklat" and "Sürdür" may show). */
+    /** SQOL-O: the player's live shares change here now ("Duraklatın" and "Sürdürün" may show). */
     private boolean shareEdit;
     private Set<String> sharing = Set.of();
     // SHARE-LIVE: what each sharer shows, and the preview pictures the launcher answered.
@@ -326,7 +326,7 @@ public final class VoiceState {
         return heard;
     }
 
-    /** Voice chat may be used now: "Ara" and "Odaya davet et" may show. */
+    /** Voice chat may be used now: "Arayın" and "Odaya Davet Edin" may show. */
     public boolean on() {
         return on;
     }
@@ -408,14 +408,14 @@ public final class VoiceState {
     }
 
     /**
-     * OVL-SHARE: "Oyunu paylaş": {@code ready}, {@code off} (dim, {@link #shareWhy} says why), or empty while it does not
+     * OVL-SHARE: "Oyunu Paylaşın": {@code ready}, {@code off} (dim, {@link #shareWhy} says why), or empty while it does not
      * show (the room does not share, this computer cannot, the game is shared already).
      */
     public String shareGame() {
         return shareGame;
     }
 
-    /** Why "Oyunu paylaş" is dim: {@code not-allowed}, {@code closed}, {@code full}; empty otherwise. */
+    /** Why "Oyunu Paylaşın" is dim: {@code not-allowed}, {@code closed}, {@code full}; empty otherwise. */
     public String shareWhy() {
         return shareWhy;
     }
@@ -425,7 +425,7 @@ public final class VoiceState {
         return myShares;
     }
 
-    /** SQOL-O: the player's live shares change here now: "Duraklat" and "Sürdür" may show (a newer launcher's word). */
+    /** SQOL-O: the player's live shares change here now: "Duraklatın" and "Sürdürün" may show (a newer launcher's word). */
     public boolean shareEdit() {
         return shareEdit;
     }
@@ -502,7 +502,7 @@ public final class VoiceState {
 
     /**
      * What a friend's menu offers ({@code presence}: their voice chat, {@code ready} or {@code in}; null: they cannot be
-     * called). As the launcher: "Ara" out of a room, "Odaya davet et" into the player's friend room; nothing for someone
+     * called). As the launcher: "Arayın" out of a room, "Odaya Davet Edin" into the player's friend room; nothing for someone
      * in the room. A crew room's invites (the crew's members) and a call that leaves it stay in the launcher, which has
      * the crew's lists.
      */
@@ -566,7 +566,7 @@ public final class VoiceState {
         /** The crew's "Genel". */
         String general();
 
-        /** "Yalnız sen". */
+        /** "Yalnız siz". */
         String justYou();
 
         /** "Bir oyuncu". */
@@ -591,7 +591,7 @@ public final class VoiceState {
 
     /**
      * A room's title (the launcher's {@code roomTitle}): the crew's "Genel", its name, who is in it, the friend being
-     * called while the player waits alone, else "Yalnız sen".
+     * called while the player waits alone, else "Yalnız siz".
      */
     public static String title(Room room, Named calling, Words words) {
         if (room.general) {

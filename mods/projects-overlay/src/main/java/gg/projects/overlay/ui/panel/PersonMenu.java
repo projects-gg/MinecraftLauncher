@@ -27,18 +27,18 @@ import org.joml.Matrix3x2fStack;
  * A person's menu in the panel (OVL-UX, OVL-UX2; FIX2-D: the launcher's person menu, its rows and order from
  * {@link FriendMenu}). It opens at the pointer for a right click, under the row's "…" (or the chip) for its click,
  * Shift+F10 or the menu key, and there too for a click on a row with no conversation to open. Rows: a Phosphor sign and
- * the words, soft rows dimmed, "Engelle" in flare, groups apart by a hairline; a check on the right where the
+ * the words, soft rows dimmed, "Engelleyin" in flare, groups apart by a hairline; a check on the right where the
  * launcher's menu has one (a set online notice, an invite that went, the category they are in), a caret where the row
  * opens a list; the pointer and the arrow keys light the same row (as the launcher's menus).
  *
- * <p>A row with a list ("Kategoriye taşı", "Ekibe davet et" with several crews) turns the popover into that list, in
- * place: a row back to the menu first ("‹ Kategoriye taşı"), then the choices; → or Enter opens it, ← goes back, Esc
+ * <p>A row with a list ("Kategoriye Taşıyın", "Ekibe Davet Edin" with several crews) turns the popover into that list, in
+ * place: a row back to the menu first ("‹ Kategoriye Taşıyın"), then the choices; → or Enter opens it, ← goes back, Esc
  * closes it all. In place rather than beside it: the panel stands at the screen's right edge, where a list beside the
  * menu would cover the friend list, and at GUI 3 it would not fit.
  *
- * <p>A row that asks first ("Arkadaşlıktan çıkar", "Engelle") turns the popover into its question, one sentence (and
- * for a block what it means), "Vazgeç" and the action in the danger style; the keyboard starts on "Vazgeç" (OVL-SOC:
- * "Sesli arama başlat" asks "Ayşe aransın mı?" with "Ara" in the primary style). In: 120 ms,
+ * <p>A row that asks first ("Arkadaşlıktan Çıkarın", "Engelleyin") turns the popover into its question, one sentence (and
+ * for a block what it means), "Vazgeçin" and the action in the danger style; the keyboard starts on "Vazgeçin" (OVL-SOC:
+ * "Sesli Arama Başlatın" asks "Ayşe aransın mı?" with "Arayın" in the primary style). In: 120 ms,
  * fading in as it moves 3 px away from what opened it; out: 80 ms, fading. Under reduced motion it only fades. Opaque
  * ({@link Frames#POPOVER}): text never shows through it. Nothing runs while it is closed.
  */
@@ -58,7 +58,7 @@ public final class PersonMenu {
     }
 
     /**
-     * The id of "Yeni kategori…" in "Kategoriye taşı"'s list (OVL-UX3): no category's (those are lower case letters
+     * The id of "Yeni kategori…" in "Kategoriye Taşıyın"'s list (OVL-UX3): no category's (those are lower case letters
      * and digits, "" for "Arkadaşlar"). Picking it turns the list into a one-line name field in place.
      */
     public static final String NEW_CHOICE = "+new";
@@ -136,11 +136,11 @@ public final class PersonMenu {
     // The question, when a row asks first.
     private FriendMenu.Action asking;
     /**
-     * OVL-UX3: "Liderliği devret" leaves the player a moderator (the crew has roles and fewer than 4 others moderate;
+     * OVL-UX3: "Liderliği Devredin" leaves the player a moderator (the crew has roles and fewer than 4 others moderate;
      * the launcher's {@code afterHandingOn}), else a member: its question says which.
      */
     private boolean leadKeepsModerator;
-    /** DEBT-NEXT: the friend is on "Rahatsız etmeyin": "Sesli arama başlat"'s question says no ring comes. */
+    /** DEBT-NEXT: the friend is on "Rahatsız etmeyin": "Sesli Arama Başlatın"'s question says no ring comes. */
     private boolean callDnd;
     private final List<FormattedCharSequence> question = new ArrayList<>(2);
     private final List<FormattedCharSequence> body = new ArrayList<>(3);
@@ -148,7 +148,7 @@ public final class PersonMenu {
     private String confirmLabel = "";
     private float cancelW;
     private float confirmW;
-    /** The question's lit button: 0 "Vazgeç", 1 the action. */
+    /** The question's lit button: 0 "Vazgeçin", 1 the action. */
     private int button;
     private final Tween cancelHover = new Tween(0f);
     private final Tween confirmHover = new Tween(0f);
@@ -182,7 +182,7 @@ public final class PersonMenu {
         reducedMotion = value;
     }
 
-    /** OVL-UX3: what "Liderliği devret"'s question says the player becomes (set before the menu opens). */
+    /** OVL-UX3: what "Liderliği Devredin"'s question says the player becomes (set before the menu opens). */
     public void setLeadKeepsModerator(boolean value) {
         leadKeepsModerator = value;
     }
@@ -546,7 +546,7 @@ public final class PersonMenu {
         Font small = Fonts.small();
         Font ui = Fonts.ui();
         cancelLabel = Texts.str("people.cancel");
-        // "Dünyadan çıkar" asks in world sharing's own words (its page asks the same), the crew rows in the launcher's
+        // "Dünyadan Çıkarın" asks in world sharing's own words (its page asks the same), the crew rows in the launcher's
         // (OVL-UX3: who leads after the hand-over and what the player becomes, who leaves and that the code changes).
         String titleKey = switch (action) {
             case BLOCK -> "people.block.ask";
@@ -593,7 +593,7 @@ public final class PersonMenu {
         }
         height = ASK_PAD + question.size() * 10 + (body.isEmpty() ? 0 : 3 + body.size() * 9) + 9 + BUTTON_H + ASK_PAD;
         place(screenW, screenH);
-        // An answer never comes from a reflex: the keys start on "Vazgeç" (a held Enter on "Sesli arama başlat" must not
+        // An answer never comes from a reflex: the keys start on "Vazgeçin" (a held Enter on "Sesli Arama Başlatın" must not
         // ring the friend; OVL-SOC).
         button = 0;
         litButton = -1;
@@ -850,7 +850,7 @@ public final class PersonMenu {
         return true;
     }
 
-    /** Answers the question as a click would (the scenario driver): the action, or "Vazgeç". */
+    /** Answers the question as a click would (the scenario driver): the action, or "Vazgeçin". */
     public void answer(boolean yes, long now) {
         if (asking == null || !isOpen()) {
             return;

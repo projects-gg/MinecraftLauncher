@@ -29,7 +29,7 @@ public final class Protocol {
     public static final int MAX_NAME_CHARS = 48;
     /**
      * What this build does beyond the first protocol, listed in {@code hello}; the launcher sends only these:
-     * {@code connect} (the launcher's "Bağlan"), {@code chat2} (chat extras: replies, reactions, stickers,
+     * {@code connect} (the launcher's "Bağlanın"), {@code chat2} (chat extras: replies, reactions, stickers,
      * "yazıyor…", "Görüldü", links; docs/tasks/ovl2-protocol.md, CHAT2-O), {@code tags} (crew tags and their
      * cards, the crews' "ekibe katıldı" lines; TEAM6-O), {@code link} (codeless Discord linking: the launcher's
      * permit to a Projects server that asks, and its question; SKIN1-O), {@code host} (opening a singleplayer world
@@ -243,27 +243,27 @@ public final class Protocol {
     /** Longest note a report takes (the launcher's {@code NOTE_MAX}). */
     public static final int MAX_REPORT_NOTE_CHARS = 200;
 
-    /** "Birlikte oyna" to a friend (P3); the answer is {@code friend-result}. */
+    /** "Birlikte Oynayın" to a friend (P3); the answer is {@code friend-result}. */
     public static JsonObject invite(String friend) {
         return friendFrame("invite", friend);
     }
 
-    /** "Discord'dan mesaj at" (P4): the launcher opens the friend's Discord profile. */
+    /** "Discord'dan Mesaj Atın" (P4): the launcher opens the friend's Discord profile. */
     public static JsonObject discord(String friend) {
         return friendFrame("discord", friend);
     }
 
-    /** "Arkadaşlıktan çıkar" (P5), after the mod's question. */
+    /** "Arkadaşlıktan Çıkarın" (P5), after the mod's question. */
     public static JsonObject unfriend(String friend) {
         return friendFrame("unfriend", friend);
     }
 
-    /** "Engelle" (P6), after the mod's question. */
+    /** "Engelleyin" (P6), after the mod's question. */
     public static JsonObject block(String friend) {
         return friendFrame("block", friend);
     }
 
-    /** "Rapor et" (P7): one of {@link #REPORT_REASONS}, a note for moderators (may be empty), maybe a block. */
+    /** "Rapor Edin" (P7): one of {@link #REPORT_REASONS}, a note for moderators (may be empty), maybe a block. */
     public static JsonObject report(String friend, String reason, String note, boolean block) {
         JsonObject o = friendFrame("report", friend);
         o.addProperty("reason", reason);
@@ -285,35 +285,35 @@ public final class Protocol {
      */
     public static final String PEOPLE2 = "people2";
 
-    /** "Favorilere ekle" ({@code on}) or "Favorilerden çıkar" (Q8). */
+    /** "Favorilere Ekleyin" ({@code on}) or "Favorilerden Çıkarın" (Q8). */
     public static JsonObject favorite(String friend, boolean on) {
         JsonObject o = friendFrame("favorite", friend);
         o.addProperty("on", on);
         return o;
     }
 
-    /** "Çevrimiçi olunca bildir" on or off (Q9). */
+    /** "Çevrimiçi Olunca Bildirim" on or off (Q9). */
     public static JsonObject alert(String friend, boolean on) {
         JsonObject o = friendFrame("alert", friend);
         o.addProperty("on", on);
         return o;
     }
 
-    /** "Kategoriye taşı" (Q10): a category id, empty for "Arkadaşlar". */
+    /** "Kategoriye Taşıyın" (Q10): a category id, empty for "Arkadaşlar". */
     public static JsonObject move(String friend, String group) {
         JsonObject o = friendFrame("move", friend);
         o.addProperty("group", group == null ? "" : group);
         return o;
     }
 
-    /** "Ekibe davet et" (Q11). */
+    /** "Ekibe Davet Edin" (Q11). */
     public static JsonObject crewInvite(String friend, String crew) {
         JsonObject o = friendFrame("crew-invite", friend);
         o.addProperty("crew", crew);
         return o;
     }
 
-    /** "Arkadaş ekle" or "İsteği kabul et" on a crewmate (Q12). */
+    /** "Arkadaş Ekleyin" or "İsteği Kabul Edin" on a crewmate (Q12). */
     public static JsonObject addFriend(String crewmate) {
         return friendFrame("add-friend", crewmate);
     }
@@ -326,7 +326,7 @@ public final class Protocol {
      */
     public static final String PEOPLE3 = "people3";
 
-    /** "Moderatör yap" ({@code on}) or "Moderatörlükten al" on a crewmate of a crew the player leads (U2). */
+    /** "Moderatör Yapın" ({@code on}) or "Moderatörlükten Alın" on a crewmate of a crew the player leads (U2). */
     public static JsonObject crewModerator(String crew, String crewmate, boolean on) {
         JsonObject o = friendFrame("crew-mod", crewmate);
         o.addProperty("crew", crew);
@@ -334,14 +334,14 @@ public final class Protocol {
         return o;
     }
 
-    /** "Liderliği devret" to a crewmate (U3). */
+    /** "Liderliği Devredin" to a crewmate (U3). */
     public static JsonObject crewLead(String crew, String crewmate) {
         JsonObject o = friendFrame("crew-lead", crewmate);
         o.addProperty("crew", crew);
         return o;
     }
 
-    /** "Ekipten çıkar" (U4). */
+    /** "Ekipten Çıkarın" (U4). */
     public static JsonObject crewRemove(String crew, String crewmate) {
         JsonObject o = friendFrame("crew-remove", crewmate);
         o.addProperty("crew", crew);
@@ -374,19 +374,19 @@ public final class Protocol {
         return o;
     }
 
-    /** "Sağırlaştır" (V6). */
+    /** "Sağırlaştırın" (V6). */
     public static JsonObject voiceDeaf(boolean on) {
         JsonObject o = message("voice-set");
         o.addProperty("deaf", on);
         return o;
     }
 
-    /** "Ayrıl" (V7), and "İptal" while the player's call rings. */
+    /** "Ayrılın" (V7), and "İptal" while the player's call rings. */
     public static JsonObject voiceLeave() {
         return message("voice-leave");
     }
 
-    /** "Katıl" ({@code join}) or "Reddet" on a ring (V8). */
+    /** "Katılın" ({@code join}) or "Reddedin" on a ring (V8). */
     public static JsonObject voiceAnswer(String room, boolean join) {
         JsonObject o = message("voice-answer");
         o.addProperty("room", room);
@@ -402,7 +402,7 @@ public final class Protocol {
         return o;
     }
 
-    /** "Benim için sustur" ({@code on}) or its undo (V10). */
+    /** "Kendiniz için Susturun" ({@code on}) or its undo (V10). */
     public static JsonObject voiceMuteForMe(String person, boolean on) {
         JsonObject o = message("voice-lmute");
         o.addProperty("person", person);
@@ -418,12 +418,12 @@ public final class Protocol {
         return o;
     }
 
-    /** "Ara" (V12). */
+    /** "Arayın" (V12). */
     public static JsonObject voiceCall(String friend) {
         return friendFrame("voice-call", friend);
     }
 
-    /** "Odaya davet et" (V13). */
+    /** "Odaya Davet Edin" (V13). */
     public static JsonObject voiceInvite(String friend) {
         return friendFrame("voice-invite", friend);
     }
@@ -434,7 +434,7 @@ public final class Protocol {
      */
     public static final String VOICE_ROOMS = "voice-rooms";
 
-    /** "Katıl" on a crew's room (V22): its id as {@code voice-crews} named it, the crew's "Genel" too. */
+    /** "Katılın" on a crew's room (V22): its id as {@code voice-crews} named it, the crew's "Genel" too. */
     public static JsonObject voiceJoin(String crew, String room) {
         JsonObject o = message("voice-join");
         o.addProperty("crew", crew);
@@ -473,7 +473,7 @@ public final class Protocol {
         return o;
     }
 
-    /** "Kabul et" ({@code accept}) or "Reddet" on a friend request; answered with {@code friend-result}. */
+    /** "Kabul Edin" ({@code accept}) or "Reddedin" on a friend request; answered with {@code friend-result}. */
     public static JsonObject request(String id, boolean accept) {
         JsonObject o = message("request");
         o.addProperty("id", id);
@@ -510,7 +510,7 @@ public final class Protocol {
     public static final String PEOPLE5 = "people5";
     /**
      * Crews in game: {@code lists}' {@code invites} ({@link #crewAnswer}), {@code asks} ({@link #crewAsk}), joining by
-     * code or link ({@link #find}, {@link #crewJoin}) and "Ekibi çağır" ({@code call}, {@code callers},
+     * code or link ({@link #find}, {@link #crewJoin}) and "Ekibi Çağırın" ({@code call}, {@code callers},
      * {@link #crewCall}).
      */
     public static final String CREWS2 = "crews2";
@@ -533,12 +533,12 @@ public final class Protocol {
      */
     public static final String SHARE = "share";
 
-    /** "Oyunu paylaş" on the room page: the running game with the player's saved share settings. */
+    /** "Oyunu Paylaşın" on the room page: the running game with the player's saved share settings. */
     public static JsonObject voiceShareGame() {
         return message("voice-share-game");
     }
 
-    /** "Paylaşımı durdur" on one of the player's shares ({@code n} as {@code voice-share} listed it). */
+    /** "Paylaşımı Durdurun" on one of the player's shares ({@code n} as {@code voice-share} listed it). */
     public static JsonObject voiceShareStop(int n) {
         JsonObject o = message("voice-share-stop");
         o.addProperty("n", n);
@@ -546,7 +546,7 @@ public final class Protocol {
     }
 
     /**
-     * SQOL-O: "Duraklat" ({@code on}) or "Sürdür" on one of the player's shares, only while {@code voice-share} says
+     * SQOL-O: "Duraklatın" ({@code on}) or "Sürdürün" on one of the player's shares, only while {@code voice-share} says
      * {@code edit}; the launcher answers {@code voice-result} ({@code share-hold}).
      */
     public static JsonObject voiceShareHold(int n, boolean on) {
@@ -591,7 +591,7 @@ public final class Protocol {
             && conversation.startsWith(ROOM_PREFIX);
     }
 
-    /** "Sil" on the player's own message in the room's chat ({@code id} as its {@code msg} named it). */
+    /** "Silin" on the player's own message in the room's chat ({@code id} as its {@code msg} named it). */
     public static JsonObject roomDelete(String conversation, String id) {
         JsonObject o = message("room-delete");
         o.addProperty("conv", conversation);
@@ -599,7 +599,7 @@ public final class Protocol {
         return o;
     }
 
-    /** "Rapor Et" on someone else's message in the room's chat: one of {@link #MESSAGE_REPORT_REASONS}, maybe a note. */
+    /** "Rapor Edin" on someone else's message in the room's chat: one of {@link #MESSAGE_REPORT_REASONS}, maybe a note. */
     public static JsonObject roomReport(String conversation, String id, String reason, String note) {
         JsonObject o = message("room-report");
         o.addProperty("conv", conversation);
@@ -626,35 +626,35 @@ public final class Protocol {
         return o;
     }
 
-    /** "İsteği geri çek" on a request the player sent. */
+    /** "İsteği Geri Çekin" on a request the player sent. */
     public static JsonObject cancelRequest(String id) {
         JsonObject o = message("cancel-request");
         o.addProperty("id", id);
         return o;
     }
 
-    /** "Engeli kaldır". */
+    /** "Engeli Kaldırın". */
     public static JsonObject unblock(String id) {
         JsonObject o = message("unblock");
         o.addProperty("id", id);
         return o;
     }
 
-    /** "Bul": a friend code, a crew code or an invite link as typed; answered with {@code found} by the same code. */
+    /** "Bulun": a friend code, a crew code or an invite link as typed; answered with {@code found} by the same code. */
     public static JsonObject find(String code) {
         JsonObject o = message("find");
         o.addProperty("code", code);
         return o;
     }
 
-    /** "İstek gönder" to the friend code a {@code found} named. */
+    /** "İstek Gönderin" to the friend code a {@code found} named. */
     public static JsonObject addCode(String code) {
         JsonObject o = message("add-code");
         o.addProperty("code", code);
         return o;
     }
 
-    /** "Katıl" ({@code accept}) or "Reddet" on a crew invite. */
+    /** "Katılın" ({@code accept}) or "Reddedin" on a crew invite. */
     public static JsonObject crewAnswer(String crew, boolean accept) {
         JsonObject o = message("crew-answer");
         o.addProperty("crew", crew);
@@ -662,7 +662,7 @@ public final class Protocol {
         return o;
     }
 
-    /** "Kabul et" ({@code accept}) or "Reddet" on a request to join one of the player's crews. */
+    /** "Kabul Edin" ({@code accept}) or "Reddedin" on a request to join one of the player's crews. */
     public static JsonObject crewAsk(String crew, String id, boolean accept) {
         JsonObject o = message("crew-ask");
         o.addProperty("crew", crew);
@@ -671,14 +671,14 @@ public final class Protocol {
         return o;
     }
 
-    /** "Ekibe katıl" or "Katılma isteği gönder" with the crew code or invite link a {@code found} named. */
+    /** "Ekibe Katılın" or "Katılma İsteği Gönderin" with the crew code or invite link a {@code found} named. */
     public static JsonObject crewJoin(String code) {
         JsonObject o = message("crew-join");
         o.addProperty("code", code);
         return o;
     }
 
-    /** "Ekibi çağır". */
+    /** "Ekibi Çağırın". */
     public static JsonObject crewCall(String crew) {
         JsonObject o = message("crew-call");
         o.addProperty("crew", crew);
@@ -769,7 +769,7 @@ public final class Protocol {
         return o;
     }
 
-    /** "Davet et" in the game with no world open yet (H4): the guests' mode, their commands, the friends to invite. */
+    /** "Davet Edin" in the game with no world open yet (H4): the guests' mode, their commands, the friends to invite. */
     public static JsonObject hostRequest(String mode, boolean commands, List<String> invite) {
         JsonObject o = message("host-request");
         o.addProperty("mode", mode);
@@ -820,7 +820,7 @@ public final class Protocol {
         return o;
     }
 
-    /** The player pressed "Dünyadan çıkar" on guest {@code guest} (H10). */
+    /** The player pressed "Dünyadan Çıkarın" on guest {@code guest} (H10). */
     public static JsonObject hostRemove(String guest) {
         JsonObject o = message("host-remove");
         o.addProperty("guest", guest);
@@ -828,7 +828,7 @@ public final class Protocol {
     }
 
     /**
-     * "Projects'te buluşun" (H17): these friends get a "Birlikte oyna" invite once the player is on Projects (the game
+     * "Projects'te buluşun" (H17): these friends get a "Birlikte Oynayın" invite once the player is on Projects (the game
      * goes there itself, after the player's confirmation).
      */
     public static JsonObject hostMeet(List<String> invite) {

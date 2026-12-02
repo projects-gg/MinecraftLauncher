@@ -157,7 +157,7 @@ public final class ToastLayer implements HudElement {
         Sounds.Cue cue = kind == ToastCard.Kind.CALL || kind == ToastCard.Kind.INVITE || kind == ToastCard.Kind.WORLD
             ? Sounds.Cue.CALL : kind == ToastCard.Kind.MESSAGE ? (roomChat ? null : Sounds.Cue.MESSAGE)
             // OVL-SOC2: what waits for the player's answer (a request, a crew invite or request, a plan, a missed call)
-            // says it with the message sound; a friend coming online and "Ekibe katıldın" quietly.
+            // says it with the message sound; a friend coming online and "Ekibe katıldınız" quietly.
             : kind == ToastCard.Kind.SOCIAL && !quietCard(request.kind()) ? Sounds.Cue.MESSAGE : null;
         if (cue != null) {
             Sounds.play(cue, settings, now);
@@ -243,7 +243,7 @@ public final class ToastLayer implements HudElement {
         stack.dismiss(key, now());
     }
 
-    /** A short note from the overlay itself ("Zaten Projects sunucusundasın."), whatever the toast settings. */
+    /** A short note from the overlay itself ("Zaten Projects sunucusundasınız."), whatever the toast settings. */
     public void notice(ToastCard card, OverlaySettings settings, boolean reducedMotion) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {

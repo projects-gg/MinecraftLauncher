@@ -2,9 +2,9 @@ package gg.projects.overlay.keys;
 
 /**
  * The one line a toast's key hint says on this computer (KEY-HINT; the owner, 4 Nov: "tek satır bulundurmak lazım 2
- * satır yerine", and "gerçekten f7 mi gerekli fn 7 mi gerekli onu anlamamız lazım"): "Açmak için [F7] tuşuna bas", or,
- * where this computer gives F1 to F12 only with Fn held, "Açmak için [Fn] + [F7] tuşlarına bas". Never both; none while
- * the player turned "Açma ipucunu göster" off.
+ * satır yerine", and "gerçekten f7 mi gerekli fn 7 mi gerekli onu anlamamız lazım"): "Açmak için [F7] tuşuna basın",
+ * or, where this computer gives F1 to F12 only with Fn held, "Açmak için [Fn] + [F7] tuşuna basın". Never both; none
+ * while the player turned "Açma İpucunu Gösterin" off.
  *
  * <p>What the game's window hears of a laptop's top row (GLFW's key callback as the game gets it, nothing from the
  * system):
@@ -34,11 +34,11 @@ package gg.projects.overlay.keys;
 public final class KeyHint {
     /** What a key hint says. */
     public enum Line {
-        /** No hint ("Açma ipucunu göster" off). */
+        /** No hint ("Açma İpucunu Gösterin" off). */
         NONE,
-        /** "Açmak için [F7] tuşuna bas". */
+        /** "Açmak için [F7] tuşuna basın". */
         KEY,
-        /** "Açmak için [Fn] + [F7] tuşlarına bas". */
+        /** "Açmak için [Fn] + [F7] tuşuna basın". */
         FN
     }
 
@@ -57,7 +57,7 @@ public final class KeyHint {
     }
 
     /**
-     * The line for the overlay key on this computer: {@code shown} the player's "Açma ipucunu göster", {@code
+     * The line for the overlay key on this computer: {@code shown} the player's "Açma İpucunu Gösterin", {@code
      * functionKey} the key is one of F1 to F12, {@code laptop} a laptop or a Mac, {@code keyUsed} the key opened the
      * panel here, {@code fnNeeded} this computer's F-keys came only with Fn.
      */

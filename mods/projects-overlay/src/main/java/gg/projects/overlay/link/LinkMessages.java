@@ -110,7 +110,7 @@ public final class LinkMessages {
         return message("none").toString();
     }
 
-    /** The player's explicit answer to the question ("Evet, eşle" or "Hayır"). */
+    /** The player's explicit answer to the question ("Eşleyin" or "Hayır"). */
     public static String answer(String token, boolean yes) {
         JsonObject o = message("answer");
         o.addProperty("token", token);

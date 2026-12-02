@@ -59,10 +59,10 @@ import org.slf4j.LoggerFactory;
 /**
  * Development-only scenario for HOST1-M (opening a singleplayer world to friends), enabled with
  * {@code -Dprojects.overlay.dev.script=host} and the mock launcher's {@code --host}. In a flat test world: the pause
- * menu's button, the world page (picking friends, "Davet et"), the real publish on loopback (checked: published, our
+ * menu's button, the world page (picking friends, "Davet Edin"), the real publish on loopback (checked: published, our
  * session, no LAN announcement, nothing listening on another address), the mock launcher's mirror and its probes of
  * the gate, guests in the page, the remove question, the pause menu while hosting, the panel's card, the host's notes,
- * "Paylaşımı kapat", a friend's world invite (toast, card, question), a failed opening, English, and the travel toast
+ * "Paylaşımı Kapatın", a friend's world invite (toast, card, question), a failed opening, English, and the travel toast
  * of a friend's world. With {@code -Dprojects.overlay.dev.guest=<name>} (and the mock's {@code --relay-as <name>}), a
  * real client joins as that guest first: it must be in the world and in the page, bound in the world's guest file,
  * in the publish's game mode and without commands; then it is removed and its retry must stay out. With a second
@@ -136,7 +136,7 @@ public final class HostScenario implements ClientModInitializer {
             return true;
         });
         act("shot-pause", 0.8, mc -> {
-            results.addProperty("pauseButton", hasButton(Compat.screen(mc), "Arkadaşlarını Çağır", "Invite Friends"));
+            results.addProperty("pauseButton", hasButton(Compat.screen(mc), "Arkadaşlarınızı Çağırın", "Invite Friends"));
             shot(mc, "pause");
             return true;
         });

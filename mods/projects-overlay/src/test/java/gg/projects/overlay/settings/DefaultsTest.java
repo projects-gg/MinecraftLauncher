@@ -12,7 +12,7 @@ import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 
-/** "Varsayılana dön" and "Geri al" over the display settings and the overlay key (OVL-FIX). */
+/** "Varsayılana Dönün" and "Geri Alın" over the display settings and the overlay key (OVL-FIX). */
 class DefaultsTest {
     /** A key as options.txt keeps it, with a log of what was bound. */
     private static final class FakeKey implements Defaults.Key {
@@ -74,7 +74,7 @@ class DefaultsTest {
         FakeKey key = new FakeKey();
         assertTrue(Defaults.all(settings.get(), List.of(key)));
         key.saved = "key.keyboard.f8";
-        // The tester's case: only "Arayüzü aç ve kapat" changed, and "Varsayılana dön" stayed off.
+        // The tester's case: only "Arayüzü Açın ve Kapatın" changed, and "Varsayılana Dönün" stayed off.
         assertFalse(Defaults.all(settings.get(), List.of(key)));
     }
 
@@ -117,7 +117,7 @@ class DefaultsTest {
         settings.set(OverlaySettings.DEFAULTS.withMessageSound(false));
         Defaults.Undo undo = Defaults.reset(settings.get(), apply, List.of());
         // Meanwhile the overlay key opened the panel (with Fn), a sticker and an emoji went out: all stay after
-        // "Geri al".
+        // "Geri Alın".
         settings.set(settings.get().withKeyUsed(true).withFnNeeded(true).withStickerUsed("pl1/gg")
             .withEmojiUsed(":kalp:"));
         Defaults.undo(undo, apply, List.of());

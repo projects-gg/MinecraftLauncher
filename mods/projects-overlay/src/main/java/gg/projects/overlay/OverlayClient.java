@@ -95,7 +95,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
     public static final String MOD_ID = "projects_overlay";
     /** {@code off} while the launcher's overlay switch is off and the jar is there for the emoji picker alone. */
     public static final String PANEL_PROPERTY = "projects.overlay.panel";
-    /** Where "Katıl" goes for a friend on Projects. */
+    /** Where "Katılın" goes for a friend on Projects. */
     public static final String PROJECTS_HOST = ServerTarget.PROJECTS_HOST;
     private static final Logger LOG = LoggerFactory.getLogger("Projects Overlay");
     /** A toast this recent decides which conversation the panel opens on. */
@@ -124,12 +124,12 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
     private HostController host;
     /** The launcher's "Devam et" world, opened once the title screen drew a frame (OVL-FIX); null: none. */
     private WorldResume resume;
-    /** The Projects sub-server picked beside "Doğrudan sunucuya bağlan" (AUTOJOIN), until it is done; null: none. */
+    /** The Projects sub-server picked beside "Doğrudan Sunucuya Bağlanın" (AUTOJOIN), until it is done; null: none. */
     private Route route;
-    /** The friend whose world "Katıl" was pressed for, and when (the launcher's {@code connect} follows). */
+    /** The friend whose world "Katılın" was pressed for, and when (the launcher's {@code connect} follows). */
     private String pendingWorld;
     private long pendingWorldAt;
-    /** The friend's world the game went to with a label, and where that is (its "Katıl" hides while there). */
+    /** The friend's world the game went to with a label, and where that is (its "Katılın" hides while there). */
     private String worldFriend;
     private ServerTarget worldTarget;
     private OverlayScreen.Page lastPage = OverlayScreen.Page.CHATS;
@@ -248,7 +248,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
                 waiting.titleScreen(WorldResume.frames(), monotonicMs());
                 ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> waiting.titleFrame());
             }
-            // "Arkadaşlarını çağır" in the pause menu of a singleplayer world (HOST1, host1.md §4.8).
+            // "Arkadaşlarınızı Çağırın" in the pause menu of a singleplayer world (HOST1, host1.md §4.8).
             if (screen instanceof PauseScreen pause && pause.showsPauseMenu()) {
                 HostPauseButton.attach(this, pause);
             }
@@ -304,7 +304,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
             }
         });
         LinkPayload.register(this::onLinkMessage);
-        // The pause menu's Projects button in its bottom right corner (OVL-UX; world sharing's "Arkadaşlarını çağır"
+        // The pause menu's Projects button in its bottom right corner (OVL-UX; world sharing's "Arkadaşlarınızı Çağırın"
         // takes the top right one); the overlay key and a press on a toast where the panel may open (F7-OPEN).
         ScreenEvents.AFTER_INIT.register((mc, screen, width, height) -> {
             gg.projects.overlay.ui.panel.PausePanelButton.attach(this, screen);
@@ -558,7 +558,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         return host;
     }
 
-    /** The pause menu's "Arkadaşlarını çağır": the panel opens on world sharing and goes back to the menu. */
+    /** The pause menu's "Arkadaşlarınızı Çağırın": the panel opens on world sharing and goes back to the menu. */
     public void openWorldSharing(Screen from) {
         if (bridge.status() == BridgeClient.Status.OFFLINE) {
             bridge.retryNow();
@@ -567,7 +567,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
     }
 
     /**
-     * "Katıl" on a friend's world invite, confirmed (H15): the launcher prepares the matching install and then moves
+     * "Katılın" on a friend's world invite, confirmed (H15): the launcher prepares the matching install and then moves
      * the game ({@code connect} with the world's label) or restarts it. A short note says it is on its way.
      */
     public void joinWorld(String friendId) {
@@ -580,7 +580,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
     }
 
     /**
-     * "Projects'te buluşun", confirmed: the picked friends get a "Birlikte oyna" invite once the player is on Projects
+     * "Projects'te buluşun", confirmed: the picked friends get a "Birlikte Oynayın" invite once the player is on Projects
      * (the launcher's part), and the game goes to Projects now (a singleplayer world is saved first).
      */
     public void meetOnProjects(List<String> friends) {
@@ -637,7 +637,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         }
     }
 
-    /** The player's "Animasyonları azalt" or the launcher's "Hareketi azalt". */
+    /** The player's "Animasyonları Azaltın" or the launcher's "Hareketi azalt". */
     @Override
     public boolean reducedMotion() {
         return settings.get().reduceMotion() || state.reducedMotion();
@@ -665,7 +665,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
 
     /**
      * OVL-SOC2: the page the panel opens on for a recent social card (a request, a crew invite, a friend online, a missed
-     * call: the friends page; a plan, "Ekibe katıldın": its crew chat), else null (where it was last).
+     * call: the friends page; a plan, "Ekibe katıldınız": its crew chat), else null (where it was last).
      */
     public OverlayScreen.Page toastPage() {
         return lastToastPage != null && System.currentTimeMillis() - lastToastPageAt < RECENT_TOAST_MS
@@ -764,7 +764,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         }
     }
 
-    /** "Evet, eşle" ({@code yes}) or "Hayır" on the codeless link question. */
+    /** "Eşleyin" ({@code yes}) or "Hayır" on the codeless link question. */
     public void answerLink(LinkMessages.Question question, boolean yes) {
         link.answer(question, yes);
     }
@@ -810,7 +810,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
 
     /** Opens the panel where it was last (over the game, or in the place of the screen that is open). */
     private void openPanel() {
-        // A background retry is pending: try now. After the launcher's goodbye only "Yeniden dene" retries,
+        // A background retry is pending: try now. After the launcher's goodbye only "Yeniden Deneyin" retries,
         // so the panel keeps saying why it is offline.
         if (bridge.status() == BridgeClient.Status.OFFLINE) {
             bridge.retryNow();
@@ -1095,37 +1095,37 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
 
     // ---- The friend menu (OVL-UX) ------------------------------------------------------------------------
 
-    /** "Birlikte oyna" to a friend (the launcher's play-together invite; on a server only). */
+    /** "Birlikte Oynayın" to a friend (the launcher's play-together invite; on a server only). */
     public void inviteFriend(String friendId) {
         friendAction(friendId, Protocol.invite(friendId), "invite_failed");
     }
 
-    /** "Discord'dan mesaj at": the launcher opens their profile (the Discord app when it is installed). */
+    /** "Discord'dan Mesaj Atın": the launcher opens their profile (the Discord app when it is installed). */
     public void openDiscord(String friendId) {
         friendAction(friendId, Protocol.discord(friendId), "failed");
     }
 
-    /** "Discord'dan mesaj at" on a crewmate who is not a friend (OVL-UX2, Q15): the name crew chat showed. */
+    /** "Discord'dan Mesaj Atın" on a crewmate who is not a friend (OVL-UX2, Q15): the name crew chat showed. */
     public void openDiscord(String id, String name) {
         personAction(id, name, null, Protocol.discord(id), "failed");
     }
 
-    /** "Arkadaşlıktan çıkar", after the panel's question. */
+    /** "Arkadaşlıktan Çıkarın", after the panel's question. */
     public void unfriend(String friendId) {
         friendAction(friendId, Protocol.unfriend(friendId), "failed");
     }
 
-    /** "Engelle", after the panel's question. */
+    /** "Engelleyin", after the panel's question. */
     public void block(String friendId) {
         friendAction(friendId, Protocol.block(friendId), "failed");
     }
 
-    /** "Engelle" on someone the panel names (a crewmate from crew chat, OVL-UX2), after the panel's question. */
+    /** "Engelleyin" on someone the panel names (a crewmate from crew chat, OVL-UX2), after the panel's question. */
     public void block(String id, String name) {
         personAction(id, name, null, Protocol.block(id), "failed");
     }
 
-    /** "Rapor et": a player's reason, a note for moderators, maybe a block too. */
+    /** "Rapor Edin": a player's reason, a note for moderators, maybe a block too. */
     public void report(String friendId, String reason, String note, boolean alsoBlock) {
         state.reportSent(friendId, alsoBlock);
         OverlayState.Friend friend = state.friend(friendId);
@@ -1168,12 +1168,12 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         return id.equals(reportedId) ? reportedName : "";
     }
 
-    /** "Favorilere ekle" ({@code on}) or "Favorilerden çıkar": the launcher keeps it; the row's star follows. */
+    /** "Favorilere Ekleyin" ({@code on}) or "Favorilerden Çıkarın": the launcher keeps it; the row's star follows. */
     public void favorite(String friendId, boolean on) {
         markAction(friendId, Protocol.favorite(friendId, on), on ? "favorited" : "unfavorited");
     }
 
-    /** "Çevrimiçi olunca bildir" on or off for a friend. */
+    /** "Çevrimiçi Olunca Bildirim" on or off for a friend. */
     public void alert(String friendId, boolean on) {
         markAction(friendId, Protocol.alert(friendId, on), on ? "alert_on" : "alert_off");
     }
@@ -1188,21 +1188,21 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         refreshScreen();
     }
 
-    /** "Kategoriye taşı": a category by id ({@code ""} for "Arkadaşlar"), and its name for the note. */
+    /** "Kategoriye Taşıyın": a category by id ({@code ""} for "Arkadaşlar"), and its name for the note. */
     public void moveFriend(String friendId, String group, String groupName) {
         OverlayState.Friend friend = state.friend(friendId);
         personAction(friendId, friend == null ? "" : friend.name(), groupName, Protocol.move(friendId, group),
             "failed");
     }
 
-    /** "Ekibe davet et" to one crew, and its name for the note. */
+    /** "Ekibe Davet Edin" to one crew, and its name for the note. */
     public void crewInvite(String friendId, String crew, String crewName) {
         OverlayState.Friend friend = state.friend(friendId);
         personAction(friendId, friend == null ? "" : friend.name(), crewName, Protocol.crewInvite(friendId, crew),
             "failed");
     }
 
-    /** "Arkadaş ekle" or "İsteği kabul et" on a crewmate from crew chat. */
+    /** "Arkadaş Ekleyin" or "İsteği Kabul Edin" on a crewmate from crew chat. */
     public void addCrewmate(String id, String name) {
         personAction(id, name, null, Protocol.addFriend(id), "failed");
     }
@@ -1217,22 +1217,22 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
             "failed");
     }
 
-    /** "Moderatör yap" ({@code on}) or "Moderatörlükten al" on a crewmate of a crew the player leads (OVL-UX3). */
+    /** "Moderatör Yapın" ({@code on}) or "Moderatörlükten Alın" on a crewmate of a crew the player leads (OVL-UX3). */
     public void crewModerator(String crew, String id, String name, boolean on) {
         personAction(id, name, on ? "on" : "off", Protocol.crewModerator(crew, id, on), "failed");
     }
 
-    /** "Liderliği devret" (OVL-UX3; after its question). */
+    /** "Liderliği Devredin" (OVL-UX3; after its question). */
     public void crewLead(String crew, String id, String name) {
         personAction(id, name, null, Protocol.crewLead(crew, id), "failed");
     }
 
-    /** "Ekipten çıkar" (OVL-UX3; after its question). */
+    /** "Ekipten Çıkarın" (OVL-UX3; after its question). */
     public void crewRemove(String crew, String id, String name) {
         personAction(id, name, null, Protocol.crewRemove(crew, id), "failed");
     }
 
-    /** "Kabul et" ({@code accept}) or "Reddet" on a friend request in the list (OVL-SOC 2). */
+    /** "Kabul Edin" ({@code accept}) or "Reddedin" on a friend request in the list (OVL-SOC 2). */
     public void answerRequest(String id, String name, boolean accept) {
         if (state.answering(id)) {
             // One answer at a time (a double click): the first one's answer settles it.
@@ -1396,17 +1396,17 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         refreshScreen();
     }
 
-    /** "İsteği geri çek" on a request the player sent. */
+    /** "İsteği Geri Çekin" on a request the player sent. */
     public void cancelRequest(String id, String name) {
         press("cancel-request", id, name, null, "request_canceled", Protocol.cancelRequest(id));
     }
 
-    /** "Engeli kaldır". */
+    /** "Engeli Kaldırın". */
     public void unblock(String id, String name) {
         press("unblock", id, name, null, "unblocked", Protocol.unblock(id));
     }
 
-    /** "Bul" in "Ekle": the answer ({@code found}) replaces the last one. */
+    /** "Bulun" in "Ekle": the answer ({@code found}) replaces the last one. */
     public void find(String code) {
         state.clearFound();
         if (!bridge.send(Protocol.find(code))) {
@@ -1415,29 +1415,29 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         refreshScreen();
     }
 
-    /** "İstek gönder" to the friend a code found. */
+    /** "İstek Gönderin" to the friend a code found. */
     public void addCode(String code, String name) {
         press("add-code", code, name, null, "now_friends", Protocol.addCode(code));
     }
 
-    /** "Katıl" ({@code accept}) or "Reddet" on a crew invite. */
+    /** "Katılın" ({@code accept}) or "Reddedin" on a crew invite. */
     public void answerInvite(String crew, String crewName, boolean accept) {
         press("crew-answer", crew, crewName, null, accept ? "crew_joined" : null, Protocol.crewAnswer(crew, accept));
     }
 
-    /** "Kabul et" ({@code accept}) or "Reddet" on a request to join one of the player's crews. */
+    /** "Kabul Edin" ({@code accept}) or "Reddedin" on a request to join one of the player's crews. */
     public void answerAsk(String crew, String id, String name, boolean accept) {
         // Keyed by the crew too: the same player may ask to join two of the player's crews.
         press("crew-ask", crew + ":" + id, name, null, accept ? "crew_ask_taken" : null,
             Protocol.crewAsk(crew, id, accept));
     }
 
-    /** "Ekibe katıl" or "Katılma isteği gönder" with the code or link "Bul" found. */
+    /** "Ekibe Katılın" or "Katılma İsteği Gönderin" with the code or link "Bulun" found. */
     public void joinCrew(String code, String crewName) {
         press("crew-join", code, crewName, null, "crew_joined", Protocol.crewJoin(code));
     }
 
-    /** "Ekibi çağır" from crew chat. */
+    /** "Ekibi Çağırın" from crew chat. */
     public void callCrew(String crew, String crewName, String conversation) {
         press("crew-call", crew, crewName, conversation, "crew_called", Protocol.crewCall(crew));
     }
@@ -1464,17 +1464,17 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
 
     // ---- SQOL-O: the voice room's own chat ---------------------------------------------------------------------
 
-    /** "Sil" on the player's own message in the voice room's chat (it comes back as a quiet mark). */
+    /** "Silin" on the player's own message in the voice room's chat (it comes back as a quiet mark). */
     public void deleteRoomMessage(String conversation, String id) {
         press("room-delete", id, "", conversation, null, Protocol.roomDelete(conversation, id));
     }
 
-    /** "Rapor Et" on someone else's message in the voice room's chat; the chat's line says how it went. */
+    /** "Rapor Edin" on someone else's message in the voice room's chat; the chat's line says how it went. */
     public void reportRoomMessage(String conversation, String id, String reason, String note) {
         press("room-report", id, "", conversation, "reported", Protocol.roomReport(conversation, id, reason, note));
     }
 
-    /** "Kopyala": a message's words to the clipboard, and a short note that they went. */
+    /** "Kopyalayın": a message's words to the clipboard, and a short note that they went. */
     public void copyMessage(OverlayState.ChatLine line) {
         if (line == null || line.deleted || line.sticker != null || line.text == null || line.text.isBlank()) {
             return;
@@ -1502,7 +1502,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         }
     }
 
-    /** The player's own friend code to the clipboard ("Kopyala"). */
+    /** The player's own friend code to the clipboard ("Kopyalayın"). */
     public void copyCode() {
         String code = state.myCode();
         if (!code.isEmpty()) {
@@ -1512,7 +1512,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         }
     }
 
-    /** A {@code connect} with a label right after the player's "Katıl" on a world invite: that friend's world. */
+    /** A {@code connect} with a label right after the player's "Katılın" on a world invite: that friend's world. */
     private void noteWorldConnect(JsonObject frame) {
         String label = Protocol.str(frame, "label", "");
         if (label.isEmpty() || pendingWorld == null || monotonicMs() - pendingWorldAt > 15 * 60_000L) {
@@ -1592,7 +1592,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
             if (result.ok() && result.act().equals("kick")) {
                 voiceNote(Texts.str("voice.person.kicked", VoiceState.shown(name, VoiceWords.WORDS)), false);
             } else if (!result.ok() && result.act().equals("share-hold")) {
-                // SQOL-O: "Duraklat" / "Sürdür" did not go (the share is still starting, or its source closed).
+                // SQOL-O: "Duraklatın" / "Sürdürün" did not go (the share is still starting, or its source closed).
                 voiceNote(Texts.str(holdAsked ? "share.note.pause_failed" : "share.note.resume_failed"), true);
             } else if (!result.ok()) {
                 String text = VoiceWords.refusal(result.reason(), name);
@@ -1670,33 +1670,33 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         voiceSend(Protocol.voiceMute(on));
     }
 
-    /** "Sağırlaştır" in the panel. */
+    /** "Sağırlaştırın" in the panel. */
     public void voiceDeaf(boolean on) {
         voiceSend(Protocol.voiceDeaf(on));
     }
 
-    /** "Ayrıl" (and "İptal" while the player's call rings). */
+    /** "Ayrılın" (and "İptal" while the player's call rings). */
     public void voiceLeave() {
         voiceSend(Protocol.voiceLeave());
     }
 
-    /** OVL-SHARE: "Oyunu paylaş". */
+    /** OVL-SHARE: "Oyunu Paylaşın". */
     public void voiceShareGame() {
         voiceSend(Protocol.voiceShareGame());
     }
 
-    /** OVL-SHARE: "Paylaşımı durdur" on the player's share {@code n}. */
+    /** OVL-SHARE: "Paylaşımı Durdurun" on the player's share {@code n}. */
     public void voiceShareStop(int n) {
         voiceSend(Protocol.voiceShareStop(n));
     }
 
-    /** SQOL-O: "Duraklat" ({@code on}) or "Sürdür" on the player's share {@code n}; a refusal is said as a note. */
+    /** SQOL-O: "Duraklatın" ({@code on}) or "Sürdürün" on the player's share {@code n}; a refusal is said as a note. */
     public void voiceShareHold(int n, boolean on) {
         holdAsked = on;
         voiceSend(Protocol.voiceShareHold(n, on));
     }
 
-    /** SQOL-O: the last "Duraklat" ({@code true}) or "Sürdür" pressed, for the words of a refusal. */
+    /** SQOL-O: the last "Duraklatın" ({@code true}) or "Sürdürün" pressed, for the words of a refusal. */
     private boolean holdAsked;
 
     /** SQOL-O: what the launcher was told about a text field here having the keyboard. */
@@ -1718,7 +1718,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         bridge.send(Protocol.voiceThumb(room, u, n));
     }
 
-    /** "Katıl" ({@code join}) or "Reddet" on a ring: it rings no more here either way. */
+    /** "Katılın" ({@code join}) or "Reddedin" on a ring: it rings no more here either way. */
     public void voiceAnswer(String room, boolean join) {
         ringsSeen.add(room);
         voiceSend(Protocol.voiceAnswer(room, join));
@@ -1731,7 +1731,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         voiceSend(Protocol.voiceVolume(id, percent));
     }
 
-    /** "Benim için sustur" ({@code on}) or its undo. */
+    /** "Kendiniz için Susturun" ({@code on}) or its undo. */
     public void voiceMuteForMe(String id, String name, boolean on) {
         voiceNames.put(id, name);
         voiceSend(Protocol.voiceMuteForMe(id, on));
@@ -1743,19 +1743,19 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         voiceSend(Protocol.voiceModerate(id, act));
     }
 
-    /** "Ara". */
+    /** "Arayın". */
     public void voiceCall(String friendId, String name) {
         voiceNames.put(friendId, name);
         voiceSend(Protocol.voiceCall(friendId));
     }
 
-    /** "Odaya davet et". */
+    /** "Odaya Davet Edin". */
     public void voiceInvite(String friendId, String name) {
         voiceNames.put(friendId, name);
         voiceSend(Protocol.voiceInvite(friendId));
     }
 
-    /** "Katıl" on one of the crew's rooms in crew chat's "Sesli" (OVL-SOC). */
+    /** "Katılın" on one of the crew's rooms in crew chat's "Sesli" (OVL-SOC). */
     public void voiceJoinCrew(String crew, String room) {
         voiceSend(Protocol.voiceJoin(crew, room));
     }

@@ -38,8 +38,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 /**
- * The overlay's settings page, one list: switches, choices and sliders in rows, the shortcuts, and "Varsayılana dön"
- * (with "Geri al" for a while after). The mouse clicks and drags; the keyboard moves with the arrows (up and down between
+ * The overlay's settings page, one list: switches, choices and sliders in rows, the shortcuts, and "Varsayılana Dönün"
+ * (with "Geri Alın" for a while after). The mouse clicks and drags; the keyboard moves with the arrows (up and down between
  * rows, left and right to change), Enter or Space flips. A change applies at once: the next toast already follows it.
  * Switch thumbs and choice plates glide on springs (they jump under reduced motion).
  *
@@ -47,11 +47,11 @@ import net.minecraft.util.FormattedCharSequence;
  * together, with the rows that come and go with what the launcher says). A row may carry a help line
  * ({@link Item#hint}: one short sentence saying what it really changes, wrapped beside its control, as the launcher's
  * settings rows do); a section may too, under its title. A key the game binds goes in as a {@link Shortcut}:
- * "Varsayılana dön" covers it with the display settings ({@link Defaults}).
+ * "Varsayılana Dönün" covers it with the display settings ({@link Defaults}).
  *
  * <p>OVL-SOC2, while the launcher says it takes them ({@link People}): "Oyunda gösterilecek kartlar" (every card kind
  * it takes over when off here, apart from the cards' look under "Bildirimler"), "Arkadaş bildirimleri" (its own
- * switches, shared with it) and "Engellenenler" with "Engeli kaldır". The rows follow the launcher's words.
+ * switches, shared with it) and "Engellenenler" with "Engeli Kaldırın". The rows follow the launcher's words.
  */
 public final class SettingsList extends PanelWidget {
     private static final int ROW_H = 20;
@@ -63,7 +63,7 @@ public final class SettingsList extends PanelWidget {
     private static final int TOGGLE_H = 10;
     private static final int SLIDER_W = 60;
     private static final long UNDO_MS = 6_000;
-    /** "Varsayılana dön" stands apart from the last section: a hairline this far down its row, the button below it. */
+    /** "Varsayılana Dönün" stands apart from the last section: a hairline this far down its row, the button below it. */
     private static final int RESET_RULE = 6;
     private static final int RESET_H = RESET_RULE + 26;
     /** The note's plate at the list's foot ("X artık engelli değil"), as the friend list's. */
@@ -111,7 +111,7 @@ public final class SettingsList extends PanelWidget {
         }
     }
 
-    /** A quiet line in place of rows ("Kimseyi engellemedin."): nothing to press. */
+    /** A quiet line in place of rows ("Kimseyi engellemediniz."): nothing to press. */
     private static final class QuietLine extends Item {
         QuietLine(String label) {
             this.label = label;
@@ -250,7 +250,7 @@ public final class SettingsList extends PanelWidget {
 
     /**
      * The "Sohbette emoji seçici" row (CHAT-EMOJI): the launcher's switch (its Settings → Genel shows the same one), whether
-     * a flip reaches the launcher now (which keeps it), and the flip. "Varsayılana dön" leaves it alone, as the language.
+     * a flip reaches the launcher now (which keeps it), and the flip. "Varsayılana Dönün" leaves it alone, as the language.
      */
     public interface EmojiSwitch {
         boolean on();
@@ -263,8 +263,8 @@ public final class SettingsList extends PanelWidget {
     /**
      * OVL-SOC2: what the launcher says of the player's people, and the page's presses about them. The state says which
      * rows show (the card kinds it takes, its notification switches, the blocked people); a switch goes to the launcher
-     * ({@code setNotify}, which shows it at once), "Engeli kaldır" too ({@code unblock}; its note says how it went).
-     * "Varsayılana dön" leaves the launcher's switches and the blocked people alone, as the language.
+     * ({@code setNotify}, which shows it at once), "Engeli Kaldırın" too ({@code unblock}; its note says how it went).
+     * "Varsayılana Dönün" leaves the launcher's switches and the blocked people alone, as the language.
      */
     public interface People {
         OverlayState state();
@@ -296,10 +296,10 @@ public final class SettingsList extends PanelWidget {
 
     /**
      * A key the game binds that the page offers under "Kısayol" (the overlay key): its row's words, the key's name, and
-     * changing it in the game's Controls. "Varsayılana dön" puts it back with the display settings ({@link Defaults}).
+     * changing it in the game's Controls. "Varsayılana Dönün" puts it back with the display settings ({@link Defaults}).
      */
     public interface Shortcut extends Defaults.Key {
-        /** The row's words ("Arayüzü aç ve kapat"). */
+        /** The row's words ("Arayüzü Açın ve Kapatın"). */
         String label();
 
         /** The bound key's name in the game's language ("F7"), or null when no key is bound. */
@@ -324,7 +324,7 @@ public final class SettingsList extends PanelWidget {
             this.noneLabel = Texts.str("settings.key.none");
         }
 
-        /** The key's name, read again at most twice a second (it changes in Controls, or with "Varsayılana dön"). */
+        /** The key's name, read again at most twice a second (it changes in Controls, or with "Varsayılana Dönün"). */
         void check(long now) {
             if (shown == null || now - checkedAt > 500) {
                 String k = shortcut.name();
@@ -341,7 +341,7 @@ public final class SettingsList extends PanelWidget {
         }
     }
 
-    /** Someone the player blocked (OVL-SOC2): their name and "Engeli kaldır", a quiet button (never gold). */
+    /** Someone the player blocked (OVL-SOC2): their name and "Engeli Kaldırın", a quiet button (never gold). */
     private static final class BlockedRow extends Item {
         final String id;
         /** The name as it fits beside the button, in display order. */
@@ -434,7 +434,7 @@ public final class SettingsList extends PanelWidget {
 
     /**
      * {@code voice}: the launcher speaks of voice chat in this game (VOICE-O): a "Sesli sohbet" section after the
-     * notifications, with "Konuşanları göster".
+     * notifications, with "Konuşanları Gösterin".
      */
     public SettingsList(Supplier<OverlaySettings> settings,
         java.util.function.Consumer<UnaryOperator<OverlaySettings>> apply, List<Shortcut> shortcuts,
@@ -598,7 +598,7 @@ public final class SettingsList extends PanelWidget {
         return false;
     }
 
-    /** The scenario driver: the middle of "Varsayılana dön" (or "Geri al") on screen. */
+    /** The scenario driver: the middle of "Varsayılana Dönün" (or "Geri Alın") on screen. */
     public float[] resetButton() {
         for (Item item : items) {
             if (item instanceof ResetRow) {
@@ -609,7 +609,7 @@ public final class SettingsList extends PanelWidget {
         return null;
     }
 
-    /** The scenario driver: whether "Varsayılana dön" can be pressed now (something differs, or "Geri al" is up). */
+    /** The scenario driver: whether "Varsayılana Dönün" can be pressed now (something differs, or "Geri Alın" is up). */
     public boolean resetAvailable() {
         return resetAvailable(settings.get(), now());
     }
@@ -899,8 +899,8 @@ public final class SettingsList extends PanelWidget {
     }
 
     /**
-     * Whether a row takes input now: the reset only while something differs from its default or "Geri al" is up, a
-     * blocked person's row not while their "Engeli kaldır" is on its way.
+     * Whether a row takes input now: the reset only while something differs from its default or "Geri Alın" is up, a
+     * blocked person's row not while their "Engeli Kaldırın" is on its way.
      */
     private boolean enabled(Item item, OverlaySettings s, long now) {
         if (item instanceof ResetRow) {
@@ -964,7 +964,7 @@ public final class SettingsList extends PanelWidget {
         }
     }
 
-    /** "Varsayılana dön", or "Geri al" while it is up: the display settings and the shortcuts ({@link Defaults}). */
+    /** "Varsayılana Dönün", or "Geri Alın" while it is up: the display settings and the shortcuts ({@link Defaults}). */
     private void reset() {
         long now = now();
         if (undoing(now)) {
@@ -1396,7 +1396,7 @@ public final class SettingsList extends PanelWidget {
         }
     }
 
-    /** "Engeli kaldır": the quiet chip "Değiştir" is, lighter under the pointer; the row's alpha says it waits. */
+    /** "Engeli Kaldırın": the quiet chip "Değiştirin" is, lighter under the pointer; the row's alpha says it waits. */
     private void drawUnblock(GuiGraphicsExtractor g, float right, float mid, Font small, boolean over) {
         float bw = unblockWidth();
         float bx = right - bw;
@@ -1406,7 +1406,7 @@ public final class SettingsList extends PanelWidget {
     }
 
     /**
-     * The settings' last row, apart from the sections above by a hairline: "Varsayılana dön" in its middle, soft while
+     * The settings' last row, apart from the sections above by a hairline: "Varsayılana Dönün" in its middle, soft while
      * everything is at its default (the row's alpha); for a while after a reset "Varsayılanlar geri geldi." with "Geri
      * al". The button sits on whole screen pixels: half a pixel off, its thin letters ("ı", "l") drew twice as thick.
      */
@@ -1428,7 +1428,7 @@ public final class SettingsList extends PanelWidget {
     }
 
     /**
-     * Where the button is now: {x, width, and the note's x while "Geri al" is up}, centred in the list and on whole
+     * Where the button is now: {x, width, and the note's x while "Geri Alın" is up}, centred in the list and on whole
      * screen pixels.
      */
     private float[] resetSpan(long now) {

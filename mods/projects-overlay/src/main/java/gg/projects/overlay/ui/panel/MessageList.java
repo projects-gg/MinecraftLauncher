@@ -45,18 +45,18 @@ import org.joml.Matrix3x2fStack;
  * One conversation, as the launcher shows it: bubbles (the player's own on the right, gold-tinted; others'
  * on the left, with names over a group in crew chat), the time and where a message stands under a group's
  * last bubble, "düzenlendi", a quiet mark where a message was deleted, and a failed message's reason with
- * "Tekrar dene" or "Düzenle" and "Sil". Laid out only when the conversation changes, so a frame only draws.
+ * "Tekrar Deneyin" or "Düzenleyin" and "Silin". Laid out only when the conversation changes, so a frame only draws.
  *
  * <p>Chat extras (CHAT2): the message a reply answers as one quiet line over its bubble (pressing it goes
  * there), stickers without a bubble (each moves once when it arrives), reaction counts under a bubble (pressing
  * one gives or takes back the same reaction; the pointer on it names who), the links the launcher lets the
  * player press, a link's card as a line in the bubble, and "Görüldü" under the last message a friend has seen.
- * A message under the pointer, or picked with the arrow keys, shows "Tepki ver" and "Yanıtla" beside it;
- * "Tepki ver" opens six quick reactions and "Yanıtla" in their place.
+ * A message under the pointer, or picked with the arrow keys, shows "Tepki Verin" and "Yanıtlayın" beside it;
+ * "Tepki Verin" opens six quick reactions and "Yanıtlayın" in their place.
  *
  * <p>CHAT3 (OVL-SOC2): after the quick reactions a "+" ("Başka tepki") opens the emoji picker to react with any emoji.
- * On the player's own message the toolbar carries a "…" too, and the same strip a second row: "Düzenle" (15 minutes,
- * not a sticker) and "Sil" (a week, asked first), as the launcher's message menu. The arrows walk the strip (↑ and ↓
+ * On the player's own message the toolbar carries a "…" too, and the same strip a second row: "Düzenleyin" (15 minutes,
+ * not a sticker) and "Silin" (a week, asked first), as the launcher's message menu. The arrows walk the strip (↑ and ↓
  * between its rows), Enter does the one picked, and the narrator says each.
  *
  * <p>The list sits at its newest message: a new one rises in and the older ones glide up to make room.
@@ -132,8 +132,8 @@ public final class MessageList extends PanelWidget {
     static final long EDIT_WINDOW_MS = 15L * 60_000L;
     static final long DELETE_WINDOW_MS = 7L * 86_400_000L;
     /**
-     * The strip's cells after the quick reactions (whose kinds are their indexes): "+", "Yanıtla", "Düzenle", "Sil";
-     * SQOL-O, the voice room's chat: "Kopyala" and "Rapor Et".
+     * The strip's cells after the quick reactions (whose kinds are their indexes): "+", "Yanıtlayın", "Düzenleyin", "Silin";
+     * SQOL-O, the voice room's chat: "Kopyalayın" and "Rapor Edin".
      */
     private static final int CELL_MORE = 100;
     private static final int CELL_REPLY = 101;
@@ -141,11 +141,11 @@ public final class MessageList extends PanelWidget {
     private static final int CELL_DELETE = 103;
     private static final int CELL_COPY = 104;
     private static final int CELL_REPORT = 105;
-    /** The toolbar's buttons: "Tepki ver", "Yanıtla" and, on the player's own message, "…" (CHAT3). */
+    /** The toolbar's buttons: "Tepki Verin", "Yanıtlayın" and, on the player's own message, "…" (CHAT3). */
     private static final int TOOL_REACT = 0;
     private static final int TOOL_REPLY = 1;
     private static final int TOOL_MORE = 2;
-    /** The strip's second row: "Düzenle" and "Sil" as words, the failed message's actions' size. */
+    /** The strip's second row: "Düzenleyin" and "Silin" as words, the failed message's actions' size. */
     private static final int ACTION_H = 14;
     private static final int ACTION_GAP = 2;
 
@@ -163,7 +163,7 @@ public final class MessageList extends PanelWidget {
 
         void discard(OverlayState.ChatLine line);
 
-        /** "Yanıtla". */
+        /** "Yanıtlayın". */
         void reply(OverlayState.ChatLine line);
 
         /** Gives ({@code on}) or takes back a reaction ({@code emoji} as sent, {@code shown} as drawn). */
@@ -180,11 +180,11 @@ public final class MessageList extends PanelWidget {
         default void person(String id, String name, String badge, PersonMenu.Anchor at, boolean keys) {
         }
 
-        /** CHAT3: "Düzenle" on the player's own message (the field takes its words). */
+        /** CHAT3: "Düzenleyin" on the player's own message (the field takes its words). */
         default void edit(OverlayState.ChatLine line) {
         }
 
-        /** CHAT3: "Sil" on the player's own message (asked first; it goes for everyone). */
+        /** CHAT3: "Silin" on the player's own message (asked first; it goes for everyone). */
         default void delete(OverlayState.ChatLine line) {
         }
 
@@ -192,11 +192,11 @@ public final class MessageList extends PanelWidget {
         default void moreReactions(OverlayState.ChatLine line) {
         }
 
-        /** SQOL-O, the voice room's chat: "Kopyala" (the message's words to the clipboard). */
+        /** SQOL-O, the voice room's chat: "Kopyalayın" (the message's words to the clipboard). */
         default void copy(OverlayState.ChatLine line) {
         }
 
-        /** SQOL-O, the voice room's chat: "Rapor Et" on someone else's message. */
+        /** SQOL-O, the voice room's chat: "Rapor Edin" on someone else's message. */
         default void report(OverlayState.ChatLine line) {
         }
     }
@@ -288,7 +288,7 @@ public final class MessageList extends PanelWidget {
 
     private final Actions actions;
     private final List<Row> rows = new ArrayList<>();
-    /** OVL-SOC 2: the folds of ignored lines the player opened in this conversation ("Göster"). */
+    /** OVL-SOC 2: the folds of ignored lines the player opened in this conversation ("Gösterin"). */
     private final Set<String> revealed = new HashSet<>();
     /** The first line of a fold just opened: the keys go to it after the next layout. */
     private OverlayState.ChatLine revealedLine;
@@ -305,7 +305,7 @@ public final class MessageList extends PanelWidget {
     private boolean crew;
     /**
      * SQOL-O: the voice room's own chat ({@code v:<room>}): names over groups as in crew chat; no reactions, replies or
-     * edits; "Kopyala" on any message, "Sil" on the player's own, "Rapor Et" on others'.
+     * edits; "Kopyalayın" on any message, "Silin" on the player's own, "Rapor Edin" on others'.
      */
     private boolean room;
     private int laidOutRevision = -1;
@@ -361,7 +361,7 @@ public final class MessageList extends PanelWidget {
     private float editW;
     private FormattedCharSequence deleteWord = FormattedCharSequence.EMPTY;
     private float deleteW;
-    /** SQOL-O: "Kopyala" and "Rapor Et" in the room chat's strip. */
+    /** SQOL-O: "Kopyalayın" and "Rapor Edin" in the room chat's strip. */
     private FormattedCharSequence copyWord = FormattedCharSequence.EMPTY;
     private float copyW;
     private FormattedCharSequence reportWord = FormattedCharSequence.EMPTY;
@@ -739,7 +739,7 @@ public final class MessageList extends PanelWidget {
                 lastDay = day;
             }
             // SOC-NEXT §3.7 (OVL-SOC 2): the lines in a row of someone the player ignores fold into one quiet line
-            // with "Göster" (the launcher's crew chat); a fold opened shows them all.
+            // with "Gösterin" (the launcher's crew chat); a fold opened shows them all.
             boolean continuing = previous != null && previous.line != null && previous.line.ignored
                 && sameSender(previous.line, line);
             if (crew && line.ignored && !continuing && !revealed.contains(foldKey(line))) {
@@ -770,7 +770,7 @@ public final class MessageList extends PanelWidget {
             row.mine = line.mine;
             row.delivery = line.deliveryAt(wall);
             if (row.delivery == OverlayState.Delivery.PENDING) {
-                // Unanswered for ten seconds it says so, with "Tekrar dene" (CHAT-UX: it read the frames' clock as a
+                // Unanswered for ten seconds it says so, with "Tekrar Deneyin" (CHAT-UX: it read the frames' clock as a
                 // wall time, so it never did).
                 nextTimeout = Math.min(nextTimeout, now + (line.createdAt + OverlayState.SEND_TIMEOUT_MS + 1 - wall));
             }
@@ -919,7 +919,7 @@ public final class MessageList extends PanelWidget {
     }
 
     /**
-     * OVL-SOC 2: "Yok saydığın birinin 3 mesajı" and "Göster" in the place of someone ignored's lines (the launcher's
+     * OVL-SOC 2: "Yok saydığınız birinin 3 mesajı" and "Gösterin" in the place of someone ignored's lines (the launcher's
      * fold); returns where the next row starts.
      */
     private float addFold(OverlayState.ChatLine line, int count, float y, boolean gapBefore, Font small,
@@ -949,7 +949,7 @@ public final class MessageList extends PanelWidget {
         return top + ARRIVAL_H + ROW_GAP;
     }
 
-    /** The scenario driver: "Göster" on the first fold; false without one. */
+    /** The scenario driver: "Gösterin" on the first fold; false without one. */
     public boolean unfoldFirst() {
         for (Row row : rows) {
             if (row.fold != null) {
@@ -971,7 +971,7 @@ public final class MessageList extends PanelWidget {
         return n;
     }
 
-    /** "Göster" on a fold: its lines show (the keys go to its first one). */
+    /** "Gösterin" on a fold: its lines show (the keys go to its first one). */
     private void unfold(Row row) {
         if (row.fold == null) {
             return;
@@ -982,7 +982,7 @@ public final class MessageList extends PanelWidget {
     }
 
     /**
-     * "Ece ekibe katıldı" (the player's own: "Ekibe katıldın") as a quiet line among the messages, the launcher's
+     * "Ece ekibe katıldı" (the player's own: "Ekibe katıldınız") as a quiet line among the messages, the launcher's
      * waving hand before it; returns where the next row starts. A new one fades in where it lands.
      */
     private float addJoin(OverlayState.Arrival join, float y, boolean gapBefore, Font small, boolean first, long now,
@@ -1272,7 +1272,7 @@ public final class MessageList extends PanelWidget {
             } else if (event.isSelection() || event.isConfirmation()) {
                 activateStrip(stripFocus);
             } else if (event.isDown() && stripFocus < top && count > top) {
-                // CHAT3: ↓ goes to "Düzenle" or "Sil" under it, ↑ back to the cell over it.
+                // CHAT3: ↓ goes to "Düzenleyin" or "Silin" under it, ↑ back to the cell over it.
                 stripFocus = nearestCell(strip, cellCenter(strip, stripFocus), top, count);
             } else if (event.isUp() && stripFocus >= top && top > 0) {
                 stripFocus = nearestCell(strip, cellCenter(strip, stripFocus), 0, top);
@@ -1300,7 +1300,7 @@ public final class MessageList extends PanelWidget {
                 return true;
             }
             if (row.line != null && actionCells(row) > 0) {
-                // CHAT3: on the player's own message, its strip with the keys on "Düzenle" (the launcher's menu).
+                // CHAT3: on the player's own message, its strip with the keys on "Düzenleyin" (the launcher's menu).
                 PanelInput.usedKeyboard();
                 openStrip(selected, topCells(row));
                 sayStripCell();
@@ -1336,7 +1336,7 @@ public final class MessageList extends PanelWidget {
                 } else if (row.quote && row.quoteTarget != null && !row.actionable) {
                     jumpTo(row.quoteTarget);
                 } else if (row.actionable && stripCount(row) > 0) {
-                    // The keys start on the strip's first cell, whatever it is (a reply alone, "Düzenle").
+                    // The keys start on the strip's first cell, whatever it is (a reply alone, "Düzenleyin").
                     openStrip(selected, 0);
                     sayStripCell();
                 } else {
@@ -1388,7 +1388,7 @@ public final class MessageList extends PanelWidget {
     /**
      * A right click on a sender's name (or the tag before it, or the badge after it) over a group in crew chat: their
      * person menu at the pointer, as the launcher's name does (OVL-UX2). On the player's own bubble (CHAT3): its strip
-     * with "Düzenle" and "Sil", as the launcher's message menu. Anything else a right click lands on does nothing.
+     * with "Düzenleyin" and "Silin", as the launcher's message menu. Anything else a right click lands on does nothing.
      */
     private void rightClick(float mx, float my) {
         if (my >= visibleBottom) {
@@ -1401,7 +1401,7 @@ public final class MessageList extends PanelWidget {
                 continue;
             }
             if (row.mine || room) {
-                // SQOL-O: in the voice room's chat someone else's bubble has its strip too ("Kopyala", "Rapor Et").
+                // SQOL-O: in the voice room's chat someone else's bubble has its strip too ("Kopyalayın", "Rapor Edin").
                 float bx = bubbleX(row);
                 float top = row.y + row.bubbleTop;
                 if (actionCells(row) > 0 && mx >= bx && mx < bx + row.bubbleW && cy >= top
@@ -1494,7 +1494,7 @@ public final class MessageList extends PanelWidget {
             }
             float local = cy - row.y;
             if (row.fold != null) {
-                // A fold's "Göster" (or its words): its lines show.
+                // A fold's "Gösterin" (or its words): its lines show.
                 if (mx < getX() + row.foldActionX + row.foldActionW) {
                     selected = i;
                     unfold(row);
@@ -1526,7 +1526,7 @@ public final class MessageList extends PanelWidget {
                 return;
             }
             if (tool == TOOL_MORE) {
-                // "…" on the player's own message: the same strip, its "Düzenle" and "Sil" under the reactions.
+                // "…" on the player's own message: the same strip, its "Düzenleyin" and "Silin" under the reactions.
                 openStrip(i, topCells(row));
                 return;
             }
@@ -1579,7 +1579,7 @@ public final class MessageList extends PanelWidget {
     }
 
     /**
-     * The strip's first row: six reactions and "+" while the message takes them, then "Yanıtla" when replies are on
+     * The strip's first row: six reactions and "+" while the message takes them, then "Yanıtlayın" when replies are on
      * (however it opened: the toolbar steps aside while the strip is open).
      */
     private int topCells(Row row) {
@@ -1588,8 +1588,8 @@ public final class MessageList extends PanelWidget {
     }
 
     /**
-     * CHAT3: the strip's second row on the player's own message: "Düzenle" while it may be edited, "Sil". SQOL-O, the
-     * voice room's chat: "Kopyala" on any message with words, then "Sil" on the player's own, "Rapor Et" on others'.
+     * CHAT3: the strip's second row on the player's own message: "Düzenleyin" while it may be edited, "Silin". SQOL-O, the
+     * voice room's chat: "Kopyalayın" on any message with words, then "Silin" on the player's own, "Rapor Edin" on others'.
      */
     private int actionCells(Row row) {
         if (row.line == null || !row.actionable) {
@@ -1605,7 +1605,7 @@ public final class MessageList extends PanelWidget {
         return (canEdit && editable(row.line, wall) ? 1 : 0) + (canDelete && deletable(row.line, wall) ? 1 : 0);
     }
 
-    /** SQOL-O: a message whose words "Kopyala" takes (not a sticker, not taken away). */
+    /** SQOL-O: a message whose words "Kopyalayın" takes (not a sticker, not taken away). */
     private static boolean copyable(OverlayState.ChatLine line) {
         return line.sticker == null && !line.deleted && line.text != null && !line.text.isBlank();
     }
@@ -1639,7 +1639,7 @@ public final class MessageList extends PanelWidget {
             c--;
         }
         if (room && row.line != null && row.actionable) {
-            // SQOL-O: "Kopyala", then "Sil" (the player's own) or "Rapor Et" (someone else's).
+            // SQOL-O: "Kopyalayın", then "Silin" (the player's own) or "Rapor Edin" (someone else's).
             if (copyable(row.line)) {
                 if (c == 0) {
                     return CELL_COPY;
@@ -1689,7 +1689,7 @@ public final class MessageList extends PanelWidget {
         }
     }
 
-    /** The narrator says the strip cell the keys are on ("👍 ile tepki ver", "Başka tepki", "Düzenle"…). */
+    /** The narrator says the strip cell the keys are on ("👍 ile tepki verin", "Başka tepki", "Düzenleyin"…). */
     private void sayStripCell() {
         if (stripRow < 0 || stripRow >= rows.size()) {
             return;
@@ -1879,7 +1879,7 @@ public final class MessageList extends PanelWidget {
         return w;
     }
 
-    /** The reactions' row, then (CHAT3) a hairline and "Düzenle" and "Sil". */
+    /** The reactions' row, then (CHAT3) a hairline and "Düzenleyin" and "Silin". */
     private float stripH(Row row) {
         int top = topCells(row);
         boolean acts = actionCells(row) > 0;
@@ -1935,7 +1935,7 @@ public final class MessageList extends PanelWidget {
         return above >= getY() ? above : Math.min(getY() + getHeight() - h, top + row.bubbleH + 3);
     }
 
-    /** The strip cell at {@code (mx, my)}: the reactions' row, then "Düzenle" and "Sil" (CHAT3); -1 none. */
+    /** The strip cell at {@code (mx, my)}: the reactions' row, then "Düzenleyin" and "Silin" (CHAT3); -1 none. */
     private int stripCellAt(float mx, float my) {
         if (stripRow < 0 || stripRow >= rows.size()) {
             return -1;
@@ -2220,7 +2220,7 @@ public final class MessageList extends PanelWidget {
             return;
         }
         if (row.fold != null) {
-            // OVL-SOC 2: someone ignored's lines, folded: quiet words where their messages would start, "Göster".
+            // OVL-SOC 2: someone ignored's lines, folded: quiet words where their messages would start, "Gösterin".
             float mid = y + ARRIVAL_H / 2f;
             Draw.text(g, small, row.arrival, x0 + 1, Fonts.centeredY(Fonts.Face.SMALL, mid), Theme.ASH_400);
             float ax = x0 + row.foldActionX;
@@ -2456,7 +2456,7 @@ public final class MessageList extends PanelWidget {
     }
 
     /**
-     * "Tepki ver", "Yanıtla" and, on the player's own message, "…" (CHAT3) beside the message under the pointer (or
+     * "Tepki Verin", "Yanıtlayın" and, on the player's own message, "…" (CHAT3) beside the message under the pointer (or
      * picked with the keys).
      */
     private void drawToolbar(GuiGraphicsExtractor g, long now) {
@@ -2491,8 +2491,8 @@ public final class MessageList extends PanelWidget {
     }
 
     /**
-     * The six quick reactions, "+" and "Yanıtla" over the message (its toolbar steps aside meanwhile); on the player's
-     * own message "Düzenle" and "Sil" under them (CHAT3), "Sil" in flare as the menus' actions that end something.
+     * The six quick reactions, "+" and "Yanıtlayın" over the message (its toolbar steps aside meanwhile); on the player's
+     * own message "Düzenleyin" and "Silin" under them (CHAT3), "Silin" in flare as the menus' actions that end something.
      */
     private void drawStrip(GuiGraphicsExtractor g, long now, Font small) {
         if (stripRow < 0 || stripRow >= rows.size()) {
@@ -2505,7 +2505,7 @@ public final class MessageList extends PanelWidget {
             closeStrip();
             return;
         }
-        // "Düzenle" goes from the strip when its 15 minutes end while it is open: the keys stay on a cell.
+        // "Düzenleyin" goes from the strip when its 15 minutes end while it is open: the keys stay on a cell.
         stripFocus = Math.min(stripFocus, n - 1);
         float t = Math.min(1f, (now - stripOpenedAt) / (float) STRIP_MS);
         float eased = Ease.OUT_EXPO.at(t);
@@ -2552,13 +2552,13 @@ public final class MessageList extends PanelWidget {
                 Draw.text(g, Fonts.ui(), quickLines[kind], 0, -0.5f, Theme.BONE_50);
                 m.popMatrix();
             } else {
-                // "+" (CHAT3: any emoji, the picker) and "Yanıtla".
+                // "+" (CHAT3: any emoji, the picker) and "Yanıtlayın".
                 Draw.icon(g, kind == CELL_MORE ? Icon.PLUS : Icon.REPLY, 10, cx + (QUICK_CELL - 10) / 2f,
                     cy + (QUICK_CELL - 10) / 2f, lit ? Theme.BONE_50 : Theme.ASH_300);
             }
         }
         if (n > top) {
-            // CHAT3: "Düzenle" and "Sil" as words, under a hairline when the reactions' row is over them.
+            // CHAT3: "Düzenleyin" and "Silin" as words, under a hairline when the reactions' row is over them.
             float ay = actionsTop(y, top);
             if (top > 0) {
                 Draw.hairline(g, x + 3, x + w - 3, ay - 1, Theme.withAlpha(0xFFFFFF, 0.07f));
@@ -2576,7 +2576,7 @@ public final class MessageList extends PanelWidget {
                     Draw.frame(g, Frames.FOCUS_14, ax, ay, aw, ACTION_H);
                 }
                 boolean delete = kind == CELL_DELETE;
-                // SQOL-O: "Kopyala" and "Rapor Et" in the voice room's chat, quiet like "Düzenle".
+                // SQOL-O: "Kopyalayın" and "Rapor Edin" in the voice room's chat, quiet like "Düzenleyin".
                 FormattedCharSequence word = switch (kind) {
                     case CELL_DELETE -> deleteWord;
                     case CELL_COPY -> copyWord;

@@ -23,7 +23,7 @@ import net.minecraft.util.FormattedCharSequence;
  * Codeless Discord linking (SKIN1 §3.7, SKIN1-O): a Projects server checked the launcher's permit with ProBot and
  * asks whether the game account may be linked to the Discord account the launcher is signed in with. The question
  * names the game account; the Discord account shows on its own card (the Discord symbol, the display name, the
- * unique user name under it, plain); "Hayır" (no question for 30 days) and "Eşle" answer it.
+ * unique user name under it, plain); "Hayır" (no question for 30 days) and "Eşleyin" answer it.
  *
  * <p>It comes by itself, over the game: nothing has the focus, and like the launcher's press guard (design.md,
  * POLISH5) a key or a click in its first {@link #ARM_MS} is not an answer, so a reflexive Enter is never a 30-day

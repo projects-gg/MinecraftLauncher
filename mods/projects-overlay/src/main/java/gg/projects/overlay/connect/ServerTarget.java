@@ -10,7 +10,7 @@ import java.util.Locale;
  * rules have plain tests.
  */
 public record ServerTarget(String host, int port, String label) {
-    /** Where "Katıl" and "Bağlan" go for Projects. */
+    /** Where "Katılın" and "Bağlanın" go for Projects. */
     public static final String PROJECTS_HOST = "play.projects.gg";
     public static final int DEFAULT_PORT = 25565;
     private static final int MAX_HOST_CHARS = 253;

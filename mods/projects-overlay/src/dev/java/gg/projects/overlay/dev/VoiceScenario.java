@@ -34,7 +34,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Development-only scenario for VOICE-O, enabled with {@code -Dprojects.overlay.dev.script=voice} and the mock launcher's
  * {@code --voice --people --people2 --lang tr}: the HUD's corner while PixelAvci speaks and after, the player's muted
- * microphone's sign, NetherKral's ring card, the panel with the ring and the room's strip, the room after "Katıl", the
+ * microphone's sign, NetherKral's ring card, the panel with the ring and the room's strip, the room after "Katılın", the
  * room page, a person's menu (volume first) and its volume steps, a crew room of six with a weak connection and while it
  * reconnects, and the corner with five speakers. Everything through the overlay's own paths (frames from the mock
  * launcher, the overlay's presses); no OS input. Results and screenshots go to {@code -Dprojects.overlay.dev.out}.

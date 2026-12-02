@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 class KickTextTest {
     @Test
     void theGuestsOwnLanguageInTheWorldTurkishOrElseEnglish() {
-        assertEquals("Bu dünyadan çıkarıldın.", KickText.inWorld(KickText.Refusal.REMOVED, "Ayşe", "tr_tr"));
+        assertEquals("Bu dünyadan çıkarıldınız.", KickText.inWorld(KickText.Refusal.REMOVED, "Ayşe", "tr_tr"));
         assertEquals("You were removed from this world.", KickText.inWorld(KickText.Refusal.REMOVED, "Ayşe",
             "en_us"));
         assertEquals("You were removed from this world.", KickText.inWorld(KickText.Refusal.REMOVED, "Ayşe",
@@ -21,7 +21,7 @@ class KickTextTest {
 
     @Test
     void atLoginBothLanguagesTurkishFirst() {
-        assertEquals("Bu adla giremezsin.\nYou can't join with this name.",
+        assertEquals("Bu adla giremezsiniz.\nYou can't join with this name.",
             KickText.atLogin(KickText.Refusal.NAME, null));
         assertEquals("Bu ad bu dünyada başka birine ait.\nSomeone else uses this name in this world.",
             KickText.atLogin(KickText.Refusal.NAME_TAKEN, null));

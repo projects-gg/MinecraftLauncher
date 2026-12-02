@@ -12,7 +12,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 
 /**
- * The Projects sub-server the player picked beside the launcher's "Doğrudan sunucuya bağlan" (AUTOJOIN). The launcher
+ * The Projects sub-server the player picked beside the launcher's "Doğrudan Sunucuya Bağlanın" (AUTOJOIN). The launcher
  * starts the game with {@code -Dprojects.overlay.route} (percent-encoded {@code {"v":1,"name":…,"command":…}}) only for
  * OYNA to the instance's own Projects server, the command taken from Studio's signed list. While it waits the mod
  * listens on {@code projects:route}: registering that channel is what tells the lobby this player will switch. When the

@@ -25,6 +25,9 @@ class ToastHintTest {
         "projects_overlay.toast.hint.call", "projects_overlay.toast.hint.join", "projects_overlay.toast.hint.manage");
     private static final String SHORT = "projects_overlay." + ToastCard.SHORT_HINT;
     private static final String UNBOUND = "projects_overlay.toast.hint.unbound";
+    /** The keys a laptop may give only with Fn held: the Fn form names one of them. */
+    private static final List<String> F_KEYS = List.of("F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10",
+        "F11", "F12");
     /** The game rounds each glyph's advance to its pixel grid: the words keep this much room for it. */
     private static final int ROUNDING_SLACK = 8;
 
@@ -38,31 +41,31 @@ class ToastHintTest {
     @Test
     void aLineIsItsPartsWithASpaceBetweenThoseThatAreThere() {
         int s = ToastCard.HINT_SPACE;
-        // "Açmak için [F7] tuşuna bas": words, a cap, words.
+        // "Açmak için [F7] tuşuna basın": words, a cap, words.
         assertEquals(37 + s + 14 + s + 36, ToastCard.lineWidth(new int[] {37, 36}, new int[] {14}));
-        // A sentence that starts with its key ("[F7] tuşuna bas"), and words alone.
+        // A sentence that starts with its key ("[F7] tuşuna basın"), and words alone.
         assertEquals(14 + s + 40, ToastCard.lineWidth(new int[] {0, 40}, new int[] {14}));
         assertEquals(83, ToastCard.lineWidth(new int[] {83}, new int[] {}));
     }
 
     @Test
     void theKeysGoWhereTheSentenceHasThem() {
-        assertEquals(List.of("Açmak için", "tuşuna bas"), ToastCard.split("Açmak için \u0000 tuşuna bas"));
+        assertEquals(List.of("Açmak için", "tuşuna basın"), ToastCard.split("Açmak için \u0000 tuşuna basın"));
         assertEquals(List.of("Press", "to open"), ToastCard.split("Press \u0000 to open"));
-        assertEquals(List.of("", "tuşlarına bas"), ToastCard.split("\u0000 tuşlarına bas"));
+        assertEquals(List.of("", "tuşuna basın"), ToastCard.split("\u0000 tuşuna basın"));
         assertEquals(List.of("Press", ""), ToastCard.split("Press \u0000"));
-        assertEquals(List.of("Açmak için Kontroller'den bir tuş ata"),
-            ToastCard.split("Açmak için Kontroller'den bir tuş ata"));
+        assertEquals(List.of("Açmak için Kontroller'den bir tuş atayın"),
+            ToastCard.split("Açmak için Kontroller'den bir tuş atayın"));
     }
 
     @Test
     void fnHasACapOfItsOwn() {
         assertEquals("Fn", ToastCard.FN);
         assertEquals(".fn", ToastCard.FN_FORM);
-        // "Açmak için [Fn] + [F7] tuşlarına bas": the "+" between the caps is a word of its own.
-        assertEquals(List.of("Açmak için", "+", "tuşlarına bas"),
-            ToastCard.split("Açmak için \u0000 + \u0000 tuşlarına bas"));
-        assertEquals(List.of("", "+", "tuşlarına bas"), ToastCard.split("\u0000 + \u0000 tuşlarına bas"));
+        // "Açmak için [Fn] + [F7] tuşuna basın": the "+" between the caps is a word of its own.
+        assertEquals(List.of("Açmak için", "+", "tuşuna basın"),
+            ToastCard.split("Açmak için \u0000 + \u0000 tuşuna basın"));
+        assertEquals(List.of("", "+", "tuşuna basın"), ToastCard.split("\u0000 + \u0000 tuşuna basın"));
     }
 
     @Test
@@ -76,20 +79,21 @@ class ToastHintTest {
         for (String key : KEY_HINTS) {
             String tr = words.template(Language.TURKISH, key);
             String en = words.template(Language.ENGLISH, key);
-            assertTrue(tr.endsWith(" için %s tuşuna bas"), key + ": " + tr);
+            assertTrue(tr.endsWith(" için %s tuşuna basın"), key + ": " + tr);
             assertTrue(en.startsWith("Press %s to "), key + ": " + en);
-            // The Fn form: both keys on caps with "+" between, "tuşlarına" for the two, as laptop makers write it.
+            // The Fn form: both keys on caps with "+" between, as laptop makers print them, and one "tuşuna" for the
+            // two as for any chord ("Ctrl + C tuşuna basın").
             String fn = key + ToastCard.FN_FORM;
-            assertEquals(tr.replace(" %s tuşuna bas", " %s + %s tuşlarına bas"), words.template(Language.TURKISH, fn),
+            assertEquals(tr.replace(" %s tuşuna basın", " %s + %s tuşuna basın"), words.template(Language.TURKISH, fn),
                 fn);
             assertEquals(en.replace("Press %s ", "Press %s + %s "), words.template(Language.ENGLISH, fn), fn);
         }
         // Too wide for the card in the current letters (the game's pixel font at GUI 1): the keys alone.
-        assertEquals("%s tuşuna bas", words.template(Language.TURKISH, SHORT));
-        assertEquals("%s + %s tuşlarına bas", words.template(Language.TURKISH, SHORT + ToastCard.FN_FORM));
+        assertEquals("%s tuşuna basın", words.template(Language.TURKISH, SHORT));
+        assertEquals("%s + %s tuşuna basın", words.template(Language.TURKISH, SHORT + ToastCard.FN_FORM));
         assertEquals("Press %s", words.template(Language.ENGLISH, SHORT));
         assertEquals("Press %s + %s", words.template(Language.ENGLISH, SHORT + ToastCard.FN_FORM));
-        assertEquals("Açmak için Kontroller'den bir tuş ata", words.template(Language.TURKISH, UNBOUND));
+        assertEquals("Açmak için Kontroller'den bir tuş atayın", words.template(Language.TURKISH, UNBOUND));
         assertEquals("To open, set a key in Controls", words.template(Language.ENGLISH, UNBOUND));
     }
 
@@ -105,11 +109,20 @@ class ToastHintTest {
                 // A long name (a rebound key) still shows whole beside the words.
                 assertTrue(width(font, "Sağ Shift") <= room(font, template, 0, "Sağ Shift"), template);
             }
-            // The Fn form shows for F1 to F12 only (F12 its widest key): "Açmak için [Fn] + [F12] tuşlarına bas" fits
-            // the card; a longer sentence ("Yanıtlamak için …") gives way to the keys alone, which always fit.
-            fits(font, language, words.template(language, KEY_HINTS.get(0) + ToastCard.FN_FORM), ToastCard.FN, "F12");
+            // The Fn form shows for F1 to F12 only (F10 the widest in these letters): "Açmak için [Fn] + [F7] tuşuna
+            // basın" fits the card with any of them; a longer sentence ("Yanıtlamak için …") gives way to the keys
+            // alone where the card is too narrow for it, and those always fit.
+            String open = words.template(language, KEY_HINTS.get(0) + ToastCard.FN_FORM);
+            String keysAlone = words.template(language, SHORT + ToastCard.FN_FORM);
+            for (String fKey : F_KEYS) {
+                fits(font, language, open, ToastCard.FN, fKey);
+                for (String key : KEY_HINTS) {
+                    String sentence = words.template(language, key + ToastCard.FN_FORM);
+                    wholeOrKeysAlone(font, language, sentence, keysAlone, ToastCard.FN, fKey);
+                }
+                fits(font, language, keysAlone, ToastCard.FN, fKey);
+            }
             fits(font, language, words.template(language, SHORT), "Sağ Shift");
-            fits(font, language, words.template(language, SHORT + ToastCard.FN_FORM), ToastCard.FN, "F12");
             fits(font, language, words.template(language, UNBOUND));
         }
     }
@@ -118,6 +131,20 @@ class ToastHintTest {
     private static void fits(Font font, Language language, String template, String... keys) {
         int line = line(font, template, keys);
         assertTrue(line <= ToastCard.TEXT_W - ROUNDING_SLACK, language + ": " + template + " is " + line + " wide");
+    }
+
+    /**
+     * The line {@code ToastCard.hintOf} shows for {@code template} with {@code keys}: the sentence where the card has
+     * room for it, else the keys alone ({@code keysAlone}). One of the two fits with room for the game's rounding; a
+     * sentence nearer the edge than that is whole or gives way as the game's letters measure it, inside the card
+     * either way.
+     */
+    private static void wholeOrKeysAlone(Font font, Language language, String template, String keysAlone,
+        String... keys) {
+        int whole = line(font, template, keys);
+        int alone = line(font, keysAlone, keys);
+        assertTrue(Math.min(whole, alone) <= ToastCard.TEXT_W - ROUNDING_SLACK,
+            language + ": " + template + " is " + whole + " wide, " + keysAlone + " " + alone);
     }
 
     /** The room key {@code index} gets in the line, as {@code ToastCard.Hint.of} gives it. */

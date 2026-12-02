@@ -38,8 +38,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Development-only scenario for OVL-FIX's settings changes, enabled with {@code -Dprojects.overlay.dev.script=settings}
  * and the mock launcher's {@code --chat2 --team6 --people --people2 --lang tr --lang-file <file>}: the end of the settings
- * page ("Hareket" with the help line under "Animasyonları azalt", "Kısayol", "Varsayılana dön"); the overlay key rebound
- * as the game's Controls would (the reset turns on); the reset from the keys (End, Enter) and its "Geri al" (Enter), then
+ * page ("Hareket" with the help line under "Animasyonları Azaltın", "Kısayol", "Varsayılana Dönün"); the overlay key rebound
+ * as the game's Controls would (the reset turns on); the reset from the keys (End, Enter) and its "Geri Alın" (Enter), then
  * from the pointer; the offer running out; the reduced motion row flipped from the keys; GUI 3; English at GUI 3 and 2.
  * Results and screenshots go to {@code -Dprojects.overlay.dev.out}.
  */
@@ -155,7 +155,7 @@ public final class SettingsScenario implements ClientModInitializer {
             results.addProperty("resetAvailableAfterKey", need(mc).settings().resetAvailable());
             shot(mc, "end-key-changed");
         });
-        // The keys: End chooses "Varsayılana dön", Enter presses it, Enter again is "Geri al".
+        // The keys: End chooses "Varsayılana Dönün", Enter presses it, Enter again is "Geri Alın".
         step(0.1, "choose the reset from the keys", mc -> {
             PanelInput.clearPointer();
             need(mc).setFocused(need(mc).settings());
@@ -191,7 +191,7 @@ public final class SettingsScenario implements ClientModInitializer {
             results.addProperty("resetAvailableAfterOffer", need(mc).settings().resetAvailable());
             shot(mc, "end-offer-gone");
         });
-        // "Animasyonları azalt" from the keys: up from the reset passes the key row.
+        // "Animasyonları Azaltın" from the keys: up from the reset passes the key row.
         step(0.1, "choose reduced motion", mc -> {
             need(mc).setFocused(need(mc).settings());
             key(need(mc), InputConstants.KEY_END);

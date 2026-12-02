@@ -25,23 +25,23 @@ import net.minecraft.util.FormattedCharSequence;
 
 /**
  * One toast, laid out once when it arrives (or updates) and only drawn afterwards: a face on the left (the person's
- * picture or initial, a "Birlikte oyna" invite's friend included; or the crew, call or info sign), the name in bold with
+ * picture or initial, a "Birlikte Oynayın" invite's friend included; or the crew, call or info sign), the name in bold with
  * its count, the crew's name under it for crew chat, up to two lines of text, and the hint with the key that opens the
  * overlay. A travel toast ("Projects sunucusuna bağlanılıyor…") is one sentence beside the gold join sign. A sticker
  * message (CHAT2) shows the sticker small before its words ("Çıkartma · GG"), unless message text is hidden. A
  * message's sender who wears a crew tag has its chip before the name ("[GK] Ayşe", TEAM6). A friend's world invite
- * (HOST1) has the grass block for its face and "Katılmak için F7 tuşuna bas"; the host's own notes ("Dünyan
- * arkadaşlarına açık", "Mert dünyana katıldı") are the overlay's, under the player's "Diğer bildirimler". The person a
+ * (HOST1) has the grass block for its face and "Katılmak için F7 tuşuna basın"; the host's own notes ("Dünyanız
+ * arkadaşlarınıza açık", "Mert dünyanıza katıldı") are the overlay's, under the player's "Diğer Bildirimler". The person a
  * title names (a message's sender, the friend of an invite or a world invite) has their first profile badge right of
  * the name (BADGES-UI, {@link Marks}); the narrator says all of them with the name. A voice chat ring (VOICE-O) is the
  * caller's face, "Kaan_07 arıyor" (a long name gives way, never the verb), who else is in the room, and "Yanıtlamak
- * için [F7] tuşuna bas"; it stands under the call's gold hairline for as long as it rings.
+ * için [F7] tuşuna basın"; it stands under the call's gold hairline for as long as it rings.
  *
  * <p>The hint is one line that says to press a key (F7-OPEN: "F7 ile arayüzü aç" read as a button, and players clicked
- * it): "Açmak için [F7] tuşuna bas", or where this computer gives the key only with Fn, "Açmak için [Fn] + [F7]
- * tuşlarına bas" (KEY-HINT, {@link KeyHint}); a line too wide for the card in the current letters (the game's pixel font
- * at GUI scale 1, the long "Yanıtlamak için") says the keys alone ("[Fn] + [F7] tuşlarına bas"). None while "Açma
- * ipucunu göster" is off.
+ * it): "Açmak için [F7] tuşuna basın", or where this computer gives the key only with Fn, "Açmak için [Fn] + [F7]
+ * tuşuna basın" (KEY-HINT, {@link KeyHint}); a line too wide for the card in the current letters (the game's pixel
+ * font at GUI scale 1, the long "Yanıtlamak için") says the keys alone ("[Fn] + [F7] tuşuna basın"). None while
+ * "Açma İpucunu Gösterin" is off.
  */
 public final class ToastCard {
     public static final int WIDTH = Frames.TOAST_WIDTH;
@@ -66,9 +66,9 @@ public final class ToastCard {
     static final int MIN_KEY_NAME = 16;
     /** The key the Fn line names: the same word on every keyboard and in both languages. */
     static final String FN = "Fn";
-    /** The hint's sentence when its full one is too wide for the card: the keys alone ("[F7] tuşuna bas"). */
+    /** The hint's sentence when its full one is too wide for the card: the keys alone ("[F7] tuşuna basın"). */
     static final String SHORT_HINT = "toast.hint.short";
-    /** The ending of a hint sentence's Fn form ("toast.hint.open.fn": "Açmak için %s tuşlarına bas"). */
+    /** The ending of a hint sentence's Fn form ("toast.hint.open.fn": "Açmak için %s + %s tuşuna basın"). */
     static final String FN_FORM = ".fn";
 
     /** {@code SOCIAL} (OVL-SOC2): a request, a new friend, a friend online, a crew invite or request, a plan, a missed call. */
@@ -91,7 +91,7 @@ public final class ToastCard {
     final List<FormattedCharSequence> body;
     /** A sticker message's sticker, drawn small before the words. */
     final StickerSet.Sticker sticker;
-    /** The hint under the text ("Açmak için [F7] tuşuna bas"), or null: none (an info card, the hint turned off). */
+    /** The hint under the text ("Açmak için [F7] tuşuna basın"), or null: none (an info card, the hint turned off). */
     final Hint hint;
     /** What the hint says, its sentence and the key it names: enough to say the Fn line instead later (KEY-HINT). */
     final KeyHint.Line line;
@@ -218,8 +218,8 @@ public final class ToastCard {
     }
 
     /**
-     * One hint line, laid out once: words with key caps among them ("Açmak için [F7] tuşuna bas", "Açmak için [Fn] + [F7]
-     * tuşlarına bas"), or words alone.
+     * One hint line, laid out once: words with key caps among them ("Açmak için [F7] tuşuna basın", "Açmak için
+     * [Fn] + [F7] tuşuna basın"), or words alone.
      */
     static final class Hint {
         /** The words, one more than the keys: before the first key, between two, after the last; null where none. */
@@ -285,7 +285,7 @@ public final class ToastCard {
             return hint;
         }
 
-        /** Words without a key ("Açmak için Kontroller'den bir tuş ata"). */
+        /** Words without a key ("Açmak için Kontroller'den bir tuş atayın"). */
         static Hint plain(String text) {
             return new Hint(List.of(text), List.of());
         }
@@ -357,7 +357,7 @@ public final class ToastCard {
     }
 
     /**
-     * OVL-SOC2: what a social card says under its title (the person; a crew's name for "Ekibe katıldın"), in the
+     * OVL-SOC2: what a social card says under its title (the person; a crew's name for "Ekibe katıldınız"), in the
      * overlay's words; a plan's time as the launcher says it in a sentence ("Cumartesi 21:00 için plan yaptı").
      */
     /** {@code text} with its first letter a capital, the Turkish way in Turkish ("ilk" to "İlk"). */
@@ -390,7 +390,7 @@ public final class ToastCard {
      *
      * @param crewChat the message comes from a crew conversation
      * @param count how many messages it stands for (shown from 2 on)
-     * @param showText the player's "Mesaj metnini göster"
+     * @param showText the player's "Mesaj Metnini Gösterin"
      * @param keyName the overlay key's name, or null when none is bound
      * @param line what the key hint says on this computer (KEY-HINT): the key, Fn and the key, or nothing
      */
@@ -403,7 +403,7 @@ public final class ToastCard {
         Font strong = Fonts.strong();
         Font small = Fonts.small();
         String someone = Texts.str("toast.someone");
-        // OVL-SOC2: "Ekibe katıldın" is titled by its crew; a plan by someone the lists do not name, "Bir ekip arkadaşın".
+        // OVL-SOC2: "Ekibe katıldınız" is titled by its crew; a plan by someone the lists do not name, "Bir ekip arkadaşınız".
         String name = !request.title().isEmpty() ? request.title()
             : request.kind().equals("crew-in") && request.crew() != null && !request.crew().isEmpty() ? request.crew()
             : request.kind().equals("plan") ? Texts.str("toast.crewmate")
@@ -417,7 +417,7 @@ public final class ToastCard {
             case MESSAGE -> showText && !request.body().isEmpty() ? request.body() : Texts.str("toast.new_message");
             case SOCIAL -> socialBody(request, System.currentTimeMillis());
         };
-        // A plan's note is the player's own words: after the sentence while "Mesaj metnini göster" is on (the
+        // A plan's note is the player's own words: after the sentence while "Mesaj Metnini Gösterin" is on (the
         // launcher's "…: \"note\"").
         if (b.kind == Kind.SOCIAL && request.kind().equals("plan") && showText && !request.body().isEmpty()) {
             bodyText = Texts.str("toast.plan_note", bodyText, request.body());
@@ -498,11 +498,11 @@ public final class ToastCard {
     }
 
     /**
-     * The key hint, one line: the overlay's key where the sentence has it ("Açmak için [F7] tuşuna bas", "Press [F7] to
-     * open"); for {@link KeyHint.Line#FN} Fn on a cap of its own before it, as laptop makers print it, in the sentence's
-     * Fn form ("Açmak için [Fn] + [F7] tuşlarına bas"); the keys alone ("[Fn] + [F7] tuşlarına bas") when the sentence is
-     * wider than the card in the current letters; with no key bound, where to bind one; null for {@link
-     * KeyHint.Line#NONE}.
+     * The key hint, one line: the overlay's key where the sentence has it ("Açmak için [F7] tuşuna basın", "Press
+     * [F7] to open"); for {@link KeyHint.Line#FN} Fn on a cap of its own before it, as laptop makers print it, in the
+     * sentence's Fn form ("Açmak için [Fn] + [F7] tuşuna basın"); the keys alone ("[Fn] + [F7] tuşuna basın") when
+     * the sentence is wider than the card in the current letters; with no key bound, where to bind one; null for
+     * {@link KeyHint.Line#NONE}.
      */
     static Hint hintOf(String template, String keyName, KeyHint.Line line) {
         if (line == KeyHint.Line.NONE) {
@@ -552,7 +552,7 @@ public final class ToastCard {
     /**
      * The host's own note (HOST1): {@code title} in bold with {@code body} under it, the grass block for its face when
      * it is about the world ({@code sprite}) or the friend's initial when it is about them; with {@code hintKey} the
-     * hint line ("Yönetmek için [F7] tuşuna bas") follows as {@code line} says.
+     * hint line ("Yönetmek için [F7] tuşuna basın") follows as {@code line} says.
      */
     public static ToastCard host(String title, String body, boolean sprite, String hintKey, String keyName,
         KeyHint.Line line) {
@@ -575,7 +575,8 @@ public final class ToastCard {
     /**
      * A voice chat ring (VOICE-O): the caller's face, "{@code name} arıyor" in bold (the name gives way to the verb), who
      * else is in the room under it ("Odada: Ece_x, Mert"; else "Sesli sohbet"), and the hint to answer in the panel
-     * ("Yanıtlamak için [F7] tuşuna bas", as {@code line} says). {@code from}: the caller's user id, for their picture.
+     * ("Yanıtlamak için [F7] tuşuna basın", as {@code line} says). {@code from}: the caller's user id, for their
+     * picture.
      */
     public static ToastCard ring(String name, String from, String others, String keyName, KeyHint.Line line) {
         Builder b = new Builder();
@@ -742,7 +743,7 @@ public final class ToastCard {
                 Draw.disc(g, FACE, cx, cy, Theme.OBSIDIAN_700);
                 Draw.icon(g, Icon.INFO, 10, cx - 5, cy - 5, Theme.ASH_300);
             }
-            // FIX-209: a "Birlikte oyna" invite shows the friend's face as the launcher's card does (OVL-AVATARS A4), not
+            // FIX-209: a "Birlikte Oynayın" invite shows the friend's face as the launcher's card does (OVL-AVATARS A4), not
             // a controller: their picture, the letter until it comes or when they have none.
             case MESSAGE, INVITE, HOST, WORLD, RING, SOCIAL -> {
                 if (face != null) {

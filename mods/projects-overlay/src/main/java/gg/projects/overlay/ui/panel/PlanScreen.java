@@ -24,10 +24,10 @@ import net.minecraft.util.FormattedCharSequence;
 /**
  * A crew's plans over the panel (OVL-SOC2; the launcher's {@code crew-plans-view.tsx}): each plan not over yet with its
  * time ("Bugün 21:00", "Başladı"), who planned it, how many come, its note, and the player's answer as three quiet
- * buttons ("Geliyorum", "Belki", "Gelemem"; the chosen one on the quiet plate, never gold); "Plan yap" while the player
- * may make one. "Plan yap" is the form: the day as chips (today while a quarter of it is left and the six after), the
- * time in quarter hours with ‹ and ›, a note of at most 80 characters while the crew's plans take one, "Vazgeç" and the
- * one gold "Planla". Esc goes back (from the form to the plans when they were open, else to the panel).
+ * buttons ("Geliyorum", "Belki", "Gelemem"; the chosen one on the quiet plate, never gold); "Plan Yapın" while the player
+ * may make one. "Plan Yapın" is the form: the day as chips (today while a quarter of it is left and the six after), the
+ * time in quarter hours with ‹ and ›, a note of at most 80 characters while the crew's plans take one, "Vazgeçin" and the
+ * one gold "Planlayın". Esc goes back (from the form to the plans when they were open, else to the panel).
  *
  * <p>CREW-PLUS: "Şablonlar" over the day chips, the launcher's template chips ({@link PlanTemplates}: the built-in three,
  * then the player's own from the launcher), each putting its day, time and note in the form; the one the form holds
@@ -46,7 +46,7 @@ public final class PlanScreen extends Screen {
     private final OverlayState state;
     private final String crew;
     private final String crewName;
-    /** The form ("Plan yap") rather than the plans. */
+    /** The form ("Plan Yapın") rather than the plans. */
     private boolean making;
     /** Opened straight on the form (Esc then closes). */
     private final boolean formOnly;
@@ -219,8 +219,8 @@ public final class PlanScreen extends Screen {
     }
 
     /**
-     * Presses "Plan yap" under the plans and types {@code note} (null: none) into the form's note, as the player would
-     * (the scenario driver); false when there is no "Plan yap".
+     * Presses "Plan Yapın" under the plans and types {@code note} (null: none) into the form's note, as the player would
+     * (the scenario driver); false when there is no "Plan Yapın".
      */
     public boolean makeForDriver(String note) {
         if (making || make == null) {
@@ -233,7 +233,7 @@ public final class PlanScreen extends Screen {
         return true;
     }
 
-    // ---- "Plan yap" -------------------------------------------------------------------------------------------
+    // ---- "Plan Yapın" -------------------------------------------------------------------------------------------
 
     private void initForm() {
         int textW = WIDTH - 2 * PAD;
@@ -440,7 +440,7 @@ public final class PlanScreen extends Screen {
         Compat.setScreen(minecraft, panel);
     }
 
-    /** "Vazgeç" and Esc on the form: back to the plans when they were open, else to the panel. */
+    /** "Vazgeçin" and Esc on the form: back to the plans when they were open, else to the panel. */
     private void back() {
         if (formOnly) {
             onClose();

@@ -27,9 +27,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The game side of "Dünyanı arkadaşlarına aç" (host1.md §4): which singleplayer world the player is in (told to the
+ * The game side of "Dünyanızı arkadaşlarınıza açın" (host1.md §4): which singleplayer world the player is in (told to the
  * launcher with {@code host-world}), opening it when the launcher says {@code host-publish} after the player's "Davet
- * et", sending guests off ({@code host-remove}) and closing it ({@code host-stop}, the player's own "Paylaşımı kapat",
+ * et", sending guests off ({@code host-remove}) and closing it ({@code host-stop}, the player's own "Paylaşımı Kapatın",
  * leaving the world, the launcher going away). The rules for who gets in are {@link HostSession}'s; the game's
  * networking reaches them through {@link HostGate}. Lives on the render thread; what the world's server reports comes
  * back here through the game's task queue.
@@ -102,7 +102,7 @@ public final class HostController implements HostGate.Listener {
     private String failure;
     /** Friends invited while the world was still opening: their invites go once it is open. */
     private final List<String> waiting = new ArrayList<>();
-    /** The friends the last opening was for (a failed one keeps them ticked for "Tekrar dene"). */
+    /** The friends the last opening was for (a failed one keeps them ticked for "Tekrar Deneyin"). */
     private List<String> lastInvite = List.of();
     /** When the last opening failed ({@code Util.getMillis()}). */
     private long failedAt;
@@ -117,7 +117,7 @@ public final class HostController implements HostGate.Listener {
     // ---- What the screens ask ---------------------------------------------------------------------------
 
     /**
-     * "Arkadaşlarını çağır" makes sense now: the launcher said this player may open their world (H2), the game is in
+     * "Arkadaşlarınızı Çağırın" makes sense now: the launcher said this player may open their world (H2), the game is in
      * a singleplayer world without vanilla's own LAN sharing. Shown only then; while the launcher is away it shows
      * dimmed ({@link #launcherAway}).
      */
@@ -169,7 +169,7 @@ public final class HostController implements HostGate.Listener {
     }
 
     /**
-     * An invite from elsewhere in the overlay (the friend menu's "Birlikte oyna") while the player is in a singleplayer
+     * An invite from elsewhere in the overlay (the friend menu's "Birlikte Oynayın") while the player is in a singleplayer
      * world. The owner, 24 Oct: the world switches online by itself, as the launcher's own invite does. With no session
      * the world opens for this friend ({@code host-request}: the guests play the world's game mode, without commands;
      * the world page changes those) and the launcher sends the invite once it is open; with one open the friend gets an
@@ -202,7 +202,7 @@ public final class HostController implements HostGate.Listener {
         return invite(mode, false, List.of(friendId)) ? WorldInvite.OPENING : WorldInvite.LAUNCHER_AWAY;
     }
 
-    /** A {@code host-request} waits for the launcher's answer (the page and the card show "Dünyan açılıyor"). */
+    /** A {@code host-request} waits for the launcher's answer (the page and the card show "Dünyanız Açılıyor"). */
     public boolean requesting() {
         return requestedAt != 0 && !hosting();
     }
@@ -223,7 +223,7 @@ public final class HostController implements HostGate.Listener {
     }
 
     /**
-     * "Davet et": with no session the world opens for these friends ({@code host-request}; the launcher checks and
+     * "Davet Edin": with no session the world opens for these friends ({@code host-request}; the launcher checks and
      * answers with {@code host-publish}), with one open they get invites ({@code host-invite}).
      *
      * @return false when the launcher could not be told
@@ -257,12 +257,12 @@ public final class HostController implements HostGate.Listener {
         return true;
     }
 
-    /** "Paylaşımı kapat": the guests are sent off now; the launcher closes the paths. */
+    /** "Paylaşımı Kapatın": the guests are sent off now; the launcher closes the paths. */
     public void stopSharing() {
         end("player", true);
     }
 
-    /** "Dünyadan çıkar": sent off now and never let back in this session; the launcher drops the invite. */
+    /** "Dünyadan Çıkarın": sent off now and never let back in this session; the launcher drops the invite. */
     public void removeGuest(String guestId) {
         HostSession s = session;
         if (s == null || guestId == null || guestId.isEmpty()) {

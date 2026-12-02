@@ -72,7 +72,7 @@ public enum Frames {
         .chamfer().fixed(16)),
     BUTTON_GHOST_HOVER(FrameSpec.rounded(3, Theme.withAlpha(0xFFFFFF, 0.07f), 0).chamfer().fixed(16)),
     /**
-     * A destructive action ("Paylaşımı kapat", "Dünyadan çıkar"; HOST1): the secondary button's obsidian under a
+     * A destructive action ("Paylaşımı Kapatın", "Dünyadan Çıkarın"; HOST1): the secondary button's obsidian under a
      * flare hairline. Flare only for what ends something (docs/design.md §2).
      */
     BUTTON_DANGER(FrameSpec.rounded(3, Theme.withAlpha(Theme.OBSIDIAN_800, 0.88f), Theme.withAlpha(Theme.FLARE_400, 0.5f))
@@ -86,7 +86,7 @@ public enum Frames {
         .withGradient(Theme.mix(Theme.GOLD_300, Theme.GOLD_400, 0.45f), Theme.GOLD_600).chamfer().fixed(10)),
     FOCUS_16(FrameSpec.rounded(3, 0, 0).withRing(Theme.GOLD_300, 1.5f).chamfer().fixed(16)),
     /**
-     * Conversation chips, quick replies, "Katıl", "Yeni mesajlar" and the small text actions: actions, so chamfered
+     * Conversation chips, quick replies, "Katılın", "Yeni mesajlar" and the small text actions: actions, so chamfered
      * like every chip and button (the two-shape rule; CHAT2-O2's second look found them rounded).
      */
     CHIP(FrameSpec.rounded(3, Theme.withAlpha(0xFFFFFF, 0.055f), Theme.withAlpha(0xFFFFFF, 0.08f)).chamfer().fixed(14)),

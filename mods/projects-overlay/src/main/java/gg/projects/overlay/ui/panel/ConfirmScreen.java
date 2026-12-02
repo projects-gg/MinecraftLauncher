@@ -16,9 +16,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 /**
- * One question over the panel (HOST1): a title, one or two short lines, maybe a quiet note, "Vazgeç" and the action.
- * The panel stays where it was behind; Esc and "Vazgeç" go back to it. An action that ends something (sending a
- * friend off, closing the world to friends) is in the danger style and the keyboard starts on "Vazgeç".
+ * One question over the panel (HOST1): a title, one or two short lines, maybe a quiet note, "Vazgeçin" and the action.
+ * The panel stays where it was behind; Esc and "Vazgeçin" go back to it. An action that ends something (sending a
+ * friend off, closing the world to friends) is in the danger style and the keyboard starts on "Vazgeçin".
  */
 public final class ConfirmScreen extends Screen {
     /** What is asked: {@code icon} beside the title, {@code note} quieter under the body, both optional. */

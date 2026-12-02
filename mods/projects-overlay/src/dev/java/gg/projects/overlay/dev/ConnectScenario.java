@@ -40,7 +40,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Development-only check of the launcher's "Bağlan" in the game, and the smoke run for each Minecraft
+ * Development-only check of the launcher's "Bağlanın" in the game, and the smoke run for each Minecraft
  * version, enabled with {@code -Dprojects.overlay.dev.script=connect} and a local test server in
  * {@code -Dprojects.overlay.dev.server=host:port}. In a fresh singleplayer world: one toast, F7 opens and
  * closes the panel; then a gold block is placed (the last change), the pause menu opens (the player went to
@@ -217,7 +217,7 @@ public final class ConnectScenario implements ClientModInitializer {
                     sawConnectScreen = true;
                     results.addProperty("connectScreenAfterSeconds", round(secs()));
                     shot(mc, "connect-connecting");
-                    // A second "Bağlan" while connecting: the answer must be busy.
+                    // A second "Bağlanın" while connecting: the answer must be busy.
                     devConnect(overlay, server.host(), server.port());
                 }
                 if (screen instanceof LevelLoadingScreen && !sawLoadingScreen) {

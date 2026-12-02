@@ -31,9 +31,9 @@ import net.minecraft.util.FormattedCharSequence;
 /**
  * Crew chat's "Sesli" (OVL-SOC; the owner: "ekip sohbetindeki odaları falan görebilsek"; the launcher's crew page
  * {@code crew-voice.tsx}): the crew's voice rooms as one row of pills under the conversation chips, in the launcher's
- * order and names, each with its headset (the launcher's "Katıl" carries one: a voice room, a press joins it), the faces
+ * order and names, each with its headset (the launcher's "Katılın" carries one: a voice room, a press joins it), the faces
  * of who is in it (three, then "+2") and, in the player's own room, the jade ring of whoever speaks (in 100 ms, out
- * 300 ms; opacity only). With nobody in any room the crew's "Genel" stands alone. A press on a room joins it ("Katıl");
+ * 300 ms; opacity only). With nobody in any room the crew's "Genel" stands alone. A press on a room joins it ("Katılın");
  * the player's own room sits on the quiet plate with a jade headset (never gold: a chosen chip is never gold) and its
  * press opens the room page; "+ Yeni oda" ends the row while the crew may open one more. Renaming, closing and moving
  * rooms stay in the launcher. A room the crew gave its own people limit says how full it is after the faces ("3/5",
@@ -60,7 +60,7 @@ public final class CrewVoiceStrip extends PanelWidget {
 
     /** What a pill does. */
     public interface Actions {
-        /** "Katıl" on a room of {@code crew}. */
+        /** "Katılın" on a room of {@code crew}. */
         void join(String crew, String room);
 
         /** The player's own room: its page. */
@@ -149,7 +149,7 @@ public final class CrewVoiceStrip extends PanelWidget {
             int width = PAD + SIGN + SIGN_GAP + labelWidth
                 + (ids.isEmpty() ? 0 : 5 + ids.size() * (FACE + FACE_GAP) - FACE_GAP)
                 + (more == null ? 0 : 3 + moreWidth) + (count == null ? 0 : 5 + countWidth) + PAD;
-            // "Genel: Ayşe, Cem, Ece. Katılmak için Enter'a bas." ("Bu odadasın" for the player's own, "Oda dolu."
+            // "Genel: Ayşe, Cem, Ece. Katılmak için Enter'a basın." ("Bu odadasınız" for the player's own, "Oda dolu."
             // for a full one; "3 kişi, en çok 5" with its own limit).
             String who = names.isEmpty() ? Texts.str("voice.crew.nobody") : VoiceState.names(names, words);
             if (count != null) {

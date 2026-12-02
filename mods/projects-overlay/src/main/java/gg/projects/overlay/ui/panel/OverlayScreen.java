@@ -55,7 +55,7 @@ import net.minecraft.util.FormattedCharSequence;
  * friends pages, and its room page behind the strip.
  *
  * <p>Chat extras (CHAT2): the message field's button opens the picker, "Emoji" and "Çıkartmalar" (OVL-SOC: the
- * launcher's one button and two tabs; it opens on the tab last used, "Emoji" first); "Yanıtla" puts a
+ * launcher's one button and two tabs; it opens on the tab last used, "Emoji" first); "Yanıtlayın" puts a
  * strip over the field ("Yanıtlanıyor: Ayşe", Esc or ✕ takes it away); "Ayşe yazıyor…" floats at the bottom of
  * the conversation while someone writes (and the player's own writing is told, at most every 4 s); a reaction
  * that did not go says why in the same place for a moment. Esc closes what is open over the panel first.
@@ -126,7 +126,7 @@ public final class OverlayScreen extends Screen {
     /** Crew chat's "Sesli": the crew's voice rooms under the conversation chips (OVL-SOC). */
     private final CrewVoiceStrip crewVoice;
     private int crewVoiceSpeaking = -1;
-    /** OVL-SOC2: crew chat's own line ("Ekibi çağır", the next plan, "Plan yap"). */
+    /** OVL-SOC2: crew chat's own line ("Ekibi Çağırın", the next plan, "Plan Yapın"). */
     private final CrewBar crewBar;
     /** The screen the panel came from (the pause menu), or null: closing goes back to it. */
     private final Screen parent;
@@ -169,7 +169,7 @@ public final class OverlayScreen extends Screen {
     private final BadgeBubble identityBubble = new BadgeBubble();
     /** OVL-SOC 2: the status switcher on the player's dot and name in the header. */
     private final StatusButton statusButton = new StatusButton(this::openStatusMenu);
-    /** OVL-SOC 2: "Arkadaşlarında ara" over the friend list (from eight friends, as the launcher's). */
+    /** OVL-SOC 2: "Arkadaşlarınızda arayın" over the friend list (from eight friends, as the launcher's). */
     private final ComposerField friendFilter = new ComposerField(Texts.tr("friends.search"));
     private int filterY = -1;
     private int identityRevision = -1;
@@ -255,8 +255,8 @@ public final class OverlayScreen extends Screen {
     }
 
     /**
-     * The panel opened on {@code start} (null: where it was last), from {@code parent} (the pause menu's "Arkadaşlarını
-     * çağır"; null from the game): closing then goes back there, and the game stays paused as it was.
+     * The panel opened on {@code start} (null: where it was last), from {@code parent} (the pause menu's "Arkadaşlarınızı
+     * Çağırın"; null from the game): closing then goes back there, and the game stays paused as it was.
      */
     public OverlayScreen(OverlayClient overlay, Page start, Screen parent) {
         super(Texts.tr("panel.title"));
@@ -492,7 +492,7 @@ public final class OverlayScreen extends Screen {
             Texts.language().managed() ? overlay.languages() : null,
             // CHAT-EMOJI: the launcher's emoji picker switch, once the launcher has spoken of it.
             overlay.emojis().heard() ? overlay.emojiSwitch() : null,
-            // VOICE-O: "Konuşanları göster", once the launcher has spoken of voice chat.
+            // VOICE-O: "Konuşanları Gösterin", once the launcher has spoken of voice chat.
             overlay.voice().heard(),
             // OVL-SOC2: the card kinds, the launcher's notification switches and the blocked people, as it says them.
             SettingsList.People.of(overlay::state, overlay::setNotify, overlay::unblock));
@@ -570,7 +570,7 @@ public final class OverlayScreen extends Screen {
         setPage(next);
     }
 
-    /** "Katıl" on a friend, as the list's button does. */
+    /** "Katılın" on a friend, as the list's button does. */
     public void join(String friendId) {
         joinFriend(friendId);
     }
@@ -636,7 +636,7 @@ public final class OverlayScreen extends Screen {
     }
 
     /**
-     * "Katıl" on a friend's world invite (H15): asked once, then the launcher prepares the matching install and moves
+     * "Katılın" on a friend's world invite (H15): asked once, then the launcher prepares the matching install and moves
      * the game there ({@code connect} with the world's label) or restarts it.
      */
     void joinWorld(String friendId) {
@@ -813,7 +813,7 @@ public final class OverlayScreen extends Screen {
 
     /**
      * A friend's chip: their menu, at the pointer or under the chip (OVL-UX2; the launcher's conversation list). "Mesaj
-     * gönder" is left out on the conversation on screen, as the launcher's chat header leaves it out.
+     * Gönderin" is left out on the conversation on screen, as the launcher's chat header leaves it out.
      */
     private void openChipMenu(String conv, PersonMenu.Anchor anchor, boolean keys) {
         String friendId = state.friendOfDirect(conv);
@@ -845,7 +845,7 @@ public final class OverlayScreen extends Screen {
 
     /**
      * Someone's menu (the launcher's person menu, FIX2-D): a friend's whole menu, or a crewmate's from crew chat
-     * ({@code conv}: the conversation it opened from, whose "Mesaj gönder" means nothing there; {@code crew}: the
+     * ({@code conv}: the conversation it opened from, whose "Mesaj Gönderin" means nothing there; {@code crew}: the
      * player's rights in the crew chat it opened from, OVL-UX3). False when nothing could be offered.
      */
     private boolean openPersonMenu(String id, String name, OverlayState.Badge badge, PersonMenu.Anchor anchor,
@@ -905,8 +905,8 @@ public final class OverlayScreen extends Screen {
     }
 
     /**
-     * VOICE-O: voice chat about {@code id} for their menu: in the player's room (volume, "Benim için sustur", the role's
-     * rows), and for a friend what voice chat offers ("Ara", "Odaya davet et"); null when it has nothing about them.
+     * VOICE-O: voice chat about {@code id} for their menu: in the player's room (volume, "Kendiniz için Susturun", the role's
+     * rows), and for a friend what voice chat offers ("Arayın", "Odaya Davet Edin"); null when it has nothing about them.
      */
     private FriendMenu.Voice voiceFor(String id) {
         VoiceState v = overlay.voice();
@@ -977,7 +977,7 @@ public final class OverlayScreen extends Screen {
         OverlayState.HostView session = state.host();
         WorldInvites.Offer world = WorldInvites.offer(host.invitesToWorld(), session, host.requesting(),
             host.lastInvite(), f.id(), f.online());
-        // "Mesaj gönder" opens their conversation: nothing to do where it is on screen already.
+        // "Mesaj Gönderin" opens their conversation: nothing to do where it is on screen already.
         boolean message = state.has("chat") && state.dm(f.id()) != null
             && !(conv != null && page == Page.CHATS && conv.equals(conversation));
         List<FriendMenu.Team> places = new ArrayList<>();
@@ -991,8 +991,8 @@ public final class OverlayScreen extends Screen {
     }
 
     /**
-     * A crewmate who is not a friend, from crew chat (OVL-UX2): "Katıl" while they play on Projects (the launcher's
-     * crewmate presence), "Discord'dan mesaj at", a friend request, a block, a report.
+     * A crewmate who is not a friend, from crew chat (OVL-UX2): "Katılın" while they play on Projects (the launcher's
+     * crewmate presence), "Discord'dan Mesaj Atın", a friend request, a block, a report.
      */
     private FriendMenu.Input crewmateInput(String id, FriendMenu.Crew crew) {
         FriendMenu.AddFriend add = !state.crewmatesAsk() ? FriendMenu.AddFriend.HIDDEN
@@ -1224,8 +1224,8 @@ public final class OverlayScreen extends Screen {
     }
 
     /**
-     * "Dünyana çağır" in a singleplayer world: an invite to it, which opens it to friends first when it is not open yet
-     * (world sharing, HOST1; the world page's card says "Dünyan açılıyor"); elsewhere "Birlikte oyna", the launcher's
+     * "Dünyanıza Çağırın" in a singleplayer world: an invite to it, which opens it to friends first when it is not open yet
+     * (world sharing, HOST1; the world page's card says "Dünyanız Açılıyor"); elsewhere "Birlikte Oynayın", the launcher's
      * play-together invite. A world that can't open says why, and nothing goes out.
      */
     private void inviteFriend(String friendId) {
@@ -1241,7 +1241,7 @@ public final class OverlayScreen extends Screen {
         }
     }
 
-    /** "Dünyadan çıkar", answered: the guest is sent off now (world sharing; never let back in this session). */
+    /** "Dünyadan Çıkarın", answered: the guest is sent off now (world sharing; never let back in this session). */
     private void removeFromWorld(String friendId) {
         OverlayState.HostGuest guest = WorldInvites.guest(state.host(), friendId);
         if (guest == null) {
@@ -1264,8 +1264,8 @@ public final class OverlayScreen extends Screen {
     }
 
     /**
-     * SQOL-O: "Rapor Et" on someone else's message in the voice room's chat: the report dialog with a message's reasons
-     * (the launcher's), no "Ayrıca Engelle" (a room's report blocks nobody).
+     * SQOL-O: "Rapor Edin" on someone else's message in the voice room's chat: the report dialog with a message's reasons
+     * (the launcher's), no "Ayrıca Engelleyin" (a room's report blocks nobody).
      */
     private void openMessageReport(OverlayState.ChatLine line) {
         String conv = conversation;
@@ -1311,7 +1311,7 @@ public final class OverlayScreen extends Screen {
             return;
         }
         OverlayState.Badge badge = state.badge(state.meBadge());
-        // The bubble of the player's own tag leaves out "Sen de bu ekiptesin": it is theirs.
+        // The bubble of the player's own tag leaves out "Siz de bu ekiptesiniz": it is theirs.
         TagChip chip = TagChip.of(badge == null ? null : new OverlayState.Badge(badge.crew(), badge.tag(), badge.color(),
             badge.frame(), badge.emblem(), badge.name(), badge.motto(), badge.since(), badge.members(), false),
             TagChip.ROW);
@@ -1385,8 +1385,8 @@ public final class OverlayScreen extends Screen {
     }
 
     /**
-     * OVL-SOC 2: a friend request's two answers ("Kabul et" first) at {@code anchor}. OVL-SOC2: a crew invite's and a
-     * join request's too, with their own line on top; a request the player sent has "İsteği geri çek" alone.
+     * OVL-SOC 2: a friend request's two answers ("Kabul Edin" first) at {@code anchor}. OVL-SOC2: a crew invite's and a
+     * join request's too, with their own line on top; a request the player sent has "İsteği Geri Çekin" alone.
      */
     private void openRequestMenu(String id, String name, PersonMenu.Anchor anchor, boolean keys) {
         if (requestName(id) == null) {
@@ -1450,8 +1450,8 @@ public final class OverlayScreen extends Screen {
     }
 
     /**
-     * OVL-SOC2: the chip ({@code accept}) or the × of an answer row: "Katıl" / "Reddet" on a crew invite, "Kabul et" /
-     * "Reddet" on a join request, "İsteği geri çek" on a request the player sent.
+     * OVL-SOC2: the chip ({@code accept}) or the × of an answer row: "Katılın" / "Reddedin" on a crew invite, "Kabul Edin" /
+     * "Reddedin" on a join request, "İsteği Geri Çekin" on a request the player sent.
      */
     private void answerRow(String key, boolean accept) {
         if (key.startsWith("invite:")) {
@@ -1504,13 +1504,13 @@ public final class OverlayScreen extends Screen {
         return null;
     }
 
-    /** OVL-SOC2: "Arkadaş ekle" ({@code crew} false) or "Ekibe katıl": the code's dialog over the panel. */
+    /** OVL-SOC2: "Arkadaş Ekleyin" ({@code crew} false) or "Ekibe Katılın": the code's dialog over the panel. */
     private void openAdd(boolean crew) {
         closeMenu();
         Compat.setScreen(minecraft, new AddScreen(this, overlay, crew));
     }
 
-    /** OVL-SOC2: the scenario driver presses the friend list's "Arkadaş ekle" ({@code crew} false) or "Ekibe katıl". */
+    /** OVL-SOC2: the scenario driver presses the friend list's "Arkadaş Ekleyin" ({@code crew} false) or "Ekibe Katılın". */
     public void openAddForDriver(boolean crew) {
         openAdd(crew);
     }
@@ -1643,7 +1643,7 @@ public final class OverlayScreen extends Screen {
         return pressed;
     }
 
-    /** Answers the open menu's question as a click would (the scenario driver): the action, or "Vazgeç". */
+    /** Answers the open menu's question as a click would (the scenario driver): the action, or "Vazgeçin". */
     public void answerMenu(boolean yes) {
         menu.answer(yes, now());
         syncMenu();
@@ -1711,7 +1711,7 @@ public final class OverlayScreen extends Screen {
         return menu.isOpen();
     }
 
-    /** OVL-SOC 2 (the scenario driver): types into "Arkadaşlarında ara" as the keys would; false while it is hidden. */
+    /** OVL-SOC 2 (the scenario driver): types into "Arkadaşlarınızda arayın" as the keys would; false while it is hidden. */
     public boolean filterFriends(String text) {
         if (!friendFilter.visible) {
             return false;
@@ -1721,7 +1721,7 @@ public final class OverlayScreen extends Screen {
         return true;
     }
 
-    /** OVL-SOC 2 (the scenario driver): "Göster" on the first fold of ignored lines; false without one. */
+    /** OVL-SOC 2 (the scenario driver): "Gösterin" on the first fold of ignored lines; false without one. */
     public boolean unfoldIgnored() {
         return messages.visible && messages.unfoldFirst();
     }
@@ -1973,10 +1973,10 @@ public final class OverlayScreen extends Screen {
 
     /**
      * CHAT-CALM: the field's hint: "Ekibine yaz (yavaş mod: 30 sn)" in a crew with a slow mode, and after a message
-     * "Göndermek için 12 saniye bekle" (writing goes on; only sending waits).
+     * "Göndermek için 12 saniye bekleyin" (writing goes on; only sending waits).
      */
     private Component composerHint() {
-        // SQOL-O: "Odaya yaz" in the voice room's chat.
+        // SQOL-O: "Odaya yazın" in the voice room's chat.
         Component plain = Texts.tr(isCrew(conversation) ? "chat.hint.crew"
             : Protocol.roomConversation(conversation) ? "room.hint" : "chat.hint");
         OverlayState.Conversation open = state.conversation(conversation);
@@ -2087,8 +2087,8 @@ public final class OverlayScreen extends Screen {
     // ---- Editing and deleting the player's own messages, any reaction (CHAT3) ---------------------------
 
     /**
-     * "Düzenle" on the player's own message: the field takes its words and the strip over it says "Mesajı
-     * düzenliyorsun"; Enter or the send button saves, ✕ or Esc leaves the edit. A reply waits meanwhile (it and the
+     * "Düzenleyin" on the player's own message: the field takes its words and the strip over it says "Mesajı
+     * düzenliyorsunuz"; Enter or the send button saves, ✕ or Esc leaves the edit. A reply waits meanwhile (it and the
      * draft come back when the edit ends).
      */
     private void startEdit(OverlayState.ChatLine line) {
@@ -2111,7 +2111,7 @@ public final class OverlayScreen extends Screen {
         editTitle = Texts.visual(Texts.fit(Fonts.small(), Texts.str("chat.editing"), room));
         layout();
         focusAfterPress(field);
-        // The strip is drawn only: the narrator says it (the field then reads its words, the send button "Kaydet").
+        // The strip is drawn only: the narrator says it (the field then reads its words, the send button "Kaydedin").
         minecraft.getNarrator().saySystemQueued(Texts.tr("chat.editing"));
     }
 
@@ -2157,7 +2157,7 @@ public final class OverlayScreen extends Screen {
         }
     }
 
-    /** "Sil" on the player's own message: asked first, the keys on "Vazgeç"; then it goes for everyone. */
+    /** "Silin" on the player's own message: asked first, the keys on "Vazgeçin"; then it goes for everyone. */
     private void askDelete(OverlayState.ChatLine line) {
         String conv = conversation;
         if (Protocol.roomConversation(conv)) {
@@ -2370,7 +2370,7 @@ public final class OverlayScreen extends Screen {
     }
 
     /**
-     * "Katıl" on a crewmate who is not a friend (Q15): only Projects (the launcher never names another server of a
+     * "Katılın" on a crewmate who is not a friend (Q15): only Projects (the launcher never names another server of a
      * crewmate). The game connects after its own question; the launcher has nothing to answer for a crewmate, so no
      * {@code join} goes.
      */
@@ -2483,7 +2483,7 @@ public final class OverlayScreen extends Screen {
             return;
         }
         if (!settingsPage) {
-            // World sharing's card: the open world, "Arkadaşlarını çağır" in a singleplayer world, a friend's invite.
+            // World sharing's card: the open world, "Arkadaşlarınızı Çağırın" in a singleplayer world, a friend's invite.
             y = host.layoutCard(x0, y, cw);
             host.seen();
         }
@@ -2501,7 +2501,7 @@ public final class OverlayScreen extends Screen {
             y += Segmented.HEIGHT + 8;
         }
         if (page == Page.FRIENDS || !chat) {
-            // OVL-SOC 2: "Arkadaşlarında ara" from eight friends (the launcher's list); fewer, nobody is filtered.
+            // OVL-SOC 2: "Arkadaşlarınızda arayın" from eight friends (the launcher's list); fewer, nobody is filtered.
             if (state.signedIn() && state.friends().size() >= SEARCH_FROM) {
                 friendFilter.visible = true;
                 filterY = y;
@@ -2530,7 +2530,7 @@ public final class OverlayScreen extends Screen {
             crewVoiceSpeaking = overlay.voice().speakingRevision();
             y += CrewVoiceStrip.HEIGHT + 6;
         }
-        // OVL-SOC2: crew chat's own line: "Ekibi çağır" and the crew's next plan (or "Plan yap").
+        // OVL-SOC2: crew chat's own line: "Ekibi Çağırın" and the crew's next plan (or "Plan Yapın").
         String barCrew = isCrew(conversation) && state.online() && (state.crews2() || state.plansOn())
             ? state.crewOf(conversation) : null;
         if (barCrew != null) {
@@ -2586,7 +2586,7 @@ public final class OverlayScreen extends Screen {
             int above = composerY;
             replyY = -1;
             if (editing != null) {
-                // CHAT3: "Mesajı düzenliyorsun" over the field in the reply strip's place; its ✕ leaves the edit.
+                // CHAT3: "Mesajı düzenliyorsunuz" over the field in the reply strip's place; its ✕ leaves the edit.
                 replyY = composerY - 4 - EDIT_H;
                 replyClose.visible = true;
                 replyClose.setMessage(Texts.tr("join.cancel"));
@@ -2678,7 +2678,7 @@ public final class OverlayScreen extends Screen {
         if (menuFor != null && !keep) {
             // A friend's menu belongs to the friend list (and to a friend still on it); a room's to its page (and to
             // someone still in the room); neither outlives the voice chat rows it was planned with (VOICE-O: a
-            // moderator's "Herkes için sustur" is no row once someone else did it).
+            // moderator's "Herkes için Susturun" is no row once someone else did it).
             closeMenu();
         }
     }
@@ -3251,7 +3251,7 @@ public final class OverlayScreen extends Screen {
             render(g, gear, mouseX, mouseY);
         }
         // No "● Bağlı" here (CHAT2-O2 follow-up: a status dot is the banned pattern, and connected is the normal
-        // state): when the launcher is away the notice under the header says so, with "Yeniden dene".
+        // state): when the launcher is away the notice under the header says so, with "Yeniden Deneyin".
         Draw.hairline(g, panelX + P, panelX + panelW - P, HEADER_H, Theme.withAlpha(0xFFFFFF, 0.07f));
     }
 
@@ -3293,7 +3293,7 @@ public final class OverlayScreen extends Screen {
         render(g, callJoin, mouseX, mouseY);
     }
 
-    /** OVL-SOC 2: "Arkadaşlarında ara": the composer's field box, the search sign before the words. */
+    /** OVL-SOC 2: "Arkadaşlarınızda arayın": the composer's field box, the search sign before the words. */
     private void drawFilter(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         int x0 = panelX + P;
         int cw = panelW - 2 * P;
@@ -3355,7 +3355,7 @@ public final class OverlayScreen extends Screen {
         }
     }
 
-    /** "Yanıtlanıyor: Ayşe" and the quoted line over the field, with ✕; "Mesajı düzenliyorsun" in an edit (CHAT3). */
+    /** "Yanıtlanıyor: Ayşe" and the quoted line over the field, with ✕; "Mesajı düzenliyorsunuz" in an edit (CHAT3). */
     private void drawReplyStrip(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         int x0 = panelX + P;
         int cw = panelW - 2 * P;

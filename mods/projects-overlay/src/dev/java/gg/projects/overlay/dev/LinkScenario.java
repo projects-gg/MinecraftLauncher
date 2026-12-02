@@ -43,7 +43,7 @@ import org.slf4j.LoggerFactory;
  * own server plays ProBotLinker on {@code projects:link} (the dev mixin lets the overlay take it for Projects): it
  * asks, hears {@code pending} and the launcher's permit ({@code intent} with {@code ui}), sends the question as
  * ProBot answered it, and hears the player's answer. The real mod, the real game's networking and the mock
- * launcher's bridge run end to end. Rounds: "Evet, eşle" with the keys after an early Enter and an early press that
+ * launcher's bridge run end to end. Rounds: "Eşleyin" with the keys after an early Enter and an early press that
  * must not count; Escape (nothing goes); long names; English with "No". Results and screenshots go to
  * {@code -Dprojects.overlay.dev.out}.
  */
@@ -299,7 +299,7 @@ public final class LinkScenario implements ClientModInitializer {
             }
             case 5 -> {
                 if (on >= 0.30) {
-                    // A key straight on "Evet, eşle" before the question is armed: not an answer either.
+                    // A key straight on "Eşleyin" before the question is armed: not an answer either.
                     GuiEventListener yes = question == null || question.children().size() < 2 ? null
                         : question.children().get(1);
                     if (yes != null) {

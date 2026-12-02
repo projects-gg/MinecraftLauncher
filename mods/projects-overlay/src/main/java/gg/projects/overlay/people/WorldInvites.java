@@ -4,7 +4,7 @@ import gg.projects.overlay.state.OverlayState;
 import java.util.List;
 
 /**
- * What the friend menu's "Birlikte oyna" may do in the player's singleplayer world (HOST1; the owner, 24 Oct: an invite
+ * What the friend menu's "Birlikte Oynayın" may do in the player's singleplayer world (HOST1; the owner, 24 Oct: an invite
  * from the overlay there opens the world to friends and invites in one step, as the launcher's own invite does), read
  * from world sharing's state: {@code HostController} (in a world, opening) and the launcher's mirror of the session. On
  * a server the row is the launcher's play-together invite. Pure, so it is tested on its own.

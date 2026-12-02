@@ -48,7 +48,7 @@ public final class OverlayState {
      * A friend. {@code badge} (TEAM6): the crew whose tag they wear, as the launcher named it (its card is in
      * {@link #badge(String)}), or null. {@code seen} (OVL-UX2, Q2): when an offline friend was last seen, as roughly as
      * the launcher's list says it ({@code today}, {@code yesterday}, {@code week}, {@code long}), or null. OVL-UX2
-     * (Q3-Q5): {@code fav}, one of the player's favourites (the list's star); {@code alert}, "Çevrimiçi olunca bildir"
+     * (Q3-Q5): {@code fav}, one of the player's favourites (the list's star); {@code alert}, "Çevrimiçi Olunca Bildirim"
      * is on for them; {@code group}, their category's id (null: "Arkadaşlar"); {@code crews}, where they stand in the
      * crews the player may invite to ({@code member} or {@code invited}, by crew id). {@code marks} (BADGES-UI): the
      * keys of their profile badges as the launcher sent them ({@link #marks(List)} names those the catalogue knows).
@@ -165,7 +165,7 @@ public final class OverlayState {
 
     /**
      * OVL-UX3 (U1): the player's rights in one crew, for the crew rows of its crewmates' menus in its chat: the
-     * player leads it ("Liderliği devret", "Ekipten çıkar" for anyone), names moderators there ({@code roles}; as many
+     * player leads it ("Liderliği Devredin", "Ekipten Çıkarın" for anyone), names moderators there ({@code roles}; as many
      * as the leader likes, CREW-MODS), and the crewmates the rows may be about.
      */
     public record CrewRights(String crew, String conv, boolean lead, boolean roles, Map<String, MateRights> mates) {
@@ -386,7 +386,7 @@ public final class OverlayState {
     }
 
     /**
-     * What "Bul" found for a code: {@code kind} {@code friend}, {@code crew} or {@code none} ({@code reason}); a person's
+     * What "Bulun" found for a code: {@code kind} {@code friend}, {@code crew} or {@code none} ({@code reason}); a person's
      * or crew's id and name, how the player stands to it ({@code relation}); a crew's size and tag, whether it approves
      * newcomers and whether the player's request to it waits.
      */
@@ -446,9 +446,9 @@ public final class OverlayState {
     /** Direct conversations the panel opened before they had a message, and whose they are. */
     private final LinkedHashMap<String, Conversation> drafts = new LinkedHashMap<>();
     private final Map<String, String> draftFriends = new HashMap<>();
-    /** When "Birlikte oyna" last went to each friend (this computer's clock). */
+    /** When "Birlikte Oynayın" last went to each friend (this computer's clock). */
     private final Map<String, Long> invitedAt = new HashMap<>();
-    /** Friends reported with "Ayrıca engelle": their row goes, and the note says why. */
+    /** Friends reported with "Ayrıca Engelleyin": their row goes, and the note says why. */
     private final Set<String> reportBlocks = new HashSet<>();
     /** The names of friends an action is on its way for (an unfriended one leaves the list before the answer). */
     private final Map<String, String> actionNames = new HashMap<>();
@@ -463,9 +463,9 @@ public final class OverlayState {
     private boolean crewmatesAsk;
     private final Set<String> asked = new HashSet<>();
     private final Set<String> asking = new HashSet<>();
-    /** Q15: crewmates who are not friends, playing on Projects now ("Katıl"). */
+    /** Q15: crewmates who are not friends, playing on Projects now ("Katılın"). */
     private final Set<String> matesHere = new HashSet<>();
-    /** Q15: crewmates who are not friends, whose Discord profile is known ("Discord'dan mesaj at"). */
+    /** Q15: crewmates who are not friends, whose Discord profile is known ("Discord'dan Mesaj Atın"). */
     private final Set<String> matesDiscord = new HashSet<>();
     /** OVL-NEXT: crewmates who are not friends and are online, with their presence dot (crew chat's names). */
     private final Map<String, Presence> matesPresence = new HashMap<>();
@@ -486,7 +486,7 @@ public final class OverlayState {
     private String myCode = "";
     private List<Invite> invites = List.of();
     private List<Ask> asks = List.of();
-    /** Where "Ekibi çağır" stands ({@code ok}, {@code needs-server}, {@code server-hidden}); null while calls are off. */
+    /** Where "Ekibi Çağırın" stands ({@code ok}, {@code needs-server}, {@code server-hidden}); null while calls are off. */
     private String callPlace;
     private List<String> callers = List.of();
     private List<Plan> plans = List.of();
@@ -494,7 +494,7 @@ public final class OverlayState {
     private boolean planNotes;
     /** CREW-PLUS: the player's own plan templates, in their order (at most five). */
     private List<PlanTemplate> planTemplates = List.of();
-    /** The newest answer to "Bul", or null. */
+    /** The newest answer to "Bulun", or null. */
     private Found found;
     private int foundRevision;
     /** The launcher's notification switches, or null before it said them. */
@@ -647,12 +647,12 @@ public final class OverlayState {
         return asks;
     }
 
-    /** Where "Ekibi çağır" stands ({@code ok}, {@code needs-server}, {@code server-hidden}), or null while calls are off. */
+    /** Where "Ekibi Çağırın" stands ({@code ok}, {@code needs-server}, {@code server-hidden}), or null while calls are off. */
     public String callPlace() {
         return callPlace;
     }
 
-    /** The player may call this crew ("Ekibi çağır"). */
+    /** The player may call this crew ("Ekibi Çağırın"). */
     public boolean mayCall(String crew) {
         return callPlace != null && callers.contains(crew);
     }
@@ -697,17 +697,17 @@ public final class OverlayState {
         return planTemplates;
     }
 
-    /** The newest answer to "Bul", or null. */
+    /** The newest answer to "Bulun", or null. */
     public Found found() {
         return found;
     }
 
-    /** Counts answers to "Bul" (the add screen lays out again). */
+    /** Counts answers to "Bulun" (the add screen lays out again). */
     public int foundRevision() {
         return foundRevision;
     }
 
-    /** "Bul" asked again: the old answer no longer shows. */
+    /** "Bulun" asked again: the old answer no longer shows. */
     public void clearFound() {
         found = null;
         foundRevision++;
@@ -769,7 +769,7 @@ public final class OverlayState {
         return answering.contains(requestId);
     }
 
-    /** "Kabul et" or "Reddet" went for {@code requestId} (its answer or the next lists settle it). */
+    /** "Kabul Edin" or "Reddedin" went for {@code requestId} (its answer or the next lists settle it). */
     public void answered(String requestId) {
         answering.add(requestId);
         revision++;
@@ -1091,7 +1091,7 @@ public final class OverlayState {
 
     // ---- The friend menu (OVL-UX) -----------------------------------------------------------------------
 
-    /** "Birlikte oyna" to one friend waits this long after one went (the service's own five minutes). */
+    /** "Birlikte Oynayın" to one friend waits this long after one went (the service's own five minutes). */
     public static final long INVITE_WAIT_MS = 5L * 60_000L;
 
     /** The crew whose tag the player wears while tags are on (its card: {@link #badge(String)}), or null. */
@@ -1117,7 +1117,7 @@ public final class OverlayState {
         return draftFriends.get(conversation);
     }
 
-    /** Whether {@code friendId}'s Discord profile is known ("Discord'dan mesaj at"). */
+    /** Whether {@code friendId}'s Discord profile is known ("Discord'dan Mesaj Atın"). */
     public boolean discord(String friendId) {
         return friendId != null && discords.contains(friendId);
     }
@@ -1140,7 +1140,7 @@ public final class OverlayState {
         return id;
     }
 
-    /** Whether "Birlikte oyna" to {@code friendId} waits for its five minutes. */
+    /** Whether "Birlikte Oynayın" to {@code friendId} waits for its five minutes. */
     public boolean inviteWaiting(String friendId, long now) {
         Long at = friendId == null ? null : invitedAt.get(friendId);
         return at != null && now - at < INVITE_WAIT_MS;
@@ -1209,17 +1209,17 @@ public final class OverlayState {
         return id != null && asking.contains(id);
     }
 
-    /** OVL-UX2 (Q15): crewmate {@code id} (not a friend) plays on Projects now: their menu's "Katıl". */
+    /** OVL-UX2 (Q15): crewmate {@code id} (not a friend) plays on Projects now: their menu's "Katılın". */
     public boolean mateOnProjects(String id) {
         return id != null && has("people2") && matesHere.contains(id);
     }
 
-    /** OVL-UX2 (Q15): crewmate {@code id}'s (not a friend) Discord profile is known: "Discord'dan mesaj at". */
+    /** OVL-UX2 (Q15): crewmate {@code id}'s (not a friend) Discord profile is known: "Discord'dan Mesaj Atın". */
     public boolean mateDiscord(String id) {
         return id != null && has("people2") && matesDiscord.contains(id);
     }
 
-    /** A report about {@code friendId} went, {@code alsoBlock}: with "Ayrıca engelle" ticked. */
+    /** A report about {@code friendId} went, {@code alsoBlock}: with "Ayrıca Engelleyin" ticked. */
     public void reportSent(String friendId, boolean alsoBlock) {
         if (alsoBlock) {
             reportBlocks.add(friendId);
@@ -1284,7 +1284,7 @@ public final class OverlayState {
         }
     }
 
-    /** VOICE-O: a friend's voice chat ({@code ready}, {@code in}), or null: no "Ara" for them. */
+    /** VOICE-O: a friend's voice chat ({@code ready}, {@code in}), or null: no "Arayın" for them. */
     public String voicePresence(String friendId) {
         return friendId == null || !friends.containsKey(friendId) ? null : voices.get(friendId);
     }
@@ -1357,7 +1357,7 @@ public final class OverlayState {
             case "unfriend" -> ok ? "removed" : "failed";
             case "block" -> ok ? "blocked" : "failed";
             case "report" -> {
-                // With "Ayrıca engelle" their row goes too: the note says both.
+                // With "Ayrıca Engelleyin" their row goes too: the note says both.
                 boolean blocked = reportBlocks.remove(friend);
                 yield ok ? (blocked ? "reported_blocked" : "reported") : "report_failed";
             }
@@ -1443,7 +1443,7 @@ public final class OverlayState {
             }
         }
         if (words != null) {
-            // "N dakika sonra yeniden çağırabilirsin" is a wait, not a failure: the calm note, never flare.
+            // "N dakika sonra yeniden çağırabilirsiniz" is a wait, not a failure: the calm note, never flare.
             boolean error = !ok && !words.equals("call_wait");
             personNote = new PersonNote(words, name, null, error, now, detail);
         }
@@ -1552,7 +1552,7 @@ public final class OverlayState {
         return List.copyOf(out);
     }
 
-    /** OVL-SOC2: what "Bul" found ({@code found}). */
+    /** OVL-SOC2: what "Bulun" found ({@code found}). */
     private void putFound(JsonObject frame) {
         String kind = Protocol.str(frame, "kind", "none");
         if (!kind.equals("friend") && !kind.equals("crew")) {
@@ -1798,7 +1798,7 @@ public final class OverlayState {
                 putLists(frame);
                 putManagement(frame);
             }
-            // OVL-SOC2: what "Bul" found, how a press went, the launcher's notification switches.
+            // OVL-SOC2: what "Bulun" found, how a press went, the launcher's notification switches.
             case "found" -> putFound(frame);
             case "done" -> onDone(Protocol.str(frame, "act", ""), Protocol.str(frame, "id", ""),
                 Protocol.bool(frame, "ok", false), Protocol.str(frame, "reason", null),

@@ -23,14 +23,14 @@ import net.minecraft.util.FormattedCharSequence;
 /**
  * World sharing in the panel (HOST1, host1.md §4.8): the world page and the card the other pages carry.
  *
- * <p>The page: picking friends ("Arkadaşlarını çağır": the online friends, the game mode, the commands switch, "IP
- * adresin arkadaşlarına görünmez.", "Projects'te buluşun" and "Davet et"), opening ("Dünyan açılıyor"), a failure
- * that says so with "Tekrar dene", and the open world ("Dünyan açık": the friends in it, what they may do, "Paylaşımı
- * kapat" and "Davet et" for more). A change between them is the panel's page change (220 ms on the drawer curve,
+ * <p>The page: picking friends ("Arkadaşlarınızı Çağırın": the online friends, the game mode, the commands switch, "IP
+ * adresiniz arkadaşlarınıza görünmez.", "Projects'te buluşun" and "Davet Edin"), opening ("Dünyanız Açılıyor"), a failure
+ * that says so with "Tekrar Deneyin", and the open world ("Dünyanız Açık": the friends in it, what they may do, "Paylaşımı
+ * Kapatın" and "Davet Edin" for more). A change between them is the panel's page change (220 ms on the drawer curve,
  * opacity only under reduced motion); rows inside change in place.
  *
- * <p>The card, on the chats and friends pages: "Dünyan açık" with who is in it and "Yönet" while the world is open; the
- * pause menu's "Arkadaşlarını çağır" while the player is in a singleplayer world; a friend's world invite with "Katıl".
+ * <p>The card, on the chats and friends pages: "Dünyanız Açık" with who is in it and "Yönetin" while the world is open; the
+ * pause menu's "Arkadaşlarınızı Çağırın" while the player is in a singleplayer world; a friend's world invite with "Katılın".
  */
 final class HostPanel {
     /** What the page shows. */
@@ -144,7 +144,7 @@ final class HostPanel {
         return Texts.str(mode == Mode.OPEN ? "host.open" : "host.invite_friends");
     }
 
-    /** Back from "Davet et" for more goes to the open world, not out of the page. */
+    /** Back from "Davet Edin" for more goes to the open world, not out of the page. */
     boolean back() {
         if (mode == Mode.MORE) {
             setMode(Mode.OPEN);
@@ -165,7 +165,7 @@ final class HostPanel {
         Mode next = resolve();
         if (next != mode) {
             if (next == Mode.FAILED && list.picked().isEmpty()) {
-                // A failed opening keeps its friends ticked (asked from the friend menu too): "Tekrar dene" works.
+                // A failed opening keeps its friends ticked (asked from the friend menu too): "Tekrar Deneyin" works.
                 list.restorePicks(host().lastInvite());
             }
             mode = next;
@@ -331,7 +331,7 @@ final class HostPanel {
                 primary.visible = !(mode == Mode.FAILED && "limit".equals(failure));
                 primary.setStyle(ActionButton.Style.PRIMARY);
                 primary.setIcon(null);
-                // "Tekrar dene" only with friends to try again for; with none it is "Davet et" waiting for a pick.
+                // "Tekrar Deneyin" only with friends to try again for; with none it is "Davet Edin" waiting for a pick.
                 boolean retry = mode == Mode.FAILED && !list.picked().isEmpty();
                 primary.setLabel(Texts.tr(retry ? "host.retry" : busy ? "host.opening" : "host.invite"));
                 primary.active = online && !busy && !list.picked().isEmpty() && host().canInvite();
@@ -495,7 +495,7 @@ final class HostPanel {
             int mw = cardManage.preferredWidth();
             int textW = width - 8 - PixelSprites.SIZE - 7 - mw - 8 - 4;
             cardTitle = Texts.visual(Texts.fit(strong, Texts.str(open ? "host.open" : "host.opening"), textW));
-            // Who is in it ("Dünyanda: Ayşe"); while it opens the title stands alone.
+            // Who is in it ("Dünyanızda: Ayşe"); while it opens the title stands alone.
             cardSub = open ? Texts.visual(Texts.fit(small, inWorldLine(view), textW)) : null;
             cardManage.visible = true;
             PanelWidget.place(cardManage, x + width - 6 - mw, y + (CARD_H - ActionButton.HEIGHT) / 2, mw,
@@ -541,7 +541,7 @@ final class HostPanel {
         return cardNoticeY >= 0 ? y + 4 : y;
     }
 
-    /** "Dünyanda: Mert, Ayşe" for the friends in the world now, or "Henüz kimse yok.". */
+    /** "Dünyanızda: Mert, Ayşe" for the friends in the world now, or "Henüz kimse yok.". */
     private static String inWorldLine(OverlayState.HostView view) {
         String names = guestNames(view);
         return names.isEmpty() ? Texts.str("host.none") : Texts.str("host.card.in", names);

@@ -17,8 +17,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * OVL-UX3: a sender's crew rows in crew chat (menus.ts, personMenu's crew group: "Moderatör yap" or "Moderatörlükten
- * al", "Liderliği devret", "Ekipten çıkar") between the friend list's group and the relationship, and the name
+ * OVL-UX3: a sender's crew rows in crew chat (menus.ts, personMenu's crew group: "Moderatör Yapın" or "Moderatörlükten
+ * Alın", "Liderliği Devredin", "Ekipten Çıkarın") between the friend list's group and the relationship, and the name
  * "Yeni kategori…" keeps.
  */
 class FriendMenu3Test {

@@ -5,10 +5,10 @@ import gg.projects.overlay.bridge.Protocol;
 import java.util.function.Consumer;
 
 /**
- * Going to a server from inside the game. The launcher's "Bağlan" (a crew call, an invite, a plan) sends
+ * Going to a server from inside the game. The launcher's "Bağlanın" (a crew call, an invite, a plan) sends
  * {@code connect}: the player already confirmed there, so nothing asks again. A short toast says where; a
  * moment later the current world is left the way the pause menu's "Save and Quit to Title" leaves it (a
- * singleplayer world is saved), and the game's own connect screen takes over. The overlay's own "Katıl"
+ * singleplayer world is saved), and the game's own connect screen takes over. The overlay's own "Katılın"
  * goes the same way after its question.
  *
  * <p>The launcher waits five seconds for the answer and otherwise restarts the game the old way (L19), so
@@ -45,7 +45,7 @@ public final class Connector {
         /** The game is still on its way: a connect, loading, saving or disconnecting screen. */
         boolean travelling();
 
-        /** "Zaten ... sunucusundasın." */
+        /** "Zaten ... sunucusundasınız." */
         void showAlready(ServerTarget target);
     }
 
@@ -100,7 +100,7 @@ public final class Connector {
     }
 
     /**
-     * The overlay's own "Bağlan", after its question: goes at once.
+     * The overlay's own "Bağlanın", after its question: goes at once.
      *
      * @return false when the game is busy (a world loading or saving, another connect) or the address is unusable
      */

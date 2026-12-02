@@ -35,7 +35,7 @@ import net.minecraft.util.FormattedCharSequence;
  * keyboard's focus, fading in over 110 ms; the narration still says "Projects katmanı (F7)".
  *
  * <p>It never covers another button: its place is chosen at the menu's first frame, once every mod has added its own (Mod
- * Menu, voice chat and replay mods put theirs in the menu's column or a top corner; world sharing's "Arkadaşlarını çağır"
+ * Menu, voice chat and replay mods put theirs in the menu's column or a top corner; world sharing's "Arkadaşlarınızı Çağırın"
  * stands in the top right one), going up the right edge and then to the left corner if the bottom right is taken, and it
  * stays away when no corner is free. Hover lights its face, a press
  * settles the sprite half a pixel; nothing moves otherwise.
@@ -43,7 +43,7 @@ import net.minecraft.util.FormattedCharSequence;
 public final class PausePanelButton extends PanelWidget {
     public static final int SIZE = 20;
     private static final int SPRITE = 16;
-    /** World sharing's "Arkadaşlarını çağır" keeps the same distance from its corner (top right). */
+    /** World sharing's "Arkadaşlarınızı Çağırın" keeps the same distance from its corner (top right). */
     private static final int MARGIN = 8;
     /** Rows up the corner it tries before the other corner. */
     private static final int TRIES = 3;

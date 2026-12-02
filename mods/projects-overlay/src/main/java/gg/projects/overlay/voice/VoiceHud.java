@@ -32,7 +32,7 @@ import net.minecraft.util.FormattedCharSequence;
  * they start, a second after they stop, then out; opacity only), and above them, while the player's microphone is off
  * or they are deafened, the small sign of it. Nothing at all out of a room, while nobody speaks and the microphone is
  * on, with F1, under the debug screen or with the panel open (it shows the same itself); the speakers alone go with
- * the overlay's "Konuşanları göster". Out of a room it costs one check a frame.
+ * the overlay's "Konuşanları Gösterin". Out of a room it costs one check a frame.
  */
 public final class VoiceHud implements HudElement {
     static final int MARGIN = 6;
