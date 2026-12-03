@@ -6,12 +6,12 @@ export const trHelp = {
   /** The Settings section, the palette item and the crash dialog's button. */
   title: "Sorun Yardımcısı",
   /** A launch error's action: opens the troubleshooter. */
-  find: "Sorunu Bul",
+  find: "Sorunu Bulun",
   verdict: {
     checking: "Denetleniyor",
     checkingLine: "Birkaç saniye sürer.",
     fine: "Her şey yolunda",
-    fineLine: "Oyun yine de açılmıyorsa özeti destek kanalına gönder.",
+    fineLine: "Oyun yine de açılmıyorsa özeti destek kanalına gönderin.",
     /** After a failed launch, when the checks found nothing else. */
     nothingElse: "Başka bir sorun bulunamadı",
     problems: "{{count}} sorun bulundu",
@@ -19,7 +19,7 @@ export const trHelp = {
     /** Screen readers, when a run ends ("Denetim bitti. 2 sorun bulundu."). */
     done: "Denetim bitti.",
   },
-  recheck: "Tekrar Denetle",
+  recheck: "Tekrar Denetleyin",
   /** The launch that failed before the troubleshooter opened; its own message is the line. */
   lastLaunch: "Son açılış",
   groups: {
@@ -54,12 +54,12 @@ export const trHelp = {
     skipped: "Denetlenemedi",
   },
   reasons: {
-    internetOk: "Bağlısın.",
+    internetOk: "Bağlısınız.",
     internetSlow: "Bağlantı yavaş.",
     internetOffline: "İnternet bağlantısı yok.",
-    internetLocal: "Ağa bağlısın ama internete çıkılamıyor.",
-    internetSignIn: "Bu ağ önce giriş yapmanı istiyor.",
-    internetNoDns: "Adresler bulunamıyor. Modemi yeniden başlatmayı dene.",
+    internetLocal: "Ağa bağlısınız ama internete çıkılamıyor.",
+    internetSignIn: "Bu ağ önce giriş yapmanızı istiyor.",
+    internetNoDns: "Adresler bulunamıyor. Modemi yeniden başlatmayı deneyin.",
     internetInsecure: "Güvenli bağlantı kurulamıyor.",
     /** A wrong clock is why secure connections fail. */
     internetInsecureClock: "Saat yanlış olduğu için güvenli bağlantı kurulamıyor.",
@@ -84,18 +84,18 @@ export const trHelp = {
     microsoftUnreachable: "Ulaşılamıyor. Microsoft ile giriş çalışmayabilir.",
     discordOk: "Ulaşılıyor.",
     discordUnreachable: "Ulaşılamıyor.",
-    clockAhead: "Bilgisayarının saati {{amount}} ileride.",
-    clockBehind: "Bilgisayarının saati {{amount}} geride.",
+    clockAhead: "Bilgisayarınızın saati {{amount}} ileride.",
+    clockBehind: "Bilgisayarınızın saati {{amount}} geride.",
     diskOk: "{{free}} boş.",
     diskLow: "{{free}} boş kaldı.",
     diskFull: "Neredeyse yer kalmadı: {{free}} boş.",
     diskUnknown: "Boş alan okunamadı.",
     javaReady: "Java {{major}} hazır.",
     javaDownloads: "İlk açılışta indirilecek.",
-    javaCustomOk: "Seçtiğin Java {{major}} uygun.",
+    javaCustomOk: "Seçtiğiniz Java {{major}} uygun.",
     javaX86: "32 bit Java, oyun az bellek alır.",
-    javaMissing: "Seçtiğin Java bulunamadı.",
-    javaBroken: "Seçtiğin Java çalışmıyor.",
+    javaMissing: "Seçtiğiniz Java bulunamadı.",
+    javaBroken: "Seçtiğiniz Java çalışmıyor.",
     javaTooOld: "Java {{major}} eski kalıyor, Java {{need}} gerekiyor.",
     javaTooNew: "Java {{major}} çok yeni, en çok Java {{need}} çalışır.",
     memoryTooHigh: "Oyuna bilgisayarın belleğinden fazlası ayrılmış.",
@@ -120,9 +120,9 @@ export const trHelp = {
   },
   /** Fixes without a name elsewhere (the others reuse theirs). */
   fixes: {
-    showMods: "Göster",
+    showMods: "Gösterin",
     crashDetails: "Ayrıntılar",
-    memoryAuto: "Otomatik Yap",
+    memoryAuto: "Otomatik Yapın",
     clockSettings: "Saat Ayarları",
     statusPage: "Durum Sayfası",
   },
@@ -132,13 +132,13 @@ export const trHelp = {
   memorySet: "Bellek Otomatik oldu.",
   footer: {
     stuck: "Çözülmedi mi?",
-    copy: "Destek için Özeti Kopyala",
-    copied: "Özet kopyalandı. Destek kanalına yapıştırabilirsin.",
-    discord: "Discord Destek Kanalına Git",
+    copy: "Destek için Özeti Kopyalayın",
+    copied: "Özet kopyalandı. Destek kanalına yapıştırabilirsiniz.",
+    discord: "Discord Destek Kanalına Gidin",
     /** This computer cannot reach Discord: the forum instead. */
-    forum: "Forumda Destek İste",
+    forum: "Forumda Destek İsteyin",
     /** The support link is a web page, not Discord. */
-    support: "Destek Sayfasına Git",
+    support: "Destek Sayfasına Gidin",
   },
   /** The copied summary (plain text; codes in brackets for support). */
   summary: {

@@ -5,9 +5,9 @@ export const trPlayTogether = {
   yes: "Evet",
   no: "Hayır",
   openTitle: "Minecraft açık",
-  openBody: "Oyunda Çok Oyunculu'dan {{server}} sunucusuna bağlan.",
-  copyAddress: "Adresi Kopyala",
+  openBody: "Oyunda Çok Oyunculu'dan {{server}} sunucusuna bağlanın.",
+  copyAddress: "Adresi Kopyalayın",
   addressCopied: "Adres kopyalandı",
   ok: "Tamam",
-  already: "Zaten bu sunucudasın",
+  already: "Zaten bu sunucudasınız",
 };

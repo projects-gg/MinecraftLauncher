@@ -6,14 +6,14 @@ export const trAfkAlerts = {
   stoppedMany: "{{count}} AFK hesabı durdu",
   // Several stopped for the same reason.
   sameReason: "{{reason}}: {{names}}",
-  show: "Göster",
+  show: "Gösterin",
   // The mandatory update screen while AFK accounts or the game are open (its caption over the
   // accounts is updates.afkComeBack). Stopping and installing also label the title bar pill.
   update: {
     more: "+{{count}}",
-    stopAndUpdate: "Durdur ve Güncelle",
+    stopAndUpdate: "Durdurun ve Güncelleyin",
     stopping: "AFK hesapları durduruluyor",
     installing: "Güncelleme kuruluyor",
-    quitGame: "Güncellemek için Oyundan Çık",
+    quitGame: "Güncellemek için Oyundan Çıkın",
   },
 };

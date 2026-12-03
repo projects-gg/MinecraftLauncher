@@ -5,7 +5,7 @@ import { trSetup } from "./tr-setup";
 /**
  * The settings-as-questions texts (SETUP-UX-L) keep the rules of the wired locales (parity.test.ts,
  * voice.test.ts): the same keys and placeholders, no Turkish letters in English, a singular where an
- * English count ends in a plural noun, "sen" in Turkish, and none of what the taste gate bans in a
+ * English count ends in a plural noun, "siz" in Turkish (the owner, 30 Nov 2026), and none of what the taste gate bans in a
  * player's text (exclamation marks, semicolons, middle dots, dashes, arrows, hype).
  */
 function flatten(value: unknown, prefix = "", out = new Map<string, string>()) {
@@ -59,11 +59,13 @@ describe("Setup texts", () => {
     expect(missing).toEqual([]);
   });
 
-  it("speak to the player informally", () => {
-    const formal = [...turkish].filter(([, text]) =>
-      /lütfen|deneyin|[ae]bilirsiniz|siniz\b/.test(text.toLocaleLowerCase("tr")),
+  it("speak to the player politely, as siz, and never say lütfen", () => {
+    const informal = [...turkish].filter(([, text]) =>
+      /lütfen|(?<!\p{L})(?:dene|sen|sana|seni|senin)(?!\p{L})|[ae]bilirsin(?!\p{L})/u.test(
+        text.toLocaleLowerCase("tr"),
+      ),
     );
-    expect(formal).toEqual([]);
+    expect(informal).toEqual([]);
   });
 
   it("use none of the banned marks or words", () => {

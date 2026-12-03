@@ -4,32 +4,32 @@
 // number the player picks.
 export const trPackEdit = {
   /** Quiet link on a recommended mod's row (shown while `features.packEdit` is on). */
-  change: "Sürümü Değiştir",
-  changeFor: "{{name}} sürümünü değiştir",
+  change: "Sürümü Değiştirin",
+  changeFor: "{{name}} sürümünü değiştirin",
   /** Note under a row: the player picked the version. */
-  chosen: "{{version}} sürümünü kullanıyorsun.",
+  chosen: "{{version}} sürümünü kullanıyorsunuz.",
   /** Note under a row: the launcher moved it up for the player's mods. */
   needed: "{{names}} için {{version}} sürümüne geçildi.",
   /** Note under a row whose mod the player's own jar replaces. */
-  standIn: "Mod klasörüne eklediğin kopya kullanılıyor.",
+  standIn: "Mod klasörüne eklediğiniz kopya kullanılıyor.",
   /** Button beside the note: back to the pack's version. */
-  back: "Paketin Sürümüne Dön",
+  back: "Paketin Sürümüne Dönün",
   backDone: "{{name}} paketin sürümüne döndü.",
   dialog: {
     title: "{{name}} Sürümleri",
     /** The one sentence: what happens to the choice later (not obvious). */
-    description: "Paket daha yeni bir sürüme geçene kadar seçtiğin sürüm kullanılır.",
+    description: "Paket daha yeni bir sürüme geçene kadar seçtiğiniz sürüm kullanılır.",
     inPack: "Paketteki",
     inUse: "Kullanılan",
     beta: "Beta",
-    use: "Bu Sürümü Kullan",
-    useBack: "Paketin Sürümüne Dön",
-    cancel: "Vazgeç",
+    use: "Bu Sürümü Kullanın",
+    useBack: "Paketin Sürümüne Dönün",
+    cancel: "Vazgeçin",
     installing: "Kuruluyor",
     done: "{{name}} {{version}} kuruldu.",
     empty: "Bu Minecraft sürümü için başka sürüm yok.",
-    failed: "Sürümler yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.",
-    retry: "Tekrar Dene",
+    failed: "Sürümler yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.",
+    retry: "Tekrar Deneyin",
     published: "{{when}} yayımlandı",
   },
   /** Launch toasts: what the launcher fixed before the game started. */
@@ -39,9 +39,9 @@ export const trPackEdit = {
     upgradedWhy: "{{names}} için gerekiyordu.",
     turnedOff: "{{name}} iki kez yüklüydü, fazla kopyası kapatıldı.",
     turnedOffMany: "{{count}} mod iki kez yüklüydü, fazla kopyaları kapatıldı.",
-    undo: "Geri Al",
-    undone: "Kopya geri açıldı. Bir dahaki açılışta sana sorulacak.",
-    undoLater: "Kopya, oyunu bir dahaki açışında geri açılır ve sana sorulur.",
+    undo: "Geri Alın",
+    undone: "Kopya geri açıldı. Bir dahaki açılışta size sorulacak.",
+    undoLater: "Kopya, oyunu bir dahaki açışınızda geri açılır ve size sorulur.",
     details: "Ayrıntılar",
   },
 };

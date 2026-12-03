@@ -154,12 +154,12 @@ describe("stopNotice", () => {
     });
     expect(stopNotice([client("Kasa", "offline")], t)).toEqual({
       title: "Kasa bağlanamadı",
-      body: "AFK istemcisi indirilemedi. İnternet bağlantını kontrol et.",
+      body: "AFK istemcisi indirilemedi. İnternet bağlantınızı kontrol edin.",
     });
     // A connect-all whose client is not out yet: one notice for the run.
     expect(stopNotice([client("A", "notPublished"), client("B", "notPublished")], t)).toEqual({
       title: "2 AFK hesabı bağlanamadı",
-      body: "AFK istemcisi henüz hazır değil. Biraz sonra tekrar dene.",
+      body: "AFK istemcisi henüz hazır değil. Biraz sonra tekrar deneyin.",
     });
   });
 });

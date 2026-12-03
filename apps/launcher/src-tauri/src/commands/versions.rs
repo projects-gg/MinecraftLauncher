@@ -56,7 +56,7 @@ pub(crate) fn refuse_while_running(state: &AppState, instance_id: &str) -> CmdRe
         return Err(CmdError::new(
             "OYUN-ACIK-MOD",
             pick(
-                "Oyun açıkken modlar ve sürüm değiştirilemez. Önce oyunu kapat.",
+                "Oyun açıkken modlar ve sürüm değiştirilemez. Önce oyunu kapatın.",
                 "You can't change mods or the version while the game is open. Close the game first.",
             ),
             "the game of this instance is running",
@@ -69,7 +69,7 @@ fn switch_error(error: pl_content::Error) -> CmdError {
     CmdError::new(
         "SURUM-DEGISIMI",
         pick(
-            "Sürüm değiştirilemedi. Mod klasörünü açık tutan bir program (dosya gezgini ya da antivirüs gibi) olabilir. Onu kapatıp tekrar dene.",
+            "Sürüm değiştirilemedi. Mod klasörünü açık tutan bir program (dosya gezgini ya da antivirüs gibi) olabilir. Onu kapatıp tekrar deneyin.",
             "Couldn't switch the version. A program may have the mods folder open (like your file manager or antivirus). Close it and try again.",
         ),
         error.to_string(),
@@ -255,7 +255,7 @@ async fn switch_target(
         return Err(CmdError::new(
             "OZEL-SURUM",
             pick(
-                "Özel sürümlü bir kurulumun sürümü değiştirilemez. Başka sürüm için yeni bir kurulum oluştur.",
+                "Özel sürümlü bir kurulumun sürümü değiştirilemez. Başka sürüm için yeni bir kurulum oluşturun.",
                 "An instance with a custom version can't switch versions. Create a new instance for another version.",
             ),
             "custom version instance",
@@ -266,7 +266,7 @@ async fn switch_target(
             CmdError::new(
                 "ICERIK-YOK",
                 pick(
-                    "Sürümler yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.",
+                    "Sürümler yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.",
                     "Couldn't load the versions. Check your internet connection and try again.",
                 ),
                 "no content snapshot",
@@ -1037,7 +1037,7 @@ pub async fn instance_restore_trashed_set(
         CmdError::new(
             "SET-GERI",
             pick(
-                "Eski set geri getirilemedi. Tekrar dene.",
+                "Eski set geri getirilemedi. Tekrar deneyin.",
                 "Couldn't bring the old set back. Try again.",
             ),
             e.to_string(),
@@ -1050,7 +1050,7 @@ pub async fn instance_restore_trashed_set(
             CmdError::new(
                 "SET-GERI",
                 pick(
-                    "Eski set geri getirilemedi. Tekrar dene.",
+                    "Eski set geri getirilemedi. Tekrar deneyin.",
                     "Couldn't bring the old set back. Try again.",
                 ),
                 e.to_string(),

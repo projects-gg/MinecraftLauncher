@@ -632,7 +632,7 @@ pub async fn java_runtime_remove(
         return Err(CmdError::new(
             "JAVA-OYUN",
             pick(
-                "Oyun açıkken Java kaldırılamaz. Önce oyunu kapat.",
+                "Oyun açıkken Java kaldırılamaz. Önce oyunu kapatın.",
                 "You can't remove Java while the game is open. Close the game first.",
             ),
             "a game runs or is being prepared",
@@ -642,7 +642,7 @@ pub async fn java_runtime_remove(
         return Err(CmdError::new(
             "JAVA-VERI",
             pick(
-                "Veri klasöründe başka bir işlem sürüyor. Bitince tekrar dene.",
+                "Veri klasöründe başka bir işlem sürüyor. Bitince tekrar deneyin.",
                 "Something else is working in the data folder. Try again when it's done.",
             ),
             "a data job runs",
@@ -658,7 +658,7 @@ pub async fn java_runtime_remove(
         return Err(CmdError::new(
             "JAVA-ISLEM",
             pick(
-                "Bu Java güncelleniyor. Bitince tekrar dene.",
+                "Bu Java güncelleniyor. Bitince tekrar deneyin.",
                 "This Java is updating. Try again when it's done.",
             ),
             "an update of this runtime runs",
@@ -795,7 +795,7 @@ pub async fn java_open_folder(
             CmdError::new(
                 "KLASOR-ACILMADI",
                 pick(
-                    "Klasör açılamadı. Dosya gezgininden elle açabilirsin.",
+                    "Klasör açılamadı. Dosya gezgininden elle açabilirsiniz.",
                     "Couldn't open the folder. You can open it yourself in your file manager.",
                 ),
                 error.to_string(),

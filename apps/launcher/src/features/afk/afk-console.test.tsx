@@ -102,7 +102,7 @@ describe("the desktop console's looks", () => {
     expect(sent).not.toHaveBeenCalled();
     expect(screen.getByText("/etkinlik")).toBeTruthy();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Çalıştır" }));
+      fireEvent.click(screen.getByRole("button", { name: "Çalıştırın" }));
     });
     expect(sent).toHaveBeenCalledWith("afk-test", "/etkinlik");
   });

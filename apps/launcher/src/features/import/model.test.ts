@@ -715,13 +715,15 @@ describe("import words", () => {
     }
   });
 
-  it("speak to the player informally and never show technical words", () => {
+  it("speak to the player politely, as siz, and never show technical words", () => {
     const strings = keys(trImport).map((k) =>
       k.split(".").reduce<unknown>((o, part) => (o as Record<string, unknown>)[part], trImport),
     );
     for (const text of strings) {
       expect(typeof text).toBe("string");
-      expect(String(text).toLocaleLowerCase("tr")).not.toMatch(/lütfen|deneyin|\.minecraft|json/);
+      expect(String(text).toLocaleLowerCase("tr")).not.toMatch(
+        /lütfen|(?<!\p{L})dene(?!\p{L})|[ae]bilirsin(?!\p{L})|\.minecraft|json/u,
+      );
     }
   });
 });

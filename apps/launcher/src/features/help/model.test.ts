@@ -174,7 +174,7 @@ describe("reasonOf", () => {
   const say = (r: Row) => reasonOf(t, r, "tr", now);
 
   it("words the connection", () => {
-    expect(say(row("internet", "ok", "internetOk"))).toBe("Bağlısın.");
+    expect(say(row("internet", "ok", "internetOk"))).toBe("Bağlısınız.");
     expect(say(row("internet", "problem", "internetInsecure"))).toBe(
       "Güvenli bağlantı kurulamıyor.",
     );
@@ -201,13 +201,13 @@ describe("reasonOf", () => {
 
   it("says how far the clock is off", () => {
     expect(say(row("clock", "problem", "clockWrong", { facts: { minutes: 12 } }))).toBe(
-      "Bilgisayarının saati 12 dakika ileride.",
+      "Bilgisayarınızın saati 12 dakika ileride.",
     );
     expect(say(row("clock", "problem", "clockWrong", { facts: { minutes: -180 } }))).toBe(
-      "Bilgisayarının saati 3 saat geride.",
+      "Bilgisayarınızın saati 3 saat geride.",
     );
     expect(say(row("clock", "problem", "clockWrong", { facts: { minutes: -3 * 24 * 60 } }))).toBe(
-      "Bilgisayarının saati 3 gün geride.",
+      "Bilgisayarınızın saati 3 gün geride.",
     );
     expect(clockAmount(tEn, 1)).toBe("1 minute");
     expect(clockAmount(tEn, 5)).toBe("5 minutes");
@@ -264,11 +264,11 @@ describe("reasonOf", () => {
 
 describe("fixLabel", () => {
   it("keeps the names the fixes have elsewhere", () => {
-    expect(fixLabel(t, "makeSpace")).toBe("Yer Aç");
-    expect(fixLabel(t, "installJava")).toBe("Kur ve Oyna");
-    expect(fixLabel(t, "instanceSettings")).toBe("Kurulum Ayarlarını Aç");
-    expect(fixLabel(t, "repair")).toBe("Onar");
-    expect(fixLabel(t, "showMods")).toBe("Göster");
+    expect(fixLabel(t, "makeSpace")).toBe("Yer Açın");
+    expect(fixLabel(t, "installJava")).toBe("Kurun ve Oynayın");
+    expect(fixLabel(t, "instanceSettings")).toBe("Kurulum Ayarlarını Açın");
+    expect(fixLabel(t, "repair")).toBe("Onarın");
+    expect(fixLabel(t, "showMods")).toBe("Gösterin");
     expect(fixLabel(t, "clockSettings")).toBe("Saat Ayarları");
   });
 });
@@ -335,7 +335,7 @@ describe("summaryText", () => {
       "Sorun: Disk Alanı. Neredeyse yer kalmadı: 820 MB boş. [DISK-FULL]",
       "Sorun: Son Çökme. Dün: Sodium oyunu çökertmiş olabilir. [CRASH-RECENT]",
       "Uyarı: Projects Sunucusu. Ping yüksek: 340 ms. [SERVER-SLOW]",
-      "Tamam: İnternet. Bağlısın. [INTERNET-OK]",
+      "Tamam: İnternet. Bağlısınız. [INTERNET-OK]",
     ]);
   });
 

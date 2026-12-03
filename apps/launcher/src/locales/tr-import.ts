@@ -3,10 +3,10 @@
 // are; "Projects" is the Projects instance.
 export const trImport = {
   step: {
-    title: "Başka bir launcher'dan geldiğini gördük",
-    body: "Alıştığın ayarları, sunucuları ve kurulumları buraya aktarabilirsin. Oradaki dosyaların olduğu gibi kalır.",
-    import: "Aktar",
-    skip: "Aktarmadan Devam Et",
+    title: "Başka bir launcher'dan geldiğinizi gördük",
+    body: "Alıştığınız ayarları, sunucuları ve kurulumları buraya aktarabilirsiniz. Oradaki dosyalarınız olduğu gibi kalır.",
+    import: "Aktarın",
+    skip: "Aktarmadan Devam Edin",
   },
   /**
    * Group headings: where the rows under them go, as a sentence (LANDING-L: "Oynandıkları sürümün
@@ -52,23 +52,23 @@ export const trImport = {
     worlds: "{{count}} dünya",
     noOptifine: "OptiFine olmadan",
     /** An earlier import made it into an instance that still exists. */
-    imported: "Kütüphanende",
+    imported: "Kütüphanenizde",
     loader: "{{name}} desteklenmiyor",
     unknownLoader: "Bu mod yükleyici desteklenmiyor",
     unknownVersion: "Sürümü okunamadı",
   },
   space: {
     /** A verb after the size: "3,7 GB, diskte" put a sentence comma beside the decimal one. */
-    total: "Seçtiklerin {{size}} tutuyor, diskte {{free}} boş",
-    totalNoFree: "Seçtiklerin {{size}} tutuyor",
-    nothing: "Aktarılacak bir şey seçmedin",
-    short: "Diskte yeterli yer yok. Bazı seçimleri kaldır.",
+    total: "Seçtikleriniz {{size}} tutuyor, diskte {{free}} boş",
+    totalNoFree: "Seçtikleriniz {{size}} tutuyor",
+    nothing: "Aktarılacak bir şey seçmediniz",
+    short: "Diskte yeterli yer yok. Bazı seçimleri kaldırın.",
   },
   progress: {
     title: "Aktarılıyor",
     preparing: "Hazırlanıyor",
     label: "Aktarım ilerlemesi",
-    cancel: "İptal Et",
+    cancel: "İptal Edin",
     stopping: "İptal Ediliyor",
   },
   done: {
@@ -86,12 +86,12 @@ export const trImport = {
    * dünyaların…"); `at` is the launcher it is in.
    */
   what: {
-    options: "{{at}} oyun ayarların",
-    servers: "{{at}} sunucuların",
-    worlds: "{{at}} dünyaların",
-    resourcePacks: "{{at}} kaynak paketlerin",
-    shaderPacks: "{{at}} shader paketlerin",
-    screenshots: "{{at}} ekran görüntülerin",
+    options: "{{at}} oyun ayarlarınız",
+    servers: "{{at}} sunucularınız",
+    worlds: "{{at}} dünyalarınız",
+    resourcePacks: "{{at}} kaynak paketleriniz",
+    shaderPacks: "{{at}} shader paketleriniz",
+    screenshots: "{{at}} ekran görüntüleriniz",
   },
   /**
    * Where a summary line's things came from ("TLauncher'dan 3 dünya geldi."). The suffixes
@@ -120,9 +120,9 @@ export const trImport = {
   },
   outcome: {
     /** "Projects kurulumu" everywhere, as the picker's heading says (IMPORT-POLISH). */
-    options: "Oyun ayarların {{from}} Projects kurulumuna geldi.",
+    options: "Oyun ayarlarınız {{from}} Projects kurulumuna geldi.",
     /** From one of the other launcher's instances ("Fabulously Optimized kurulumundan"). */
-    optionsFromInstance: "Oyun ayarların {{name}} kurulumundan Projects kurulumuna geldi.",
+    optionsFromInstance: "Oyun ayarlarınız {{name}} kurulumundan Projects kurulumuna geldi.",
     /** Projects already had exactly these settings: nothing changed. */
     optionsSame: "{{What}} zaten aynı.",
     servers: "{{from}} {{count}} sunucu eklendi.",
@@ -162,14 +162,14 @@ export const trImport = {
        * Worlds whose version and loader no instance here plays (their own was not picked): the
        * sentence says what brings them.
        */
-      needsInstance: "Kalan {{count}} tanesi, oynandığı kurulumu da aktarırsan gelir.",
+      needsInstance: "Kalan {{count}} tanesi, oynandığı kurulumu da aktarırsanız gelir.",
     },
     already: "{{What}} zaten burada.",
-    profile: "{{name}} kütüphanene eklendi.",
-    profileMods: "{{name}} kütüphanene eklendi, içinde {{count}} mod var.",
+    profile: "{{name}} kütüphanenize eklendi.",
+    profileMods: "{{name}} kütüphanenize eklendi, içinde {{count}} mod var.",
     profileLeftMods: "{{count}} mod bu sürüme uymadığı için gelmedi.",
     profileLeftFiles: "Bazı dosyaları gelmedi.",
-    profileAlready: "{{name}} zaten kütüphanende.",
+    profileAlready: "{{name}} zaten kütüphanenizde.",
     profileUnsupported: "{{name}} gelmedi, bu sürüm desteklenmiyor.",
     profileNoSpace: "{{name}} için diskte yer kalmadı.",
     profileFailed: "{{name}} aktarılamadı.",
@@ -177,33 +177,33 @@ export const trImport = {
     noTarget: "Projects kurulumu hazırlanamadığı için {{what}} gelmedi.",
     unreadable: "{{What}} okunamadı.",
     inUse: "{{What}} açık bir oyunda kullanıldığı için gelmedi.",
-    needsInstance: "{{What}}, oynandıkları kurulumları da aktarırsan gelir.",
+    needsInstance: "{{What}}, oynandıkları kurulumları da aktarırsanız gelir.",
     failed: "{{What}} aktarılamadı.",
     cancelled: "Kalanlar iptal edildi.",
   },
   settings: {
-    title: "Başka Launcher'dan Aktar",
-    help: "TLauncher, CurseForge, Modrinth, Prism ve resmî launcher'daki ayarların, dünyaların ve kurulumların buraya gelir.",
+    title: "Başka Launcher'dan Aktarın",
+    help: "TLauncher, CurseForge, Modrinth, Prism ve resmî launcher'daki ayarlarınız, dünyalarınız ve kurulumlarınız buraya gelir.",
     /** The dialog it opens says "Aktar" too (IMPORT-POLISH). */
-    action: "Aktar",
-    dialogBody: "Seçtiklerin buraya kopyalanır. Oradaki dosyaların olduğu gibi kalır.",
+    action: "Aktarın",
+    dialogBody: "Seçtikleriniz buraya kopyalanır. Oradaki dosyalarınız olduğu gibi kalır.",
     notFound: "Bu bilgisayarda başka bir launcher'ın verisi bulunamadı.",
-    later: "Vazgeç",
-    background: "Arka Planda Sürsün",
+    later: "Vazgeçin",
+    background: "Arka Planda Sürdürün",
   },
   /** The notification when a long import ends while the launcher is out of sight. */
   attention: {
     title: "Aktarım tamamlandı",
-    body: "Diğer launcher'dan getirdiklerin hazır.",
+    body: "Diğer launcher'dan getirdikleriniz hazır.",
   },
   /** The game settings' "Geri al" in a summary: every file back as it was before the import. */
   undo: {
-    action: "Geri Al",
-    done: "Oyun ayarların aktarımdan önceki hâline döndü.",
+    action: "Geri Alın",
+    done: "Oyun ayarlarınız aktarımdan önceki hâline döndü.",
     /** A newer import replaced it, or its copies are gone. */
-    gone: "Artık geri alamazsın.",
+    gone: "Artık geri alamazsınız.",
     /** The v1 launcher's step says what came with its own words. */
-    v1: "Oyun ayarların eski launcher'dan Projects kurulumuna geldi.",
+    v1: "Oyun ayarlarınız eski launcher'dan Projects kurulumuna geldi.",
   },
   /**
    * The v1 launcher's summary (`features/migrate`): what its game data brought, by kind
@@ -212,15 +212,15 @@ export const trImport = {
   v1: {
     files: "{{things}} Projects kurulumuna geldi.",
     /** A note says something stayed behind (or no kind is known): no kind is named. */
-    filesSome: "Oyun dosyaların Projects kurulumuna geldi.",
+    filesSome: "Oyun dosyalarınız Projects kurulumuna geldi.",
     things: {
-      worlds: "dünyaların",
-      screenshots: "ekran görüntülerin",
-      packs: "paketlerin",
+      worlds: "dünyalarınız",
+      screenshots: "ekran görüntüleriniz",
+      packs: "paketleriniz",
     },
     /** Its choices, as the picker's rows are written: a title and a quiet second line. */
     choices: {
-      premium: "Microsoft Hesabın",
+      premium: "Microsoft Hesabınız",
       nickname: "Oyuncu Adı",
       afk: "AFK Hesapları",
       afkMeta: "{{count}} hesap",

@@ -13,7 +13,7 @@ use crate::state::AppState;
 fn discover_off(error: SocialError) -> CmdError {
     CmdError::new(
         "SOSYAL-KESIF-KAPALI",
-        pick("Ekip bul şu an kapalı.", "Find a crew is off right now."),
+        pick("Ekip bulma şu an kapalı.", "Find a crew is off right now."),
         error.to_string(),
     )
 }

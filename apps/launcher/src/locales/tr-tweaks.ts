@@ -5,9 +5,9 @@
 // dialog elsewhere too (DIALOG-CARD).
 export const trTweaks = {
   /** A server window with a text box opens with its first box ready to type in. */
-  dialogFocus: "Sunucu Pencerelerinde İlk Yazı Kutusunu Seç",
+  dialogFocus: "Sunucu Pencerelerinde İlk Yazı Kutusu Seçilsin",
   /** A server window's password box shows dots, with an eye beside it to show what was typed. */
-  passwordEye: "Sunucu Pencerelerinde Şifreleri Gizle",
+  passwordEye: "Sunucu Pencerelerinde Şifreler Gizlensin",
   /** A tooltip that would run off the top of the screen (Minecraft 26.2+) stays on it. */
-  tooltipFit: "İpuçlarını Ekrana Sığdır",
+  tooltipFit: "İpuçları Ekrana Sığsın",
 };

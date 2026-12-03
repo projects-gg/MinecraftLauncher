@@ -69,7 +69,7 @@ const never: Suggest = () => new Promise(() => {});
 
 // "Oluştur" submits the box's form. happy-dom submits only on a click on the button itself, not on
 // the words inside it (a browser does both), so the click goes to the button by its name.
-const create = () => fireEvent.click(screen.getByRole("button", { name: "Oluştur" }));
+const create = () => fireEvent.click(screen.getByRole("button", { name: "Oluşturun" }));
 
 // The box fades. happy-dom leaves a cancelled animation's `finished` rejection unhandled (a browser
 // marks it handled, as the Web Animations spec says), so a fade cut short by the next step or the
@@ -100,7 +100,7 @@ afterEach(() => cleanup());
 describe("ProBot AI in a cloud rule's trigger", () => {
   it("is not offered while the service's model cannot answer", () => {
     render(<Rule available={false} suggest={never} />);
-    expect(screen.queryByText("ProBot AI ile Kalıp Kur")).toBeNull();
+    expect(screen.queryByText("ProBot AI ile Kalıp Kurun")).toBeNull();
     expect(screen.getByText("Kalıbı Kendim Yazacağım")).toBeTruthy();
   });
 
@@ -109,8 +109,8 @@ describe("ProBot AI in a cloud rule's trigger", () => {
     render(<Rule available suggest={suggest} />);
     // With ProBot AI, writing a pattern by hand waits in its box.
     expect(screen.queryByText("Kalıbı Kendim Yazacağım")).toBeNull();
-    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kur"));
-    const words = screen.getByLabelText("Hangi mesajlara yanıt versin? Kendi sözlerinle yaz.");
+    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kurun"));
+    const words = screen.getByLabelText("Hangi mesajlara yanıt versin? Kendi sözlerinizle yazın.");
     fireEvent.change(words, { target: { value: "  biri tp  ya da ışınla yazınca " } });
     create();
     expect(suggest).toHaveBeenCalledWith("biri tp ya da ışınla yazınca", false);
@@ -118,19 +118,19 @@ describe("ProBot AI in a cloud rule's trigger", () => {
     expect(screen.getByText("beni ışınla")).toBeTruthy();
     expect(screen.getByText("tpa geldim")).toBeTruthy();
 
-    fireEvent.click(screen.getByText("Tekrar Dene"));
+    fireEvent.click(screen.getByText("Tekrar Deneyin"));
     await waitFor(() =>
       expect(suggest).toHaveBeenLastCalledWith("biri tp ya da ışınla yazınca", true),
     );
 
-    fireEvent.click(await screen.findByText("Bu Kalıbı Kullan"));
+    fireEvent.click(await screen.findByText("Bu Kalıbı Kullanın"));
     expect(screen.getByTestId("rule").textContent).toBe(`regex:${MADE.match}`);
     // The field reads as the sentence, kept on this computer for this rule's pattern.
     expect(screen.getByText("Ne zaman yanıt verir?")).toBeTruthy();
     expect(screen.getAllByText(MADE.summary).length).toBeGreaterThan(0);
     expect(savedSentence("a_TEST1", "r1", MADE.match)).toBe(MADE.summary);
-    expect(screen.getByText("Kalıbı Değiştir")).toBeTruthy();
-    expect(screen.getByText("Düz Söze Dön")).toBeTruthy();
+    expect(screen.getByText("Kalıbı Değiştirin")).toBeTruthy();
+    expect(screen.getByText("Düz Söze Dönün")).toBeTruthy();
   });
 
   it("offers no new answer for a plain phrase, which needs no model", async () => {
@@ -143,14 +143,17 @@ describe("ProBot AI in a cloud rule's trigger", () => {
       source: "plain",
     };
     render(<Rule available suggest={async () => plain} />);
-    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kur"));
-    fireEvent.change(screen.getByLabelText("Hangi mesajlara yanıt versin? Kendi sözlerinle yaz."), {
-      target: { value: "selam" },
-    });
+    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kurun"));
+    fireEvent.change(
+      screen.getByLabelText("Hangi mesajlara yanıt versin? Kendi sözlerinizle yazın."),
+      {
+        target: { value: "selam" },
+      },
+    );
     create();
     expect(await screen.findByText(plain.summary)).toBeTruthy();
-    expect(screen.queryByText("Tekrar Dene")).toBeNull();
-    fireEvent.click(screen.getByText("Bu Kalıbı Kullan"));
+    expect(screen.queryByText("Tekrar Deneyin")).toBeNull();
+    fireEvent.click(screen.getByText("Bu Kalıbı Kullanın"));
     expect(screen.getByTestId("rule").textContent).toBe("plain:selam");
     expect(screen.getByText("Mesajda Geçen Söz")).toBeTruthy();
   });
@@ -158,7 +161,7 @@ describe("ProBot AI in a cloud rule's trigger", () => {
   it("shows a refusal in the command's own words", async () => {
     const unclear = new CommandError({
       code: "BULUT-KALIP",
-      message: "ProBot AI bundan bir kalıp çıkaramadı. Başka sözlerle anlatmayı dene.",
+      message: "ProBot AI bundan bir kalıp çıkaramadı. Başka sözlerle anlatmayı deneyin.",
       details: "HTTP 422 pattern_failed",
     });
     render(
@@ -169,10 +172,13 @@ describe("ProBot AI in a cloud rule's trigger", () => {
         }}
       />,
     );
-    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kur"));
-    fireEvent.change(screen.getByLabelText("Hangi mesajlara yanıt versin? Kendi sözlerinle yaz."), {
-      target: { value: "bir şeyler yazınca" },
-    });
+    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kurun"));
+    fireEvent.change(
+      screen.getByLabelText("Hangi mesajlara yanıt versin? Kendi sözlerinizle yazın."),
+      {
+        target: { value: "bir şeyler yazınca" },
+      },
+    );
     create();
     expect((await screen.findByRole("alert")).textContent).toBe(unclear.message);
     expect(screen.getByTestId("rule").textContent).toBe("plain:");
@@ -181,18 +187,21 @@ describe("ProBot AI in a cloud rule's trigger", () => {
   it("keeps a too long description on this side", () => {
     const suggest = vi.fn<Suggest>(never);
     render(<Rule available suggest={suggest} />);
-    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kur"));
-    fireEvent.change(screen.getByLabelText("Hangi mesajlara yanıt versin? Kendi sözlerinle yaz."), {
-      target: { value: "ş".repeat(201) },
-    });
+    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kurun"));
+    fireEvent.change(
+      screen.getByLabelText("Hangi mesajlara yanıt versin? Kendi sözlerinizle yazın."),
+      {
+        target: { value: "ş".repeat(201) },
+      },
+    );
     create();
-    expect(screen.getByRole("alert").textContent).toBe("En çok 200 karakter yazabilirsin.");
+    expect(screen.getByRole("alert").textContent).toBe("En çok 200 karakter yazabilirsiniz.");
     expect(suggest).not.toHaveBeenCalled();
   });
 
   it("lets the player write the pattern by hand from the box", () => {
     render(<Rule available suggest={never} start={{ pattern: "tp", regex: false }} />);
-    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kur"));
+    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kurun"));
     fireEvent.click(screen.getByText("Kalıbı Kendim Yazacağım"));
     expect(screen.getByTestId("rule").textContent).toBe("regex:tp");
     expect(screen.getByLabelText("Özel Kalıp")).toBeTruthy();

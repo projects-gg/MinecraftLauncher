@@ -323,13 +323,13 @@ describe("a live share's changes", () => {
     // A moderator muted the player for everyone: that is said first.
     muteForAll();
     expect(await refused({ fps: 15 })).toBe(
-      "Bir moderatör seni susturduğu için şu an değiştiremezsin.",
+      "Bir moderatör sizi susturduğu için şu an değiştiremezsiniz.",
     );
     // The launcher's own answer says it the same way.
     vi.spyOn(shareApi, "update").mockResolvedValue("notAllowed");
     expect(await changeShare(1, { audio: false })).toBe(false);
     expect(toast).toHaveBeenLastCalledWith(
-      "Bir moderatör seni susturduğu için şu an değiştiremezsin.",
+      "Bir moderatör sizi susturduğu için şu an değiştiremezsiniz.",
     );
     expect(said).not.toHaveBeenCalled();
     expect(shown(1)).toMatchObject({ preset: "normal", audio: true, fps: 30 });
@@ -377,7 +377,7 @@ describe("a live share's changes", () => {
 
   it("say a moderator's mute, not the room's rule, when a new share is refused", async () => {
     const rule = "Bu odada yalnız lider ve moderatörler paylaşabilir.";
-    const mute = "Bir moderatör seni susturduğu için şu an paylaşamazsın.";
+    const mute = "Bir moderatör sizi susturduğu için şu an paylaşamazsınız.";
     vi.spyOn(shareApi, "start").mockResolvedValue("notAllowed");
     await startShare({ kind: "game" }, "", 2);
     expect(toast).toHaveBeenLastCalledWith(rule);
@@ -426,7 +426,7 @@ describe("a live share's changes", () => {
     vi.spyOn(shareApi, "switchSource").mockResolvedValue("inUse");
     expect(await switchShare(1, { kind: "game" }, "Minecraft 26.1.2")).toBe(false);
     expect(shown(1)).toMatchObject({ kind: "window" });
-    expect(toast).toHaveBeenLastCalledWith("Bunu zaten paylaşıyorsun.", own);
+    expect(toast).toHaveBeenLastCalledWith("Bunu zaten paylaşıyorsunuz.", own);
   });
 
   it("keep asking when a switch fails while the source is gone", async () => {
@@ -437,8 +437,8 @@ describe("a live share's changes", () => {
       "Bu pencere paylaşılamadı.",
       expect.objectContaining({
         id: "share-own-1",
-        cancel: expect.objectContaining({ label: "Başka Ekran Seç" }),
-        action: expect.objectContaining({ label: "Paylaşımı Durdur" }),
+        cancel: expect.objectContaining({ label: "Başka Ekran Seçin" }),
+        action: expect.objectContaining({ label: "Paylaşımı Durdurun" }),
       }),
     );
   });

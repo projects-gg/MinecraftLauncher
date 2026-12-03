@@ -5,7 +5,7 @@ export const trQol = {
      * OYNA stopped on an expired Microsoft session or its lost secrets: the toast's line, its
      * button "Yeniden giriş yap" (the backend's words end with that same advice).
      */
-    signedOut: "Hesabının oturumu kapandı.",
+    signedOut: "Hesabınızın oturumu kapandı.",
     /** OYNA without any account: the toast's line, its button "Hesap ekle". */
     noAccount: "Oynamak için bir hesap gerekiyor.",
   },
@@ -14,7 +14,7 @@ export const trQol = {
      * The Microsoft sign-in's main button after "Bu hesapta Minecraft yok": the sign-in lets the
      * player pick the account, so it signs in with another one.
      */
-    otherAccount: "Başka Hesapla Giriş Yap",
+    otherAccount: "Başka Hesapla Giriş Yapın",
   },
   welcome: {
     /**
@@ -28,9 +28,9 @@ export const trQol = {
      * The command bar's installation menu while a launch prepares its files: the other rows are
      * off, and this says how to free them (the bar's "İptal et").
      */
-    lockedPreparing: "Başka kurulum seçmek için önce hazırlığı iptal et.",
+    lockedPreparing: "Başka kurulum seçmek için önce hazırlığı iptal edin.",
     /** The same menu while the game opens (once it is on screen every row is free again). */
-    lockedOpening: "Oyun açılınca başka kurulum seçebilirsin.",
+    lockedOpening: "Oyun açılınca başka kurulum seçebilirsiniz.",
   },
   mods: {
     /** Modlar → Önerilenler while a game of the instance prepares or runs: every switch is off. */
@@ -43,9 +43,9 @@ export const trQol = {
      * "Yeni kurulum": the picked mod loader has no build for the picked Minecraft version (under
      * the loader box; "Kurulum oluştur" stays off). `loader` is its name ("NeoForge").
      */
-    noLoaderBuild: "{{loader}} bu sürümü desteklemiyor. Başka bir sürüm ya da yükleyici seç.",
+    noLoaderBuild: "{{loader}} bu sürümü desteklemiyor. Başka bir sürüm ya da yükleyici seçin.",
     /** The loader's versions could not be fetched (no connection). */
-    loaderFailed: "Yükleyici sürümleri alınamadı. Bağlantını kontrol et.",
+    loaderFailed: "Yükleyici sürümleri alınamadı. Bağlantınızı kontrol edin.",
   },
   install: {
     /**
@@ -55,7 +55,7 @@ export const trQol = {
      */
     stopTitle: "Kurulum durdurulsun mu?",
     stopBody: "Yarım kalan kurulum silinir.",
-    stop: "Durdur",
+    stop: "Durdurun",
   },
   copy: {
     /** Kütüphane → "Kopyasını oluştur" while the copy is made (big worlds take a while). */
@@ -66,6 +66,6 @@ export const trQol = {
      * A desktop AFK account the login plugin kept turning away (its time ran out: no or wrong
      * login commands): the card's button opens its settings on Komutlar ("Bağla" ran the loop).
      */
-    fixLogin: "Girişi Düzelt",
+    fixLogin: "Girişi Düzeltin",
   },
 };

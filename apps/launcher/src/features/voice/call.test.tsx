@@ -96,7 +96,7 @@ describe("asking before a call", () => {
     expect(screen.getByText("Bir oyuncu aransın mı?")).toBeTruthy();
     expect(screen.queryByText(/Rahatsız Etmeyin/)).toBeNull();
     expect(call).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Ara" }));
+    fireEvent.click(screen.getByRole("button", { name: "Arayın" }));
     await settle();
     expect(call).toHaveBeenCalledWith("302");
   });
@@ -111,7 +111,7 @@ describe("asking before a call", () => {
     );
     act(() => askToCall("302"));
     await settle();
-    const cancel = screen.getByRole("button", { name: "Vazgeç" });
+    const cancel = screen.getByRole("button", { name: "Vazgeçin" });
     expect(document.activeElement).toBe(cancel);
     fireEvent.click(cancel);
     await settle();
@@ -154,7 +154,7 @@ describe("asking before a call", () => {
       await settle();
       expect(screen.getByText("KorAtesi aransın mı?")).toBeTruthy();
       expect(
-        screen.getByText("Rahatsız etmeyin açık: zil çalmaz, aradığını sonra görür."),
+        screen.getByText("Rahatsız etmeyin açık: zil çalmaz, aradığınızı sonra görür."),
       ).toBeTruthy();
     } finally {
       useSocialUi.setState({ view: before });
@@ -178,7 +178,7 @@ describe("the friend's card (VOICE-CALL)", () => {
     }));
     const call = vi.spyOn(voiceApi, "call").mockResolvedValue(VOICE_OK);
     card(scenario("ready"));
-    fireEvent.click(screen.getByRole("button", { name: "Sesli Arama Başlat" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sesli Arama Başlatın" }));
     await settle();
     // Asked, not called yet (the dialog is mounted by VoiceHost).
     expect(call).not.toHaveBeenCalled();
@@ -193,7 +193,7 @@ describe("the friend's card (VOICE-CALL)", () => {
     }));
     const call = vi.spyOn(voiceApi, "call").mockResolvedValue(VOICE_OK);
     card({ ...scenario("ready"), presence: {} });
-    const button = screen.getByRole("button", { name: "Sesli Arama Başlat" });
+    const button = screen.getByRole("button", { name: "Sesli Arama Başlatın" });
     expect(button.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(button);
     expect(call).not.toHaveBeenCalled();

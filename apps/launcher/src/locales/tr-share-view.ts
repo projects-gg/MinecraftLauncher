@@ -8,16 +8,16 @@ export const trShareView = {
   },
   menu: {
     volume: "Yayın Sesi",
-    mute: "Yayını Sessize Al",
+    mute: "Yayın Susturulsun",
     quality: "Kalite",
-    duck: "Konuşulurken Yayını Kıs",
+    duck: "Konuşulurken Yayın Kısılsın",
     fullscreen: "Tam Ekran",
-    exitFullscreen: "Tam Ekrandan Çık",
-    popout: "Ayrı Pencerede Aç",
-    popin: "Launcher'a Geri Al",
+    exitFullscreen: "Tam Ekrandan Çıkın",
+    popout: "Ayrı Pencerede Açın",
+    popin: "Launcher'a Geri Alın",
     onTop: "Her Zaman Üstte",
-    forward: "Bu Yayını Öne Al",
-    sideBySide: "Yan Yana Göster",
+    forward: "Bu Yayını Öne Alın",
+    sideBySide: "Yan Yana Gösterin",
     info: "Yayın Bilgileri",
   },
   quality: {
@@ -42,8 +42,8 @@ export const trShareView = {
     q: "Düşük Kalite",
   },
   zoom: {
-    reset: "Yakınlaştırmayı Sıfırla",
-    label: "Yakınlaştırmayı Sıfırla, {{value}}",
+    reset: "Yakınlaştırmayı Sıfırlayın",
+    label: "Yakınlaştırmayı Sıfırlayın, {{value}}",
   },
   // Ekran okuyucuya kibarca söylenenler (görünmez).
   say: {
@@ -63,20 +63,20 @@ export const trShareView = {
     unread_other: "Sohbet, {{count}} okunmamış mesaj",
   },
   corner: {
-    grow: "Büyüt: {{name}} yayını",
+    grow: "Büyütün: {{name}} yayını",
   },
   own: {
-    label: "Yayınının Önizlemesi",
+    label: "Yayınınızın Önizlemesi",
     preview: "Önizleme",
-    close: "Önizlemeyi Kapat",
+    close: "Önizlemeyi Kapatın",
   },
   settings: {
     watching: "İzlerken",
     sharing: "Paylaşırken",
     quality: "Yayın Kalitesi",
-    duck: "Biri Konuşunca Yayın Sesini Kıs",
+    duck: "Biri Konuşunca Yayın Sesi Kısılsın",
     duckLevel: "Kısma Miktarı",
-    duckSelf: "Ben Konuşunca da Kıs",
-    thumbs: "Önizleme Resmini Paylaş",
+    duckSelf: "Siz Konuşunca da Kısılsın",
+    thumbs: "Önizleme Resmi Paylaşılsın",
   },
 };

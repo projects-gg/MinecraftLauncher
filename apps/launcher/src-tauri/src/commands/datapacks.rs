@@ -227,7 +227,7 @@ pub async fn datapack_remove(
             CmdError::new(
                 "VERI-PAKETI-SIL",
                 pick(
-                    "Veri paketi kaldırılamadı. Oyun açıksa kapatıp tekrar dene.",
+                    "Veri paketi kaldırılamadı. Oyun açıksa kapatıp tekrar deneyin.",
                     "Couldn't remove the data pack. If the game is open, close it and try again.",
                 ),
                 e.to_string(),

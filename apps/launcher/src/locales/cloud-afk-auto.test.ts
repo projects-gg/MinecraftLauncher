@@ -65,7 +65,9 @@ describe("auto-fishing and auto-mining texts", () => {
       "Between casts it turns its head a little and back.",
     );
     expect([...turkish, ...english].filter(([, text]) => /\bAFK\b/.test(text))).toEqual([]);
-    expect(trCloudAfkAuto.fishing.waterHint).toBe("Hesabını suyun kenarında, suya bakarken bırak.");
+    expect(trCloudAfkAuto.fishing.waterHint).toBe(
+      "Hesabınızı suyun kenarında, suya bakarken bırakın.",
+    );
     expect(enCloudAfkAuto.fishing.waterHint).toBe(
       "Leave your account at the water's edge, facing the water.",
     );

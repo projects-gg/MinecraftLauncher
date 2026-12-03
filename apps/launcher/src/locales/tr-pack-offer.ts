@@ -6,18 +6,18 @@ export const trPackOffer = {
   title: "Bu sürüm için resmî paket var.",
   /** No official instance: what installing brings. */
   installBody: "{{name}} paketi bu sürüm için seçilmiş modlarla gelir.",
-  install: "Resmî Paketi Kur",
+  install: "Resmî Paketi Kurun",
   installed: "{{name}} kuruldu.",
   /** The official instance is on another version; the button says what the version dialog says. */
-  switchBody: "{{name}} kurulumunu Minecraft {{minecraft}} sürümüne geçirebilirsin.",
-  switch: "{{minecraft}} Sürümüne Geç",
+  switchBody: "{{name}} kurulumunu Minecraft {{minecraft}} sürümüne geçirebilirsiniz.",
+  switch: "{{minecraft}} Sürümüne Geçin",
   /** The official instance is already on this version. */
-  openBody: "{{name}} kurulumun zaten bu sürümde.",
-  open: "Kurulumu Aç",
+  openBody: "{{name}} kurulumunuz zaten bu sürümde.",
+  open: "Kurulumu Açın",
   /** The official instance: a newer version of its family it was not told about. */
   newer: "Bu paket Minecraft {{minecraft}} için de var.",
   /** Ready-made sets for the version picked by hand ("Sıfırdan"). */
   sets: "Bu sürüm için hazır setler var.",
-  setsAction: "Setlere Bak",
-  dismiss: "Gizle",
+  setsAction: "Setlere Bakın",
+  dismiss: "Gizleyin",
 };

@@ -200,7 +200,7 @@ function listing(): DiscoverListing {
 }
 
 const off = () =>
-  Object.assign(new Error(pick("Ekip bul şu an kapalı.", "Find a crew is off right now.")), {
+  Object.assign(new Error(pick("Ekip bulma şu an kapalı.", "Find a crew is off right now.")), {
     code: "SOSYAL-KESIF-KAPALI",
     details: "Önizleme verisi",
   });

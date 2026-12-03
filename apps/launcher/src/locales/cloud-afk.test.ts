@@ -5,7 +5,8 @@ import { trCloudAfk } from "./tr-cloud-afk";
 /**
  * The 7/24 Bulut texts keep the rules of the wired locales (parity.test.ts, voice.test.ts) before
  * they are wired into tr.ts and en.ts: the same keys, the same placeholders, no Turkish letters in
- * English, a singular where an English count ends in a plural noun, and "sen" in Turkish.
+ * English, a singular where an English count ends in a plural noun, and "siz" in Turkish (the owner,
+ * 30 Nov 2026; siz.test.ts reads every form).
  */
 function flatten(value: unknown, prefix = "", out = new Map<string, string>()) {
   if (typeof value === "string") {
@@ -58,11 +59,13 @@ describe("7/24 Bulut texts", () => {
     expect(missing).toEqual([]);
   });
 
-  it("speak to the player informally", () => {
-    const formal = [...turkish].filter(([, text]) =>
-      /lütfen|deneyin|[ae]bilirsiniz/.test(text.toLocaleLowerCase("tr")),
+  it("speak to the player politely, as siz, and never say lütfen", () => {
+    const informal = [...turkish].filter(([, text]) =>
+      /lütfen|(?<!\p{L})(?:dene|sen|sana|seni|senin)(?!\p{L})|[ae]bilirsin(?!\p{L})/u.test(
+        text.toLocaleLowerCase("tr"),
+      ),
     );
-    expect(formal).toEqual([]);
+    expect(informal).toEqual([]);
   });
 
   it("use no middle dots or em dashes", () => {

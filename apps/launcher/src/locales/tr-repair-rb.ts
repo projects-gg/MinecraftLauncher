@@ -7,13 +7,13 @@ export const trRepairRb = {
     changed: "{{name}} güncellendikten sonra oyun çöktü.",
     added: "{{name}} eklendikten sonra oyun çöktü.",
     /** The crash dialog's action. */
-    action: "Önceki Sürüme Dön",
+    action: "Önceki Sürüme Dönün",
     /** The same button while the earlier version is put in place. */
     working: "Kuruluyor",
     /** After it went back. */
     done: "{{name}} önceki sürümüne döndü.",
     held: "Daha yeni bir sürüm çıkana kadar bu sürümde kalacak.",
-    undo: "Geri Al",
+    undo: "Geri Alın",
     /** Toast after "Geri Al": the version that crashed is back. */
     undone: "{{name}} yeni sürümüne geri döndü.",
     /** Going back is not offered: it went back already and crashed again. */
@@ -21,13 +21,13 @@ export const trRepairRb = {
     /** Going back is not offered: nothing older runs on this Minecraft version. */
     noOlder: "{{name}} için bu Minecraft sürümünde çalışan daha eski bir sürüm yok.",
     /** The footer's file button (its tooltip): what explains this crash. */
-    openReport: "Çökme Raporunu Aç",
-    openLog: "Oyun Kaydını Aç",
+    openReport: "Çökme Raporunu Açın",
+    openLog: "Oyun Kaydını Açın",
   },
   /** Note on a mod of the player's held at its version (Modlar, Kendi modların): its version shows. */
   ownHeld: "Yeni sürümü çöktüğü için bu sürümde kalıyor.",
   /** That row's update: the way out of the hold. */
-  updateAnyway: "Yine de Güncelle",
+  updateAnyway: "Yine de Güncelleyin",
   /** Note on an official pack mod held at its version (Önerilenler). */
   packHeld: "Yeni sürümü çöktüğü için {{version}} sürümünde kalıyor.",
   /** Toast: the pack moved past the version that crashed, so its held mods follow it again. */

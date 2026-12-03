@@ -11,9 +11,9 @@ export const trGraphics = {
   /** options.txt has values of its own (changed in the game, a modpack's). */
   custom: "Özel",
   /** A preset picked over those values: saving replaces them. */
-  replacesCustom: "Oyundaki görüntü ayarların değişir.",
+  replacesCustom: "Oyundaki görüntü ayarlarınız değişir.",
   /** The save bar while the game is open and a picked preset waits. */
-  waitsForGame: "Grafik ayarını oyun kapanınca kaydedebilirsin.",
+  waitsForGame: "Grafik ayarını oyun kapanınca kaydedebilirsiniz.",
   /** Command palette item: the selected instance's graphics. */
   palette: "Grafik ayarı",
   /** Collapsible part of the instance settings: JVM arguments, commands, wrapper. */

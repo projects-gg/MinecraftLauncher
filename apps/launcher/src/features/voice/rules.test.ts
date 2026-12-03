@@ -166,7 +166,7 @@ describe("room titles", () => {
 
   it("names the friend being called while the player waits, else the player alone", () => {
     expect(roomTitle(room(), nameOf, t, "a")).toBe("Kaan_07");
-    expect(roomTitle(room(), nameOf, t)).toBe("Yalnız sen");
+    expect(roomTitle(room(), nameOf, t)).toBe("Yalnız siz");
   });
 
   it("keeps lines of three names whole", () => {
@@ -322,15 +322,15 @@ describe("words", () => {
     expect(refusalText(answer("nothing"), t)).toBeNull();
     expect(refusalText(answer("roomFull"), t)).toBe("Oda dolu.");
     expect(refusalText(answer("unreachable"), t, "KorAtesi")).toBe("KorAtesi şu an aranamıyor.");
-    expect(refusalText(answer("rateLimited", 30), t)).toBe("Biraz bekleyip tekrar dene.");
-    expect(refusalText(answer("rateLimited", 7200), t)).toBe("Bugünlük arama hakkın doldu.");
-    expect(refusalText(answer("accountLimited", 60), t)).toBe("Bugünlük arama hakkın doldu.");
+    expect(refusalText(answer("rateLimited", 30), t)).toBe("Biraz bekleyip tekrar deneyin.");
+    expect(refusalText(answer("rateLimited", 7200), t)).toBe("Bugünlük arama hakkınız doldu.");
+    expect(refusalText(answer("accountLimited", 60), t)).toBe("Bugünlük arama hakkınız doldu.");
     expect(refusalText(answer("off"), t)).toBe("Sesli sohbet şu an kullanılamıyor.");
   });
 
   it("says why a stay ended", () => {
     expect(leftText("alone", t)).toBe("Odada kimse kalmadı.");
-    expect(leftText("idle", t)).toBe("Uzun süre hareketsiz kaldığın için ayrıldın.");
+    expect(leftText("idle", t)).toBe("Uzun süre hareketsiz kaldığınız için ayrıldınız.");
     expect(leftText("noAnswer", t)).toBe("Cevap yok");
   });
 
@@ -343,13 +343,13 @@ describe("words", () => {
       >[0];
     // The date stays on one line (a no-break space between the day and the month).
     const nb = String.fromCharCode(0xa0);
-    const line = `Sesli sohbet kullanman 5${nb}Kasım 14:00'e kadar kısıtlandı.`;
+    const line = `Sesli sohbet kullanmanız 5${nb}Kasım 14:00'e kadar kısıtlandı.`;
     expect(refusalText(muted(until), t, undefined, now)).toBe(line);
     expect(refusalText(muted(null), t, undefined, now)).toBe(
-      "Susturulduğun için şu an bunu yapamazsın.",
+      "Susturulduğunuz için şu an bunu yapamazsınız.",
     );
     expect(leftText("restricted", t, until, now)).toBe(line);
-    expect(leftText("restricted", t)).toBe("Sesli sohbet kullanman kısıtlandı.");
+    expect(leftText("restricted", t)).toBe("Sesli sohbet kullanmanız kısıtlandı.");
   });
 });
 
@@ -393,14 +393,14 @@ describe("shortcut keys", () => {
     );
     expect(clashText({ usable: false, clash: null }, t)).toBe("Bu tuş seçilemez.");
     expect(clashText({ usable: true, clash: "typing" }, t)).toBe(
-      "Yazı yazarken de çalışır. Ctrl ile birlikte seçebilirsin.",
+      "Yazı yazarken de çalışır. Ctrl ile birlikte seçebilirsiniz.",
     );
     // What it would do while typing, by shortcut.
     expect(clashText({ usable: true, clash: "typing" }, t, "deafen")).toBe(
-      "Yazı yazarken de seni sağırlaştırır. Ctrl ile birlikte seçebilirsin.",
+      "Yazı yazarken de sizi sağırlaştırır. Ctrl ile birlikte seçebilirsiniz.",
     );
     expect(clashText({ usable: true, clash: "typing" }, t, "mute")).toBe(
-      "Yazı yazarken de mikrofonunu kapatıp açar. Ctrl ile birlikte seçebilirsin.",
+      "Yazı yazarken de mikrofonunuzu kapatıp açar. Ctrl ile birlikte seçebilirsiniz.",
     );
   });
 
@@ -471,9 +471,9 @@ describe("shortcut keys", () => {
 
   it("names Discord's keys that cannot be copied in one line", () => {
     expect(skippedLine([], t)).toBeNull();
-    expect(skippedLine(["deafen"], t)).toBe("Discord'daki Sağırlaştır tuşu burada çalışmaz.");
+    expect(skippedLine(["deafen"], t)).toBe("Discord'daki Sağırlaştırın tuşu burada çalışmaz.");
     expect(skippedLine(["pushToTalk", "deafen"], t)).toBe(
-      "Discord'daki Bas-Konuş ve Sağırlaştır tuşları burada çalışmaz.",
+      "Discord'daki Bas-Konuş ve Sağırlaştırın tuşları burada çalışmaz.",
     );
   });
 });

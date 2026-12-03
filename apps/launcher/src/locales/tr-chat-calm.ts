@@ -5,7 +5,7 @@
 export const trChatCalm = {
   newMessages_one: "{{count}} yeni mesaj",
   newMessages_other: "{{count}} yeni mesaj",
-  crowded: "{{crew}} kalabalık, bu yüzden senin için sessize alındı.",
+  crowded: "{{crew}} kalabalık, bu yüzden sizin için sessize alındı.",
   // The crew page's section of the chat's rules (the leader and moderators).
   chatTitle: "Sohbet",
   slow: {
@@ -15,10 +15,10 @@ export const trChatCalm = {
     spanSeconds_other: "{{count}} saniye",
     placeholder: "{{text}} (yavaş mod: {{time}})",
     // Writing goes on meanwhile; only sending waits.
-    wait_one: "Göndermek için {{count}} saniye bekle",
-    wait_other: "Göndermek için {{count}} saniye bekle",
+    wait_one: "Göndermek için {{count}} saniye bekleyin",
+    wait_other: "Göndermek için {{count}} saniye bekleyin",
     // A message the service held back (its bubble); the composer's own note is `on`.
-    failure: "Yavaş mod açık. Biraz bekle.",
+    failure: "Yavaş mod açık. Biraz bekleyin.",
     on: "Yavaş mod açık.",
     onLine: "Üyeler iki mesaj arasında {{time}} bekler.",
     offLine: "Üyeler beklemeden yazar.",

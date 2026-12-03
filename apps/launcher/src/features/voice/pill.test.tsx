@@ -65,7 +65,7 @@ describe("the voice pill", () => {
     show(scenario("calling"));
     // Who is called: the friends list does not know 302 here, so "Bir oyuncu".
     expect(screen.getByText("Bir oyuncu aranıyor…")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Aramayı iptal et" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aramayı iptal edin" }));
     expect(leave).toHaveBeenCalledOnce();
   });
 
@@ -78,38 +78,38 @@ describe("the voice pill", () => {
     act(() => useVoiceUi.getState().setEnded({ kind: "noAnswer", friend: "302" }));
     show(scenario("ready"));
     expect(screen.getByText("Cevap yok")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Tekrar Ara" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tekrar Arayın" }));
     expect(call).toHaveBeenCalledWith("302");
   });
 
   it("names the microphone's button by what a press does", () => {
     show(scenario("room"));
-    expect(screen.getByRole("button", { name: "Mikrofonu Kapat" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Ayrıl" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mikrofonu Kapatın" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ayrılın" })).toBeTruthy();
     cleanup();
     show(scenario("muted"));
-    expect(screen.getByRole("button", { name: "Mikrofonu Aç" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mikrofonu Açın" })).toBeTruthy();
   });
 
   it("shows deafened as both off, and the headphones undeafen (VOICE-KEYS)", async () => {
     const deaf = vi.spyOn(voiceApi, "setDeaf").mockResolvedValue();
     show(scenario("deaf"));
     // The microphone is off with it.
-    expect(screen.getByRole("button", { name: "Mikrofonu Aç" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mikrofonu Açın" })).toBeTruthy();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Sağırlaştırmayı Kaldır" }));
+      fireEvent.click(screen.getByRole("button", { name: "Sağırlaştırmayı Kaldırın" }));
     });
     expect(deaf).toHaveBeenCalledWith(false);
     cleanup();
     // Hearing: no headphones sign at all.
     show(scenario("room"));
-    expect(screen.queryByRole("button", { name: "Sağırlaştırmayı Kaldır" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sağırlaştırmayı Kaldırın" })).toBeNull();
   });
 
   it("holds the microphone while a moderator's mute runs", () => {
     const mute = vi.spyOn(voiceApi, "setMute").mockResolvedValue();
     show(scenario("modMuted"));
-    const button = screen.getByRole("button", { name: "Bir moderatör seni susturdu." });
+    const button = screen.getByRole("button", { name: "Bir moderatör sizi susturdu." });
     expect(button.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(button);
     expect(mute).not.toHaveBeenCalled();

@@ -43,7 +43,7 @@ impl CmdError {
         Self::new(
             "GENEL",
             pick(
-                "Beklenmeyen bir sorun oluştu. Tekrar dene. Sürerse ayrıntıları destek ekibine gönder.",
+                "Beklenmeyen bir sorun oluştu. Tekrar deneyin. Sürerse ayrıntıları destek ekibine gönderin.",
                 "Something unexpected went wrong. Try again. If it keeps happening, send the details to support.",
             ),
             details.to_string(),
@@ -55,7 +55,7 @@ impl CmdError {
         Self::new(
             Self::DISK_FULL,
             pick(
-                "Diskte yer kalmadı. Biraz yer açıp tekrar dene.",
+                "Diskte yer kalmadı. Biraz yer açıp tekrar deneyin.",
                 "The disk is full. Free up some space and try again.",
             ),
             details,
@@ -88,14 +88,14 @@ impl CmdError {
     pub fn version_missing(id: &str, details: impl Into<String>) -> Self {
         let message = if is_minecraft_version(id) {
             pick(
-                format!("Minecraft {id} bulunamadı. Kurulumun sürümünü değiştirip tekrar dene."),
+                format!("Minecraft {id} bulunamadı. Kurulumun sürümünü değiştirip tekrar deneyin."),
                 format!(
                     "Minecraft {id} wasn't found. Pick another version for the instance and try again."
                 ),
             )
         } else {
             pick(
-                "Bu Minecraft sürümü bulunamadı. Kurulumun sürümünü değiştirip tekrar dene.",
+                "Bu Minecraft sürümü bulunamadı. Kurulumun sürümünü değiştirip tekrar deneyin.",
                 "This Minecraft version wasn't found. Pick another version for the instance and try again.",
             )
             .to_owned()
@@ -127,12 +127,12 @@ impl CmdError {
     pub fn path_letters(details: impl Into<String>) -> Self {
         let message = if crate::commands::data::pinned_by_environment() {
             pick(
-                "Java, veri klasörünün yolundaki bazı harfleri (ş, ğ gibi) bu bilgisayarda okuyamıyor. Ayarlar'daki Veri ve Depolama bölümünden veri klasörünü yolunda yalnız İngilizce harfler olan bir yere taşı (örneğin C:\\Projects), sonra tekrar dene.",
+                "Java, veri klasörünün yolundaki bazı harfleri (ş, ğ gibi) bu bilgisayarda okuyamıyor. Ayarlar'daki Veri ve Depolama bölümünden veri klasörünü yolunda yalnız İngilizce harfler olan bir yere taşıyın (örneğin C:\\Projects), sonra tekrar deneyin.",
                 "Java can't read some letters (such as ş or ğ) in the data folder's path on this computer. In Settings, under Data and Storage, move the data folder to a place whose path has only English letters (for example C:\\Projects), then try again.",
             )
         } else {
             pick(
-                "Java bu bilgisayarda veri klasörünün yolundaki bazı harfleri (ş, ğ gibi) okuyamıyor, klasörü başka bir yere taşı.",
+                "Java bu bilgisayarda veri klasörünün yolundaki bazı harfleri (ş, ğ gibi) okuyamıyor, klasörü başka bir yere taşıyın.",
                 "Java can't read some letters (such as ş or ğ) in the data folder's path on this computer, so move the folder.",
             )
         };
@@ -159,7 +159,7 @@ impl CmdError {
 /// launch's toast drops the closing "Tekrar dene." beside its "Devam Et").
 fn connection_dropped_message() -> &'static str {
     pick(
-        "Bağlantı yarıda koptu ya da sunucu yanıt vermedi. İnen dosyalar saklandı. Tekrar dene.",
+        "Bağlantı yarıda koptu ya da sunucu yanıt vermedi. İnen dosyalar saklandı. Tekrar deneyin.",
         "The connection dropped or a server didn't answer. What came is kept. Try again.",
     )
 }
@@ -198,7 +198,7 @@ impl From<pl_content::Error> for CmdError {
             Self::new(
                 "ICERIK-AG",
                 pick(
-                    "Haberlere ulaşılamadı. İnternet bağlantını kontrol et.",
+                    "Haberlere ulaşılamadı. İnternet bağlantınızı kontrol edin.",
                     "Couldn't reach the news. Check your internet connection.",
                 ),
                 error.to_string(),
@@ -229,7 +229,7 @@ impl From<pl_mc::Error> for CmdError {
             _ if error.is_offline() => (
                 "AG-YOK",
                 pick(
-                    "İnternete bağlanılamadı ve gereken oyun dosyaları bilgisayarında yok. Bağlantını kontrol edip tekrar dene.",
+                    "İnternete bağlanılamadı ve gereken oyun dosyaları bilgisayarınızda yok. Bağlantınızı kontrol edip tekrar deneyin.",
                     "Couldn't connect to the internet, and the game files it needs aren't on your computer. Check your connection and try again.",
                 ),
             ),
@@ -238,49 +238,49 @@ impl From<pl_mc::Error> for CmdError {
             E::UnreadablePath(_) => (
                 "YOL-HARF",
                 pick(
-                    "Java bu bilgisayarda bir klasör yolundaki bazı harfleri (ş, ğ gibi) okuyamıyor. O klasörü yalnız İngilizce harfli bir yere taşı.",
+                    "Java bu bilgisayarda bir klasör yolundaki bazı harfleri (ş, ğ gibi) okuyamıyor. O klasörü yalnız İngilizce harfli bir yere taşıyın.",
                     "Java can't read some letters (such as ş or ğ) in a folder's path on this computer. Move that folder to a place with only English letters.",
                 ),
             ),
             E::Java(_) => (
                 "JAVA",
                 pick(
-                    "Bu sürüm için uygun Java hazırlanamadı. Kurulum ayarlarından Java'yı Otomatik'e al.",
+                    "Bu sürüm için uygun Java hazırlanamadı. Kurulum ayarlarından Java'yı Otomatik'e alın.",
                     "Couldn't get the right Java ready for this version. Set Java to Automatic in the instance settings.",
                 ),
             ),
             E::Net(_) => (
                 "AG",
                 pick(
-                    "İndirme sırasında bağlantı sorunu oldu. Tekrar dene.",
+                    "İndirme sırasında bağlantı sorunu oldu. Tekrar deneyin.",
                     "The connection dropped during the download. Try again.",
                 ),
             ),
             E::Io { .. } => (
                 "DISK",
                 pick(
-                    "Dosyalara yazılamadı. Diskte yer olduğundan ve antivirüsün engellemediğinden emin ol.",
+                    "Dosyalara yazılamadı. Diskte yer olduğundan ve antivirüsün engellemediğinden emin olun.",
                     "Couldn't write the files. Make sure there's space on the disk and your antivirus isn't blocking it.",
                 ),
             ),
             E::Process(_) => (
                 "SUREC",
                 pick(
-                    "Oyun başlatılamadı. Tekrar dene.",
+                    "Oyun başlatılamadı. Tekrar deneyin.",
                     "The game couldn't start. Try again.",
                 ),
             ),
             E::NotFound(_) => (
                 "BULUNAMADI",
                 pick(
-                    "Gereken bir dosya bulunamadı. Tekrar dene.",
+                    "Gereken bir dosya bulunamadı. Tekrar deneyin.",
                     "A file it needs is missing. Try again.",
                 ),
             ),
             _ => (
                 "OYUN",
                 pick(
-                    "Oyun hazırlanırken bir sorun oluştu. Tekrar dene.",
+                    "Oyun hazırlanırken bir sorun oluştu. Tekrar deneyin.",
                     "Something went wrong while getting the game ready. Try again.",
                 ),
             ),
@@ -376,7 +376,7 @@ fn social_special(error: &pl_social::SocialError) -> Option<(&'static str, Strin
             "SOSYAL-KISITLI",
             lang.pick(
                 format!(
-                    "Hesabın {} tarihine kadar kısıtlandı.",
+                    "Hesabınız {} tarihine kadar kısıtlandı.",
                     day_month(*until, lang)
                 ),
                 format!(
@@ -388,7 +388,7 @@ fn social_special(error: &pl_social::SocialError) -> Option<(&'static str, Strin
         E::Restricted { until: None } => (
             "SOSYAL-KISITLI",
             lang.pick(
-                "Hesabın kalıcı olarak kısıtlandı.",
+                "Hesabınız kalıcı olarak kısıtlandı.",
                 "Your account is restricted for good.",
             )
             .to_owned(),
@@ -396,7 +396,7 @@ fn social_special(error: &pl_social::SocialError) -> Option<(&'static str, Strin
         E::SignupsClosed { .. } => (
             "SOSYAL-YENI-HESAP",
             lang.pick(
-                "Şu an yeni hesap açılamıyor. Yarın tekrar dene.",
+                "Şu an yeni hesap açılamıyor. Yarın tekrar deneyin.",
                 "No new accounts can be made right now. Try again tomorrow.",
             )
             .to_owned(),
@@ -430,68 +430,68 @@ fn social_special(error: &pl_social::SocialError) -> Option<(&'static str, Strin
         } => {
             let (tr, en, daily) = match item {
                 LimitedKey::CrewFound => (
-                    "Discord hesabın yeni olduğu için ekip kuramazsın.",
+                    "Discord hesabınız yeni olduğu için ekip kuramazsınız.",
                     "Your Discord account is new, so you can't found a crew yet.",
                     false,
                 ),
                 LimitedKey::CrewInvites => (
-                    "Discord hesabın yeni olduğu için bugün daha fazla ekip daveti gönderemezsin.",
+                    "Discord hesabınız yeni olduğu için bugün daha fazla ekip daveti gönderemezsiniz.",
                     "Your Discord account is new, so you can't send more crew invites today.",
                     true,
                 ),
                 LimitedKey::CodeLookups => (
-                    "Discord hesabın yeni olduğu için bugün daha fazla kod deneyemezsin.",
+                    "Discord hesabınız yeni olduğu için bugün daha fazla kod deneyemezsiniz.",
                     "Your Discord account is new, so you can't try more codes today.",
                     true,
                 ),
                 LimitedKey::SettingsBackup => (
-                    "Discord hesabın yeni olduğu için ayar yedeği şimdilik kapalı.",
+                    "Discord hesabınız yeni olduğu için ayar yedeği şimdilik kapalı.",
                     "Your Discord account is new, so the settings backup is off for now.",
                     false,
                 ),
                 LimitedKey::ChatMessages => (
-                    "Discord hesabın yeni olduğu için bugünlük mesaj sınırına ulaştın.",
+                    "Discord hesabınız yeni olduğu için bugünlük mesaj sınırına ulaştınız.",
                     "Your Discord account is new, so you've reached today's message limit.",
                     true,
                 ),
                 LimitedKey::CrewLink => (
-                    "Discord hesabın yeni olduğu için davet bağlantısı oluşturamazsın.",
+                    "Discord hesabınız yeni olduğu için davet bağlantısı oluşturamazsınız.",
                     "Your Discord account is new, so you can't make an invite link yet.",
                     false,
                 ),
                 LimitedKey::CrewPlans => (
-                    "Discord hesabın yeni olduğu için plan yapamazsın.",
+                    "Discord hesabınız yeni olduğu için plan yapamazsınız.",
                     "Your Discord account is new, so you can't make plans yet.",
                     false,
                 ),
                 LimitedKey::ChatLinks => (
-                    "Discord hesabın yeni olduğu için sohbette bağlantı gönderemezsin.",
+                    "Discord hesabınız yeni olduğu için sohbette bağlantı gönderemezsiniz.",
                     "Your Discord account is new, so you can't send links in chat yet.",
                     false,
                 ),
                 LimitedKey::ChatStickers => (
-                    "Discord hesabın yeni olduğu için bugün daha fazla çıkartma gönderemezsin.",
+                    "Discord hesabınız yeni olduğu için bugün daha fazla çıkartma gönderemezsiniz.",
                     "Your Discord account is new, so you can't send more stickers today.",
                     true,
                 ),
                 LimitedKey::ChatReactions => (
-                    "Discord hesabın yeni olduğu için bugün daha fazla tepki veremezsin.",
+                    "Discord hesabınız yeni olduğu için bugün daha fazla tepki veremezsiniz.",
                     "Your Discord account is new, so you can't react more today.",
                     true,
                 ),
                 LimitedKey::SkinChange => (
-                    "Discord hesabın yeni olduğu için Projects skinini değiştiremezsin.",
+                    "Discord hesabınız yeni olduğu için Projects skininizi değiştiremezsiniz.",
                     "Your Discord account is new, so you can't change your Projects skin yet.",
                     false,
                 ),
                 // SOC-NOTE.
                 LimitedKey::StatusNote => (
-                    "Discord hesabın yeni olduğu için şimdilik not ekleyemezsin.",
+                    "Discord hesabınız yeni olduğu için şimdilik not ekleyemezsiniz.",
                     "Your Discord account is new, so you can't add a note yet.",
                     false,
                 ),
                 LimitedKey::Other => (
-                    "Discord hesabın yeni olduğu için bu şimdilik yapılamıyor.",
+                    "Discord hesabınız yeni olduğu için bu şimdilik yapılamıyor.",
                     "Your Discord account is new, so this can't be done yet.",
                     false,
                 ),
@@ -499,7 +499,7 @@ fn social_special(error: &pl_social::SocialError) -> Option<(&'static str, Strin
             // SOC-ID: an account that is new itself (opened with Microsoft) hears about its own age.
             let sentence = if *reason == pl_social::LimitedReason::Account {
                 lang.pick(
-                    tr.replacen("Discord hesabın", "Hesabın", 1),
+                    tr.replacen("Discord hesabınız", "Hesabınız", 1),
                     en.replacen("Your Discord account", "Your account", 1),
                 )
             } else {
@@ -586,7 +586,7 @@ fn social_special(error: &pl_social::SocialError) -> Option<(&'static str, Strin
         E::ChatMuted { .. } => (
             "SOSYAL-SOHBET-SUSTURMA",
             lang.pick(
-                "Şu an mesaj gönderemezsin.",
+                "Şu an mesaj gönderemezsiniz.",
                 "You can't send messages right now.",
             )
             .to_owned(),
@@ -595,7 +595,7 @@ fn social_special(error: &pl_social::SocialError) -> Option<(&'static str, Strin
         E::VoiceMuted { .. } => (
             "SOSYAL-SES-KISITLAMA",
             lang.pick(
-                "Sesli sohbet kullanman kısıtlandı.",
+                "Sesli sohbet kullanmanız kısıtlandı.",
                 "Your voice chat is restricted.",
             )
             .to_owned(),
@@ -628,7 +628,7 @@ fn social_special(error: &pl_social::SocialError) -> Option<(&'static str, Strin
         } => (
             "SOSYAL-DURUM-NOT-SINIR",
             lang.pick(
-                "Bugün daha fazla not ekleyemezsin. Yarın yine dene.",
+                "Bugün daha fazla not ekleyemezsiniz. Yarın yine deneyin.",
                 "You can't add more notes today. Try again tomorrow.",
             )
             .to_owned(),
@@ -639,7 +639,7 @@ fn social_special(error: &pl_social::SocialError) -> Option<(&'static str, Strin
         } => (
             "SOSYAL-SABIT-SINIR",
             lang.pick(
-                "Bugün daha fazla mesaj sabitleyemezsin. Yarın yine dene.",
+                "Bugün daha fazla mesaj sabitleyemezsiniz. Yarın yine deneyin.",
                 "You can't pin more messages today. Try again tomorrow.",
             )
             .to_owned(),
@@ -678,21 +678,21 @@ impl From<pl_social::SocialError> for CmdError {
             return Self::new(code, message, details);
         }
         let unavailable = pick(
-            "Arkadaş listene şu an ulaşılamıyor. Biraz sonra tekrar dene.",
+            "Arkadaş listenize şu an ulaşılamıyor. Biraz sonra tekrar deneyin.",
             "Can't reach your friends list right now. Try again in a bit.",
         );
         let (code, message) = match &error {
             E::Unauthorized => (
                 "SOSYAL-OTURUM",
                 pick(
-                    "Oturumun sona erdi. Yeniden giriş yap.",
+                    "Oturumunuz sona erdi. Yeniden giriş yapın.",
                     "Your session ended. Sign in again.",
                 ),
             ),
             E::RateLimited { .. } => (
                 "SOSYAL-SINIR",
                 pick(
-                    "Bunu çok sık denedin. Biraz sonra tekrar dene.",
+                    "Bunu çok sık denediniz. Biraz sonra tekrar deneyin.",
                     "You tried that too often. Try again in a bit.",
                 ),
             ),
@@ -700,7 +700,7 @@ impl From<pl_social::SocialError> for CmdError {
             E::SettingsConflict { .. } => (
                 "SOSYAL-YEDEK",
                 pick(
-                    "Ayarların başka bir bilgisayarda değişti. Tekrar dene.",
+                    "Ayarlarınız başka bir bilgisayarda değişti. Tekrar deneyin.",
                     "Your settings changed on another computer. Try again.",
                 ),
             ),
@@ -715,7 +715,7 @@ impl From<pl_social::SocialError> for CmdError {
             E::InvalidInput("not in a team") => (
                 "SOSYAL-TAKIM-YOK",
                 pick(
-                    "Artık bir ekipte değilsin.",
+                    "Artık bir ekipte değilsiniz.",
                     "You're not in a crew anymore.",
                 ),
             ),
@@ -729,7 +729,7 @@ impl From<pl_social::SocialError> for CmdError {
             E::InvalidInput("crew links" | "join requests" | "crew plans") => (
                 "SOSYAL-EKIP-YENI",
                 pick(
-                    "Bu şu an kullanılamıyor. Biraz sonra tekrar dene.",
+                    "Bu şu an kullanılamıyor. Biraz sonra tekrar deneyin.",
                     "This isn't available right now. Try again in a bit.",
                 ),
             ),
@@ -751,7 +751,7 @@ impl From<pl_social::SocialError> for CmdError {
             E::InvalidInput("chat not allowed") => (
                 "SOSYAL-SOHBET-YOK",
                 pick(
-                    "Buraya artık mesaj gönderemezsin.",
+                    "Buraya artık mesaj gönderemezsiniz.",
                     "You can't send messages here anymore.",
                 ),
             ),
@@ -773,7 +773,7 @@ impl From<pl_social::SocialError> for CmdError {
             E::InvalidInput("plan notes" | "crewmate requests") => (
                 "SOSYAL-EKIP-YENI",
                 pick(
-                    "Bu şu an kullanılamıyor. Biraz sonra tekrar dene.",
+                    "Bu şu an kullanılamıyor. Biraz sonra tekrar deneyin.",
                     "This isn't available right now. Try again in a bit.",
                 ),
             ),
@@ -787,7 +787,7 @@ impl From<pl_social::SocialError> for CmdError {
             E::InvalidInput(_) | E::Protocol(_) => (
                 "SOSYAL",
                 pick(
-                    "Bir sorun oluştu. Biraz sonra tekrar dene.",
+                    "Bir sorun oluştu. Biraz sonra tekrar deneyin.",
                     "Something went wrong. Try again in a bit.",
                 ),
             ),
@@ -803,7 +803,7 @@ impl From<pl_social::SocialError> for CmdError {
             | E::NoteRejected { .. } => (
                 "SOSYAL",
                 pick(
-                    "Bir sorun oluştu. Biraz sonra tekrar dene.",
+                    "Bir sorun oluştu. Biraz sonra tekrar deneyin.",
                     "Something went wrong. Try again in a bit.",
                 ),
             ),
@@ -818,7 +818,7 @@ impl From<pl_social::SocialError> for CmdError {
                 ),
                 C::SelfTarget => (
                     "SOSYAL-KENDIN",
-                    pick("Bu senin kodun.", "That's your own code."),
+                    pick("Bu sizin kodunuz.", "That's your own code."),
                 ),
                 C::AlreadyFriends => (
                     "SOSYAL-ZATEN",
@@ -826,18 +826,21 @@ impl From<pl_social::SocialError> for CmdError {
                 ),
                 C::AlreadyRequested => (
                     "SOSYAL-ISTEK-VAR",
-                    pick("İsteğin zaten gönderildi.", "Your request is already sent."),
+                    pick(
+                        "İsteğiniz zaten gönderildi.",
+                        "Your request is already sent.",
+                    ),
                 ),
                 C::Blocked => (
                     "SOSYAL-ENGEL",
                     pick(
-                        "Bu kişiyi engellemişsin. Önce engeli kaldır.",
+                        "Bu kişiyi engellemişsiniz. Önce engeli kaldırın.",
                         "You've blocked this person. Unblock them first.",
                     ),
                 ),
                 C::LimitFriends => (
                     "SOSYAL-LISTE-DOLU",
-                    pick("Arkadaş listen dolu.", "Your friends list is full."),
+                    pick("Arkadaş listeniz dolu.", "Your friends list is full."),
                 ),
                 C::LimitFriendsTarget => (
                     "SOSYAL-LISTE-DOLU",
@@ -849,14 +852,14 @@ impl From<pl_social::SocialError> for CmdError {
                 C::LimitOutgoingRequests => (
                     "SOSYAL-ISTEK-SINIR",
                     pick(
-                        "Bekleyen çok isteğin var. Bazıları yanıtlanınca tekrar dene.",
+                        "Bekleyen çok isteğiniz var. Bazıları yanıtlanınca tekrar deneyin.",
                         "You have too many pending requests. Try again once some are answered.",
                     ),
                 ),
                 C::LimitIncomingRequests => (
                     "SOSYAL-ISTEK-SINIR",
                     pick(
-                        "Bu kişinin bekleyen çok isteği var. Biraz sonra tekrar dene.",
+                        "Bu kişinin bekleyen çok isteği var. Biraz sonra tekrar deneyin.",
                         "This person has too many pending requests. Try again in a bit.",
                     ),
                 ),
@@ -870,7 +873,7 @@ impl From<pl_social::SocialError> for CmdError {
                 C::FriendNotFound => (
                     "SOSYAL-ARKADAS-YOK",
                     pick(
-                        "Bu kişi artık arkadaş listende değil.",
+                        "Bu kişi artık arkadaş listenizde değil.",
                         "This person isn't on your friends list anymore.",
                     ),
                 ),
@@ -905,14 +908,14 @@ impl From<pl_social::SocialError> for CmdError {
                 C::TeamMottoRejected => (
                     "SOSYAL-TAKIM-SLOGAN",
                     pick(
-                        "Bu slogan kullanılamaz. Başka bir tane yaz.",
+                        "Bu slogan kullanılamaz. Başka bir tane yazın.",
                         "That motto can't be used. Try another one.",
                     ),
                 ),
                 C::TeamNotPermitted => (
                     "SOSYAL-TAKIM-IZIN",
                     pick(
-                        "Bunu yapma iznin yok.",
+                        "Bunu yapma izniniz yok.",
                         "You don't have permission to do that.",
                     ),
                 ),
@@ -926,7 +929,7 @@ impl From<pl_social::SocialError> for CmdError {
                 C::CallActive => (
                     "SOSYAL-CAGRI-VAR",
                     pick(
-                        "Ekibinde açık bir çağrı var.",
+                        "Ekibinizde açık bir çağrı var.",
                         "Your crew already has a call on.",
                     ),
                 ),
@@ -937,28 +940,28 @@ impl From<pl_social::SocialError> for CmdError {
                 C::CallNeedsServer => (
                     "SOSYAL-CAGRI-SUNUCU",
                     pick(
-                        "Ekibini çağırmak için çok oyunculu bir sunucuda olmalısın.",
+                        "Ekibinizi çağırmak için çok oyunculu bir sunucuda olmalısınız.",
                         "Join a multiplayer server to call your crew.",
                     ),
                 ),
                 C::CallServerHidden => (
                     "SOSYAL-CAGRI-ADRES",
                     pick(
-                        "Ekibini buraya çağırmak için sunucunun adresini göstermelisin.",
+                        "Ekibinizi buraya çağırmak için sunucunun adresini göstermelisiniz.",
                         "To call your crew here, show this server's address.",
                     ),
                 ),
                 C::LimitCrews => (
                     "SOSYAL-EKIP-SINIR",
                     pick(
-                        "Daha fazla ekipte olamazsın.",
+                        "Daha fazla ekipte olamazsınız.",
                         "You can't be in any more crews.",
                     ),
                 ),
                 C::CrewsChanged => (
                     "SOSYAL-EKIP-SIRA",
                     pick(
-                        "Ekiplerin bu arada değişti. Sırayı tekrar dene.",
+                        "Ekipleriniz bu arada değişti. Sırayı tekrar deneyin.",
                         "Your crews changed meanwhile. Try the order again.",
                     ),
                 ),
@@ -972,7 +975,7 @@ impl From<pl_social::SocialError> for CmdError {
                 C::LimitBlocks => (
                     "SOSYAL-ENGEL-SINIR",
                     pick(
-                        "En çok 1.000 kişiyi engelleyebilirsin.",
+                        "En çok 1.000 kişiyi engelleyebilirsiniz.",
                         "You can block up to 1,000 people.",
                     ),
                 ),
@@ -1003,7 +1006,7 @@ impl From<pl_social::SocialError> for CmdError {
                 C::ChatNotPermitted => (
                     "SOSYAL-SOHBET-IZIN",
                     pick(
-                        "Bu mesajda bunu yapamazsın.",
+                        "Bu mesajda bunu yapamazsınız.",
                         "You can't do that with this message.",
                     ),
                 ),
@@ -1024,7 +1027,7 @@ impl From<pl_social::SocialError> for CmdError {
                 C::TeamNameRejected => (
                     "SOSYAL-TAKIM-AD",
                     pick(
-                        "Bu ad kullanılamaz. Başka bir tane seç.",
+                        "Bu ad kullanılamaz. Başka bir tane seçin.",
                         "That name can't be used. Pick another one.",
                     ),
                 ),
@@ -1049,7 +1052,7 @@ impl From<pl_social::SocialError> for CmdError {
                 C::AlreadyInTeam => (
                     "SOSYAL-TAKIM-VAR",
                     pick(
-                        "Zaten bir ekiptesin. Önce ondan ayrıl.",
+                        "Zaten bir ekiptesiniz. Önce ondan ayrılın.",
                         "You're already in a crew. Leave it first.",
                     ),
                 ),
@@ -1070,14 +1073,14 @@ impl From<pl_social::SocialError> for CmdError {
                 C::FounderMustTransfer => (
                     "SOSYAL-TAKIM-DEVRET",
                     pick(
-                        "Ayrılmadan önce liderliği başka bir üyeye devret.",
+                        "Ayrılmadan önce liderliği başka bir üyeye devredin.",
                         "Hand the leader role to another member before you leave.",
                     ),
                 ),
                 C::BlockedMember => (
                     "SOSYAL-TAKIM-ENGEL",
                     pick(
-                        "Bu ekipte engellediğin biri var.",
+                        "Bu ekipte engellediğiniz biri var.",
                         "You've blocked someone in this crew.",
                     ),
                 ),
@@ -1087,7 +1090,7 @@ impl From<pl_social::SocialError> for CmdError {
                 C::LimitTeamInvites => (
                     "SOSYAL-TAKIM-DAVET-SINIR",
                     pick(
-                        "Ekibin bekleyen çok daveti var. Biraz sonra tekrar dene.",
+                        "Ekibin bekleyen çok daveti var. Biraz sonra tekrar deneyin.",
                         "The crew has too many invites waiting. Try again later.",
                     ),
                 ),
@@ -1108,21 +1111,21 @@ impl From<pl_social::SocialError> for CmdError {
                 C::LimitTeamRequests => (
                     "SOSYAL-EKIP-ISTEK-DOLU",
                     pick(
-                        "Bu ekibin bekleyen çok isteği var. Biraz sonra tekrar dene.",
+                        "Bu ekibin bekleyen çok isteği var. Biraz sonra tekrar deneyin.",
                         "This crew has too many requests waiting. Try again later.",
                     ),
                 ),
                 C::LimitOutgoingTeamRequests => (
                     "SOSYAL-EKIP-ISTEK-SINIR",
                     pick(
-                        "Bekleyen 3 isteğin var. Önce birini geri çek.",
+                        "Bekleyen 3 isteğiniz var. Önce birini geri çekin.",
                         "You have 3 requests waiting. Withdraw one first.",
                     ),
                 ),
                 C::PlanTime => (
                     "SOSYAL-PLAN-SAAT",
                     pick(
-                        "Bu saat seçilemez. Önümüzdeki 7 günden bir saat seç.",
+                        "Bu saat seçilemez. Önümüzdeki 7 günden bir saat seçin.",
                         "That time can't be picked. Pick one in the next 7 days.",
                     ),
                 ),
@@ -1147,21 +1150,21 @@ impl From<pl_social::SocialError> for CmdError {
                 C::Unauthorized => (
                     "SOSYAL-OTURUM",
                     pick(
-                        "Oturumun sona erdi. Yeniden giriş yap.",
+                        "Oturumunuz sona erdi. Yeniden giriş yapın.",
                         "Your session ended. Sign in again.",
                     ),
                 ),
                 C::RateLimited => (
                     "SOSYAL-SINIR",
                     pick(
-                        "Bunu çok sık denedin. Biraz sonra tekrar dene.",
+                        "Bunu çok sık denediniz. Biraz sonra tekrar deneyin.",
                         "You tried that too often. Try again in a bit.",
                     ),
                 ),
                 C::Unavailable => (
                     "SOSYAL-YOK",
                     pick(
-                        "Bu şu an yapılamıyor. Biraz sonra tekrar dene.",
+                        "Bu şu an yapılamıyor. Biraz sonra tekrar deneyin.",
                         "That can't be done right now. Try again in a bit.",
                     ),
                 ),
@@ -1176,14 +1179,14 @@ impl From<pl_social::SocialError> for CmdError {
                 C::ProviderOff => (
                     "SOSYAL-GIRIS-KAPALI",
                     pick(
-                        "Şu an bu yolla giriş yapılamıyor. Başka bir yolla dene.",
+                        "Şu an bu yolla giriş yapılamıyor. Başka bir yolla deneyin.",
                         "You can't sign in this way right now. Try another way.",
                     ),
                 ),
                 _ => (
                     "SOSYAL",
                     pick(
-                        "Bir sorun oluştu. Biraz sonra tekrar dene.",
+                        "Bir sorun oluştu. Biraz sonra tekrar deneyin.",
                         "Something went wrong. Try again in a bit.",
                     ),
                 ),

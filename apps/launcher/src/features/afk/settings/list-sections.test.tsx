@@ -125,7 +125,7 @@ afterEach(() => cleanup());
 describe("ProBot AI in a desktop rule's trigger", () => {
   it("is not offered while the service has it not for this player", () => {
     render(<Section />);
-    expect(screen.queryByText("ProBot AI ile Kalıp Kur")).toBeNull();
+    expect(screen.queryByText("ProBot AI ile Kalıp Kurun")).toBeNull();
     expect(screen.getByText("Kalıbı Kendim Yazacağım")).toBeTruthy();
   });
 
@@ -134,14 +134,17 @@ describe("ProBot AI in a desktop rule's trigger", () => {
     render(<Section patterns={{ accountId: "desktop:afk-1", suggest }} />);
     // With ProBot AI, writing a pattern by hand waits in its box (as in a 7/24 Bulut rule).
     expect(screen.queryByText("Kalıbı Kendim Yazacağım")).toBeNull();
-    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kur"));
-    fireEvent.change(screen.getByLabelText("Hangi mesajlara yanıt versin? Kendi sözlerinle yaz."), {
-      target: { value: " biri tp ya da ışınla yazınca " },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Oluştur" }));
+    fireEvent.click(screen.getByText("ProBot AI ile Kalıp Kurun"));
+    fireEvent.change(
+      screen.getByLabelText("Hangi mesajlara yanıt versin? Kendi sözlerinizle yazın."),
+      {
+        target: { value: " biri tp ya da ışınla yazınca " },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Oluşturun" }));
     expect(suggest).toHaveBeenCalledWith("biri tp ya da ışınla yazınca", false);
     expect(await screen.findByText(MADE.summary)).toBeTruthy();
-    fireEvent.click(screen.getByText("Bu Kalıbı Kullan"));
+    fireEvent.click(screen.getByText("Bu Kalıbı Kullanın"));
     expect(screen.getByTestId("rule").textContent).toBe(`regex:${MADE.match}`);
     expect(screen.getByText("Ne zaman yanıt verir?")).toBeTruthy();
     // Kept for the account and the pattern: a desktop rule has no lasting id.

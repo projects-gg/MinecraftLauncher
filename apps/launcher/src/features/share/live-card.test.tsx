@@ -135,7 +135,7 @@ describe("the live tag's card", () => {
     expect(thumb).toHaveBeenCalledWith("f00000000000000a1", "301", 1);
     expect(screen.getByRole("img", { name: "GeceKurdu_ yayınından son görüntü" })).toBeTruthy();
     expect(screen.getByText("Oyun, 2 kişi izliyor")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "GeceKurdu_ yayınını izle" }));
+    fireEvent.click(screen.getByRole("button", { name: "GeceKurdu_ yayınını izleyin" }));
     expect(watch).toHaveBeenCalledWith("301", 1);
     await act(async () => {
       vi.advanceTimersByTime(300);
@@ -150,7 +150,7 @@ describe("the live tag's card", () => {
     await rest(screen.getByRole("button", { name: "KorAtesi yayında" }));
     expect(screen.getByText("Oda dolu.")).toBeTruthy();
     expect(screen.queryByRole("img", { name: /son görüntü/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Katıl ve İzle" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Katılın ve İzleyin" })).toBeNull();
     expect(thumb).not.toHaveBeenCalled();
     cleanup();
     const call: LiveTarget = { ...crewTarget(state), room: null, crew: null, offer: "private" };
@@ -165,8 +165,8 @@ describe("the live tag's card", () => {
     const state = scenario("shareCrewLive");
     show(state, <LiveTagButton targets={[crewTarget(state)]} placement={PLACE} />);
     await rest(screen.getByRole("button", { name: "KorAtesi yayında" }));
-    expect(screen.getByText("Bu odaya katılamazsın.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Katıl ve İzle" })).toBeNull();
+    expect(screen.getByText("Bu odaya katılamazsınız.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Katılın ve İzleyin" })).toBeNull();
   });
 
   it("joins the crew room and watches the share once the room lists it", async () => {
@@ -180,7 +180,7 @@ describe("the live tag's card", () => {
     // No picture yet: the card waits calmly, its action is there.
     expect(screen.getByText("Taş Ocağı")).toBeTruthy();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Katıl ve İzle" }));
+      fireEvent.click(screen.getByRole("button", { name: "Katılın ve İzleyin" }));
       await Promise.resolve();
     });
     expect(join).toHaveBeenCalledWith(target.crew, "c00000000000000b2");
@@ -210,9 +210,9 @@ describe("the live tag's card", () => {
     if (!watched) throw new Error("no target");
     show(watching, <LiveTagButton targets={[watched]} placement={PLACE} />);
     await rest(screen.getByRole("button", { name: "GeceKurdu_ yayında" }));
-    expect(screen.getByText("Oyun, izliyorsun")).toBeTruthy();
+    expect(screen.getByText("Oyun, izliyorsunuz")).toBeTruthy();
     // Already watched: no "İzle".
-    expect(screen.queryByRole("button", { name: "GeceKurdu_ yayınını izle" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "GeceKurdu_ yayınını izleyin" })).toBeNull();
     cleanup();
     resetBadgeIntent();
     const resting = scenario("shareRest");
@@ -287,7 +287,7 @@ describe("the live tag's card", () => {
       await Promise.resolve();
     });
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(document.activeElement?.textContent).toBe("İzle");
+    expect(document.activeElement?.textContent).toBe("İzleyin");
     // Esc closes it and the focus comes back to the tag.
     act(() => {
       fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
@@ -334,6 +334,6 @@ describe("the live tag's card", () => {
       await Promise.resolve();
     });
     expect(screen.getByRole("dialog", { name: "GeceKurdu_ yayında" })).toBeTruthy();
-    expect(document.activeElement?.textContent).toBe("İzle");
+    expect(document.activeElement?.textContent).toBe("İzleyin");
   });
 });

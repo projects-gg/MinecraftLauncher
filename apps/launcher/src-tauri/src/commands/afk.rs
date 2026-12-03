@@ -69,23 +69,23 @@ pub fn release_source(app: &AppHandle) -> pl_afk::ReleaseSource {
 fn client_problem_message(problem: ClientProblem) -> &'static str {
     match problem {
         ClientProblem::NotPublished => pick(
-            "AFK istemcisi henüz hazır değil. Biraz sonra tekrar dene.",
+            "AFK istemcisi henüz hazır değil. Biraz sonra tekrar deneyin.",
             "The AFK client isn't ready yet. Try again in a bit.",
         ),
         ClientProblem::Offline => pick(
-            "AFK istemcisi indirilemedi. İnternet bağlantını kontrol et.",
+            "AFK istemcisi indirilemedi. İnternet bağlantınızı kontrol edin.",
             "Couldn't download the AFK client. Check your internet connection.",
         ),
         ClientProblem::DiskFull => pick(
-            "Diskte yer kalmadı. Biraz yer açıp tekrar dene.",
+            "Diskte yer kalmadı. Biraz yer açıp tekrar deneyin.",
             "The disk is full. Free up some space and try again.",
         ),
         ClientProblem::Blocked => pick(
-            "AFK istemcisi kurulamadı. Antivirüsün engellemediğinden emin ol.",
+            "AFK istemcisi kurulamadı. Antivirüsün engellemediğinden emin olun.",
             "Couldn't install the AFK client. Make sure your antivirus isn't blocking it.",
         ),
         ClientProblem::Broken => pick(
-            "AFK istemcisi indirilemedi. Biraz sonra tekrar dene.",
+            "AFK istemcisi indirilemedi. Biraz sonra tekrar deneyin.",
             "Couldn't download the AFK client. Try again in a bit.",
         ),
     }
@@ -113,7 +113,7 @@ impl From<pl_afk::AfkError> for CmdError {
             AfkError::AccountNotFound(_) => (
                 "AFK-HESAP-YOK",
                 pick(
-                    "Bu AFK hesabı artık yok. Listeyi yenileyip tekrar dene.",
+                    "Bu AFK hesabı artık yok. Listeyi yenileyip tekrar deneyin.",
                     "This AFK account is gone. Refresh the list and try again.",
                 ),
             ),
@@ -134,14 +134,14 @@ impl From<pl_afk::AfkError> for CmdError {
             AfkError::Secret(_) => (
                 "AFK-ANAHTAR",
                 pick(
-                    "Giriş komutlarına bilgisayarın güvenli anahtar deposundan ulaşılamadı. Tekrar dene. Sürerse bilgisayarı yeniden başlat.",
+                    "Giriş komutlarına bilgisayarın güvenli anahtar deposundan ulaşılamadı. Tekrar deneyin. Sürerse bilgisayarı yeniden başlatın.",
                     "Couldn't reach the login commands in your computer's secure storage. Try again. If it keeps happening, restart your computer.",
                 ),
             ),
             AfkError::LoginCommandsChanged => (
                 "AFK-AYAR-DEGISTI",
                 pick(
-                    "Giriş komutları bu sırada değişmiş. Ayarları kapatıp yeniden aç.",
+                    "Giriş komutları bu sırada değişmiş. Ayarları kapatıp yeniden açın.",
                     "The login commands changed in the meantime. Close the settings and open them again.",
                 ),
             ),
@@ -155,7 +155,7 @@ impl From<pl_afk::AfkError> for CmdError {
             AfkError::Io { .. } => (
                 "AFK-DISK",
                 pick(
-                    "AFK ayarları diske yazılamadı. Diskte yer olduğundan ve antivirüsün engellemediğinden emin ol.",
+                    "AFK ayarları diske yazılamadı. Diskte yer olduğundan ve antivirüsün engellemediğinden emin olun.",
                     "Couldn't save the AFK settings. Make sure there's space on the disk and your antivirus isn't blocking it.",
                 ),
             ),
@@ -319,7 +319,7 @@ fn connect_result(result: pl_afk::Result<()>) -> CmdResult<()> {
         Err(error) => Err(CmdError::new(
             "AFK-BAGLAN",
             pick(
-                "AFK hesabı başlatılamadı. Tekrar dene.",
+                "AFK hesabı başlatılamadı. Tekrar deneyin.",
                 "The AFK account couldn't start. Try again.",
             ),
             error.to_string(),

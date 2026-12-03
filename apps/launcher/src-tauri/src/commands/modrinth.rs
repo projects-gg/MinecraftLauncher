@@ -161,28 +161,28 @@ pub(crate) fn content_error(error: pl_mc::Error) -> CmdError {
         _ if error.is_offline() => (
             "MODRINTH-AG",
             pick(
-                "Modrinth'e ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.",
+                "Modrinth'e ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.",
                 "Couldn't reach Modrinth. Check your internet connection and try again.",
             ),
         ),
         E::Net(NetError::Status { status: 429, .. }) => (
             "MODRINTH-YOGUN",
             pick(
-                "Modrinth şu an çok yoğun. Biraz bekleyip tekrar dene.",
+                "Modrinth şu an çok yoğun. Biraz bekleyip tekrar deneyin.",
                 "Modrinth is very busy right now. Wait a bit and try again.",
             ),
         ),
         E::Net(NetError::Status { status, .. }) if *status >= 500 => (
             "MODRINTH-SUNUCU",
             pick(
-                "Modrinth şu an yanıt vermiyor. Biraz sonra tekrar dene.",
+                "Modrinth şu an yanıt vermiyor. Biraz sonra tekrar deneyin.",
                 "Modrinth isn't answering right now. Try again in a bit.",
             ),
         ),
         E::Net(NetError::Checksum { .. } | NetError::Size { .. }) => (
             "DOGRULAMA",
             pick(
-                "İndirilen dosya doğrulanamadı. Tekrar dene.",
+                "İndirilen dosya doğrulanamadı. Tekrar deneyin.",
                 "The downloaded file couldn't be checked. Try again.",
             ),
         ),
@@ -192,7 +192,7 @@ pub(crate) fn content_error(error: pl_mc::Error) -> CmdError {
             (
                 "DOGRULAMA",
                 pick(
-                    "İndirilen dosyalar doğrulanamadı. Tekrar dene.",
+                    "İndirilen dosyalar doğrulanamadı. Tekrar deneyin.",
                     "The downloaded files couldn't be checked. Try again.",
                 ),
             )
@@ -200,14 +200,14 @@ pub(crate) fn content_error(error: pl_mc::Error) -> CmdError {
         E::Net(NetError::Batch { .. }) => (
             "INDIRME",
             pick(
-                "Bazı dosyalar indirilemedi. Bağlantını kontrol edip tekrar dene.",
+                "Bazı dosyalar indirilemedi. Bağlantınızı kontrol edip tekrar deneyin.",
                 "Some files couldn't be downloaded. Check your connection and try again.",
             ),
         ),
         E::Net(_) => (
             "MODRINTH",
             pick(
-                "Modrinth ile bağlantıda bir sorun oldu. Tekrar dene.",
+                "Modrinth ile bağlantıda bir sorun oldu. Tekrar deneyin.",
                 "Something went wrong talking to Modrinth. Try again.",
             ),
         ),
@@ -221,7 +221,7 @@ pub(crate) fn content_error(error: pl_mc::Error) -> CmdError {
         E::Io { .. } | E::TrashUnavailable { .. } => (
             "DISK",
             pick(
-                "Dosyalar kaydedilemedi. Diskte yer olduğundan ve antivirüsün engellemediğinden emin ol.",
+                "Dosyalar kaydedilemedi. Diskte yer olduğundan ve antivirüsün engellemediğinden emin olun.",
                 "Couldn't save the files. Make sure there's space on the disk and your antivirus isn't blocking it.",
             ),
         ),
@@ -229,7 +229,7 @@ pub(crate) fn content_error(error: pl_mc::Error) -> CmdError {
         _ => (
             "ICERIK",
             pick(
-                "İçerik işlenirken bir sorun oluştu. Tekrar dene.",
+                "İçerik işlenirken bir sorun oluştu. Tekrar deneyin.",
                 "Something went wrong with this content. Try again.",
             ),
         ),
@@ -304,7 +304,7 @@ fn check_kind(instance: &Instance, kind: ImportKind) -> CmdResult<()> {
         return Err(CmdError::new(
             "VANILLA-MOD",
             pick(
-                "Vanilla kurulumlara mod yüklenemez. Fabric, Quilt, Forge ya da NeoForge ile bir kurulum oluştur.",
+                "Vanilla kurulumlara mod yüklenemez. Fabric, Quilt, Forge ya da NeoForge ile bir kurulum oluşturun.",
                 "Vanilla instances can't have mods. Make an instance with Fabric, Quilt, Forge or NeoForge.",
             ),
             "mods on a vanilla instance",
@@ -757,7 +757,7 @@ pub async fn content_remove(
         return Err(CmdError::new(
             "PAKET-DOSYASI",
             pick(
-                "Bu dosya resmi paketin parçası, paket güncellenince geri gelir. Kaldırmak yerine kapatabilirsin.",
+                "Bu dosya resmi paketin parçası, paket güncellenince geri gelir. Kaldırmak yerine kapatabilirsiniz.",
                 "This file is part of the official pack and comes back when the pack updates. You can turn it off instead.",
             ),
             file_name,

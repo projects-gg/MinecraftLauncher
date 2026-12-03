@@ -17,9 +17,9 @@ export const trPlayAcct = {
     preparingInstance: "{{instance}} kurulumunun hazırlığı durdurulacak.",
     openingGame: "Açılmakta olan oyun durdurulacak.",
     preparingGame: "Oyunun hazırlığı durdurulacak.",
-    cancel: "Vazgeç",
+    cancel: "Vazgeçin",
     /** The answer while the game opens or its files are prepared: nothing to save yet. */
-    stop: "Durdur ve Oyna",
+    stop: "Durdurun ve Oynayın",
     /** On the way: the game closes (its words stay until it has). */
     closingTitle: "Oyun kapanıyor",
     closingAccount: "Kapanınca {{name}} hesabıyla açılacak.",

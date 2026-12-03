@@ -285,14 +285,14 @@ fn quit_from_tray(app: &AppHandle) {
     let handle = app.clone();
     app.dialog()
         .message(lang.pick(
-            "Dünyan açık. Çıkarsan arkadaşların düşer.",
+            "Dünyanız açık. Çıkarsanız arkadaşlarınız düşer.",
             "Your world is open. Your friends will drop if you quit.",
         ))
         .title(TRAY_TITLE)
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            lang.pick("Çık", "Quit").to_owned(),
-            lang.pick("Vazgeç", "Cancel").to_owned(),
+            lang.pick("Çıkın", "Quit").to_owned(),
+            lang.pick("Vazgeçin", "Cancel").to_owned(),
         ))
         .show(move |leave| {
             if leave {
@@ -577,7 +577,7 @@ fn tray_menu<R: tauri::Runtime, M: Manager<R>>(
 ) -> tauri::Result<tauri::menu::Menu<R>> {
     use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 
-    let open = lang.pick("Projects Launcher'ı Aç", "Open Projects Launcher");
+    let open = lang.pick("Projects Launcher'ı Açın", "Open Projects Launcher");
     let open = MenuItem::with_id(manager, "open", open, true, None::<&str>)?;
     let in_game = TRAY_IN_GAME.load(Ordering::Relaxed);
     let play = MenuItem::with_id(
@@ -604,9 +604,9 @@ fn tray_menu<R: tauri::Runtime, M: Manager<R>>(
         manager,
         "voice-mute",
         if muted {
-            lang.pick("Mikrofonu Aç", "Unmute")
+            lang.pick("Mikrofonu Açın", "Unmute")
         } else {
-            lang.pick("Mikrofonu Kapat", "Mute")
+            lang.pick("Mikrofonu Kapatın", "Mute")
         },
         true,
         None::<&str>,
@@ -614,7 +614,7 @@ fn tray_menu<R: tauri::Runtime, M: Manager<R>>(
     let leave = MenuItem::with_id(
         manager,
         "voice-leave",
-        lang.pick("Ayrıl", "Leave"),
+        lang.pick("Ayrılın", "Leave"),
         true,
         None::<&str>,
     )?;
@@ -623,7 +623,7 @@ fn tray_menu<R: tauri::Runtime, M: Manager<R>>(
     let stop_share = MenuItem::with_id(
         manager,
         "share-stop",
-        lang.pick("Paylaşımı Durdur", "Stop Sharing"),
+        lang.pick("Paylaşımı Durdurun", "Stop Sharing"),
         true,
         None::<&str>,
     )?;
@@ -760,7 +760,7 @@ pub fn refresh_afk_tray(app: &AppHandle) {
     // SHARE-LIVE: sharing the screen in it.
     if TRAY_LIVE.load(Ordering::Relaxed) {
         text.push('\n');
-        text.push_str(lang.pick("Yayındasın", "You're live"));
+        text.push_str(lang.pick("Yayındasınız", "You're live"));
     }
     if *shown == text {
         return;

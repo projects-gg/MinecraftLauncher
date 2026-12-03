@@ -240,7 +240,7 @@ pub async fn update_download(
         return Err(CmdError::new(
             "GUNCELLEME-YOK",
             pick(
-                "Güncelleme sunucusuna ulaşılamadı. Daha sonra tekrar dene.",
+                "Güncelleme sunucusuna ulaşılamadı. Daha sonra tekrar deneyin.",
                 "Couldn't reach the update server. Try again later.",
             ),
             "no channel mirror answered",
@@ -462,7 +462,7 @@ pub async fn update_apply(
         return Err(CmdError::new(
             "GUNCELLEME-OYUN",
             pick(
-                "Oyun açıkken güncelleme kurulamaz. Oyundan çıkınca tekrar dene.",
+                "Oyun açıkken güncelleme kurulamaz. Oyundan çıkınca tekrar deneyin.",
                 "The update can't be installed while the game is open. Try again after you quit the game.",
             ),
             "a game runs or is being prepared",
@@ -501,7 +501,7 @@ pub async fn update_apply(
             Err(CmdError::new(
                 "GUNCELLEME-KURULUM",
                 pick(
-                    "Güncelleme kurulamadı. Tekrar dene.",
+                    "Güncelleme kurulamadı. Tekrar deneyin.",
                     "The update couldn't be installed. Try again.",
                 ),
                 failed.details,

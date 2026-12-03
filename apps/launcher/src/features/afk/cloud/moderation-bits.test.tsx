@@ -20,7 +20,7 @@ function answering(kind: CloudReportOutcome["kind"]) {
 
 async function report() {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Yanlışsa Bildir" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yanlışsa Bildirin" }));
   });
 }
 
@@ -34,9 +34,9 @@ describe("Yanlışsa Bildir", () => {
     await report();
     expect(sent).toHaveBeenCalledWith("a_7KQ2MZ3P9TW4XB1C", AD);
     expect(screen.getByRole("status").textContent).toBe(
-      "Sağ ol, bir yetkili bakacak. Bu arada satırı düzeltip kaydedebilirsin.",
+      "Sağ olun, bir yetkili bakacak. Bu arada satırı düzeltip kaydedebilirsiniz.",
     );
-    expect(screen.queryByRole("button", { name: "Yanlışsa Bildir" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Yanlışsa Bildirin" })).toBeNull();
     expect(saveable).not.toHaveBeenCalled();
   });
 
@@ -47,7 +47,7 @@ describe("Yanlışsa Bildir", () => {
     );
     await report();
     expect(screen.getByRole("status").textContent).toBe(
-      "Bugün 3 kez bildirdin, yarın yeniden bildirebilirsin.",
+      "Bugün 3 kez bildirdiniz, yarın yeniden bildirebilirsiniz.",
     );
   });
 
@@ -68,7 +68,7 @@ describe("Yanlışsa Bildir", () => {
     expect(saveable).toHaveBeenCalledTimes(1);
     rerender(line(null, AD));
     expect(screen.getByRole("status").textContent).toBe("Bu satır artık kaydedilebilir.");
-    expect(screen.queryByRole("button", { name: "Yanlışsa Bildir" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Yanlışsa Bildirin" })).toBeNull();
     // Another text: the answer was about the old one.
     rerender(line(null, "Selam herkese"));
     expect(screen.queryByRole("status")).toBeNull();

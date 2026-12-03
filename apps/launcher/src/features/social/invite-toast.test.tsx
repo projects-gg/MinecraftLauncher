@@ -26,7 +26,7 @@ describe("invite toast", () => {
       showInviteToast({ id: "i1", from: "f1", name: "BuzKalesi", at: 1, quiet: false });
     });
     await act(frame);
-    expect(view.baseElement.textContent).toContain("BuzKalesi seni oyuna çağırıyor");
+    expect(view.baseElement.textContent).toContain("BuzKalesi sizi oyuna çağırıyor");
     await act(async () => {
       await setLanguage("en");
     });

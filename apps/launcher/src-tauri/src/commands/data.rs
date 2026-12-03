@@ -128,15 +128,15 @@ pub(crate) fn begin_job(app: &AppHandle, job: DataJob) -> CmdResult<JobGuard> {
     if let Some(running) = current.as_ref() {
         let message = match running {
             DataJob::Moving(_) => pick(
-                "Veri klasörü taşınıyor. Bitmesini bekle.",
+                "Veri klasörü taşınıyor. Bitmesini bekleyin.",
                 "The data folder is moving. Wait for it to finish.",
             ),
             DataJob::Cleaning => pick(
-                "Temizlik sürüyor. Bitmesini bekle.",
+                "Temizlik sürüyor. Bitmesini bekleyin.",
                 "A cleanup is running. Wait for it to finish.",
             ),
             DataJob::Finishing => pick(
-                "Önceki taşıma tamamlanıyor. Biraz sonra tekrar dene.",
+                "Önceki taşıma tamamlanıyor. Biraz sonra tekrar deneyin.",
                 "The last move is finishing. Try again in a bit.",
             ),
             DataJob::Resetting => pick(
@@ -209,7 +209,7 @@ pub async fn data_open_folder(app: AppHandle, state: State<'_, AppState>) -> Cmd
             CmdError::new(
                 "KLASOR-ACILMADI",
                 pick(
-                    "Klasör açılamadı. Dosya gezgininden elle açabilirsin.",
+                    "Klasör açılamadı. Dosya gezgininden elle açabilirsiniz.",
                     "Couldn't open the folder. You can open it yourself in your file manager.",
                 ),
                 error.to_string(),
@@ -290,7 +290,7 @@ pub async fn data_support_bundle(
     .map_err(|error| {
         CmdError::new(
             "DESTEK",
-            pick("Destek paketi oluşturulamadı. Diskte yer olduğundan emin olup tekrar dene.", "Couldn't create the support package. Make sure there's space on the disk and try again."),
+            pick("Destek paketi oluşturulamadı. Diskte yer olduğundan emin olup tekrar deneyin.", "Couldn't create the support package. Make sure there's space on the disk and try again."),
             error.to_string(),
         )
     })?;
@@ -480,7 +480,7 @@ fn ensure_can_move(app: &AppHandle, state: &AppState) -> CmdResult<()> {
         return Err(CmdError::new(
             "TASI-OYUN",
             pick(
-                "Oyun açıkken veri klasörü taşınamaz. Önce oyunu kapat.",
+                "Oyun açıkken veri klasörü taşınamaz. Önce oyunu kapatın.",
                 "You can't move the data folder while the game is open. Close the game first.",
             ),
             "a game is running",
@@ -490,7 +490,7 @@ fn ensure_can_move(app: &AppHandle, state: &AppState) -> CmdResult<()> {
         return Err(CmdError::new(
             "TASI-HAZIRLIK",
             pick(
-                "Oyun hazırlanırken veri klasörü taşınamaz. Bitmesini bekle.",
+                "Oyun hazırlanırken veri klasörü taşınamaz. Bitmesini bekleyin.",
                 "You can't move the data folder while a game is getting ready. Wait for it to finish.",
             ),
             "a launch is being prepared",
@@ -500,7 +500,7 @@ fn ensure_can_move(app: &AppHandle, state: &AppState) -> CmdResult<()> {
         return Err(CmdError::new(
             "TASI-AFK",
             pick(
-                "AFK hesapları çalışırken veri klasörü taşınamaz. Önce hepsini durdur.",
+                "AFK hesapları çalışırken veri klasörü taşınamaz. Önce hepsini durdurun.",
                 "You can't move the data folder while AFK accounts are running. Stop them all first.",
             ),
             "AFK sessions are active",
@@ -513,7 +513,7 @@ fn ensure_can_move(app: &AppHandle, state: &AppState) -> CmdResult<()> {
         return Err(CmdError::new(
             "TASI-ISLEM",
             pick(
-                "Arka planda bir kurulum ya da yedekleme sürüyor. Bitince tekrar dene.",
+                "Arka planda bir kurulum ya da yedekleme sürüyor. Bitince tekrar deneyin.",
                 "An install or backup is running in the background. Try again when it's done.",
             ),
             "a content or library job is running",
@@ -530,7 +530,7 @@ fn move_error(error: pl_data::Error) -> CmdError {
         E::Cancelled => (
             "IPTAL",
             pick(
-                "Taşıma iptal edildi. Verilerin eski yerinde duruyor.",
+                "Taşıma iptal edildi. Verileriniz eski yerinde duruyor.",
                 "Move cancelled. Your data is still in its old place.",
             ),
         ),
@@ -538,42 +538,42 @@ fn move_error(error: pl_data::Error) -> CmdError {
             TargetProblem::NotAbsolute | TargetProblem::NotAFolder => (
                 "TASI-HEDEF",
                 pick(
-                    "Seçilen yer bir klasör değil. Başka bir klasör seç.",
+                    "Seçilen yer bir klasör değil. Başka bir klasör seçin.",
                     "That's not a folder. Pick another folder.",
                 ),
             ),
             TargetProblem::Same => (
                 "TASI-AYNI",
                 pick(
-                    "Verilerin zaten bu klasörde.",
+                    "Verileriniz zaten bu klasörde.",
                     "Your data is already in this folder.",
                 ),
             ),
             TargetProblem::InsideCurrent => (
                 "TASI-ICERIDE",
                 pick(
-                    "Yeni yer, şu anki veri klasörünün içinde olamaz. Başka bir klasör seç.",
+                    "Yeni yer, şu anki veri klasörünün içinde olamaz. Başka bir klasör seçin.",
                     "The new place can't be inside the current data folder. Pick another folder.",
                 ),
             ),
             TargetProblem::ContainsCurrent => (
                 "TASI-KAPSIYOR",
                 pick(
-                    "Yeni yer, şu anki veri klasörünü içeremez. Başka bir klasör seç.",
+                    "Yeni yer, şu anki veri klasörünü içeremez. Başka bir klasör seçin.",
                     "The new place can't contain the current data folder. Pick another folder.",
                 ),
             ),
             TargetProblem::NotEmpty => (
                 "TASI-DOLU",
                 pick(
-                    "Seçtiğin yerde içi dolu bir ProjectsLauncher klasörü var. Başka bir klasör seç.",
+                    "Seçtiğiniz yerde içi dolu bir ProjectsLauncher klasörü var. Başka bir klasör seçin.",
                     "There's already a ProjectsLauncher folder with files in it there. Pick another folder.",
                 ),
             ),
             TargetProblem::NotWritable => (
                 "TASI-YAZILAMIYOR",
                 pick(
-                    "Seçtiğin klasöre yazılamıyor. Başka bir klasör seç.",
+                    "Seçtiğiniz klasöre yazılamıyor. Başka bir klasör seçin.",
                     "The launcher can't write to that folder. Pick another folder.",
                 ),
             ),
@@ -581,49 +581,49 @@ fn move_error(error: pl_data::Error) -> CmdError {
         E::NotEnoughSpace { .. } => (
             "TASI-YER",
             pick(
-                "Seçtiğin diskte yeterli boş alan yok. Yer aç ya da başka bir disk seç.",
+                "Seçtiğiniz diskte yeterli boş alan yok. Yer açın ya da başka bir disk seçin.",
                 "That disk doesn't have enough free space. Free up space or pick another disk.",
             ),
         ),
         E::Mismatch { .. } => (
             "TASI-DOGRULAMA",
             pick(
-                "Kopyalanan dosyalar doğrulanamadı. Verilerin eski yerinde duruyor, tekrar dene.",
+                "Kopyalanan dosyalar doğrulanamadı. Verileriniz eski yerinde duruyor, tekrar deneyin.",
                 "The copied files couldn't be checked. Your data is still in its old place. Try again.",
             ),
         ),
         E::Link { folder: true, .. } => (
             "TASI-BAGLANTI",
             pick(
-                "Veri klasöründeki bir klasör bağlantısı yeni yerde oluşturulamadı. Verilerin eski yerinde duruyor.",
+                "Veri klasöründeki bir klasör bağlantısı yeni yerde oluşturulamadı. Verileriniz eski yerinde duruyor.",
                 "A folder link in the data folder couldn't be made in the new place. Your data is still in its old place.",
             ),
         ),
         E::Link { folder: false, .. } => (
             "TASI-BAGLANTI",
             pick(
-                "Veri klasöründeki bir dosya bağlantısı yeni yerde oluşturulamadı. Verilerin eski yerinde duruyor.",
+                "Veri klasöründeki bir dosya bağlantısı yeni yerde oluşturulamadı. Verileriniz eski yerinde duruyor.",
                 "A file link in the data folder couldn't be made in the new place. Your data is still in its old place.",
             ),
         ),
         E::Io { source, .. } if source.kind() == ErrorKind::StorageFull => (
             "TASI-YER",
             pick(
-                "Kopyalarken disk doldu. Verilerin eski yerinde duruyor.",
+                "Kopyalarken disk doldu. Verileriniz eski yerinde duruyor.",
                 "The disk filled up while copying. Your data is still in its old place.",
             ),
         ),
         E::Io { source, .. } if source.kind() == ErrorKind::PermissionDenied => (
             "TASI-ERISIM",
             pick(
-                "Bazı dosyalar kopyalanamadı, başka bir program kullanıyor olabilir. Diğer programları kapatıp tekrar dene. Verilerin eski yerinde duruyor.",
+                "Bazı dosyalar kopyalanamadı, başka bir program kullanıyor olabilir. Diğer programları kapatıp tekrar deneyin. Verileriniz eski yerinde duruyor.",
                 "Some files couldn't be copied. Another program may be using them. Close other programs and try again. Your data is still in its old place.",
             ),
         ),
         _ => (
             "TASI",
             pick(
-                "Veri klasörü taşınamadı. Verilerin eski yerinde duruyor.",
+                "Veri klasörü taşınamadı. Verileriniz eski yerinde duruyor.",
                 "Couldn't move the data folder. Your data is still in its old place.",
             ),
         ),
@@ -786,7 +786,7 @@ pub fn data_open_storage_settings(app: AppHandle) -> CmdResult<()> {
         CmdError::new(
             "DEPOLAMA-AYARLARI",
             pick(
-                "Depolama ayarları açılamadı. Bilgisayarının ayarlarından yer açabilirsin.",
+                "Depolama ayarları açılamadı. Bilgisayarınızın ayarlarından yer açabilirsiniz.",
                 "Couldn't open the storage settings. You can free up space in your system settings.",
             ),
             details,
@@ -909,7 +909,7 @@ pub async fn data_move_start(
         return Err(CmdError::new(
             "TASI-GECIS",
             pick(
-                "Yeni yer kaydedilemedi. Verilerin eski yerinde duruyor.",
+                "Yeni yer kaydedilemedi. Verileriniz eski yerinde duruyor.",
                 "Couldn't save the new place. Your data is still in its old place.",
             ),
             error.to_string(),
@@ -972,7 +972,7 @@ pub async fn data_reset(app: AppHandle, state: State<'_, AppState>) -> CmdResult
             CmdError::new(
                 "SIFIRLA-YAZ",
                 pick(
-                    "Launcher sıfırlanamadı. Tekrar dene.",
+                    "Launcher sıfırlanamadı. Tekrar deneyin.",
                     "Couldn't reset the launcher. Try again.",
                 ),
                 error.to_string(),
@@ -996,7 +996,7 @@ fn reset_block(app: &AppHandle, state: &AppState) -> Option<CmdError> {
         (
             "SIFIRLA-OYUN",
             pick(
-                "Sıfırlamak için önce oyunu kapat.",
+                "Sıfırlamak için önce oyunu kapatın.",
                 "Close the game first, then reset.",
             ),
         )
@@ -1004,7 +1004,7 @@ fn reset_block(app: &AppHandle, state: &AppState) -> Option<CmdError> {
         (
             "SIFIRLA-HAZIRLIK",
             pick(
-                "Oyun hazırlanıyor. Bitince tekrar dene.",
+                "Oyun hazırlanıyor. Bitince tekrar deneyin.",
                 "A game is getting ready. Try again when it's done.",
             ),
         )
@@ -1012,7 +1012,7 @@ fn reset_block(app: &AppHandle, state: &AppState) -> Option<CmdError> {
         (
             "SIFIRLA-AFK",
             pick(
-                "Sıfırlamak için önce AFK hesaplarını durdur.",
+                "Sıfırlamak için önce AFK hesaplarını durdurun.",
                 "Stop your AFK accounts first, then reset.",
             ),
         )
@@ -1024,7 +1024,7 @@ fn reset_block(app: &AppHandle, state: &AppState) -> Option<CmdError> {
         (
             "SIFIRLA-ISLEM",
             pick(
-                "Arka planda bir kurulum ya da yedekleme sürüyor. Bitince tekrar dene.",
+                "Arka planda bir kurulum ya da yedekleme sürüyor. Bitince tekrar deneyin.",
                 "An install or backup is running in the background. Try again when it's done.",
             ),
         )

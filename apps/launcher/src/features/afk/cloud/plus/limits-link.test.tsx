@@ -16,7 +16,7 @@ describe("Sınırlara Git", () => {
     const went: string[] = [];
     render(<LimitLine onGo={() => went.push("limits")}>Onay sınırının üstünde</LimitLine>);
     expect(screen.getByText("Onay sınırının üstünde")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Sınırlara Git" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sınırlara Gidin" }));
     expect(went).toEqual(["limits"]);
   });
 
@@ -27,9 +27,9 @@ describe("Sınırlara Git", () => {
         Onay sınırının üstünde
       </LimitLine>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Onay Sınırına Git" }));
+    fireEvent.click(screen.getByRole("button", { name: "Onay Sınırına Gidin" }));
     expect(went).toEqual(["approvalAbove"]);
-    expect(screen.queryByRole("button", { name: "Sınırlara Git" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sınırlara Gidin" })).toBeNull();
   });
 
   it.each<[string, boolean]>([
@@ -43,6 +43,6 @@ describe("Sınırlara Git", () => {
   ])("on an approval's %s line: %s", (reason, shown) => {
     render(<LimitLine onGo={limitReason([reason]) ? ignore : null}>{reason}</LimitLine>);
     expect(screen.getByText(reason)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Sınırlara Git" }) !== null).toBe(shown);
+    expect(screen.queryByRole("button", { name: "Sınırlara Gidin" }) !== null).toBe(shown);
   });
 });

@@ -4,7 +4,7 @@
 // own name ("Remove Reloading Screen"), never translated; "Tek Oyunculu" is the game's own button.
 export const trWorldEntry = {
   /** The toast's title while the game starts on its main menu instead of the world. */
-  fromTitle: "Dünyanı Tek Oyunculu'dan aç",
+  fromTitle: "Dünyanızı Tek Oyunculu'dan açın",
   /** Under it: why, with the game as the subject (what the player sees). */
   fromTitleWhy: "{{mods}} modu varken oyun ana menüde açılıyor.",
 };

@@ -3,14 +3,14 @@ import { en } from "./en";
 import { tr } from "./tr";
 
 /**
- * The launcher speaks to the player as "sen" and says "Tekrar dene", never with the formal
- * "siz" forms or "Lütfen" ("yeniden deneyin", "dönebilirsiniz", "oynayabilirsiniz"). pl-auth and
- * pl-mc guard their Turkish texts the same way.
+ * The launcher speaks to the player as "siz" (the owner, 30 Nov 2026) and says "Tekrar deneyin",
+ * never "Lütfen" nor a "sen" form ("tekrar dene", "dönebilirsin"). siz.test.ts reads every sen
+ * form; this keeps the short list.
  */
-const FORMAL = /lütfen|deneyin|[ae]bilirsiniz/;
+const INFORMAL = /lütfen|(?<!\p{L})(?:dene|sen|sana|seni|senin)(?!\p{L})|[ae]bilirsin(?!\p{L})/u;
 
-/** One wording for trying again, in buttons and sentences alike (QA-COPY O5): "tekrar dene". */
-const RETRY = /(?<![\p{L}])yeniden dene(?![\p{L}])/u;
+/** One wording for trying again, in buttons and sentences alike (QA-COPY O5): "tekrar deneyin". */
+const RETRY = /(?<![\p{L}])yeniden dene(?:yin)?(?![\p{L}])/u;
 
 /** Every string of the Turkish texts (feature modules included) with its key. */
 function* strings(value: unknown, key = ""): Generator<[string, string]> {
@@ -24,17 +24,17 @@ function* strings(value: unknown, key = ""): Generator<[string, string]> {
 }
 
 describe("Turkish strings", () => {
-  it("speak to the player informally", () => {
+  it("speak to the player politely, as siz, and never say lütfen", () => {
     const all = [...strings(tr)];
     // The walk reaches the nested sections and the feature modules.
     expect(all.length).toBeGreaterThan(1000);
-    const formal = all
-      .filter(([, text]) => FORMAL.test(text.toLocaleLowerCase("tr")))
+    const informal = all
+      .filter(([, text]) => INFORMAL.test(text.toLocaleLowerCase("tr")))
       .map(([key, text]) => `${key}: ${text}`);
-    expect(formal).toEqual([]);
+    expect(informal).toEqual([]);
   });
 
-  it('say "tekrar dene" to try again', () => {
+  it('say "tekrar deneyin" to try again', () => {
     const other = [...strings(tr)]
       .filter(([, text]) => RETRY.test(text.toLocaleLowerCase("tr")))
       .map(([key, text]) => `${key}: ${text}`);

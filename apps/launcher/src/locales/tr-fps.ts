@@ -12,15 +12,15 @@ export const trFps = {
     smooth: "En çok FPS.",
     balanced: "FPS ve görüntü dengede.",
     quality: "En güzel görüntü, daha az FPS.",
-    custom: "Oyunda kendi ayarların var.",
+    custom: "Oyunda kendi ayarlarınız var.",
   },
   /** While the instance's game is prepared or open (the game writes its options back). */
-  waitsForGame: "Oyun kapanınca değiştirebilirsin.",
+  waitsForGame: "Oyun kapanınca değiştirebilirsiniz.",
   /** Minecraft before 1.7.2. */
   unsupported: "Bu Minecraft sürümünde grafik ayarı yok.",
   /** No instance yet. */
   noInstance: "Henüz kurulum yok.",
   /** The toast after a pick; "Geri al" brings back what was there. */
   switched: "Grafik ayarı {{preset}} oldu.",
-  undo: "Geri Al",
+  undo: "Geri Alın",
 };

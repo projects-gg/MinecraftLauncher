@@ -62,7 +62,7 @@ function previewApply(fails: boolean) {
       phase: "ready",
       step: null,
       error: previewError(
-        "Güncelleme kurulamadı. Tekrar dene.",
+        "Güncelleme kurulamadı. Tekrar deneyin.",
         "The update couldn't be installed. Try again.",
       ),
     });

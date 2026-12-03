@@ -147,17 +147,17 @@ describe("cloudStatus", () => {
       signal: "offline",
       tone: "error",
       text: "Bir satır çalıştırılamıyor: ters bölüyle başlıyor",
-      hint: "Ayarlar'da 2. komutu düzelt, sonra başlat.",
+      hint: "Ayarlar'da 2. komutu düzeltin, sonra başlatın.",
     });
     expect(held("invalidCommand", "r1").hint).toBe(
-      "Ayarlar'da 1. otomatik yanıtı düzelt, sonra başlat.",
+      "Ayarlar'da 1. otomatik yanıtı düzeltin, sonra başlatın.",
     );
     // An older machine names no row, or a row since deleted.
     expect(held("invalidCommand", null).hint).toBe(trCloudAfk.hint.invalidCommand);
     expect(held("invalidCommand", "c9").hint).toBe(trCloudAfk.hint.invalidCommand);
     expect(held("secretUnreadable", "r1")).toMatchObject({
       text: "Durdu: Gizli komutlar okunamadı",
-      hint: "Ayarlar'da 1. otomatik yanıtı yeniden yaz, sonra başlat.",
+      hint: "Ayarlar'da 1. otomatik yanıtı yeniden yazın, sonra başlatın.",
     });
     expect(held("secretUnreadable", null).hint).toBe(trCloudAfk.hint.secretUnreadable);
     // A cause this launcher does not know yet reads as a plain stop.

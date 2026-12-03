@@ -14,10 +14,10 @@ export const trCloudStale = {
   /** Nothing known of it yet. */
   unknown: "Durumu bilinmiyor",
   /** Why Başlat, Durdur and the move between places wait (their tooltip). */
-  waits: "7/24 Bulut dönünce kullanabilirsin.",
+  waits: "7/24 Bulut dönünce kullanabilirsiniz.",
   console: {
     /** The command line while its machine is away. */
-    offline: "7/24 Bulut dönünce yazabilirsin.",
+    offline: "7/24 Bulut dönünce yazabilirsiniz.",
     /** An empty console while its machine is away. */
     noLines: "Satırlar 7/24 Bulut dönünce görünür.",
   },

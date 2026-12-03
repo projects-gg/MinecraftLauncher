@@ -87,7 +87,7 @@ describe("the Java question", () => {
       "Launcher'ın Java 21 sürümü hazırlanır ve bu kuruluma bağlanır.",
     );
     expect(promptBody(t, prompt({ fixable: false }))).toBe(
-      "Uygun Java'yı kurulum ayarlarından seçebilirsin.",
+      "Uygun Java'yı kurulum ayarlarından seçebilirsiniz.",
     );
   });
 });

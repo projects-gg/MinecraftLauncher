@@ -13,10 +13,10 @@ export const trCustomVer = {
   /** Beside the list, where the loader is picked otherwise: how one gets there. */
   add: {
     title: "Sürüm Nasıl Eklenir",
-    body: "OptiFine ya da Forge'u aç, klasör olarak veri klasörünün yolunu yapıştır. Kurduğun sürüm solda görünür.",
-    copy: "Yolu Kopyala",
+    body: "OptiFine ya da Forge'u açın, klasör olarak veri klasörünün yolunu yapıştırın. Kurduğunuz sürüm solda görünür.",
+    copy: "Yolu Kopyalayın",
     copied: "Klasörün yolu kopyalandı.",
-    open: "Klasörü Aç",
+    open: "Klasörü Açın",
   },
   /** The instance's details: a version of its own, by its name. */
   fact: "Özel Sürüm",

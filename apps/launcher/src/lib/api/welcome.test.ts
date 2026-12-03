@@ -4,8 +4,8 @@ import { welcomeHome } from "./welcome";
 describe("welcomeHome", () => {
   it("greets without announcing anything", () => {
     const home = welcomeHome();
-    expect(home.hero.title).toBe("Projects'e Hoş Geldin");
-    expect(home.hero.subtitle).toBe("Oyna'ya bas, sunucuda görüşürüz.");
+    expect(home.hero.title).toBe("Projects'e Hoş Geldiniz");
+    expect(home.hero.subtitle).toBe("Oyna'ya basın, sunucuda görüşürüz.");
     expect(home.hero.newsId).toBeUndefined();
     expect(home.hero.ctaUrl).toBeUndefined();
     expect(home.banners).toEqual([]);

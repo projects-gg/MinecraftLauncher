@@ -54,8 +54,8 @@ describe("the incoming call card", () => {
     const answer = vi.spyOn(voiceApi, "answer").mockResolvedValue(VOICE_OK);
     const decline = vi.spyOn(voiceApi, "decline").mockResolvedValue(VOICE_OK);
     show();
-    fireEvent.click(screen.getByRole("button", { name: "Katıl" }));
-    fireEvent.click(screen.getByRole("button", { name: "Reddet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Katılın" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reddedin" }));
     expect(answer).toHaveBeenCalledWith(ring.room);
     expect(decline).toHaveBeenCalledWith(ring.room);
   });

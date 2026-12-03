@@ -5,6 +5,6 @@ export const trShortcuts = {
   /** The list's chip beside the search field. */
   page: "Kısayollar",
   /** The chip's name for screen readers: it leads back to the commands. */
-  back: "Kısayollardan çık",
-  placeholder: "Kısayol ara",
+  back: "Kısayollardan çıkın",
+  placeholder: "Kısayol arayın",
 };

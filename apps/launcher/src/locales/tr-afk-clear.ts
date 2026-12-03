@@ -3,10 +3,10 @@
 // (docs/tasks/afk-clear.md). Short, titles in Title Case, no codes.
 export const trAfkClear = {
   /** The main button after the server turned the login password down: the settings open there. */
-  fixPassword: "Şifreyi Düzelt",
+  fixPassword: "Şifreyi Düzeltin",
   /** The change bar's main button on an account stopped on its password. */
-  saveConnect: "Kaydet ve Bağla",
-  saveStart: "Kaydet ve Başlat",
+  saveConnect: "Kaydedin ve Bağlayın",
+  saveStart: "Kaydedin ve Başlatın",
   /** The save toast's second line after "Kaydet ve bağla" / "Kaydet ve başlat". */
   savedConnecting: "Hesap bağlanıyor.",
   savedStarting: "Hesap başlatılıyor.",
@@ -21,10 +21,10 @@ export const trAfkClear = {
   },
   /** The buttons in that list's heading: the words say they take this list only. */
   bulk: {
-    stopHere: "Buradakileri Durdur",
-    connectHere: "Buradakileri Bağla",
+    stopHere: "Buradakileri Durdurun",
+    connectHere: "Buradakileri Bağlayın",
     /** On "Buradakileri bağla" while the list has an account the server stopped (a ban, a password). */
-    skipped: "Sunucunun durdurduğu hesap toplu bağlanmaz. Önce kartından düzelt.",
+    skipped: "Sunucunun durdurduğu hesap toplu bağlanmaz. Önce kartından düzeltin.",
   },
   /** The 7/24 Bulut list's count while some of its accounts run on this computer (listed there). */
   cloud: {
@@ -35,8 +35,8 @@ export const trAfkClear = {
   /** An account in both places: its 7/24 Bulut card is its only one. */
   twin: {
     /** Moves it: the other place stops first. */
-    runHere: "Bu Bilgisayarda Çalıştır",
-    runInCloud: "Bulutta Çalıştır",
+    runHere: "Bu Bilgisayarda Çalıştırın",
+    runInCloud: "Bulutta Çalıştırın",
     /** Asked while the account runs in the cloud (what the move leaves behind). */
     moveTitle: "{{name}} bu bilgisayarda çalışsın mı?",
     moveBody:
@@ -46,11 +46,11 @@ export const trAfkClear = {
     hereSettings: "Bu Bilgisayardaki Ayarlar",
     cloudSettings: "Buluttaki Ayarlar",
     /** Its menu's "Ayarlarını kopyala": the copy takes the cloud's set. */
-    copyCloud: "Buluttaki Ayarları Kopyala",
+    copyCloud: "Buluttaki Ayarları Kopyalayın",
     /** The settings panel's title: which of the two it is. */
     hereTitle: "Bu Bilgisayardaki {{name}} Ayarları",
     cloudTitle: "Buluttaki {{name}} Ayarları",
-    removeHere: "Bu Bilgisayardan Kaldır",
+    removeHere: "Bu Bilgisayardan Kaldırın",
     removeTitle: "{{name}} bu bilgisayardan kaldırılsın mı?",
     removeBody:
       "Bu bilgisayardaki ayarları ve kayıtlı giriş komutları silinir, 7/24 Bulut hesabı olduğu gibi kalır. Bu işlem geri alınamaz.",
@@ -58,14 +58,14 @@ export const trAfkClear = {
   /** "Ayarlarını kopyala" from an account whose password the server turned down. */
   copy: {
     refused:
-      "Sunucu {{name}} hesabının şifresini kabul etmedi. Önce şifresini düzelt, sonra kopyala.",
+      "Sunucu {{name}} hesabının şifresini kabul etmedi. Önce şifresini düzeltin, sonra kopyalayın.",
     /** Beside the waiting "Kopyala" while a password field is empty. */
-    typeFirst: "Önce şifreleri yaz.",
+    typeFirst: "Önce şifreleri yazın.",
   },
   /** A secret line's field (the eye inside it, what a screen reader hears for a kept one). */
   secret: {
-    show: "Göster",
-    hide: "Gizle",
+    show: "Gösterin",
+    hide: "Gizleyin",
     kept: "{{command}} şifresi kayıtlı",
     newFor: "{{command}} için yeni şifre",
     /** Under a console's field while a password line is typed (both consoles). */

@@ -53,19 +53,21 @@ describe("movement texts", () => {
       "Geri",
       "Sola",
       "Sağa",
-      "Zıpla",
-      "Eğil",
+      "Zıplayın",
+      "Eğilin",
     ]);
     expect([trCloudAfkMove.walk.go, trCloudAfkMove.walk.follow]).toEqual([
-      "Yanına Git",
-      "Takip Et",
+      "Yanına Gidin",
+      "Takip Edin",
     ]);
     expect([enCloudAfkMove.walk.go, enCloudAfkMove.walk.follow]).toEqual(["Go To", "Follow"]);
-    expect(trCloudAfkMove.main.go).toBe("Ana Hesabının Yanına Git");
-    expect(trCloudAfkMove.main.follow).toBe("Ana Hesabını Takip Et");
+    expect(trCloudAfkMove.main.go).toBe("Ana Hesabınızın Yanına Gidin");
+    expect(trCloudAfkMove.main.follow).toBe("Ana Hesabınızı Takip Edin");
     expect(trCloudAfkMove.far).toBe("En çok 256 blok uzağa gidebilir.");
     expect(trCloudAfkMove.noSlot).toBe("Şu an hareket için yer yok.");
-    expect(trCloudAfkMove.oneAccount).toBe("Hareket aynı anda yalnız bir hesabında açık olabilir.");
+    expect(trCloudAfkMove.oneAccount).toBe(
+      "Hareket aynı anda yalnız bir hesabınızda açık olabilir.",
+    );
     expect(trCloudAfkMove.timeout).toBe("2 dakikada varamadı, durdu.");
     expect(enCloudAfkMove.reset).toBe("The account was teleported or respawned, so it stopped.");
     expect(enCloudAfkMove.dims.end).toBe("The End");

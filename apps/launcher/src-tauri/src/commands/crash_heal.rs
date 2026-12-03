@@ -333,7 +333,7 @@ fn search_gone() -> CmdError {
     CmdError::new(
         "ARAMA-YOK",
         pick(
-            "Bu arama artık yok. Gerekirse yeniden başlat.",
+            "Bu arama artık yok. Gerekirse yeniden başlatın.",
             "This search is over. Start it again if you need it.",
         ),
         "no crash search for the instance",
@@ -368,7 +368,7 @@ pub async fn crash_search_start(
         return Err(CmdError::new(
             "ARAMA-MOD-YOK",
             pick(
-                "Aranacak kendi modun yok.",
+                "Aranacak kendi modunuz yok.",
                 "You have no mods of your own to look through.",
             ),
             "no mods of the player's own to leave out",
@@ -434,7 +434,7 @@ pub(crate) async fn check_start(state: &AppState, instance_id: &str) -> CmdResul
         return Err(CmdError::new(
             "ARAMA-OYUN-ACIK",
             pick(
-                "Arama denemesi için önce bu kurulumun açık oyununu kapat.",
+                "Arama denemesi için önce bu kurulumun açık oyununu kapatın.",
                 "Close this instance's open game before the search's next try.",
             ),
             "another game of the instance runs",
@@ -472,7 +472,7 @@ pub(crate) async fn start_folder(
         return Err(CmdError::new(
             "ARAMA-DEGISTI",
             pick(
-                "Kurulumun sürümü ya da modları değiştiği için arama bitti. Gerekirse yeniden başlat.",
+                "Kurulumun sürümü ya da modları değiştiği için arama bitti. Gerekirse yeniden başlatın.",
                 "The search ended because the instance's version or mods changed. Start it again if you need it.",
             ),
             "the search's Minecraft version or mods are gone",
@@ -496,7 +496,7 @@ pub(crate) async fn start_folder(
                 pl_data::search_start::MakeError::Link { .. } => CmdError::new(
                     "ARAMA-BAGLANTI",
                     pick(
-                        "Arama denemesi bu diskte hazırlanamadı. Veri klasörünü bilgisayarının kendi diskine taşıyıp tekrar dene.",
+                        "Arama denemesi bu diskte hazırlanamadı. Veri klasörünü bilgisayarınızın kendi diskine taşıyıp tekrar deneyin.",
                         "The search's try couldn't be prepared on this disk. Move the data folder to your computer's own disk and try again.",
                     ),
                     error.to_string(),
@@ -504,7 +504,7 @@ pub(crate) async fn start_folder(
                 pl_data::search_start::MakeError::Io(_) => CmdError::new(
                     "ARAMA-KLASOR",
                     pick(
-                        "Arama denemesinin klasörü hazırlanamadı. Diskte yer olduğundan emin olup tekrar dene.",
+                        "Arama denemesinin klasörü hazırlanamadı. Diskte yer olduğundan emin olup tekrar deneyin.",
                         "The search's try folder couldn't be prepared. Make sure there's room on the disk and try again.",
                     ),
                     error.to_string(),

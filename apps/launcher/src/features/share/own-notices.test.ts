@@ -61,11 +61,11 @@ describe("the own share's notices", () => {
     watchOwnShares([lost]);
     watchOwnShares([lost]);
     expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast.mock.calls[0]?.[0]).toBe("Paylaştığın pencere kapandı.");
+    expect(toast.mock.calls[0]?.[0]).toBe("Paylaştığınız pencere kapandı.");
     expect(toast.mock.calls[0]?.[1]).toMatchObject({
       id: "share-own-1",
-      cancel: { label: "Başka Ekran Seç" },
-      action: { label: "Paylaşımı Durdur" },
+      cancel: { label: "Başka Ekran Seçin" },
+      action: { label: "Paylaşımı Durdurun" },
     });
     // The minute ran out while the player stayed in the room: said in the question's place.
     watchOwnShares([]);
@@ -79,7 +79,7 @@ describe("the own share's notices", () => {
     showShareNotice({ kind: "sourceClosed", n: 1, src: "screen" });
     expect(useOwnUi.getState().lost[1]?.why).toBe("closed");
     watchOwnShares([{ ...base, kind: "screen", label: "Ekran 2", st: "hold", hold: undefined }]);
-    expect(toast).toHaveBeenLastCalledWith("Paylaştığın ekran kapandı.", expect.anything());
+    expect(toast).toHaveBeenLastCalledWith("Paylaştığınız ekran kapandı.", expect.anything());
     // The ending's notice before the state let the share go.
     showShareNotice({ kind: "closed", why: "sourceGone", src: "screen" });
     expect(toast).toHaveBeenLastCalledWith("Paylaşım durdu.", plain);
@@ -121,7 +121,7 @@ describe("the own share's notices", () => {
     // The panel closes while the share still waits: a toast asks.
     useVoiceUi.setState({ panel: false });
     watchOwnShares([lost]);
-    expect(toast).toHaveBeenLastCalledWith("Paylaştığın pencere kapandı.", expect.anything());
+    expect(toast).toHaveBeenLastCalledWith("Paylaştığınız pencere kapandı.", expect.anything());
     // Open again: the card has the same buttons, the toast goes.
     useVoiceUi.setState({ panel: true });
     watchOwnShares([lost]);
@@ -135,7 +135,7 @@ describe("the own share's notices", () => {
   it("say a minimised window and its coming back, without a toast", () => {
     watchOwnShares([base]);
     watchOwnShares([{ ...base, st: "min" }]);
-    expect(said).toHaveBeenLastCalledWith("Paylaştığın pencere küçültüldü.");
+    expect(said).toHaveBeenLastCalledWith("Paylaştığınız pencere küçültüldü.");
     watchOwnShares([base]);
     expect(said).toHaveBeenLastCalledWith("Paylaşım sürüyor.");
     expect(toast).not.toHaveBeenCalled();
@@ -143,7 +143,7 @@ describe("the own share's notices", () => {
 
   it("toast the other notices as before", () => {
     showShareNotice({ kind: "closed", why: "mod", src: "game" });
-    expect(toast).toHaveBeenLastCalledWith("Bir moderatör paylaşımını durdurdu.");
+    expect(toast).toHaveBeenLastCalledWith("Bir moderatör paylaşımınızı durdurdu.");
     // A switch nobody here asked for (another page): its words anyway.
     showShareNotice({ kind: "switchFailed", n: 2 });
     expect(toast).toHaveBeenLastCalledWith(

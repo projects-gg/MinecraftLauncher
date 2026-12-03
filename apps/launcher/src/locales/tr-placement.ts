@@ -2,9 +2,9 @@
 // right-click menu of the entry and Settings → Görünüm. Short, titles in Title Case.
 export const trPlacement = {
   /** Right-click menu of an entry in the title bar. */
-  moveToRail: "Sol Menüye Taşı",
+  moveToRail: "Sol Menüye Taşıyın",
   /** Right-click menu of an entry in the side menu. */
-  moveToTitleBar: "Başlık Çubuğuna Taşı",
+  moveToTitleBar: "Başlık Çubuğuna Taşıyın",
   /** The two places, as the Settings choice names them. */
   titleBar: "Başlık Çubuğu",
   rail: "Sol Menü",

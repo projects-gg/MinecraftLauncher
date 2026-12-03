@@ -58,13 +58,13 @@ describe("the own share's menu", () => {
   it("lists its rows in the contract's order", () => {
     const items = ownShareItems(input(), t, actions());
     expect(labels(items)).toEqual([
-      "Ekranı Değiştir…",
+      "Ekranı Değiştirin…",
       "Kalite",
-      "Sesi de Paylaş",
-      "Duraklat",
+      "Ses de Paylaşılsın",
+      "Duraklatın",
       "Gelişmiş",
       "—",
-      "Paylaşımı Durdur",
+      "Paylaşımı Durdurun",
     ]);
     const quality = sub(items, "Kalite");
     expect(labels(quality)).toEqual(["Düşük · 480p", "Normal · 720p", "Yüksek · 1080p"]);
@@ -83,8 +83,8 @@ describe("the own share's menu", () => {
       "Netlik",
       "Akıcılık",
       "—",
-      "İmleci Göster",
-      "Önizleme Resmini Paylaş",
+      "İmleç Gösterilsin",
+      "Önizleme Resmi Paylaşılsın",
     ]);
     expect(advanced.filter((item) => item?.heading).map((item) => item?.label)).toEqual([
       "Kare Hızı",
@@ -93,15 +93,15 @@ describe("the own share's menu", () => {
     expect(advanced.some((item) => item?.items)).toBe(false);
     expect(row(advanced, "30 fps")).toMatchObject({ radio: true, checked: true });
     expect(row(advanced, "Otomatik")).toMatchObject({ radio: true, checked: true });
-    expect(row(items, "Sesi de Paylaş").checked).toBe(true);
+    expect(row(items, "Ses de Paylaşılsın").checked).toBe(true);
   });
 
   it("keeps only the stop row where a live share cannot change", () => {
     expect(labels(ownShareItems(input({ edit: false }), t, actions()))).toEqual([
-      "Paylaşımı Durdur",
+      "Paylaşımı Durdurun",
     ]);
     expect(labels(ownShareItems(input({ status: "starting" }), t, actions()))).toEqual([
-      "Paylaşımı Durdur",
+      "Paylaşımı Durdurun",
     ]);
   });
 
@@ -124,7 +124,7 @@ describe("the own share's menu", () => {
     );
     expect(row(both, "Yüksek · 1080p").hint).toBe("Bu bilgisayarda en çok Normal.");
     const quiet = ownShareItems(input({ canAudio: false }), t, actions());
-    expect(row(quiet, "Sesi de Paylaş")).toMatchObject({
+    expect(row(quiet, "Ses de Paylaşılsın")).toMatchObject({
       disabled: true,
       checked: false,
       hint: "Bu bilgisayarda ses paylaşılamıyor.",
@@ -142,35 +142,35 @@ describe("the own share's menu", () => {
     const act = actions();
     const items = ownShareItems(input({ muted: true }), t, act);
     // The source, the quality and the sound: the mute's sentence under the first of them.
-    expect(row(items, "Ekranı Değiştir…")).toMatchObject({
+    expect(row(items, "Ekranı Değiştirin…")).toMatchObject({
       disabled: true,
-      hint: "Bir moderatör seni susturdu.",
+      hint: "Bir moderatör sizi susturdu.",
     });
-    for (const label of ["Kalite", "Sesi de Paylaş"]) {
+    for (const label of ["Kalite", "Ses de Paylaşılsın"]) {
       expect(row(items, label).disabled).toBe(true);
       expect(row(items, label).hint).toBeUndefined();
     }
     // The launcher's own stays: the pause, the picture, the cursor, the small picture, the stop.
-    expect(row(items, "Duraklat").disabled).toBeUndefined();
+    expect(row(items, "Duraklatın").disabled).toBeUndefined();
     expect(row(items, "Gelişmiş").disabled).toBeUndefined();
-    expect(row(items, "Paylaşımı Durdur").disabled).toBeUndefined();
+    expect(row(items, "Paylaşımı Durdurun").disabled).toBeUndefined();
     const advanced = sub(items, "Gelişmiş");
     expect(row(advanced, "15 fps")).toMatchObject({
       disabled: true,
-      hint: "Bir moderatör seni susturdu.",
+      hint: "Bir moderatör sizi susturdu.",
     });
     for (const label of ["30 fps", "60 fps"]) {
       expect(row(advanced, label).disabled).toBe(true);
       expect(row(advanced, label).hint).toBeUndefined();
     }
-    for (const label of ["Netlik", "İmleci Göster", "Önizleme Resmini Paylaş"]) {
+    for (const label of ["Netlik", "İmleç Gösterilsin", "Önizleme Resmi Paylaşılsın"]) {
       expect(row(advanced, label).disabled).toBeUndefined();
     }
-    row(advanced, "İmleci Göster").onSelect();
+    row(advanced, "İmleç Gösterilsin").onSelect();
     expect(act.change).toHaveBeenLastCalledWith(1, { cursor: false });
     // This computer's own reason for the sound stays its own.
     const quiet = ownShareItems(input({ muted: true, canAudio: false }), t, act);
-    expect(row(quiet, "Sesi de Paylaş").hint).toBe("Bu bilgisayarda ses paylaşılamıyor.");
+    expect(row(quiet, "Ses de Paylaşılsın").hint).toBe("Bu bilgisayarda ses paylaşılamıyor.");
   });
 
   it("asks for each change, and nothing for what is chosen already", () => {
@@ -181,22 +181,22 @@ describe("the own share's menu", () => {
     act.change.mockClear();
     row(sub(items, "Kalite"), "Normal · 720p").onSelect();
     expect(act.change).not.toHaveBeenCalled();
-    row(items, "Sesi de Paylaş").onSelect();
+    row(items, "Ses de Paylaşılsın").onSelect();
     expect(act.change).toHaveBeenLastCalledWith(1, { audio: false });
     const advanced = sub(items, "Gelişmiş");
     row(advanced, "Netlik").onSelect();
     expect(act.change).toHaveBeenLastCalledWith(1, { motion: "clarity" });
     row(advanced, "15 fps").onSelect();
     expect(act.change).toHaveBeenLastCalledWith(1, { fps: 15 });
-    row(advanced, "İmleci Göster").onSelect();
+    row(advanced, "İmleç Gösterilsin").onSelect();
     expect(act.change).toHaveBeenLastCalledWith(1, { cursor: false });
-    row(advanced, "Önizleme Resmini Paylaş").onSelect();
+    row(advanced, "Önizleme Resmi Paylaşılsın").onSelect();
     expect(act.change).toHaveBeenLastCalledWith(1, { thumbs: false });
-    row(items, "Duraklat").onSelect();
+    row(items, "Duraklatın").onSelect();
     expect(act.hold).toHaveBeenLastCalledWith(1, true);
-    row(items, "Ekranı Değiştir…").onSelect();
+    row(items, "Ekranı Değiştirin…").onSelect();
     expect(act.switchSource).toHaveBeenLastCalledWith(1);
-    row(items, "Paylaşımı Durdur").onSelect();
+    row(items, "Paylaşımı Durdurun").onSelect();
     expect(act.stop).toHaveBeenLastCalledWith(1);
     // Leaving "Yüksek" at 60 frames comes down to 30 with it.
     const fast = ownShareItems(input({}, { preset: "high", fps: 60 }), t, act);
@@ -211,29 +211,29 @@ describe("the own share's menu", () => {
       t,
       act,
     );
-    expect(labels(paused)).toContain("Sürdür");
-    expect(labels(paused)).not.toContain("Duraklat");
-    row(paused, "Sürdür").onSelect();
+    expect(labels(paused)).toContain("Sürdürün");
+    expect(labels(paused)).not.toContain("Duraklatın");
+    row(paused, "Sürdürün").onSelect();
     expect(act.hold).toHaveBeenLastCalledWith(1, false);
     for (const status of ["closed", "gameClosed"] as const) {
       const lost = labels(ownShareItems(input({ status }), t, act));
-      expect(lost).not.toContain("Duraklat");
-      expect(lost).not.toContain("Sürdür");
-      expect(lost[0]).toBe("Ekranı Değiştir…");
+      expect(lost).not.toContain("Duraklatın");
+      expect(lost).not.toContain("Sürdürün");
+      expect(lost[0]).toBe("Ekranı Değiştirin…");
     }
   });
 
   it("follows the kept choices where the share does not say them", () => {
     const kept = { ...DEFAULT_SHARE_SETTINGS, cursor: false, thumbs: false };
     const advanced = sub(ownShareItems(input({ settings: kept }), t, actions()), "Gelişmiş");
-    expect(row(advanced, "İmleci Göster").checked).toBe(false);
-    expect(row(advanced, "Önizleme Resmini Paylaş").checked).toBe(false);
+    expect(row(advanced, "İmleç Gösterilsin").checked).toBe(false);
+    expect(row(advanced, "Önizleme Resmi Paylaşılsın").checked).toBe(false);
     // What the share says wins over the kept choice.
     const own = sub(
       ownShareItems(input({ settings: kept }, { cursor: true, thumbs: true }), t, actions()),
       "Gelişmiş",
     );
-    expect(row(own, "İmleci Göster").checked).toBe(true);
-    expect(row(own, "Önizleme Resmini Paylaş").checked).toBe(true);
+    expect(row(own, "İmleç Gösterilsin").checked).toBe(true);
+    expect(row(own, "Önizleme Resmi Paylaşılsın").checked).toBe(true);
   });
 });

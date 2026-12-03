@@ -81,14 +81,14 @@ describe("mod health texts", () => {
   });
 
   it("labels the fix buttons", () => {
-    expect(fixLabel(t, { label: "fix", count: 1 })).toBe("Düzelt");
-    expect(fixLabel(t, { label: "disable", count: 1 })).toBe("Bu Modu Kapat");
+    expect(fixLabel(t, { label: "fix", count: 1 })).toBe("Düzeltin");
+    expect(fixLabel(t, { label: "disable", count: 1 })).toBe("Bu Modu Kapatın");
     expect(fixLabel(t, { label: "disableNamed", name: "OptiFabric", count: 1 })).toBe(
-      "OptiFabric Modunu Kapat",
+      "OptiFabric Modunu Kapatın",
     );
-    expect(fixLabel(t, { label: "disableOld", count: 1 })).toBe("Eski Kopyayı Kapat");
-    expect(fixLabel(t, { label: "disableOld", count: 2 })).toBe("Eski Kopyaları Kapat");
-    expect(fixLabel(t, { label: "enable", count: 1 })).toBe("Aç");
+    expect(fixLabel(t, { label: "disableOld", count: 1 })).toBe("Eski Kopyayı Kapatın");
+    expect(fixLabel(t, { label: "disableOld", count: 2 })).toBe("Eski Kopyaları Kapatın");
+    expect(fixLabel(t, { label: "enable", count: 1 })).toBe("Açın");
   });
 
   it("tells a step's story in tenses", () => {
@@ -148,7 +148,7 @@ describe("mod health texts", () => {
     );
     expect(crashTitle(t, "outOfMemory", "x")).toBe("Oyunun belleği yetmedi");
     expect(crashTitle(t, undefined, "Kendi başlığı")).toBe("Kendi başlığı");
-    expect(crashHint(t, "graphicsDriver", "")).toContain("sürücünü güncelleyip");
+    expect(crashHint(t, "graphicsDriver", "")).toContain("sürücünüzü güncelleyip");
     // TELEM-FIX: a frozen game, another program's overlay, a mod failing in game.
     expect(crashTitle(t, "notResponding", "x")).toBe("Oyun donduğu için kapandı");
     expect(crashTitle(t, "otherProgram", "x")).toBe("Başka bir program oyunu kapattı");

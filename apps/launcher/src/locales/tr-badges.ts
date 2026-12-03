@@ -3,5 +3,5 @@
 export const trBadges = {
   title: "Rozetler",
   /** Under the switches, and read with each of them. */
-  note: "Kapattığın rozet profilinde görünmez.",
+  note: "Kapattığınız rozet profilinizde görünmez.",
 };

@@ -1,11 +1,11 @@
 // "Rapor et" (MOD1): one dialog for players, crews and messages. The reported person never learns
 // who reported them; the note is for moderators only.
 export const trReports = {
-  action: "Rapor Et",
-  title: "Rapor Et",
-  crewAction: "Ekibi Rapor Et",
+  action: "Rapor Edin",
+  title: "Rapor Edin",
+  crewAction: "Ekibi Rapor Edin",
   what: {
-    label: "Neyi rapor ediyorsun?",
+    label: "Neyi rapor ediyorsunuz?",
     crew: "Ekibi",
     inviter: "Davet Edeni",
   },
@@ -23,13 +23,13 @@ export const trReports = {
     voice: "Sesli Sohbet İhlali",
   },
   note: "Not",
-  notePlaceholder: "İstersen kısaca anlat",
+  notePlaceholder: "İsterseniz kısaca anlatın",
   noteHelp: "Yalnız yetkililer görür.",
-  block: "Ayrıca Engelle",
+  block: "Ayrıca Engellensin",
   private: "Kimin rapor ettiği hiçbir zaman söylenmez.",
   message: "Mesaj",
-  send: "Gönder",
-  cancel: "Vazgeç",
-  sent: "Raporun iletildi.",
+  send: "Gönderin",
+  cancel: "Vazgeçin",
+  sent: "Raporunuz iletildi.",
   failed: "Rapor gönderilemedi.",
 };

@@ -166,10 +166,10 @@ describe("screen sharing in the preview", () => {
     );
     // SQOL: the own share's moments.
     expect(noticeText({ kind: "sourceClosed", n: 1, src: "window" })).toBe(
-      "Paylaştığın pencere kapandı.",
+      "Paylaştığınız pencere kapandı.",
     );
     expect(noticeText({ kind: "sourceClosed", n: 1, src: "screen" })).toBe(
-      "Paylaştığın ekran kapandı.",
+      "Paylaştığınız ekran kapandı.",
     );
     expect(noticeText({ kind: "sourceClosed", n: 1, src: "game" })).toBe("Oyun kapandı.");
     expect(noticeText({ kind: "switched", n: 1, src: "game", label: "" })).toBe(

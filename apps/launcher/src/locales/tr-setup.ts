@@ -6,9 +6,9 @@
 // `cloudAfk.settings`). Sentences are put together in features/afk/cloud/setup/answers.ts; a
 // fragment that starts with a comma or a space follows another one there. Root key `setup`.
 export const trSetup = {
-  change: "Değiştir",
+  change: "Değiştirin",
   // An open question folds with this (the site's word: "Kapat" read as closing the panel).
-  close: "Gizle",
+  close: "Gizleyin",
   advanced: "Gelişmiş",
   // The list's last row before the launcher's own "Bildirimler": what no question holds.
   other: "Diğer Ayarlar",
@@ -24,13 +24,13 @@ export const trSetup = {
   stepsLabel: "Kurulum adımları",
 
   plus: {
-    title: "ProBot AI'ı Kur",
+    title: "ProBot AI'ı Kurun",
     railFoot: "Başlatana kadar kimseye yazmaz.",
-    start: "Başlat",
+    start: "Başlatın",
     starting: "Başlatılıyor",
     started: "ProBot AI çalışmaya başladı",
-    changeLater: "Hepsini sonra Ayarlar'dan değiştirebilirsin.",
-    resume: "Kuruluma Devam Et",
+    changeLater: "Hepsini sonra Ayarlar'dan değiştirebilirsiniz.",
+    resume: "Kuruluma Devam Edin",
     // Under the title: where it works, in one line (the old first step's place).
     where: "{{server}} sunucusunda konuşur ve anlaşır.",
     // The talk preview: another player sells what the first buy order buys (an elytra without
@@ -64,19 +64,19 @@ export const trSetup = {
       notify: "Bildirimler",
     },
     ledes: {
-      orders: "Kendi sözlerinle yaz, ProBot AI siparişe çevirir.",
+      orders: "Kendi sözlerinizle yazın, ProBot AI siparişe çevirir.",
       money: "Yalnız oyundaki parayla harcar, bu sınırları asla aşmaz.",
-      chat: "İstersen etkin siparişlerini genel sohbette duyurur.",
+      chat: "İsterseniz etkin siparişlerinizi genel sohbette duyurur.",
       talk: "Özel mesajlara bu tarzda cevap verir. Sorulursa yapay zekâ olduğunu söyler.",
     },
     // "Limits or no buying" is one choice, said the positive way (the phone's switch, TASTE-SWEEP
     // SETUP-UX-L r1): off, the amounts wait quietly and typing one turns it back on.
     buy: "Alım Yapsın",
-    buyHelp: "Kapalıyken aradığını bulunca yalnız haber verir.",
-    required: 'İki tutarı da yaz ya da "Alım yapsın"ı kapat.',
+    buyHelp: "Kapalıyken aradığınızı bulunca yalnız haber verir.",
+    required: 'İki tutarı da yazın ya da "Alım yapsın"ı kapatın.',
     // Under the total limit, always (the site's and the phone's words); in Ayarlar the reset sits
     // right under it, so the line stops at what happens.
-    totalHelp: "Bütün alımların toplamı. Dolunca alım durur, Ayarlar'dan sıfırlarsın.",
+    totalHelp: "Bütün alımların toplamı. Dolunca alım durur, Ayarlar'dan sıfırlarsınız.",
     totalHelpSettings: "Bütün alımların toplamı. Dolunca alım durur.",
     // Over the tone in Ayarlar: the setup says it in its fifth step's lede.
     saysAi: "Sorulursa yapay zekâ olduğunu söyler.",
@@ -93,19 +93,19 @@ export const trSetup = {
     noOrders: "Sipariş yok",
     active: "Etkin",
     // Under "Alış" and "Satış" in "ProBot AI ne yapsın?".
-    sidesHelp: { buy: "Kapatırsan hiçbir şey almaz.", sell: "Kapatırsan hiçbir şey satmaz." },
+    sidesHelp: { buy: "Kapatırsanız hiçbir şey almaz.", sell: "Kapatırsanız hiçbir şey satmaz." },
     // "Sohbette ne yapsın?": on means it scans the chat and writes to a seller once (both on by
     // default, said, not hidden); off keeps the scan and stops the writing.
-    writeSellers: "Aradığın Eşya Satılığa Çıkınca Satıcıya Bir Kez Yazsın",
+    writeSellers: "Aradığınız Eşya Satılığa Çıkınca Satıcıya Bir Kez Yazsın",
     // The answers under each question.
     answers: {
       orders: "{{count}} sipariş: {{names}}",
       money: "Tek anlaşmada {{perDeal}}, toplam {{total}}",
-      noBuying: "Alım yapmaz, aradığını bulunca haber verir.",
-      reply: "Pazarlık etmez, teklifleri sana iletir.",
-      ask: "Pazarlık eder, anlaşınca sana sorar.",
+      noBuying: "Alım yapmaz, aradığınızı bulunca haber verir.",
+      reply: "Pazarlık etmez, teklifleri size iletir.",
+      ask: "Pazarlık eder, anlaşınca size sorar.",
       deal: "Sınırlarının içinde sormadan tamamlar.",
-      dealAsks: "{{amount}} üstü alımlarda önce sana sorar.",
+      dealAsks: "{{amount}} üstü alımlarda önce size sorar.",
       // Both sides are the default: said only when one is off.
       buyOnly: "Yalnız alır.",
       sellOnly: "Yalnız satar.",
@@ -116,22 +116,22 @@ export const trSetup = {
       // An older service (no interval): the ads are on, nothing more to say.
       adsPlain: "İlan verir",
       adsStopped: "Bugün ilan vermez",
-      writes: ", aradığın eşya satılığa çıkınca satıcıya bir kez yazar.",
+      writes: ", aradığınız eşya satılığa çıkınca satıcıya bir kez yazar.",
       scans: ", satış ilanlarını tarar.",
       noScan: ".",
       // After the chat's sentence while "Sipariş menüsünü kontrol etsin" is on (DONUT-ORDER).
       menu: " Sipariş menüsünü de kontrol eder.",
       tone: "{{preset}}, oyuncu gibi",
       whoAll: "Herkesin her özel mesajına cevap verir",
-      whoAllFriends: "Arkadaşlarının her özel mesajına cevap verir",
+      whoAllFriends: "Arkadaşlarınızın her özel mesajına cevap verir",
       whoTrade: "Herkesin takas mesajlarına cevap verir",
-      whoTradeFriends: "Arkadaşlarının takas mesajlarına cevap verir",
+      whoTradeFriends: "Arkadaşlarınızın takas mesajlarına cevap verir",
       whoOff: "Yalnız hazır cevaplar verir",
       away: ", başka mesajlara uzakta olduğunu söyler.",
       noAway: ".",
-      blocked: " {{count}} oyuncuyu engelledin.",
+      blocked: " {{count}} oyuncuyu engellediniz.",
       always: "Her zaman",
-      hours: "Yalnız seçtiğin saatlerde",
+      hours: "Yalnız seçtiğiniz saatlerde",
       // {{when}} comes with its ending ("30 Ekim'e").
       onBreak: "{{when}} kadar molada",
       more: "Kontör tasarrufu, günlük özet",
@@ -163,9 +163,9 @@ export const trSetup = {
   },
 
   account: {
-    title: "Hesabını Hazırla",
-    finish: "Kuruluma Devam Et",
-    done: "Bitir",
+    title: "Hesabınızı Hazırlayın",
+    finish: "Kuruluma Devam Edin",
+    done: "Bitirin",
     // Under "Bitir" while the account runs: saving reconnects it.
     reconnects: "Kaydedince hesap yeniden bağlanır.",
     questions: {
@@ -175,10 +175,10 @@ export const trSetup = {
       replies: "Biri yazınca ne desin?",
     },
     ledes: {
-      server: "Hesabın bu sunucuya girer ve orada AFK kalır.",
-      login: "Sunucu şifre soruyorsa giriş komutunu yaz. Bu bilgisayarda şifrelenip gönderilir.",
+      server: "Hesabınız bu sunucuya girer ve orada AFK kalır.",
+      login: "Sunucu şifre soruyorsa giriş komutunu yazın. Bu bilgisayarda şifrelenip gönderilir.",
       join: "Girişten sonra sırayla yazar.",
-      replies: "Sohbette bir söz geçince hesabın yanıt verir.",
+      replies: "Sohbette bir söz geçince hesabınız yanıt verir.",
     },
     answers: {
       server: "{{host}}, sürüm {{version}}",
@@ -196,11 +196,11 @@ export const trSetup = {
       more: "AFK engelleme, tekrarlanan komutlar, konsol dili, oyuncu adı",
     },
     // Under "Yalnız bana yanıt versin" while the name it listens to is not written yet.
-    ownerFirst: "Önce Gelişmiş'te oynadığın hesabın adını yaz.",
-    loginAdd: "Giriş Komutu Ekle",
+    ownerFirst: "Önce Gelişmiş'te oynadığınız hesabın adını yazın.",
+    loginAdd: "Giriş Komutu Ekleyin",
     // In an empty login row: what such a command looks like.
-    loginPlaceholder: "/login şifren",
-    loginEmpty: "Sunucu şifre sormuyorsa boş bırakabilirsin.",
+    loginPlaceholder: "/login şifreniz",
+    loginEmpty: "Sunucu şifre sormuyorsa boş bırakabilirsiniz.",
     repeatTitle: "Tekrarlanan Komutlar",
     behaviourTitle: "Davranış",
     // Two ready-made rules: the replies players set up most.
@@ -213,12 +213,12 @@ export const trSetup = {
         text: "Merhaba, şu an klavye başında değilim.",
       },
       login: {
-        title: 'Sunucu "giriş yap" deyince şifreni yazsın',
-        reply: "Yanıtı: giriş komutun, gizli",
+        title: 'Sunucu "giriş yap" deyince şifrenizi yazsın',
+        reply: "Yanıtı: giriş komutunuz, gizli",
         match: "giriş yap",
       },
     },
-    add: "Ekle",
+    add: "Ekleyin",
     added: "Eklendi",
     chatThem: "selam",
   },

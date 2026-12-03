@@ -42,7 +42,7 @@ fn pack_error(error: pl_mc::Error) -> CmdError {
         E::Unsupported(_) => CmdError::new(
             "PAKET-TANINMADI",
             pick(
-                "Bu dosya tanınan bir mod paketi değil. .mrpack, Prism/MultiMC ya da CurseForge zip dosyası seç.",
+                "Bu dosya tanınan bir mod paketi değil. .mrpack, Prism/MultiMC ya da CurseForge zip dosyası seçin.",
                 "This file isn't a modpack the launcher knows. Pick an .mrpack, a Prism/MultiMC zip or a CurseForge zip.",
             ),
             details,
@@ -99,7 +99,7 @@ pub async fn modpack_preview(path: String) -> CmdResult<PackPreview> {
             pl_mc::Error::Io { .. } => CmdError::new(
                 "DOSYA-OKUNAMADI",
                 pick(
-                    "Dosya açılamadı. Dosyanın hâlâ yerinde olduğundan emin ol.",
+                    "Dosya açılamadı. Dosyanın hâlâ yerinde olduğundan emin olun.",
                     "Couldn't open the file. Make sure it's still where it was.",
                 ),
                 error.to_string(),
@@ -633,7 +633,7 @@ pub async fn modpack_export(
         return Err(CmdError::new(
             "YUKLEYICI-YOK",
             pick(
-                "Mod yükleyici sürümü bulunamadı. Kurulumu bir kez başlatıp tekrar dene.",
+                "Mod yükleyici sürümü bulunamadı. Kurulumu bir kez başlatıp tekrar deneyin.",
                 "The mod loader version wasn't found. Start the instance once and try again.",
             ),
             format!("{:?} {}", instance.loader.kind, instance.mc_version),

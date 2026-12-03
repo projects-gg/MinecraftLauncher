@@ -562,7 +562,7 @@ fn export_error(details: &str) -> CmdError {
     CmdError::new(
         "AFKPLUS-TABLO",
         pick(
-            "Tablo kaydedilemedi. İndirilenler klasörünü kontrol et.",
+            "Tablo kaydedilemedi. İndirilenler klasörünü kontrol edin.",
             "Couldn't save the table. Check your Downloads folder.",
         ),
         details.to_owned(),

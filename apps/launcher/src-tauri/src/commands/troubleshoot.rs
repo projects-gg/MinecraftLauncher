@@ -254,7 +254,7 @@ pub fn troubleshoot_open_clock(app: AppHandle) -> CmdResult<()> {
         CmdError::new(
             "CLOCK-SETTINGS",
             pl_lang::pick(
-                "Saat ayarları açılamadı. Saati bilgisayarının ayarlarından düzeltebilirsin.",
+                "Saat ayarları açılamadı. Saati bilgisayarınızın ayarlarından düzeltebilirsiniz.",
                 "Couldn't open the date and time settings. You can fix the clock in your system settings.",
             ),
             details,

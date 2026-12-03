@@ -165,7 +165,7 @@ describe("AFK+ limits and fields", () => {
     expect(emptyLimit("newCounterpartApprovalAbove")).toBe("noAsk");
     expect(emptyLimit("balanceFloor")).toBeNull();
     // The site's words under the two (SITE-W2), never "Sınır yok" there.
-    expect(trAfkPlus.settings.emptyBuysNothing).toBe("Boş bırakırsan ProBot AI alım yapmaz.");
+    expect(trAfkPlus.settings.emptyBuysNothing).toBe("Boş bırakırsanız ProBot AI alım yapmaz.");
     expect(enAfkPlus.settings.emptyBuysNothing).toBe("Leave it empty and ProBot AI buys nothing.");
   });
 
@@ -459,7 +459,7 @@ describe("the first start (AFK+ never starts by itself)", () => {
     });
     expect(trAfkPlus.ai.ready).toBe("ProBot AI hazır. Başlatınca çalışır.");
     // Never a bare "Başlat": beside the account's "Durdur" it read as the account's (SITE-W2).
-    expect(trAfkPlus.control.start).toBe("ProBot AI'ı Başlat");
+    expect(trAfkPlus.control.start).toBe("ProBot AI'ı Başlatın");
     expect(enAfkPlus.control.start).toBe("Start ProBot AI");
   });
 

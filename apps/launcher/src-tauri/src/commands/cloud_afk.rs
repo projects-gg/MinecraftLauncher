@@ -359,7 +359,7 @@ pub async fn cloud_afk_suggest_pattern_here(
         CmdError::new(
             "BULUT-OTURUM",
             pick(
-                "ProBot AI için Arkadaşlar'da yeniden giriş yap.",
+                "ProBot AI için Arkadaşlar'da yeniden giriş yapın.",
                 "Sign in to Friends again to use ProBot AI.",
             ),
             "signed out",
@@ -384,7 +384,7 @@ fn pattern_words(trouble: PatternTrouble) -> (&'static str, String) {
         PatternTrouble::Unclear => (
             "BULUT-KALIP",
             pick(
-                "ProBot AI bundan bir kalıp çıkaramadı. Başka sözlerle anlatmayı dene.",
+                "ProBot AI bundan bir kalıp çıkaramadı. Başka sözlerle anlatmayı deneyin.",
                 "ProBot AI couldn't make a pattern from that. Try saying it another way.",
             )
             .into(),
@@ -392,7 +392,7 @@ fn pattern_words(trouble: PatternTrouble) -> (&'static str, String) {
         PatternTrouble::Busy => (
             "BULUT-YZ-YOGUN",
             pick(
-                "ProBot AI şu an çok yoğun. Biraz sonra tekrar dene.",
+                "ProBot AI şu an çok yoğun. Biraz sonra tekrar deneyin.",
                 "ProBot AI is busy right now. Try again in a moment.",
             )
             .into(),
@@ -400,7 +400,7 @@ fn pattern_words(trouble: PatternTrouble) -> (&'static str, String) {
         PatternTrouble::Off => (
             "BULUT-YZ-KAPALI",
             pick(
-                "ProBot AI şu an yardım edemiyor. Düz bir söz yazabilir ya da kalıbı kendin yazabilirsin.",
+                "ProBot AI şu an yardım edemiyor. Düz bir söz yazabilir ya da kalıbı kendiniz yazabilirsiniz.",
                 "ProBot AI can't help right now. Use a plain phrase or write the pattern yourself.",
             )
             .into(),
@@ -631,7 +631,7 @@ pub fn cloud_afk_open(
             CmdError::new(
                 "BULUT-AC",
                 pick(
-                    "afk.projects.gg açılamadı. Tarayıcında kendin açabilirsin.",
+                    "afk.projects.gg açılamadı. Tarayıcınızda kendiniz açabilirsiniz.",
                     "Couldn't open afk.projects.gg. You can open it in your browser yourself.",
                 ),
                 error.to_string(),
@@ -653,7 +653,7 @@ fn text_problem_message(reason: &str) -> &'static str {
             "A line has up to 256 characters.",
         ),
         "control" => pick(
-            "Satır sonu ve görünmeyen karakter kullanma.",
+            "Satır sonu ve görünmeyen karakter kullanmayın.",
             "Don't use line breaks or invisible characters.",
         ),
         "backslash" => pick(
@@ -684,7 +684,7 @@ impl From<CloudError> for CmdError {
             CloudError::SignedOut | CloudError::Unauthorized => (
                 "BULUT-OTURUM",
                 pick(
-                    "Bulut hesapların için Arkadaşlar'da Discord ile yeniden giriş yap.",
+                    "Bulut hesaplarınız için Arkadaşlar'da Discord ile yeniden giriş yapın.",
                     "Sign in to Friends with Discord again to see your cloud accounts.",
                 )
                 .into(),
@@ -692,7 +692,7 @@ impl From<CloudError> for CmdError {
             CloudError::Network(_) => (
                 "BULUT-AG",
                 pick(
-                    "7/24 Bulut'a ulaşılamadı. İnternet bağlantını kontrol et.",
+                    "7/24 Bulut'a ulaşılamadı. İnternet bağlantınızı kontrol edin.",
                     "Couldn't reach 24/7 Cloud. Check your internet connection.",
                 )
                 .into(),
@@ -700,7 +700,7 @@ impl From<CloudError> for CmdError {
             CloudError::Unavailable { .. } | CloudError::Protocol(_) => (
                 "BULUT-YOK",
                 pick(
-                    "7/24 Bulut'a şu an ulaşılamıyor. Biraz sonra tekrar dene.",
+                    "7/24 Bulut'a şu an ulaşılamıyor. Biraz sonra tekrar deneyin.",
                     "24/7 Cloud isn't reachable right now. Try again in a bit.",
                 )
                 .into(),
@@ -708,7 +708,7 @@ impl From<CloudError> for CmdError {
             CloudError::RateLimited { .. } => (
                 "BULUT-SINIR",
                 pick(
-                    "Bunu çok sık denedin. Biraz sonra tekrar dene.",
+                    "Bunu çok sık denediniz. Biraz sonra tekrar deneyin.",
                     "You tried that too often. Try again in a bit.",
                 )
                 .into(),
@@ -716,7 +716,7 @@ impl From<CloudError> for CmdError {
             CloudError::Seal(_) => (
                 "BULUT-MUHUR",
                 pick(
-                    "Gizli satır şifrelenemedi. Biraz sonra tekrar dene.",
+                    "Gizli satır şifrelenemedi. Biraz sonra tekrar deneyin.",
                     "Couldn't encrypt the secret line. Try again in a bit.",
                 )
                 .into(),
@@ -724,7 +724,7 @@ impl From<CloudError> for CmdError {
             CloudError::Keychain(_) => (
                 "BULUT-ANAHTAR",
                 pick(
-                    "Bilgisayarın güvenli anahtar deposuna ulaşılamadı. Tekrar dene.",
+                    "Bilgisayarın güvenli anahtar deposuna ulaşılamadı. Tekrar deneyin.",
                     "Couldn't reach your computer's secure storage. Try again.",
                 )
                 .into(),
@@ -736,7 +736,7 @@ impl From<CloudError> for CmdError {
             CloudError::Invalid("pattern text") => (
                 "BULUT-KALIP-UZUN",
                 pick(
-                    "En çok 200 karakter yazabilirsin.",
+                    "En çok 200 karakter yazabilirsiniz.",
                     "Keep it under 200 characters.",
                 )
                 .into(),
@@ -752,7 +752,7 @@ impl From<CloudError> for CmdError {
             CloudError::Invalid(_) => (
                 "BULUT",
                 pick(
-                    "Bir sorun oluştu. Biraz sonra tekrar dene.",
+                    "Bir sorun oluştu. Biraz sonra tekrar deneyin.",
                     "Something went wrong. Try again in a bit.",
                 )
                 .into(),
@@ -796,7 +796,7 @@ impl From<CloudError> for CmdError {
                 "player_restricted" => (
                     "BULUT-UZAK",
                     pick(
-                        "7/24 Bulut'tan uzaklaştırıldın.",
+                        "7/24 Bulut'tan uzaklaştırıldınız.",
                         "You're banned from 24/7 Cloud.",
                     )
                     .into(),
@@ -804,7 +804,7 @@ impl From<CloudError> for CmdError {
                 "account_expired" => (
                     "BULUT-SURE",
                     pick(
-                        "Bu hesabın süresi doldu. afk.projects.gg'de yeniden etkinleştirebilirsin.",
+                        "Bu hesabın süresi doldu. afk.projects.gg'de yeniden etkinleştirebilirsiniz.",
                         "This account's time is up. You can reactivate it on afk.projects.gg.",
                     )
                     .into(),
@@ -840,7 +840,7 @@ impl From<CloudError> for CmdError {
                 "duplicate_account" => (
                     "BULUT-IKIZ",
                     pick(
-                        "Aynı ad ve sunucuyla başka bir bulut hesabın var. İkisi birbirini atar.",
+                        "Aynı ad ve sunucuyla başka bir bulut hesabınız var. İkisi birbirini atar.",
                         "Another of your cloud accounts has this name on this server. They'd keep kicking each other.",
                     )
                     .into(),
@@ -848,7 +848,7 @@ impl From<CloudError> for CmdError {
                 "name_protected" => (
                     "BULUT-KORUMALI",
                     pick(
-                        "Bu ad sunucuda yetkililer için korunuyor. Başka bir ad seç.",
+                        "Bu ad sunucuda yetkililer için korunuyor. Başka bir ad seçin.",
                         "This name is protected for staff on the server. Pick another name.",
                     )
                     .into(),
@@ -856,7 +856,7 @@ impl From<CloudError> for CmdError {
                 "server_change_limit" => (
                     "BULUT-SUNUCU-DEGISTI",
                     pick(
-                        "Bu saat içinde sunucu değiştirme hakkın doldu. Biraz sonra tekrar dene.",
+                        "Bu saat içinde sunucu değiştirme hakkınız doldu. Biraz sonra tekrar deneyin.",
                         "You've changed the server too often this hour. Try again later.",
                     )
                     .into(),
@@ -872,7 +872,7 @@ impl From<CloudError> for CmdError {
                 "rev_conflict" => (
                     "BULUT-DEGISTI",
                     pick(
-                        "Hesap başka bir yerde değişti. Son halini yükleyip tekrar dene.",
+                        "Hesap başka bir yerde değişti. Son halini yükleyip tekrar deneyin.",
                         "The account changed somewhere else. Load the latest and try again.",
                     )
                     .into(),
@@ -884,7 +884,7 @@ impl From<CloudError> for CmdError {
                 "invalid_seal" | "secret_unreadable" => (
                     "BULUT-MUHUR",
                     pick(
-                        "Gizli satır okunamadı. Yeniden yaz.",
+                        "Gizli satır okunamadı. Yeniden yazın.",
                         "The secret line can't be read. Type it again.",
                     )
                     .into(),
@@ -916,7 +916,7 @@ impl From<CloudError> for CmdError {
                 "plus_restricted" => (
                     "AFKPLUS-UZAK",
                     pick(
-                        "AFK+'dan uzaklaştırıldın.",
+                        "AFK+'dan uzaklaştırıldınız.",
                         "You're banned from AFK+.",
                     )
                     .into(),
@@ -954,7 +954,7 @@ impl From<CloudError> for CmdError {
                 _ => (
                     "BULUT",
                     pick(
-                        "Bir sorun oluştu. Biraz sonra tekrar dene.",
+                        "Bir sorun oluştu. Biraz sonra tekrar deneyin.",
                         "Something went wrong. Try again in a bit.",
                     )
                     .into(),

@@ -69,7 +69,7 @@ fn apply(app: &AppHandle, live: bool) {
             // Asked again on the UI thread: a later change may have overtaken this one.
             let live = live && LIVE.load(Ordering::SeqCst);
             let badge = if live { mark() } else { None };
-            let description = pl_lang::Lang::current().pick("Yayındasın", "You're live");
+            let description = pl_lang::Lang::current().pick("Yayındasınız", "You're live");
             if let Err(error) = pl_desktop::taskbar::set_overlay(
                 hwnd.0 as isize,
                 badge.as_ref().map(|(rgba, size)| (rgba.as_slice(), *size)),

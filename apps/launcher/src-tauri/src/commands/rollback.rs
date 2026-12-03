@@ -623,7 +623,7 @@ fn not_offered() -> CmdError {
     CmdError::new(
         "ONCEKI-SURUM-YOK",
         pick(
-            "Bu mod için önceki sürüm artık hazır değil. Pencereyi kapatıp yeniden dene.",
+            "Bu mod için önceki sürüm artık hazır değil. Pencereyi kapatıp yeniden deneyin.",
             "The earlier version isn't ready any more. Close this and try again.",
         ),
         "no rollback planned for the instance's last crash",
@@ -939,7 +939,7 @@ pub(crate) async fn restore_trashed_mod(
         CmdError::new(
             "COP-GERI",
             pick(
-                "Geri alınamadı. Tekrar dene.",
+                "Geri alınamadı. Tekrar deneyin.",
                 "Couldn't bring it back. Try again.",
             ),
             error.to_string(),

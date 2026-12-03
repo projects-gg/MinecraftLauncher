@@ -2,8 +2,8 @@
 export const trChatProd = {
   zoom: {
     label: "Yazı Boyutu",
-    reset: "Sıfırla",
-    resetLabel: "Yazı boyutunu sıfırla",
+    reset: "Sıfırlayın",
+    resetLabel: "Yazı boyutunu sıfırlayın",
     announce: "Yazı boyutu {{level}}",
   },
   settings: {

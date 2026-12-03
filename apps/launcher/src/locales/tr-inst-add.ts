@@ -5,14 +5,14 @@ export const trInstAdd = {
   /** The library's card in "Kurulumlarım" while the player has only the official pack. */
   card: {
     title: "Yeni Kurulum",
-    body: "İstediğin sürümle, modlu ya da modsuz.",
+    body: "İstediğiniz sürümle, modlu ya da modsuz.",
     /** The card's name for screen readers (the palette's words). */
-    actionLabel: "Yeni Kurulum Oluştur",
+    actionLabel: "Yeni Kurulum Oluşturun",
   },
   /** "Sıfırdan": the options most players never need, folded. */
   more: {
     title: "Daha Fazla Seçenek",
     /** Java and the window are the new instance's settings, open once it is made. */
-    later: "Java ve pencere boyutunu, kurulum oluşunca açılan Ayarlar sekmesinde seçebilirsin.",
+    later: "Java ve pencere boyutunu, kurulum oluşunca açılan Ayarlar sekmesinde seçebilirsiniz.",
   },
 };

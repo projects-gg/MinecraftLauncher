@@ -75,8 +75,8 @@ describe("key clash texts", () => {
     expect(CHANGES.map((c) => actionName(t, c))).toEqual([
       "Yakınlaştır",
       "Tam parlaklık",
-      "Simgeleri gizle",
-      "Gölgelendiricileri yenile",
+      "Simge gizleme",
+      "Gölgelendirici yenileme",
     ]);
     expect(actionName(t, { ...ZOOM, name: "key.other.mod", action: "Do a thing" })).toBe(
       "Do a thing",

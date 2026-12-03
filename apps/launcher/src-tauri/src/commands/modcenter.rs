@@ -504,7 +504,7 @@ pub(crate) fn not_available() -> CmdError {
     CmdError::new(
         "PAKET-YOK",
         pick(
-            "Önerilen modlar şu an yüklenemiyor. İnternet bağlantını kontrol edip tekrar dene.",
+            "Önerilen modlar şu an yüklenemiyor. İnternet bağlantınızı kontrol edip tekrar deneyin.",
             "The recommended mods can't be loaded right now. Check your internet connection and try again.",
         ),
         "no pack manifest for this instance",

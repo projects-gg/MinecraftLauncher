@@ -146,7 +146,7 @@ fn ensure_game_closed(state: &AppState, instance_id: &str) -> CmdResult<()> {
         return Err(CmdError::new(
             "OYUN-ACIK",
             pick(
-                "Oyun açıkken dünyalarda değişiklik yapılamaz. Önce oyunu kapat.",
+                "Oyun açıkken dünyalarda değişiklik yapılamaz. Önce oyunu kapatın.",
                 "You can't change worlds while the game is open. Close the game first.",
             ),
             format!("the game of instance {instance_id} is running"),
@@ -354,7 +354,7 @@ pub async fn game_log_share(
                 CmdError::new(
                     "PAYLAS-AG",
                     pick(
-                        "mclo.gs'e ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.",
+                        "mclo.gs'e ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.",
                         "Couldn't reach mclo.gs. Check your internet connection and try again.",
                     ),
                     error.to_string(),
@@ -363,7 +363,7 @@ pub async fn game_log_share(
                 CmdError::new(
                     "PAYLAS",
                     pick(
-                        "Kayıt paylaşılamadı. Biraz sonra tekrar dene.",
+                        "Kayıt paylaşılamadı. Biraz sonra tekrar deneyin.",
                         "Couldn't share the log. Try again in a bit.",
                     ),
                     error.to_string(),
@@ -586,7 +586,7 @@ pub async fn world_backup(
         .map_err(fail(
             "YEDEK",
             pick(
-                "Dünya yedeklenemedi. Diskte yer olduğundan emin olup tekrar dene.",
+                "Dünya yedeklenemedi. Diskte yer olduğundan emin olup tekrar deneyin.",
                 "Couldn't back up the world. Make sure there's space on the disk and try again.",
             ),
         ))?;
@@ -670,7 +670,7 @@ pub async fn world_restore(
         other => fail(
             "GERI-YUKLE",
             pick(
-                "Yedek geri yüklenemedi. Diskte yer olduğundan emin olup tekrar dene.",
+                "Yedek geri yüklenemedi. Diskte yer olduğundan emin olup tekrar deneyin.",
                 "Couldn't restore the backup. Make sure there's space on the disk and try again.",
             ),
         )(other),
@@ -811,7 +811,7 @@ pub async fn trash_restore(
     let path = trash.restore(&id).await.map_err(fail(
         "COP-GERI",
         pick(
-            "Geri alınamadı. Tekrar dene.",
+            "Geri alınamadı. Tekrar deneyin.",
             "Couldn't bring it back. Try again.",
         ),
     ))?;
@@ -847,7 +847,7 @@ pub async fn trash_delete(
     trash.delete(&id).await.map_err(fail(
         "COP-SIL",
         pick(
-            "Kalıcı olarak silinemedi. Tekrar dene.",
+            "Kalıcı olarak silinemedi. Tekrar deneyin.",
             "Couldn't delete it for good. Try again.",
         ),
     ))

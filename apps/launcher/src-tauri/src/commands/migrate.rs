@@ -265,7 +265,7 @@ pub async fn legacy_import(
             return Err(CmdError::new(
                 "AKTAR-OYUN",
                 pick(
-                    "Oyun açıkken aktarılamaz. Oyunu kapatıp tekrar dene.",
+                    "Oyun açıkken aktarılamaz. Oyunu kapatıp tekrar deneyin.",
                     "Close the game first, then try again.",
                 ),
                 "a game is running or being prepared",
@@ -290,13 +290,13 @@ pub async fn legacy_import(
             {
                 Ok(pl_auth::LegacyImport::Imported { .. }) => report.premium_imported = true,
                 Ok(_) => report.notes.push(
-                    pick("Premium oturum okunamadı. Ayarlar > Hesaplar'dan tekrar giriş yapabilirsin.", "Couldn't read the premium session. You can sign in again in Settings > Accounts.")
+                    pick("Premium oturum okunamadı. Ayarlar > Hesaplar'dan tekrar giriş yapabilirsiniz.", "Couldn't read the premium session. You can sign in again in Settings > Accounts.")
                         .into(),
                 ),
                 Err(error) => {
                     tracing::warn!(%error, "legacy premium import failed");
                     report.notes.push(
-                        pick("Premium oturum aktarılamadı. Microsoft ile yeniden giriş yap.", "Couldn't bring over the premium session. Sign in with Microsoft again.").into(),
+                        pick("Premium oturum aktarılamadı. Microsoft ile yeniden giriş yapın.", "Couldn't bring over the premium session. Sign in with Microsoft again.").into(),
                     );
                 }
             },
@@ -349,7 +349,7 @@ pub async fn legacy_import(
                     tracing::warn!(%error, "legacy AFK account settings not imported");
                     report.notes.push(pick(
                         format!(
-                            "{nickname} AFK hesabının ayarları aktarılamadı. AFK sayfasından kontrol et."
+                            "{nickname} AFK hesabının ayarları aktarılamadı. AFK sayfasından kontrol edin."
                         ),
                         format!(
                             "The settings of the AFK account {nickname} couldn't be brought over. Check them on the AFK page."
@@ -362,7 +362,7 @@ pub async fn legacy_import(
                     tracing::warn!(%error, "legacy AFK login commands not imported");
                     report.notes.push(pick(
                         format!(
-                            "{nickname} AFK hesabının giriş komutları aktarılamadı. AFK ayarlarından yeniden gir."
+                            "{nickname} AFK hesabının giriş komutları aktarılamadı. AFK ayarlarından yeniden girin."
                         ),
                         format!(
                             "The login commands of the AFK account {nickname} couldn't be brought over. Enter them again in its AFK settings."
@@ -442,7 +442,7 @@ pub async fn legacy_import(
                 tracing::warn!(%error, "v1 game settings not imported");
                 report.notes.push(
                     pick(
-                        "Oyun ayarların aktarılamadı.",
+                        "Oyun ayarlarınız aktarılamadı.",
                         "Couldn't bring over your game settings.",
                     )
                     .into(),
@@ -455,7 +455,7 @@ pub async fn legacy_import(
                 tracing::warn!(%error, "v1 server list not imported");
                 report.notes.push(
                     pick(
-                        "Sunucu listen aktarılamadı.",
+                        "Sunucu listeniz aktarılamadı.",
                         "Couldn't bring over your server list.",
                     )
                     .into(),
@@ -468,7 +468,7 @@ pub async fn legacy_import(
         report.instance_id = Some(instance.id);
         if skipped_worlds {
             report.notes.push(
-                pick("Dünyalar diskte yeterli yer olmadığı için kopyalanmadı. Eski launcher'daki dünyaların yerinde duruyor.", "The worlds weren't copied because the disk is too full. Your worlds are still in the old launcher.").into(),
+                pick("Dünyalar diskte yeterli yer olmadığı için kopyalanmadı. Eski launcher'daki dünyalarınız yerinde duruyor.", "The worlds weren't copied because the disk is too full. Your worlds are still in the old launcher.").into(),
             );
         }
     }

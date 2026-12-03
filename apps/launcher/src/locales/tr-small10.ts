@@ -5,11 +5,11 @@ export const trSmall10 = {
      * A friend's invite in the friends panel (a world or a Discord invite): the ×'s tooltip and the
      * same row in its menu. It turns the invite down for good.
      */
-    dismissInvite: "Daveti Kapat",
+    dismissInvite: "Daveti Kapatın",
     /** Home's lines: their ×, and the same row in their menu. The line goes from Home only. */
-    hideInvite: "Daveti Gizle",
-    hideCall: "Çağrıyı Gizle",
-    hidePlan: "Planı Gizle",
+    hideInvite: "Daveti Gizleyin",
+    hideCall: "Çağrıyı Gizleyin",
+    hidePlan: "Planı Gizleyin",
   },
   crew: {
     /** After the crew header's "4/6": crewmates online out of all of them. */

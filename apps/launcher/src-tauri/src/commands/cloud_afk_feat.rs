@@ -182,7 +182,7 @@ fn download_error(details: &str) -> CmdError {
     CmdError::new(
         "BULUT-INDIR",
         pick(
-            "Konsol kaydedilemedi. İndirilenler klasörünü kontrol et.",
+            "Konsol kaydedilemedi. İndirilenler klasörünü kontrol edin.",
             "Couldn't save the console. Check your Downloads folder.",
         ),
         details.to_owned(),

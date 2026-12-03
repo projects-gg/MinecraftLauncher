@@ -166,7 +166,7 @@ pub async fn custom_versions_open_folder(
             CmdError::new(
                 "KLASOR-ACILMADI",
                 pick(
-                    "Klasör açılamadı. Dosya gezgininden elle açabilirsin.",
+                    "Klasör açılamadı. Dosya gezgininden elle açabilirsiniz.",
                     "Couldn't open the folder. You can open it yourself in your file manager.",
                 ),
                 error.to_string(),
@@ -179,7 +179,7 @@ pub(crate) fn missing(id: &str) -> CmdError {
     CmdError::new(
         "SURUM-YOK",
         pick(
-            "Bu özel sürüm veri klasöründe yok. Sürümü yeniden kur, klasör olarak veri klasörünü seç.",
+            "Bu özel sürüm veri klasöründe yok. Sürümü yeniden kurun, klasör olarak veri klasörünü seçin.",
             "This custom version isn't in the data folder anymore. Install it again and choose the data folder as its folder.",
         ),
         format!("custom version {id} not found"),
@@ -191,7 +191,7 @@ pub(crate) fn files_missing(details: impl Into<String>) -> CmdError {
     let mut error = CmdError::new(
         "BULUNAMADI",
         pick(
-            "Bu özel sürümün bazı dosyaları eksik. Sürümü yeniden kur, klasör olarak veri klasörünü seç.",
+            "Bu özel sürümün bazı dosyaları eksik. Sürümü yeniden kurun, klasör olarak veri klasörünü seçin.",
             "Some files of this custom version are missing. Install it again and choose the data folder as its folder.",
         ),
         details,

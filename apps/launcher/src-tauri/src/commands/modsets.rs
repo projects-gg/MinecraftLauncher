@@ -302,7 +302,7 @@ fn not_available() -> CmdError {
     CmdError::new(
         "SET-YOK",
         pick(
-            "Hazır setler şu an yüklenemiyor. İnternet bağlantını kontrol edip tekrar dene.",
+            "Hazır setler şu an yüklenemiyor. İnternet bağlantınızı kontrol edip tekrar deneyin.",
             "The ready-made sets can't be loaded right now. Check your internet connection and try again.",
         ),
         "no mod set catalog",

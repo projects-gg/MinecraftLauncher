@@ -5,6 +5,6 @@ export const trPrepare = {
   /** Shown there for a moment once everything the next OYNA needs is in place. */
   ready: "Oynamaya hazır",
   /** Settings → İndirmeler. */
-  setting: "Arka Planda Hazırla",
-  settingHelp: "Seçili kurulumun dosyalarını sen Oyna'ya basmadan indirir.",
+  setting: "Arka Planda Hazırlansın",
+  settingHelp: "Seçili kurulumun dosyalarını siz Oyna'ya basmadan indirir.",
 };

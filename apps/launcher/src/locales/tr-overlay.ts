@@ -29,7 +29,7 @@ export const trOverlay = {
    * In its place while no install can carry it (LIB1: the official pack deleted, no Fabric install
    * of the player's on a version it is made for), before "Resmî paketi kur".
    */
-  packMissing: "Kurulumlarının hiçbirinde çalışmaz.",
+  packMissing: "Kurulumlarınızın hiçbirinde çalışmaz.",
   /**
    * In its place while the install Play opens cannot carry it (OVL-SEL1: not Fabric, or Fabric on
    * another version), before the switch. `range` is the versions the overlay is made for, as an
@@ -42,14 +42,15 @@ export const trOverlay = {
    */
   notYet: "Minecraft {{version}} için henüz yok.",
   /** Selects the official pack for Play. */
-  toOfficial: "Resmî Pakete Geç",
+  toOfficial: "Resmî Pakete Geçin",
   /** Selects the player's own install the overlay works in (the official pack is gone). */
-  toInstall: "{{name}} Kurulumuna Geç",
+  toInstall: "{{name}} Kurulumuna Geçin",
   /**
    * In their place while that install's game is prepared or open: the command bar's picker is
    * locked until the game is over.
    */
-  waitsOfficial: "{{name}} kurulumunda çalışmaz. Oyundan sonra resmî pakete geçebilirsin.",
+  waitsOfficial: "{{name}} kurulumunda çalışmaz. Oyundan sonra resmî pakete geçebilirsiniz.",
   /** The same when the install it can switch to is the player's own. */
-  waitsInstall: "{{name}} kurulumunda çalışmaz. Oyundan sonra {{target}} kurulumuna geçebilirsin.",
+  waitsInstall:
+    "{{name}} kurulumunda çalışmaz. Oyundan sonra {{target}} kurulumuna geçebilirsiniz.",
 };

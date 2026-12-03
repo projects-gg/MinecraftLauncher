@@ -89,7 +89,7 @@ pub(crate) fn pack_error(error: pl_content::Error) -> CmdError {
         CmdError::new(
             "PAKET-AG",
             pick(
-                "Projects paketi indirilemedi. İnternet bağlantını kontrol edip tekrar dene.",
+                "Projects paketi indirilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.",
                 "Couldn't download the Projects pack. Check your internet connection and try again.",
             ),
             error.to_string(),
@@ -98,7 +98,7 @@ pub(crate) fn pack_error(error: pl_content::Error) -> CmdError {
         CmdError::new(
             "PAKET",
             pick(
-                "Projects paketi hazırlanamadı. Tekrar dene. Sürerse ayrıntıları destek ekibine gönder.",
+                "Projects paketi hazırlanamadı. Tekrar deneyin. Sürerse ayrıntıları destek ekibine gönderin.",
                 "Couldn't get the Projects pack ready. Try again. If it keeps happening, send the details to support.",
             ),
             error.to_string(),
@@ -769,7 +769,7 @@ pub(crate) async fn prepare_pack_from(
         return Err(CmdError::new(
             "PAKET-LAUNCHER",
             pick(
-                "Projects paketinin yeni sürümü için launcher'ın güncellenmesi gerekiyor. Güncelleme hazır olunca üst çubukta göreceksin.",
+                "Projects paketinin yeni sürümü için launcher'ın güncellenmesi gerekiyor. Güncelleme hazır olunca üst çubukta göreceksiniz.",
                 "The new Projects pack needs a launcher update. You'll see it in the top bar when it's ready.",
             ),
             format!("pack needs launcher {min}, running {current}"),

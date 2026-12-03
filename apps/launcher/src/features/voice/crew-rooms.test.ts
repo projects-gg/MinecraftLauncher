@@ -157,13 +157,13 @@ describe("the room's menu", () => {
       t,
     );
     expect(words(menu)).toEqual([
-      "Katıl",
+      "Katılın",
       "—",
-      "Odayı Düzenle",
-      "Yukarı Taşı (off)",
-      "Aşağı Taşı",
+      "Odayı Düzenleyin",
+      "Yukarı Taşıyın (off)",
+      "Aşağı Taşıyın",
       "—",
-      "Odayı Sil",
+      "Odayı Silin",
     ]);
     expect(menu[6]?.danger).toBe(true);
     expect(menu[4]?.shortcut).toBe("Alt ↓");
@@ -184,7 +184,7 @@ describe("the room's menu", () => {
       },
       t,
     );
-    expect(words(menu)).toEqual(["Katıl", "—", "Sola Taşı (off)", "Sağa Taşı"]);
+    expect(words(menu)).toEqual(["Katılın", "—", "Sola Taşıyın (off)", "Sağa Taşıyın"]);
     expect(menu.every((item) => item === null || item.shortcut === undefined)).toBe(true);
   });
 
@@ -205,7 +205,7 @@ describe("the room's menu", () => {
           t,
         ),
       ),
-    ).toEqual(["Ayrıl"]);
+    ).toEqual(["Ayrılın"]);
     const mine = room("c00000000000000aa", { own: true });
     expect(
       words(
@@ -222,7 +222,7 @@ describe("the room's menu", () => {
           t,
         ),
       ),
-    ).toEqual(["Katıl", "—", "Odayı Düzenle", "—", "Odayı Sil"]);
+    ).toEqual(["Katılın", "—", "Odayı Düzenleyin", "—", "Odayı Silin"]);
   });
 });
 
@@ -246,7 +246,7 @@ describe("Yalnız Bas-Konuş", () => {
       "Bu oda yalnız bas-konuş, konuşmak için bir tuş gerekiyor.",
     );
     expect(micClosedLabel({ mutedByModerator: true, needsKey: true }, t)).toBe(
-      "Bir moderatör seni susturdu.",
+      "Bir moderatör sizi susturdu.",
     );
   });
 });

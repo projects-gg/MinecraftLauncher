@@ -15,7 +15,7 @@ export const trRoomChat = {
   /** The separator on the panel's left edge that widens it. */
   resize: {
     label: "Panel Genişliği",
-    tooltip: "Sürükleyerek Genişlet",
+    tooltip: "Sürükleyerek Genişletin",
     /** Its value for screen readers: how much of the window, and the layout that gives. */
     value: {
       one: "{{percent}}, tek sütun",
@@ -30,10 +30,10 @@ export const trRoomChat = {
   title: "Oda Sohbeti",
   dm: "Mesajlar",
   crewChat: "Ekip Sohbeti",
-  empty: "Burada yazdıkların yalnız bu odadakilere görünür ve oda kapanınca silinir.",
+  empty: "Burada yazdıklarınız yalnız bu odadakilere görünür ve oda kapanınca silinir.",
   composer: {
-    placeholder: "Odaya yaz",
-    label: "Odaya yaz",
+    placeholder: "Odaya yazın",
+    label: "Odaya yazın",
   },
   tombstone: {
     /** The room's leader or a moderator took it away. */
@@ -41,7 +41,7 @@ export const trRoomChat = {
   },
   refused: {
     /** Deleting someone else's message without the right to (SQOL-R `notAllowed`). */
-    notAllowed: "Bu mesajı silemezsin.",
+    notAllowed: "Bu mesajı silemezsiniz.",
   },
   /** In a person's name for screen readers, while they speak. */
   speaking: "konuşuyor",
@@ -57,6 +57,6 @@ export const trRoomChat = {
     many_other: "Oda sohbetinde {{count}} yeni mesaj",
   },
   settings: {
-    peek: "Mesaj Önizlemelerini Göster",
+    peek: "Mesaj Önizlemeleri Gösterilsin",
   },
 };

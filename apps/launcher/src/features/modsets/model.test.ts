@@ -293,7 +293,7 @@ describe("set words", () => {
     expect(used.filter((key) => !tr.has(key))).toEqual([]);
   });
 
-  it("speak to the player informally and never show technical words", () => {
+  it("speak to the player politely, as siz, and never show technical words", () => {
     const strings = keys(trModSets).map((k) =>
       k.split(".").reduce<unknown>((o, part) => (o as Record<string, unknown>)[part], trModSets),
     );
@@ -302,7 +302,7 @@ describe("set words", () => {
       // Placeholders ({{loader}}) are filled with player-facing names.
       const words = String(text).replace(/\{\{[^}]+\}\}/g, "");
       expect(words.toLocaleLowerCase("tr")).not.toMatch(
-        /lütfen|deneyin|modrinth|json|sha1|sha512|\.jar|loader/,
+        /lütfen|(?<!\p{L})dene(?!\p{L})|[ae]bilirsin(?!\p{L})|modrinth|json|sha1|sha512|\.jar|loader/u,
       );
     }
   });

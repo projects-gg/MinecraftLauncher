@@ -134,28 +134,28 @@ fn block_error(block: CleanupBlock) -> CmdError {
         CleanupBlock::GameRunning => (
             "TEMIZLIK-OYUN",
             pick(
-                "Oyun açıkken temizlik yapılamaz. Önce oyunu kapat.",
+                "Oyun açıkken temizlik yapılamaz. Önce oyunu kapatın.",
                 "You can't clean up while the game is open. Close the game first.",
             ),
         ),
         CleanupBlock::Preparing => (
             "TEMIZLIK-HAZIRLIK",
             pick(
-                "Oyun hazırlanırken temizlik yapılamaz. Bitmesini bekle.",
+                "Oyun hazırlanırken temizlik yapılamaz. Bitmesini bekleyin.",
                 "You can't clean up while a game is getting ready. Wait for it to finish.",
             ),
         ),
         CleanupBlock::Busy => (
             "TEMIZLIK-ISLEM",
             pick(
-                "Arka planda bir kurulum ya da yedekleme sürüyor. Bitince tekrar dene.",
+                "Arka planda bir kurulum ya da yedekleme sürüyor. Bitince tekrar deneyin.",
                 "An install or backup is running in the background. Try again when it's done.",
             ),
         ),
         CleanupBlock::DataJob => (
             "TEMIZLIK-VERI",
             pick(
-                "Veri klasöründe başka bir işlem sürüyor. Bitince tekrar dene.",
+                "Veri klasöründe başka bir işlem sürüyor. Bitince tekrar deneyin.",
                 "Something else is working in the data folder. Try again when it's done.",
             ),
         ),
@@ -807,7 +807,7 @@ pub async fn cleanup_delete_shared(
         CmdError::new(
             "TEMIZLIK-SIL",
             pick(
-                "Bazı dosyalar silinemedi. Tekrar dene.",
+                "Bazı dosyalar silinemedi. Tekrar deneyin.",
                 "Some files couldn't be deleted. Try again.",
             ),
             error.to_string(),
@@ -1150,7 +1150,7 @@ pub async fn cleanup_delete_trashed_set(
         CmdError::new(
             "COP-SIL",
             pick(
-                "Kalıcı olarak silinemedi. Tekrar dene.",
+                "Kalıcı olarak silinemedi. Tekrar deneyin.",
                 "Couldn't delete it for good. Try again.",
             ),
             e.to_string(),
@@ -1175,7 +1175,7 @@ pub async fn cleanup_empty_trash(
         CmdError::new(
             "COP-BOSALT",
             pick(
-                "Çöp kutusu boşaltılamadı. Tekrar dene.",
+                "Çöp kutusu boşaltılamadı. Tekrar deneyin.",
                 "Couldn't empty the trash. Try again.",
             ),
             e.to_string(),

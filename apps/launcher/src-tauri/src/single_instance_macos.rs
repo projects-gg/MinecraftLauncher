@@ -213,8 +213,8 @@ impl Texts {
                             .to_owned()
                     }
                 },
-                replace: "Kapat ve aç",
-                cancel: "Vazgeç",
+                replace: "Kapatın ve Açın",
+                cancel: "Vazgeçin",
             }
         } else {
             Self {

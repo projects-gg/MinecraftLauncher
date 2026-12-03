@@ -43,8 +43,8 @@ const WORDS = {
   tr: {
     name: "GeceKurdu_",
     status: "Oyunda",
-    field: "Mesaj yaz",
-    send: "Gönder",
+    field: "Mesaj yazın",
+    send: "Gönderin",
     messages: [
       { id: 1, mine: false, text: "Akşam kaleye geliyor musun? 🏰" },
       { id: 2, mine: true, text: "Geliyorum 🔥🔥" },

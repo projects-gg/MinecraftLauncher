@@ -157,17 +157,17 @@ describe("AFK+ answers", () => {
   it("say no buying while a limit is missing, and no orders", () => {
     const limits = { ...config().limits, totalBudget: null };
     const said = plusAnswers(config({ limits, orders: [] }), ctx("tr"), tr);
-    expect(said.money).toBe("Alım yapmaz, aradığını bulunca haber verir.");
+    expect(said.money).toBe("Alım yapmaz, aradığınızı bulunca haber verir.");
     expect(said.orders).toBe("Sipariş yok");
   });
 
   it("say the authority, the approval limit only where it works, and a side that is off", () => {
     const limits = { ...config().limits, approvalAbove: 35_000 };
     expect(plusAnswers(config({ limits }), ctx("tr"), tr).act).toBe(
-      "Pazarlık eder, anlaşınca sana sorar.",
+      "Pazarlık eder, anlaşınca size sorar.",
     );
     expect(plusAnswers(config({ limits, authority: "deal" }), ctx("tr"), tr).act).toBe(
-      "Sınırlarının içinde sormadan tamamlar. 35.000 ripple üstü alımlarda önce sana sorar.",
+      "Sınırlarının içinde sormadan tamamlar. 35.000 ripple üstü alımlarda önce size sorar.",
     );
     expect(plusAnswers(config({ authority: "deal" }), ctx("en"), en).act).toBe(
       "Closes deals within your limits without asking.",
@@ -175,13 +175,13 @@ describe("AFK+ answers", () => {
     expect(
       plusAnswers(config({ authority: "reply", allow: { buy: false, sell: true } }), ctx("tr"), tr)
         .act,
-    ).toBe("Pazarlık etmez, teklifleri sana iletir. Yalnız satar.");
+    ).toBe("Pazarlık etmez, teklifleri size iletir. Yalnız satar.");
     expect(plusAnswers(config({ allow: { buy: false, sell: false } }), ctx("en"), en).act).toBe(
       "Haggles, then asks you before a deal. Buying and selling are off.",
     );
     // An authority the launcher does not know reads as the default.
     expect(plusAnswers(config({ authority: "later" }), ctx("tr"), tr).act).toBe(
-      "Pazarlık eder, anlaşınca sana sorar.",
+      "Pazarlık eder, anlaşınca size sorar.",
     );
   });
 
@@ -195,19 +195,19 @@ describe("AFK+ answers", () => {
       ).chat;
     // Scanning and writing to a seller once are on by default, and the answer says so.
     expect(at(60)).toBe(
-      "Saatte bir ilan verir, aradığın eşya satılığa çıkınca satıcıya bir kez yazar.",
+      "Saatte bir ilan verir, aradığınız eşya satılığa çıkınca satıcıya bir kez yazar.",
     );
     expect(at(120)).toBe(
-      "2 saatte bir ilan verir, aradığın eşya satılığa çıkınca satıcıya bir kez yazar.",
+      "2 saatte bir ilan verir, aradığınız eşya satılığa çıkınca satıcıya bir kez yazar.",
     );
     expect(at(45)).toBe(
-      "45 dakikada bir ilan verir, aradığın eşya satılığa çıkınca satıcıya bir kez yazar.",
+      "45 dakikada bir ilan verir, aradığınız eşya satılığa çıkınca satıcıya bir kez yazar.",
     );
     // English says it short enough for the setup's rail in two lines.
     expect(at(60, "en")).toBe("Posts an ad every hour, messages sellers once.");
     expect(at(30, "en")).toBe("Posts an ad every 30 minutes, messages sellers once.");
     expect(plusAnswers(config({ discovery: on }), ctx("tr"), tr).chat).toBe(
-      "İlan verir, aradığın eşya satılığa çıkınca satıcıya bir kez yazar.",
+      "İlan verir, aradığınız eşya satılığa çıkınca satıcıya bir kez yazar.",
     );
     expect(
       plusAnswers(
@@ -229,17 +229,17 @@ describe("AFK+ answers", () => {
   it("say the order menu only while Studio's switch shows it (DONUT-ORDER)", () => {
     const menu = { ...config().discovery, orderMenu: true };
     expect(plusAnswers(config({ discovery: menu }), ctx("tr", { orderMenu: true }), tr).chat).toBe(
-      "İlan vermez, aradığın eşya satılığa çıkınca satıcıya bir kez yazar. Sipariş menüsünü de kontrol eder.",
+      "İlan vermez, aradığınız eşya satılığa çıkınca satıcıya bir kez yazar. Sipariş menüsünü de kontrol eder.",
     );
     expect(plusAnswers(config({ discovery: menu }), ctx("en", { orderMenu: true }), en).chat).toBe(
       "Posts no ads, messages sellers once. Checks the order menu too.",
     );
     // Studio's switch off: the stored one is not said; off is not said either.
     expect(plusAnswers(config({ discovery: menu }), ctx("tr"), tr).chat).toBe(
-      "İlan vermez, aradığın eşya satılığa çıkınca satıcıya bir kez yazar.",
+      "İlan vermez, aradığınız eşya satılığa çıkınca satıcıya bir kez yazar.",
     );
     expect(plusAnswers(config(), ctx("tr", { orderMenu: true }), tr).chat).toBe(
-      "İlan vermez, aradığın eşya satılığa çıkınca satıcıya bir kez yazar.",
+      "İlan vermez, aradığınız eşya satılığa çıkınca satıcıya bir kez yazar.",
     );
   });
 
@@ -263,7 +263,7 @@ describe("AFK+ answers", () => {
     const said = plusAnswers(config({ blocked: ["Dolandirici_X", "Hizli_Satis"] }), ctx("tr"), tr);
     expect(said.talk).toBe("Kibar, oyuncu gibi");
     expect(said.who).toBe(
-      "Herkesin takas mesajlarına cevap verir, başka mesajlara uzakta olduğunu söyler. 2 oyuncuyu engelledin.",
+      "Herkesin takas mesajlarına cevap verir, başka mesajlara uzakta olduğunu söyler. 2 oyuncuyu engellediniz.",
     );
     expect(said.time).toBe("Her zaman");
     const persona = { ...config().persona, preset: "brief", playerTalk: false };
@@ -318,7 +318,7 @@ describe("AFK+ answers", () => {
     expect(notifyAnswer({ events: {}, quiet: { ...prefs.quiet, enabled: true } }, tr)).toBe(
       "Hepsi açık, sessiz saatler açık",
     );
-    expect(notifyAnswer(null, tr)).toBe("Bütün bulut hesapların için.");
+    expect(notifyAnswer(null, tr)).toBe("Bütün bulut hesaplarınız için.");
   });
 });
 

@@ -5,7 +5,7 @@ export const trNewsColumn = {
   /** The column's link to the news page. */
   allNews: "Tümü",
   /** The patch notes box's action: the box shows an excerpt, this opens the whole article. */
-  readNotes: "Tamamını Oku",
+  readNotes: "Tamamını Okuyun",
   /** The event card's heading while its event runs ("Sıradaki etkinlik" before it starts). */
   liveEvent: "Süren Etkinlik",
   /**

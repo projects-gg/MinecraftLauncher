@@ -8,10 +8,10 @@ export const trKeyClash = {
   /** Its one line above the bindings that change. */
   lead: "Düzeltince yalnız bu tuşlar değişir.",
   fixedTitle: "Mod tuşları düzeltildi",
-  fixedLead: "Diğer tuşların olduğu gibi kaldı.",
-  fix: "Düzelt",
-  anyway: "Yine de Başlat",
-  undo: "Geri Al",
+  fixedLead: "Diğer tuşlarınız olduğu gibi kaldı.",
+  fix: "Düzeltin",
+  anyway: "Yine de Başlatın",
+  undo: "Geri Alın",
   play: "Oyna",
   /** A binding left without a key (the game's own word). */
   unbound: "Atanmamış",
@@ -24,14 +24,14 @@ export const trKeyClash = {
    */
   bound: "{{action}}: {{key}}.",
   /** Announced when "Geri al" put the old keys back. */
-  undone: "Eski tuşların geri geldi.",
+  undone: "Eski tuşlarınız geri geldi.",
   /** The bindings the pack's table changes, by what they do (push to talk: the mod's own word). */
   actions: {
     zoom: "Yakınlaştır",
     gamma: "Tam parlaklık",
     pushToTalk: "Bas-konuş",
-    hideIcons: "Simgeleri gizle",
-    reloadShaders: "Gölgelendiricileri yenile",
+    hideIcons: "Simge gizleme",
+    reloadShaders: "Gölgelendirici yenileme",
   },
   /** Keys that are not a single letter or digit. */
   keyNames: { capsLock: "Caps Lock", mouse: "Fare {{button}}" },

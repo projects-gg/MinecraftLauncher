@@ -11,13 +11,13 @@ export const trPlayAgain = {
   sameNameUnknown: "Bu adla oyun zaten açık.",
   sameServer: "İki oyun aynı sunucuya girerse biri atılır.",
   /** Before any extra game, when the computer's free memory would not hold it (its own line). */
-  memory: "Bilgisayarında boş bellek az, oyunlar takılabilir.",
+  memory: "Bilgisayarınızda boş bellek az, oyunlar takılabilir.",
   /** The answer to the title's question, after "Bir oyun daha aç" and after OYNA alike. */
-  confirm: "Yine de Aç",
+  confirm: "Yine de Açın",
   /** OYNA while it says "Oyunda": under the pointer it says what a press does (a verb: third look). */
-  runningHover: "Bir Oyun Daha Aç",
+  runningHover: "Bir Oyun Daha Açın",
   /** OYNA's name for screen readers while it says "Oyunda": what a press does. */
-  runningAria: "Oyunda, bir oyun daha aç",
+  runningAria: "Oyunda, bir oyun daha açın",
   /** The command bar's quiet line while other accounts play and the selected one does not. */
   othersOne: "{{name}} oyunda",
   othersTwo: "{{first}} ve {{second}} oyunda",
@@ -33,19 +33,19 @@ export const trPlayAgain = {
   worldOpen: "Bu dünya diğer oyunda açık.",
   /** "Bağlan" with several games on screen: which one closes (its account; no suffix on it). */
   restartBodyAccount: "{{name}} hesabının oyunu kapanıp {{server}} sunucusunda yeniden açılır.",
-  restartWorldAccount: "{{name}} hesabının oyunu kapanıp arkadaşının dünyasında yeniden açılır.",
+  restartWorldAccount: "{{name}} hesabının oyunu kapanıp arkadaşınızın dünyasında yeniden açılır.",
   /** Over the server's address in "Bağlan": what to do with it. */
-  addressHint: "Ya da oyunda bu adrese bağlan:",
+  addressHint: "Ya da oyunda bu adrese bağlanın:",
   /** "Bağlan" while a game closes, when several are on screen: whose. */
   closingTitleAccount: "{{name}} hesabının oyunu kapanıyor",
   overdueTitleAccount: "{{name}} hesabının oyunu henüz kapanmadı",
   forcingTitleAccount: "{{name}} hesabının oyunu kapatılıyor",
   /** "Bağlan"'s answer when the game on screen closes first, and the way out while it closes (the
    * game closes anyway; what the press changes is the reopening, fifth look). */
-  closeAndConnect: "Kapat ve Bağlan",
+  closeAndConnect: "Kapatın ve Bağlanın",
   stopConnecting: "Yeniden Açılmasın",
   /** "Bağlan" when the game did not close in time: the way out that leaves it as it is. */
-  keepOpen: "Oyunu Açık Bırak",
+  keepOpen: "Oyunu Açık Bırakın",
   /** A game crashed while another game is on screen: the notification that brings the help. */
-  crashBody: "Ne olduğunu görmek için tıkla.",
+  crashBody: "Ne olduğunu görmek için tıklayın.",
 };

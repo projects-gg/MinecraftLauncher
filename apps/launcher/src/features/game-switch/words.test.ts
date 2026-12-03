@@ -31,7 +31,7 @@ describe("Durdur ve oyna (PLAY-ACCT): another launch on its way", () => {
     const words = questionWords(sides());
     expect(turkish(words.title)).toBe("Oyun KorAtesi_ hesabıyla açılsın mı?");
     expect(words.body.map(turkish)).toEqual(["EjderAvcisi ile açılmakta olan oyun durdurulacak."]);
-    expect(turkish(words.confirm)).toBe("Durdur ve Oyna");
+    expect(turkish(words.confirm)).toBe("Durdurun ve Oynayın");
     expect(english(words.title)).toBe("Play as KorAtesi_?");
     expect(words.body.map(english)).toEqual(["The game starting as EjderAvcisi will stop."]);
     expect(english(words.confirm)).toBe("Stop and Play");
@@ -101,7 +101,7 @@ describe("one more game (PLAY-AGAIN)", () => {
       "İki oyun aynı sunucuya girerse biri atılır.",
     ]);
     expect(words.note).toBeNull();
-    expect(turkish(words.confirm)).toBe("Yine de Aç");
+    expect(turkish(words.confirm)).toBe("Yine de Açın");
     expect(english(words.title)).toBe("Open another game?");
     expect(words.body.map(english)).toEqual([
       "EjderAvcisi is already in a game.",
@@ -124,18 +124,18 @@ describe("one more game (PLAY-AGAIN)", () => {
     ]);
     // The second worry is its own line under the first.
     expect(words.note && turkish(words.note)).toBe(
-      "Bilgisayarında boş bellek az, oyunlar takılabilir.",
+      "Bilgisayarınızda boş bellek az, oyunlar takılabilir.",
     );
-    expect(turkish(words.confirm)).toBe("Yine de Aç");
+    expect(turkish(words.confirm)).toBe("Yine de Açın");
     // Another account's game only: the memory is the whole reason, the same title and the same
     // answer to it (one question, one answer).
     const beside = oneMoreWords("memory", true, "KorAtesi_");
     expect(turkish(beside.title)).toBe("Bir oyun daha açılsın mı?");
     expect(beside.body.map(turkish)).toEqual([
-      "Bilgisayarında boş bellek az, oyunlar takılabilir.",
+      "Bilgisayarınızda boş bellek az, oyunlar takılabilir.",
     ]);
     expect(beside.note).toBeNull();
-    expect(turkish(beside.confirm)).toBe("Yine de Aç");
+    expect(turkish(beside.confirm)).toBe("Yine de Açın");
     expect(beside.body.map(english)).toEqual([
       "Your computer is low on free memory, so the games may stutter.",
     ]);

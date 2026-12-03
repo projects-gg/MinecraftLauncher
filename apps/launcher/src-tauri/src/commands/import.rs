@@ -162,7 +162,7 @@ pub async fn import_start(
     if state.games.lock().any() || state.launch_cancel.lock().is_some() {
         return Err(refused(
             "AKTAR-OYUN",
-            "Oyun açıkken aktarılamaz. Oyunu kapatıp tekrar dene.",
+            "Oyun açıkken aktarılamaz. Oyunu kapatıp tekrar deneyin.",
             "Close the game first, then try again.",
             "a game is running or being prepared",
         ));
@@ -170,7 +170,7 @@ pub async fn import_start(
     if crate::commands::data::move_running(&app) {
         return Err(refused(
             "AKTAR-TASIMA",
-            "Veri klasörü taşınıyor. Bitince tekrar dene.",
+            "Veri klasörü taşınıyor. Bitince tekrar deneyin.",
             "The data folder is moving. Try again when it's done.",
             "data folder move running",
         ));
@@ -267,7 +267,7 @@ pub async fn import_undo_settings(
         refuse_while_running(&state, &instance_id).map_err(|_| {
             refused(
                 "AKTAR-GERI-OYUN",
-                "Oyun açıkken ayarlar geri alınamaz. Önce oyunu kapat.",
+                "Oyun açıkken ayarlar geri alınamaz. Önce oyunu kapatın.",
                 "You can't undo the settings while the game is open. Close the game first.",
                 "the game of this instance is running",
             )

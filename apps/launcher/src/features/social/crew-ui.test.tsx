@@ -289,7 +289,7 @@ describe("Sohbete Git", () => {
     useSocialUi.getState().openPanel({ page: "team" });
     useSocialUi.getState().setCrewTab(A.id);
     render(<CrewChatEntry team={A} />);
-    const button = screen.getByRole("button", { name: "Sohbete Git, 3 okunmamış mesaj" });
+    const button = screen.getByRole("button", { name: "Sohbete Gidin, 3 okunmamış mesaj" });
     expect(button.textContent).toContain("3");
     fireEvent.click(button);
     const ui = useSocialUi.getState();
@@ -298,7 +298,7 @@ describe("Sohbete Git", () => {
 
   it("is just its words without unread messages", () => {
     render(<CrewChatEntry team={B} />);
-    expect(screen.getByRole("button", { name: "Sohbete Git" }).textContent).toBe("Sohbete Git");
+    expect(screen.getByRole("button", { name: "Sohbete Gidin" }).textContent).toBe("Sohbete Gidin");
   });
 
   it("counts one the player marked unread, and an @ when the newest mentions them", () => {
@@ -317,9 +317,9 @@ describe("Sohbete Git", () => {
       </>,
     );
     expect(
-      screen.getByRole("button", { name: "Sohbete Git, 2 okunmamış mesaj, Senden bahsedildi" }),
+      screen.getByRole("button", { name: "Sohbete Gidin, 2 okunmamış mesaj, Sizden bahsedildi" }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sohbete Git, 1 okunmamış mesaj" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sohbete Gidin, 1 okunmamış mesaj" })).toBeTruthy();
   });
 
   it("takes the focus back when the player returns from that crew's chat", () => {
@@ -329,7 +329,7 @@ describe("Sohbete Git", () => {
     noteBackToCrew(convA);
     useSocialUi.getState().goTo("team");
     render(<CrewChatEntry team={A} />);
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sohbete Git" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sohbete Gidin" }));
   });
 
   it("leaves the focus alone on a later visit (the panel opened again on the crew)", () => {
@@ -337,6 +337,6 @@ describe("Sohbete Git", () => {
     useSocialUi.getState().closePanel();
     useSocialUi.getState().openPanel({ page: "team" });
     render(<CrewChatEntry team={A} />);
-    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Sohbete Git" }));
+    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Sohbete Gidin" }));
   });
 });

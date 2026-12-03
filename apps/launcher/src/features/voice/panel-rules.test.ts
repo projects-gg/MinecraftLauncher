@@ -106,14 +106,17 @@ describe("a crew room's header", () => {
 describe("the footer's labels", () => {
   it("say what a press does, from the state each is in", () => {
     const on = { mute: false, deaf: false };
-    expect(footerActions(on, false, t)).toEqual({ mic: "Mikrofonu Kapat", deaf: "Sağırlaştır" });
-    expect(footerActions({ ...on, mute: true }, false, t).mic).toBe("Mikrofonu Aç");
+    expect(footerActions(on, false, t)).toEqual({
+      mic: "Mikrofonu Kapatın",
+      deaf: "Sağırlaştırın",
+    });
+    expect(footerActions({ ...on, mute: true }, false, t).mic).toBe("Mikrofonu Açın");
     expect(footerActions({ mute: false, deaf: true }, false, t)).toEqual({
-      mic: "Mikrofonu Aç",
-      deaf: "Sağırlaştırmayı Kaldır",
+      mic: "Mikrofonu Açın",
+      deaf: "Sağırlaştırmayı Kaldırın",
     });
     // Closed by a moderator or a missing push-to-talk key: the press it waits for.
-    expect(footerActions(on, true, t).mic).toBe("Mikrofonu Aç");
+    expect(footerActions(on, true, t).mic).toBe("Mikrofonu Açın");
   });
 });
 

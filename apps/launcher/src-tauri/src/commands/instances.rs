@@ -278,7 +278,7 @@ pub async fn instance_delete(
         CmdError::new(
             "KURULUM-MESGUL",
             pick(
-                "Kurulum şu an kullanılıyor. Oyun ya da indirme bitince tekrar dene.",
+                "Kurulum şu an kullanılıyor. Oyun ya da indirme bitince tekrar deneyin.",
                 "This instance is in use right now. Try again when the game or download is done.",
             ),
             detail.to_owned(),
@@ -309,7 +309,7 @@ pub async fn instance_delete(
             pl_mc::Error::NotFound(_) => CmdError::from(error),
             other => CmdError::new(
                 "KURULUM-SIL",
-                pick("Kurulum çöp kutusuna taşınamadı. Klasörünü açık tutan bir program olabilir. Onu kapatıp tekrar dene.", "Couldn't move the instance to the trash. A program may have its folder open. Close it and try again."),
+                pick("Kurulum çöp kutusuna taşınamadı. Klasörünü açık tutan bir program olabilir. Onu kapatıp tekrar deneyin.", "Couldn't move the instance to the trash. A program may have its folder open. Close it and try again."),
                 other.to_string(),
             ),
         })?;
@@ -337,7 +337,7 @@ pub async fn instance_restore(
             CmdError::new(
                 "KURULUM-GERI",
                 pick(
-                    "Kurulum geri alınamadı. Tekrar dene.",
+                    "Kurulum geri alınamadı. Tekrar deneyin.",
                     "Couldn't bring the instance back. Try again.",
                 ),
                 error.to_string(),
@@ -861,7 +861,7 @@ async fn graphics_free(
         CmdError::new(
             "OYUN-ACIK",
             pick(
-                "Oyun açıkken grafik ayarı değiştirilemez. Önce oyunu kapat.",
+                "Oyun açıkken grafik ayarı değiştirilemez. Önce oyunu kapatın.",
                 "You can't change the graphics setting while the game is open. Close the game first.",
             ),
             format!("the game of instance {id} is running"),
@@ -1096,7 +1096,7 @@ pub async fn instance_servers_edit(
         CmdError::new(
             "OYUN-ACIK",
             pick(
-                "Oyun açıkken sunucu listesi değiştirilemez. Önce oyunu kapat.",
+                "Oyun açıkken sunucu listesi değiştirilemez. Önce oyunu kapatın.",
                 "You can't change the server list while the game is open. Close the game first.",
             ),
             format!("the game of instance {instance_id} is running"),
@@ -1145,7 +1145,7 @@ pub async fn instance_servers_edit(
         ServerEditError::Changed { .. } => CmdError::new(
             "SUNUCU-DEGISTI",
             pick(
-                "Sunucu listesi oyunda değişmiş. Liste yenilendi, tekrar dene.",
+                "Sunucu listesi oyunda değişmiş. Liste yenilendi, tekrar deneyin.",
                 "The server list changed in the game. The list is refreshed. Try again.",
             ),
             e.to_string(),
@@ -1155,7 +1155,7 @@ pub async fn instance_servers_edit(
         CmdError::new(
             "SUNUCU-YAZ",
             pick(
-                "Sunucu listesi kaydedilemedi. Tekrar dene.",
+                "Sunucu listesi kaydedilemedi. Tekrar deneyin.",
                 "Couldn't save the server list. Try again.",
             ),
             e.to_string(),

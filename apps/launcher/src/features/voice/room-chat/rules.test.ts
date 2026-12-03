@@ -128,7 +128,7 @@ describe("failureOf", () => {
         : tr(`chat2.failure.${failure}`);
     expect(words(failureOf({ code: "stickersOff" }).failure)).toBe("Bu özellik şu an kapalı.");
     expect(words(failureOf({ code: "notAllowed" }).failure)).toBe(
-      "Buraya artık mesaj gönderemezsin.",
+      "Buraya artık mesaj gönderemezsiniz.",
     );
     expect(words(failureOf({ code: "rejected", reason: "words" }).failure)).toBe(
       "Bu mesaj gönderilemez.",
@@ -180,7 +180,7 @@ describe("deleteFailureOf", () => {
     expect(deleteFailureOf("gone")).toBeNull();
     expect(deleteFailureOf("failed")).toBe("connection");
     expect(deleteFailureOf("rateLimited")).toBe("connection");
-    expect(i18n.getFixedT("tr")("roomChat.refused.notAllowed")).toBe("Bu mesajı silemezsin.");
+    expect(i18n.getFixedT("tr")("roomChat.refused.notAllowed")).toBe("Bu mesajı silemezsiniz.");
   });
 });
 

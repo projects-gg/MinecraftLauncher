@@ -26,8 +26,8 @@ export const trAfkMod = {
     restrict_rows: "Bir satır durduruldu: {{kind}}",
     pause_ai: "AFK+ yapay zekâsı durduruldu: {{kind}}",
     suspend: "Durduruldu: {{kind}}",
-    appeal: "İtiraz Et",
-    appealOpen: "İtirazın inceleniyor.",
+    appeal: "İtiraz Edin",
+    appealOpen: "İtirazınız inceleniyor.",
   },
   /**
    * Under a moderation stop's state line: when it opens again, where the appeal stands, what
@@ -36,10 +36,10 @@ export const trAfkMod = {
    */
   hint: {
     until: "Hesap {{date}} yeniden açılır.",
-    appeal: "{{date}} kadar itiraz edebilirsin.",
-    open: "İtirazın inceleniyor.",
-    upheld: "İtirazını inceledik, karar değişmedi.",
-    days: "Karar kaldırılırsa durduğu günler hesabına eklenir.",
+    appeal: "{{date}} kadar itiraz edebilirsiniz.",
+    open: "İtirazınız inceleniyor.",
+    upheld: "İtirazınızı inceledik, karar değişmedi.",
+    days: "Karar kaldırılırsa durduğu günler hesabınıza eklenir.",
   },
   /** The state line of an account a moderation case stopped. */
   stateLine: "Durduruldu: {{kind}}",
@@ -48,24 +48,24 @@ export const trAfkMod = {
     line: "Durduruldu: {{kind}}. Düzeltip kaydedince yeniden çalışır.",
   },
   /** A save turned away (README "Saving"): not a punishment. */
-  refused: "Bu satır {{kind}} içeriyor gibi görünüyor. Düzelt ya da sil.",
+  refused: "Bu satır {{kind}} içeriyor gibi görünüyor. Düzeltin ya da silin.",
   /** Under a refused save: the player tells staff it was wrong (README "Refusal reports"). */
   report: {
-    link: "Yanlışsa Bildir",
+    link: "Yanlışsa Bildirin",
     sending: "Gönderiliyor",
-    sent: "Sağ ol, bir yetkili bakacak. Bu arada satırı düzeltip kaydedebilirsin.",
-    limited: "Bugün 3 kez bildirdin, yarın yeniden bildirebilirsin.",
+    sent: "Sağ olun, bir yetkili bakacak. Bu arada satırı düzeltip kaydedebilirsiniz.",
+    limited: "Bugün 3 kez bildirdiniz, yarın yeniden bildirebilirsiniz.",
     notRefused: "Bu satır artık kaydedilebilir.",
   },
   /** The `moderation` notice's line under the account's name (the device writes it). */
   notice: {
     warn: "Uyarı: {{kind}}. Bir daha olursa hesap durdurulur.",
-    restrict_rows: "Bir satırın durduruldu ({{kind}}). Düzelt ya da sil.",
-    pause_ai: "AFK+ yapay zekâsı durduruldu ({{kind}}). Hesabın AFK'de kalıyor.",
-    suspend: "Durduruldu: {{kind}}. Yanlışlık olduğunu düşünüyorsan itiraz et.",
-    appeal_received: "İtirazın alındı. En geç 3 gün içinde bakacağız.",
-    upheld: "İtirazını inceledik. Karar değişmedi.",
-    overturned: "İtirazın kabul edildi. Verilen karar kaldırıldı.",
+    restrict_rows: "Bir satırınız durduruldu ({{kind}}). Düzeltin ya da silin.",
+    pause_ai: "AFK+ yapay zekâsı durduruldu ({{kind}}). Hesabınız AFK'de kalıyor.",
+    suspend: "Durduruldu: {{kind}}. Yanlışlık olduğunu düşünüyorsanız itiraz edin.",
+    appeal_received: "İtirazınız alındı. En geç 3 gün içinde bakacağız.",
+    upheld: "İtirazınızı inceledik. Karar değişmedi.",
+    overturned: "İtirazınız kabul edildi. Verilen karar kaldırıldı.",
     lifted: "Verilen karar kaldırıldı.",
   },
 };

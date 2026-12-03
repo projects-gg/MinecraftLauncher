@@ -89,13 +89,13 @@ describe("cloud AFK moderation on the card", () => {
     expect(appealFirst(step({ step: "suspend" }))).toBe(false);
     expect(moderationLine(stop({}), t)).toBe(null);
     expect(stopHint(stop({}), t, "tr")).toBe(
-      `15${NBSP}Ocak'a kadar itiraz edebilirsin. Karar kaldırılırsa durduğu günler hesabına eklenir.`,
+      `15${NBSP}Ocak'a kadar itiraz edebilirsiniz. Karar kaldırılırsa durduğu günler hesabınıza eklenir.`,
     );
     expect(stopHint(stop({ until: JAN15 }), te, "en")).toBe(
       `The account opens again on 15${NBSP}January. You can appeal until 15${NBSP}January. If the decision is lifted, the stopped days are added back.`,
     );
     expect(stopHint(stop({ appeal: { can: false, until: null, state: "open" } }), t, "tr")).toBe(
-      "İtirazın inceleniyor. Karar kaldırılırsa durduğu günler hesabına eklenir.",
+      "İtirazınız inceleniyor. Karar kaldırılırsa durduğu günler hesabınıza eklenir.",
     );
     expect(
       stopHint(
@@ -103,7 +103,7 @@ describe("cloud AFK moderation on the card", () => {
         t,
         "tr",
       ),
-    ).toBe(`Hesap 15${NBSP}Ocak'ta yeniden açılır. İtirazını inceledik, karar değişmedi.`);
+    ).toBe(`Hesap 15${NBSP}Ocak'ta yeniden açılır. İtirazınızı inceledik, karar değişmedi.`);
     expect(stopHint(stop({ appeal: { can: false, until: JAN15, state: "none" } }), t, "tr")).toBe(
       null,
     );
@@ -127,7 +127,7 @@ describe("cloud AFK moderation on the card", () => {
     expect(refusedCategory("content:scam")).toBe("scam");
     expect(refusedCategory("variable")).toBe(null);
     expect(refusedText("rmt", t, "tr")).toBe(
-      "Bu satır gerçek parayla ticaret içeriyor gibi görünüyor. Düzelt ya da sil.",
+      "Bu satır gerçek parayla ticaret içeriyor gibi görünüyor. Düzeltin ya da silin.",
     );
   });
 
@@ -143,11 +143,11 @@ describe("cloud AFK moderation on the card", () => {
     expect(refusalReportText(refused, { kind: "plain", text: "   " })).toBe(null);
     // Its three answers, in both languages.
     expect(t("afkMod.report.sent")).toBe(
-      "Sağ ol, bir yetkili bakacak. Bu arada satırı düzeltip kaydedebilirsin.",
+      "Sağ olun, bir yetkili bakacak. Bu arada satırı düzeltip kaydedebilirsiniz.",
     );
     // The day's limit says this one did not go, and when it can.
     expect(t("afkMod.report.limited")).toBe(
-      "Bugün 3 kez bildirdin, yarın yeniden bildirebilirsin.",
+      "Bugün 3 kez bildirdiniz, yarın yeniden bildirebilirsiniz.",
     );
     expect(te("afkMod.report.limited")).toBe(
       "You've reported 3 times today. You can report again tomorrow.",
@@ -175,7 +175,7 @@ describe("cloud AFK moderation on the card", () => {
 
   it("writes the moderation notice under the account's name", () => {
     expect(moderationNoticeText({ step: "suspend", category: "scam" }, t)).toBe(
-      "Durduruldu: Dolandırıcılık. Yanlışlık olduğunu düşünüyorsan itiraz et.",
+      "Durduruldu: Dolandırıcılık. Yanlışlık olduğunu düşünüyorsanız itiraz edin.",
     );
     expect(moderationNoticeText({ step: "overturned", category: "other" }, te)).toBe(
       "Your appeal was accepted. The decision was lifted.",

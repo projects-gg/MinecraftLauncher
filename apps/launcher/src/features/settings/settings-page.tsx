@@ -909,7 +909,9 @@ export function SettingsPage() {
           1280 × 633 "Hakkında" ran under the command bar with no scroll). `page-scroll` puts the
           app's thin bar beside the rows (they keep their width whether it shows or not), the
           padding keeps the focus rings of the first and last rows, and while more follows the
-          last visible row fades out as a dialog's body does (keyboard focus stops clear of it). */}
+          last visible row fades out as a dialog's body does (keyboard focus stops clear of it). Under
+          700 px high the rows close up, as Home's news column does there, so all fourteen fit the
+          window's 640 px minimum (at 1024 × 640 "Hakkında" sat below the list's end). */}
       <nav aria-label={t("settings.title")} className="flex w-[184px] shrink-0 flex-col">
         <h1 className="page-title mb-[9px]">{t("settings.title")}</h1>
         <motion.ul
@@ -933,7 +935,7 @@ export function SettingsPage() {
                     void navigate({ to: "/settings", search: { section: s.id }, replace: true })
                   }
                   className={cn(
-                    "relative isolate flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-[7px] text-left text-[13px] font-medium transition-[color,background-color,transform,scale] duration-150 ease-out active:scale-[0.98]",
+                    "relative isolate flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-[7px] text-left text-[13px] font-medium [@media(max-height:700px)]:py-[5px] transition-[color,background-color,transform,scale] duration-150 ease-out active:scale-[0.98]",
                     on ? "text-bone-50" : "text-ash-300 hover:bg-white/5 hover:text-bone-50",
                   )}
                 >

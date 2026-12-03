@@ -481,7 +481,7 @@ pub async fn launch_instance(
         return Err(CmdError::new(
             "TASI-SURUYOR",
             pick(
-                "Veri klasörü taşınırken oyun başlatılamaz. Taşıma bitince tekrar dene.",
+                "Veri klasörü taşınırken oyun başlatılamaz. Taşıma bitince tekrar deneyin.",
                 "The game can't start while the data folder is moving. Try again when the move is done.",
             ),
             "the data folder is being moved",
@@ -1267,7 +1267,7 @@ fn no_account() -> CmdError {
     CmdError::new(
         "HESAP-YOK",
         pick(
-            "Oynamak için önce bir hesap ekle (Ayarlar > Hesaplar).",
+            "Oynamak için önce bir hesap ekleyin (Ayarlar > Hesaplar).",
             "Add an account first to play (Settings > Accounts).",
         ),
         "no active account",

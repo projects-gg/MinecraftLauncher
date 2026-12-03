@@ -3,7 +3,7 @@
 export const trSmall9 = {
   backups: {
     /** A world's backup the launcher took before the world first opened to friends. */
-    beforeSharing: "Arkadaşlarına açılmadan önce",
+    beforeSharing: "Arkadaşlarınıza açılmadan önce",
   },
   join: {
     /**
@@ -14,9 +14,9 @@ export const trSmall9 = {
     failed: {
       full: "Dünya doluydu",
       closed: "Dünyasını kapattı",
-      removed: "Dünyadan çıkarıldın",
+      removed: "Dünyadan çıkarıldınız",
       unreachable: "Bağlanılamadı",
-      hostPackOld: "Oyunu yeniden açmasını söyle",
+      hostPackOld: "Oyunu yeniden açmasını söyleyin",
       mods: "Aynı modlar gerekiyor",
     },
     /** Home's line for an invite whose join met missing mods: the goal, the friend, and why its
@@ -25,18 +25,18 @@ export const trSmall9 = {
   },
   palette: {
     /** Ctrl+K: the Worlds tab of the command bar's instance, where "Arkadaşlarınla oyna" is. */
-    openWorld: "Dünyanı Arkadaşlarına Aç",
+    openWorld: "Dünyanızı Arkadaşlarınıza Açın",
     /** Ctrl+K while the player's world is open to friends: its sheet (never "açık dünya", the
      * game genre, and not the Worlds tab beside it). */
-    manageWorld: "Paylaştığın Dünyayı Yönet",
+    manageWorld: "Paylaştığınız Dünyayı Yönetin",
   },
   settings: {
     /** Settings → Arkadaşlar: the feature by its name, with what it shares and what it keeps. */
-    worlds: "Dünyanı Arkadaşlarına Aç",
+    worlds: "Dünyanızı Arkadaşlarınıza Açın",
     worldsPrivacy:
-      "IP adresin arkadaşlarına görünmez. Açık dünyanı yalnız çağırdığın arkadaşların görür.",
+      "IP adresiniz arkadaşlarınıza görünmez. Açık dünyanızı yalnız çağırdığınız arkadaşlarınız görür.",
     /** The way to do it, under the two sentences (CHAT-PROD leftovers: the feature's name read as a
      * button that was not there): Oyna's install's Worlds tab, where "Arkadaşlarınla oyna" is. */
-    worldsGo: "Dünyalarına Git",
+    worldsGo: "Dünyalarınıza Gidin",
   },
 };

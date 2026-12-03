@@ -599,7 +599,7 @@ impl AppPlatform {
             .get(id)
             .cloned()
             .unwrap_or_else(|| match pl_lang::Lang::current() {
-                pl_lang::Lang::Tr => "Bir arkadaşın".to_owned(),
+                pl_lang::Lang::Tr => "Bir arkadaşınız".to_owned(),
                 pl_lang::Lang::En => "A friend".to_owned(),
             })
     }
@@ -636,7 +636,7 @@ impl AppPlatform {
                     format!("{name} is calling")
                 };
                 let actions = if tr {
-                    [("Katıl", "join"), ("Reddet", "decline")]
+                    [("Katılın", "join"), ("Reddedin", "decline")]
                 } else {
                     [("Join", "join"), ("Decline", "decline")]
                 };
@@ -676,12 +676,12 @@ impl AppPlatform {
                     return;
                 }
                 let text = match (reason, tr) {
-                    (VoiceLeftReason::Kicked, true) => "Odadan çıkarıldın.",
+                    (VoiceLeftReason::Kicked, true) => "Odadan çıkarıldınız.",
                     (VoiceLeftReason::Kicked, false) => "You were removed from the room.",
                     (VoiceLeftReason::Closed, true) => "Oda kapatıldı.",
                     (VoiceLeftReason::Closed, false) => "The room was closed.",
                     // BAN-TYPES: a voice chat ban took the player out.
-                    (VoiceLeftReason::Restricted, true) => "Sesli sohbet kullanman kısıtlandı.",
+                    (VoiceLeftReason::Restricted, true) => "Sesli sohbet kullanmanız kısıtlandı.",
                     (VoiceLeftReason::Restricted, false) => "Your voice chat was restricted.",
                     (_, true) => "Sesli sohbet şu an kullanılamıyor.",
                     (_, false) => "Voice chat isn't available right now.",
@@ -704,7 +704,7 @@ impl AppPlatform {
                     "muted",
                     if tr { "Sesli sohbet" } else { "Voice chat" },
                     Some(if tr {
-                        "Bir moderatör seni susturdu."
+                        "Bir moderatör sizi susturdu."
                     } else {
                         "A moderator muted you."
                     }),

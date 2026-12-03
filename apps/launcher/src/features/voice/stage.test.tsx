@@ -55,7 +55,7 @@ describe("a call's stage", () => {
   it('keeps "Sen" for screen readers only', () => {
     show();
     expect(screen.getByText("EjderAvcisi")).toBeTruthy();
-    const you = screen.getByText("Sen");
+    const you = screen.getByText("Siz");
     expect(you.classList.contains("sr-only")).toBe(true);
   });
 

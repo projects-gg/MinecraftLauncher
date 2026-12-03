@@ -9,7 +9,7 @@ export const trAfkConnect = {
   /** Turkish puts the sign before the figure. */
   percent: "%{{value}}",
   /** Replaces "Bağla" while the client is fetched: stops the download for this account. */
-  cancel: "İptal Et",
+  cancel: "İptal Edin",
   /**
    * Why the client could not be had: what happened (the state line) and what to do (the line
    * under it).
@@ -17,23 +17,23 @@ export const trAfkConnect = {
   problem: {
     notPublished: {
       title: "AFK istemcisi henüz hazır değil",
-      hint: "Biraz sonra tekrar dene.",
+      hint: "Biraz sonra tekrar deneyin.",
     },
     offline: {
       title: "AFK istemcisi indirilemedi",
-      hint: "İnternet bağlantını kontrol et.",
+      hint: "İnternet bağlantınızı kontrol edin.",
     },
     diskFull: {
       title: "Diskte yer kalmadı",
-      hint: "Biraz yer açıp tekrar dene.",
+      hint: "Biraz yer açıp tekrar deneyin.",
     },
     blocked: {
       title: "AFK istemcisi kurulamadı",
-      hint: "Antivirüsün engellemediğinden emin ol.",
+      hint: "Antivirüsün engellemediğinden emin olun.",
     },
     broken: {
       title: "AFK istemcisi indirilemedi",
-      hint: "Biraz sonra tekrar dene.",
+      hint: "Biraz sonra tekrar deneyin.",
     },
   },
   /** Notices while the AFK page is not in front: the accounts never got to connect. */

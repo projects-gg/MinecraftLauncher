@@ -77,8 +77,8 @@ describe("the picker", () => {
     act(() => useShareUi.getState().openPicker());
     picker();
     // The game is chosen as soon as the list comes.
-    await screen.findByRole("radio", { name: /Oyunu Paylaş/ });
-    const go = screen.getByRole("button", { name: "Paylaş" });
+    await screen.findByRole("radio", { name: /Oyunu Paylaşın/ });
+    const go = screen.getByRole("button", { name: "Paylaşın" });
     fireEvent.click(go, { detail: 1 });
     fireEvent.click(go, { detail: 2 });
     expect(start).toHaveBeenCalledTimes(1);
