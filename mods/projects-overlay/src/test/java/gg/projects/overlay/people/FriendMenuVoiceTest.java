@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * VOICE-O: voice chat's rows (the launcher's menus.ts personMenu): someone in the player's room gets their volume and
- * "Kendiniz için Susturun" first, then the player's role's rows. OVL-SOC: a friend's menu leads with "Sesli Arama Başlatın"
+ * "Sizin için Susturulsun" first, then the player's role's rows. OVL-SOC: a friend's menu leads with "Sesli Arama Başlatın"
  * (asked first), or "Odaya Davet Edin" in its place.
  */
 class FriendMenuVoiceTest {

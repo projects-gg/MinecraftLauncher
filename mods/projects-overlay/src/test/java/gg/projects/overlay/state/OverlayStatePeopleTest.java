@@ -142,7 +142,7 @@ class OverlayStatePeopleTest {
         assertEquals("reported", state.personNote(22_000).key());
         apply("{\"t\":\"friend-result\",\"friend\":\"f1\",\"action\":\"report\",\"ok\":false}", 23_000);
         assertEquals("report_failed", state.personNote(23_000).key());
-        // Reported with "Ayrıca Engelleyin": the row goes, and the note says so; the next report without it does not.
+        // Reported with "Ayrıca Engellensin": the row goes, and the note says so; the next report without it does not.
         state.reportSent("f1", true);
         apply("{\"t\":\"friend-result\",\"friend\":\"f1\",\"action\":\"report\",\"ok\":true}", 23_500);
         assertEquals("reported_blocked", state.personNote(23_500).key());

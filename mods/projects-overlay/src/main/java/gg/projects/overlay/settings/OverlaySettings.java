@@ -8,8 +8,8 @@ import java.util.List;
  * page. The launcher decides whether a toast is sent; these decide how (or whether) the game shows it.
  * {@code keyUsed} and {@code fnNeeded} are no preferences: what this computer taught the toasts' key hint (KEY-HINT,
  * {@link gg.projects.overlay.keys.KeyHint}): the overlay key has opened the panel here, and its F-key reaches the game
- * only with Fn ("Açmak için [Fn] + [F7] tuşuna basın"). {@code showKeyHint}: "Açma İpucunu Gösterin", the
- * toasts' one line that says which key opens the panel. {@code showSpeakers} (VOICE-O): "Konuşanları Gösterin", the
+ * only with Fn ("Açmak için [Fn] + [F7] tuşuna basın"). {@code showKeyHint}: "Açma İpucu Gösterilsin", the
+ * toasts' one line that says which key opens the panel. {@code showSpeakers} (VOICE-O): "Konuşanlar Gösterilsin", the
  * HUD's corner of who speaks in the player's voice room. {@code recentChatEmojis} (OVL-SOC): the panel picker's
  * recent emoji, no preference either. Immutable; the {@code with…} methods return a changed copy.
  */
@@ -315,7 +315,7 @@ public record OverlaySettings(
             showSpeakers, recentChatEmojis, showKeyHint, fnNeeded, cardsOff);
     }
 
-    /** "Konuşanları Gösterin" (VOICE-O). */
+    /** "Konuşanlar Gösterilsin" (VOICE-O). */
     public OverlaySettings withShowSpeakers(boolean v) {
         return new OverlaySettings(messageToasts, callToasts, inviteToasts, infoToasts, showMessageText, duration,
             corner, reduceMotion, messageSound, messageVolume, callSound, callVolume, keyUsed, recentStickers,
@@ -334,7 +334,7 @@ public record OverlaySettings(
             showSpeakers, recentChatEmojis, showKeyHint, fnNeeded, cardsOff);
     }
 
-    /** "Açma İpucunu Gösterin" (KEY-HINT). */
+    /** "Açma İpucu Gösterilsin" (KEY-HINT). */
     public OverlaySettings withShowKeyHint(boolean v) {
         return new OverlaySettings(messageToasts, callToasts, inviteToasts, infoToasts, showMessageText, duration,
             corner, reduceMotion, messageSound, messageVolume, callSound, callVolume, keyUsed, recentStickers,

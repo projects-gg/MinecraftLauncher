@@ -65,7 +65,7 @@ public final class FriendMenu {
         REPORT,
         /** VOICE-O: "Ses seviyesi" of someone in the player's room: a list of steps, theirs checked. */
         VOLUME,
-        /** VOICE-O: "Kendiniz için Susturun", a check. */
+        /** VOICE-O: "Sizin için Susturulsun", a check. */
         MUTE_FOR_ME,
         /** VOICE-O: "Herkes için Susturun" (a leader's or moderator's). */
         VOICE_MUTE,
@@ -167,8 +167,8 @@ public final class FriendMenu {
      *
      * @param offer       what voice chat offers them: "Arayın" ({@code CALL}), "Odaya Davet Edin" ({@code INVITE}; soft while
      *                    it rings or the room is full), or nothing
-     * @param inRoom      they are in the player's room: their volume and "Kendiniz için Susturun" lead the menu
-     * @param mutedForMe  "Kendiniz için Susturun" is on for them
+     * @param inRoom      they are in the player's room: their volume and "Sizin için Susturulsun" lead the menu
+     * @param mutedForMe  "Sizin için Susturulsun" is on for them
      * @param mutedForAll a moderator muted them for everyone ("Herkes için Susturmayı Kaldırın")
      * @param moderator   they moderate the friend room ("Moderatörlükten Alın")
      * @param canMute     the player's role may mute them for everyone

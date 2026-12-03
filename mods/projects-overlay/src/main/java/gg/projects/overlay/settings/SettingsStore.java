@@ -151,11 +151,11 @@ public final class SettingsStore {
             bool(root, "keyUsed", d.keyUsed()),
             stickers(root, "recentStickers"),
             emojis(root, "recentEmojis"),
-            // VOICE-O: "Konuşanları Gösterin" (a file from before voice chat has it on).
+            // VOICE-O: "Konuşanlar Gösterilsin" (a file from before voice chat has it on).
             bool(root, "showSpeakers", d.showSpeakers()),
             // OVL-SOC: the panel picker's recent emoji (a file from before it has none).
             chatEmojis(root, "recentChatEmojis"),
-            // KEY-HINT: "Açma İpucunu Gösterin" (on in a file from before it), and whether this computer's F-key needs Fn.
+            // KEY-HINT: "Açma İpucu Gösterilsin" (on in a file from before it), and whether this computer's F-key needs Fn.
             bool(root, "showKeyHint", d.showKeyHint()),
             bool(root, "fnNeeded", d.fnNeeded()),
             // OVL-SOC2: the newer card kinds turned off (a file from before them shows them all).

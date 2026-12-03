@@ -492,7 +492,7 @@ public final class OverlayScreen extends Screen {
             Texts.language().managed() ? overlay.languages() : null,
             // CHAT-EMOJI: the launcher's emoji picker switch, once the launcher has spoken of it.
             overlay.emojis().heard() ? overlay.emojiSwitch() : null,
-            // VOICE-O: "Konuşanları Gösterin", once the launcher has spoken of voice chat.
+            // VOICE-O: "Konuşanlar Gösterilsin", once the launcher has spoken of voice chat.
             overlay.voice().heard(),
             // OVL-SOC2: the card kinds, the launcher's notification switches and the blocked people, as it says them.
             SettingsList.People.of(overlay::state, overlay::setNotify, overlay::unblock));
@@ -905,7 +905,7 @@ public final class OverlayScreen extends Screen {
     }
 
     /**
-     * VOICE-O: voice chat about {@code id} for their menu: in the player's room (volume, "Kendiniz için Susturun", the role's
+     * VOICE-O: voice chat about {@code id} for their menu: in the player's room (volume, "Sizin için Susturulsun", the role's
      * rows), and for a friend what voice chat offers ("Arayın", "Odaya Davet Edin"); null when it has nothing about them.
      */
     private FriendMenu.Voice voiceFor(String id) {
@@ -1265,7 +1265,7 @@ public final class OverlayScreen extends Screen {
 
     /**
      * SQOL-O: "Rapor Edin" on someone else's message in the voice room's chat: the report dialog with a message's reasons
-     * (the launcher's), no "Ayrıca Engelleyin" (a room's report blocks nobody).
+     * (the launcher's), no "Ayrıca Engellensin" (a room's report blocks nobody).
      */
     private void openMessageReport(OverlayState.ChatLine line) {
         String conv = conversation;

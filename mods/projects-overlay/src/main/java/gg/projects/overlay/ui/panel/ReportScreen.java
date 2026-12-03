@@ -29,11 +29,11 @@ import net.minecraft.util.FormattedCharSequence;
  * "Rapor Edin" from a friend's menu (OVL-UX; MOD1): the launcher's report dialog for a player, made to fit the game's
  * shortest screens (240 GUI pixels tall at GUI 3 and 720p). The title with whom it is about, the one sentence that
  * nobody is told who reported, the player's reasons as a radio list (arrows move the pick, as the launcher's), a note
- * for moderators (200 characters), "Ayrıca Engelleyin" and "Vazgeçin" · "Gönderin" ("Gönderin" waits for a reason). Over the
+ * for moderators (200 characters), "Ayrıca Engellensin" and "Vazgeçin" · "Gönderin" ("Gönderin" waits for a reason). Over the
  * panel, which stays where it was; Esc goes back to it. The launcher sends it; the panel says how it went.
  *
  * <p>SQOL-O: the same dialog for a message in the voice room's chat ({@link #forMessage}): a message's reasons (the
- * launcher's), no "Ayrıca Engelleyin".
+ * launcher's), no "Ayrıca Engellensin".
  */
 public final class ReportScreen extends Screen {
     private static final int WIDTH = 236;
@@ -54,7 +54,7 @@ public final class ReportScreen extends Screen {
     private final OverlayState.Badge badge;
     /** The reasons offered, as the wire names them. */
     private final List<String> reasonKeys;
-    /** SQOL-O: a message's report (none: a player's, with "Ayrıca Engelleyin"). */
+    /** SQOL-O: a message's report (none: a player's, with "Ayrıca Engellensin"). */
     private final MessageSender messageSender;
     private ReasonList reasons;
     private ComposerField note;
@@ -90,7 +90,7 @@ public final class ReportScreen extends Screen {
 
     /**
      * SQOL-O: "Rapor Edin" on someone else's message in the voice room's chat ({@code sender} its sender's name): a
-     * message's reasons, a note, no "Ayrıca Engelleyin"; "Gönderin" hands them to {@code onSend}.
+     * message's reasons, a note, no "Ayrıca Engellensin"; "Gönderin" hands them to {@code onSend}.
      */
     public static ReportScreen forMessage(OverlayScreen panel, String sender, MessageSender onSend) {
         return new ReportScreen(panel, null, sender, null, Protocol.MESSAGE_REPORT_REASONS, onSend);
@@ -116,7 +116,7 @@ public final class ReportScreen extends Screen {
         privacy = Texts.wrap(small, Texts.str("report.private"), textW, 2);
         help = Texts.str("report.note.help");
         int reasonsH = reasonKeys.size() * (REASON_H + REASON_GAP) - REASON_GAP;
-        // SQOL-O: a message's report has no "Ayrıca Engelleyin" row.
+        // SQOL-O: a message's report has no "Ayrıca Engellensin" row.
         boolean withBlock = messageSender == null;
         cardH = PAD + 14 + 3 + privacy.size() * 9 + 8 + reasonsH + 6 + FIELD_H + 2 + 9 + (withBlock ? 6 + CHECK_H : 0) + 9
             + ActionButton.HEIGHT + PAD;
@@ -162,7 +162,7 @@ public final class ReportScreen extends Screen {
         return (screenWidth - WIDTH) / 2;
     }
 
-    /** Picks a reason, writes a note and ticks "Ayrıca Engelleyin" as the player would (the scenario driver). */
+    /** Picks a reason, writes a note and ticks "Ayrıca Engellensin" as the player would (the scenario driver). */
     public void fillForDriver(String reasonKey, String noteText, boolean alsoBlock) {
         int i = reasonKeys.indexOf(reasonKey);
         if (i >= 0) {
@@ -402,7 +402,7 @@ public final class ReportScreen extends Screen {
         }
     }
 
-    /** "Ayrıca Engelleyin": a small chamfered box, gold with a tick once on; a click or Space turns it. */
+    /** "Ayrıca Engellensin": a small chamfered box, gold with a tick once on; a click or Space turns it. */
     static final class CheckRow extends PanelWidget {
         private boolean checked;
         private final String label;

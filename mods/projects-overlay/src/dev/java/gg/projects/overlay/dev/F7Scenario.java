@@ -52,7 +52,7 @@ import org.slf4j.LoggerFactory;
  * card); in the chat the toast lights under the pointer and a press on it opens the panel on its conversation; the
  * overlay key opens the panel from the pause menu (and closes it back there), from the chat (whose draft the game keeps)
  * and from the inventory (which closes); afterwards the Fn line stays; a computer whose key worked alone says the key
- * alone; "Açma İpucunu Gösterin" off leaves no line, and the settings page shows its switch; with no key bound the toast
+ * alone; "Açma İpucu Gösterilsin" off leaves no line, and the settings page shows its switch; with no key bound the toast
  * says where to bind one. Keys and presses go through the game's own handlers (never the OS); results and screenshots go
  * to {@code -Dprojects.overlay.dev.out}.
  */
@@ -313,7 +313,7 @@ public final class F7Scenario implements ClientModInitializer {
             results.addProperty("fnNotLearntAfterKeyUsed", !OverlayClient.get().settings().fnNeeded());
             shot(mc, "toast-key-works");
         });
-        // "Açma İpucunu Gösterin" off: no hint line at all; its switch on the settings page.
+        // "Açma İpucu Gösterilsin" off: no hint line at all; its switch on the settings page.
         step(6.5, "hint off", mc -> {
             OverlayClient.get().updateSettings(s -> s.withShowKeyHint(false));
             dev("more");

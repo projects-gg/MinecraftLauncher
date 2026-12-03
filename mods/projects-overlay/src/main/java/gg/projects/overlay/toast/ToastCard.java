@@ -41,7 +41,7 @@ import net.minecraft.util.FormattedCharSequence;
  * it): "Açmak için [F7] tuşuna basın", or where this computer gives the key only with Fn, "Açmak için [Fn] + [F7]
  * tuşuna basın" (KEY-HINT, {@link KeyHint}); a line too wide for the card in the current letters (the game's pixel
  * font at GUI scale 1, the long "Yanıtlamak için") says the keys alone ("[Fn] + [F7] tuşuna basın"). None while
- * "Açma İpucunu Gösterin" is off.
+ * "Açma İpucu Gösterilsin" is off.
  */
 public final class ToastCard {
     public static final int WIDTH = Frames.TOAST_WIDTH;
@@ -390,7 +390,7 @@ public final class ToastCard {
      *
      * @param crewChat the message comes from a crew conversation
      * @param count how many messages it stands for (shown from 2 on)
-     * @param showText the player's "Mesaj Metnini Gösterin"
+     * @param showText the player's "Mesaj Metni Gösterilsin"
      * @param keyName the overlay key's name, or null when none is bound
      * @param line what the key hint says on this computer (KEY-HINT): the key, Fn and the key, or nothing
      */
@@ -417,7 +417,7 @@ public final class ToastCard {
             case MESSAGE -> showText && !request.body().isEmpty() ? request.body() : Texts.str("toast.new_message");
             case SOCIAL -> socialBody(request, System.currentTimeMillis());
         };
-        // A plan's note is the player's own words: after the sentence while "Mesaj Metnini Gösterin" is on (the
+        // A plan's note is the player's own words: after the sentence while "Mesaj Metni Gösterilsin" is on (the
         // launcher's "…: \"note\"").
         if (b.kind == Kind.SOCIAL && request.kind().equals("plan") && showText && !request.body().isEmpty()) {
             bodyText = Texts.str("toast.plan_note", bodyText, request.body());

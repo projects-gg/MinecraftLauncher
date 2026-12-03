@@ -402,7 +402,7 @@ public final class Protocol {
         return o;
     }
 
-    /** "Kendiniz için Susturun" ({@code on}) or its undo (V10). */
+    /** "Sizin için Susturulsun" ({@code on}) or its undo (V10). */
     public static JsonObject voiceMuteForMe(String person, boolean on) {
         JsonObject o = message("voice-lmute");
         o.addProperty("person", person);

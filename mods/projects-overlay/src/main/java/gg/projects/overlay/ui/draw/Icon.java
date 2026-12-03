@@ -104,7 +104,7 @@ public enum Icon {
      * slashed icons are (VOICE-KEYS; Phosphor has no HeadphonesSlash; the launcher draws the same).
      */
     DEAF("Headphones", true),
-    /** "Kendiniz için Susturun". */
+    /** "Sizin için Susturulsun". */
     MUTE_FOR_ME("SpeakerSimpleSlash"),
     /** "Arayın", and a ring's "Katılın". */
     PHONE("Phone"),

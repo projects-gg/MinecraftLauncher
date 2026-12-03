@@ -276,7 +276,7 @@ fn page_reason(error: &AuthError, lang: Lang) -> &'static str {
             "Microsoft didn't finish the sign-in request.",
         ),
         AuthError::StateMismatch { .. } => lang.pick(
-            "Giriş yanıtı doğrulanamadı, güvenliğin için giriş durduruldu.",
+            "Giriş yanıtı doğrulanamadı, güvenliğiniz için giriş durduruldu.",
             "The sign-in answer couldn't be verified, so sign-in stopped to keep you safe.",
         ),
         _ => lang.pick(
@@ -351,7 +351,7 @@ mod tests {
         let response = browser_get(v4(port), "/?code=M.C123-abc&state=st4te").await;
         assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
         assert!(response.contains("Content-Type: text/html; charset=utf-8"));
-        assert!(response.contains("Hesabın Onaylandı"));
+        assert!(response.contains("Hesabınız Onaylandı"));
         assert!(response.contains("Cache-Control: no-store"));
         assert_eq!(task.await.unwrap().unwrap(), "M.C123-abc");
     }

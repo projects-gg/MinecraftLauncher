@@ -38,7 +38,7 @@ import net.minecraft.util.FormattedCharSequence;
  * first (no "Siz" on it: people know their own name; the narrator says it), then everyone else as they came, then the
  * player's invites that still ring ("Aranıyor…"). A row is a face with its jade ring while they speak (in 100 ms, out
  * 300 ms; opacity only), the name, "Lider" or "Moderatör" under it, and on the right the signs of what is off: the
- * microphone (flare when a moderator muted them), hearing, "Kendiniz için Susturun", a weak connection (the server bars'
+ * microphone (flare when a moderator muted them), hearing, "Sizin için Susturulsun", a weak connection (the server bars'
  * colours). A press or a right click on someone opens their menu (volume first); the arrows move, Enter, Space,
  * Shift+F10 or the menu key open it. A note under the rows says how the last action went, as the friend list's.
  */

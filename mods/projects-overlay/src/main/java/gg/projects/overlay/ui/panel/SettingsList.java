@@ -434,7 +434,7 @@ public final class SettingsList extends PanelWidget {
 
     /**
      * {@code voice}: the launcher speaks of voice chat in this game (VOICE-O): a "Sesli sohbet" section after the
-     * notifications, with "Konuşanları Gösterin".
+     * notifications, with "Konuşanlar Gösterilsin".
      */
     public SettingsList(Supplier<OverlaySettings> settings,
         java.util.function.Consumer<UnaryOperator<OverlaySettings>> apply, List<Shortcut> shortcuts,

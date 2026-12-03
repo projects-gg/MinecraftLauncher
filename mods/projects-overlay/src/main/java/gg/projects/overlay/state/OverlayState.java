@@ -448,7 +448,7 @@ public final class OverlayState {
     private final Map<String, String> draftFriends = new HashMap<>();
     /** When "Birlikte Oynayın" last went to each friend (this computer's clock). */
     private final Map<String, Long> invitedAt = new HashMap<>();
-    /** Friends reported with "Ayrıca Engelleyin": their row goes, and the note says why. */
+    /** Friends reported with "Ayrıca Engellensin": their row goes, and the note says why. */
     private final Set<String> reportBlocks = new HashSet<>();
     /** The names of friends an action is on its way for (an unfriended one leaves the list before the answer). */
     private final Map<String, String> actionNames = new HashMap<>();
@@ -1219,7 +1219,7 @@ public final class OverlayState {
         return id != null && has("people2") && matesDiscord.contains(id);
     }
 
-    /** A report about {@code friendId} went, {@code alsoBlock}: with "Ayrıca Engelleyin" ticked. */
+    /** A report about {@code friendId} went, {@code alsoBlock}: with "Ayrıca Engellensin" ticked. */
     public void reportSent(String friendId, boolean alsoBlock) {
         if (alsoBlock) {
             reportBlocks.add(friendId);
@@ -1357,7 +1357,7 @@ public final class OverlayState {
             case "unfriend" -> ok ? "removed" : "failed";
             case "block" -> ok ? "blocked" : "failed";
             case "report" -> {
-                // With "Ayrıca Engelleyin" their row goes too: the note says both.
+                // With "Ayrıca Engellensin" their row goes too: the note says both.
                 boolean blocked = reportBlocks.remove(friend);
                 yield ok ? (blocked ? "reported_blocked" : "reported") : "report_failed";
             }

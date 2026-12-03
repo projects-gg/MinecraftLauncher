@@ -989,7 +989,7 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     if path_letters {
         title_tr = "Java klasör yolunu okuyamadı".to_owned();
         hint_tr = "Java bu bilgisayarda veri klasörünün yolundaki bazı harfleri (ş, ğ gibi) \
-                   okuyamıyor, klasörü başka bir yere taşı."
+                   okuyamıyor, klasörü başka bir yere taşıyın."
             .to_owned();
     }
     if input.crash_report.is_some() {
@@ -1338,8 +1338,8 @@ fn describe(
         CrashKind::MemoryReserve => (
             s("Ayrılan bellek çok yüksek"),
             s(
-                "Oyuna ayrılan en yüksek bellek, bilgisayarının şu an verebileceğinden fazla. \
-               Kurulum ayarlarından en yüksek belleği düşürüp tekrar dene.",
+                "Oyuna ayrılan en yüksek bellek, bilgisayarınızın şu an verebileceğinden fazla. \
+               Kurulum ayarlarından en yüksek belleği düşürüp tekrar deneyin.",
             ),
             vec![SuggestedAction::LowerMaxMemory {
                 suggested_mb: input.max_memory_mb.map(|m| round_mb(m / 2).max(1024)),
@@ -1349,7 +1349,7 @@ fn describe(
             s("Oyunun belleği yetmedi"),
             s(
                 "Oyun, kendisine ayrılan bellek dolduğu için kapandı. Kurulum ayarlarından belleği \
-               artır ya da arka planda açık uygulamaları kapatıp tekrar dene.",
+               artırın ya da arka planda açık uygulamaları kapatıp tekrar deneyin.",
             ),
             vec![SuggestedAction::IncreaseMaxMemory {
                 suggested_mb: input.max_memory_mb.map(|m| round_mb(m + m / 2)),
@@ -1359,7 +1359,7 @@ fn describe(
             s("Java ayarlarında geçersiz bir değer var"),
             s(
                 "Kurulumun Java argümanlarından biri oyunun açılmasını engelledi. Java \
-               argümanlarını varsayılana döndürüp tekrar dene.",
+               argümanlarını varsayılana döndürüp tekrar deneyin.",
             ),
             vec![SuggestedAction::ResetJvmArguments],
         ),
@@ -1371,7 +1371,7 @@ fn describe(
             (
                 s("Java sürümü bu oyun için eski"),
                 format!(
-                    "{need}Kurulum ayarlarında Java seçimini Otomatik yap. Uygun Java senin \
+                    "{need}Kurulum ayarlarında Java seçimini Otomatik yapın. Uygun Java sizin \
                      için indirilir."
                 ),
                 vec![SuggestedAction::UseAutomaticJava {
@@ -1389,7 +1389,7 @@ fn describe(
             (
                 s("Java sürümü bu oyun için çok yeni"),
                 format!(
-                    "{need}Kurulum ayarlarında Java seçimini Otomatik yap. Uygun Java senin \
+                    "{need}Kurulum ayarlarında Java seçimini Otomatik yapın. Uygun Java sizin \
                      için indirilir."
                 ),
                 vec![SuggestedAction::UseAutomaticJava {
@@ -1401,8 +1401,8 @@ fn describe(
             s("Ekran kartı hazırlanamadı"),
             s(
                 "Oyun ekran kartını hazırlayamadan kapandı. Bu çoğu zaman eski bir ekran kartı \
-               sürücüsünden olur: sürücünü güncelleyip tekrar dene. Sorun sürerse modsuz \
-               (vanilla) bir kurulumla dene.",
+               sürücüsünden olur: sürücünüzü güncelleyip tekrar deneyin. Sorun sürerse modsuz \
+               (vanilla) bir kurulumla deneyin.",
             ),
             vec![
                 SuggestedAction::UpdateGraphicsDriver,
@@ -1413,13 +1413,13 @@ fn describe(
             let hint = if mods.is_empty() {
                 s(
                     "Kurulu modlardan bazıları bu Minecraft sürümüyle ya da birbirleriyle uyumlu \
-                   değil. Modlarını güncelle ya da sorunlu olanları kaldır. Oyun modsuz \
+                   değil. Modlarınızı güncelleyin ya da sorunlu olanları kaldırın. Oyun modsuz \
                    açılıyorsa sorun modlardadır.",
                 )
             } else {
                 format!(
                     "Şu modlar bu Minecraft sürümüyle ya da birbirleriyle uyumlu değil: {}. Bu \
-                     modları güncelle ya da kaldır, sonra tekrar dene.",
+                     modları güncelleyin ya da kaldırın, sonra tekrar deneyin.",
                     list(mods)
                 )
             };
@@ -1439,12 +1439,12 @@ fn describe(
             let hint = if mods.is_empty() {
                 s(
                     "Bazı modların çalışması için gereken başka modlar eksik. Eksik modları kurup \
-                   tekrar dene.",
+                   tekrar deneyin.",
                 )
             } else {
                 format!(
                     "Bazı modların çalışması için başka modlar gerekiyor. Eksik olanlar: {}. \
-                     Bunları kurup tekrar dene.",
+                     Bunları kurup tekrar deneyin.",
                     list(mods)
                 )
             };
@@ -1460,12 +1460,12 @@ fn describe(
             let hint = if mods.is_empty() {
                 s(
                     "Mod klasöründe aynı modun birden fazla kopyası var. Fazla kopyaları kaldırıp \
-                   tekrar dene.",
+                   tekrar deneyin.",
                 )
             } else {
                 format!(
                     "Mod klasöründe aynı modun birden fazla kopyası var: {}. Fazla kopyaları \
-                     kaldırıp tekrar dene.",
+                     kaldırıp tekrar deneyin.",
                     list(mods)
                 )
             };
@@ -1481,17 +1481,17 @@ fn describe(
             let hint = match mods.len() {
                 0 => s(
                     "Kurulu modlardan biri bu sürümle uyuşmuyor ya da hatalı çalışıyor. \
-                        Modlarını güncelle. Oyun modsuz (vanilla) açılıyorsa sorun mod \
+                        Modlarınızı güncelleyin. Oyun modsuz (vanilla) açılıyorsa sorun mod \
                         tarafındadır.",
                 ),
                 1 => format!(
-                    "Şu mod oyunun açılmasını engelledi: {}. Modu güncelle ya da kaldırıp \
-                     tekrar dene.",
+                    "Şu mod oyunun açılmasını engelledi: {}. Modu güncelleyin ya da kaldırıp \
+                     tekrar deneyin.",
                     mods[0]
                 ),
                 _ => format!(
-                    "Şu modlar oyunun açılmasını engelledi: {}. Bu modları güncelle ya da \
-                     kaldırıp tekrar dene.",
+                    "Şu modlar oyunun açılmasını engelledi: {}. Bu modları güncelleyin ya da \
+                     kaldırıp tekrar deneyin.",
                     list(mods)
                 ),
             };
@@ -1510,25 +1510,25 @@ fn describe(
         CrashKind::CorruptedFiles => (
             s("Oyun dosyaları bozuk görünüyor"),
             s(
-                "Oyunun bazı dosyaları eksik ya da bozuk. Bir modun dosyasıysa adı aşağıda; değilse \
-               tekrar oyna, launcher dosyaları denetleyip bozuk olanları yeniden indirir.",
+                "Oyunun bazı dosyaları eksik ya da bozuk. Bir modun dosyasıysa adı aşağıda. Değilse \
+               tekrar oynayın, launcher dosyaları denetleyip bozuk olanları yeniden indirir.",
             ),
             vec![SuggestedAction::RepairInstallation],
         ),
         CrashKind::AccessDenied => (
             s("Oyun dosyalarına erişilemedi"),
             s(
-                "Oyun bazı dosyalara erişemediği için kapandı. Güvenlik yazılımın launcher'ı ya da \
-               Java'yı engelliyor olabilir. Launcher'ı güvenlik yazılımının istisnalarına ekleyip \
-               tekrar dene.",
+                "Oyun bazı dosyalara erişemediği için kapandı. Güvenlik yazılımınız launcher'ı \
+               ya da Java'yı engelliyor olabilir. Launcher'ı güvenlik yazılımınızın istisnalarına \
+               ekleyip tekrar deneyin.",
             ),
             vec![SuggestedAction::AddAntivirusException],
         ),
         CrashKind::NoOutput => (
             s("Oyun hiç açılmadan kapandı"),
             s(
-                "Güvenlik yazılımın Java'yı engelliyor olabilir. Launcher'ı istisnalara ekleyip \
-               tekrar dene. Sorun sürerse kurulumu onar.",
+                "Güvenlik yazılımınız Java'yı engelliyor olabilir. Launcher'ı istisnalara ekleyip \
+               tekrar deneyin. Sorun sürerse kurulumu onarın.",
             ),
             vec![
                 SuggestedAction::AddAntivirusException,
@@ -1547,20 +1547,22 @@ fn describe(
             s("Başka bir program oyunu kapattı"),
             s(
                 "Oyunun üstünde çalışan bir program (FPS göstergesi, ekran kaydı ya da sohbet \
-               katmanı) oyunu çökertti. O programı ya da oyun içi katmanını kapatıp tekrar dene.",
+               katmanı) oyunu çökertti. O programı ya da oyun içi katmanını kapatıp tekrar \
+               deneyin.",
             ),
             Vec::new(),
         ),
         CrashKind::ModCrash => {
             let hint = match mods.len() {
-                0 => s("Oyun açıkken bir mod hata verdi. Modlarını güncelleyip tekrar dene."),
+                0 => s("Oyun açıkken bir mod hata verdi. Modlarınızı güncelleyip tekrar deneyin."),
                 1 => format!(
-                    "Oyun açıkken şu mod hata verdi: {}. Modu güncelle ya da kapatıp tekrar dene.",
+                    "Oyun açıkken şu mod hata verdi: {}. Modu güncelleyin ya da kapatıp \
+                     tekrar deneyin.",
                     mods[0]
                 ),
                 _ => format!(
-                    "Oyun açıkken şu modlar hata verdi: {}. Bu modları güncelle ya da kapatıp \
-                     tekrar dene.",
+                    "Oyun açıkken şu modlar hata verdi: {}. Bu modları güncelleyin ya da kapatıp \
+                     tekrar deneyin.",
                     list(mods)
                 ),
             };
@@ -1576,8 +1578,8 @@ fn describe(
         CrashKind::Unknown => (
             s("Oyun beklenmedik şekilde kapandı"),
             s(
-                "Oyun bir hata yüzünden kapandı. Tekrar dene; sorun sürerse Sorun Yardımcısı'nı aç \
-               ya da oyun kaydını destek ekibiyle paylaş.",
+                "Oyun bir hata yüzünden kapandı. Tekrar deneyin. Sorun sürerse Sorun Yardımcısı'nı \
+               açın ya da oyun kaydını destek ekibiyle paylaşın.",
             ),
             Vec::new(),
         ),
@@ -4805,7 +4807,7 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
         );
         assert!(d.suspects.is_empty() && d.mods.is_empty());
         assert_eq!(d.trace.sig, "exit/1");
-        assert!(d.hint_tr.contains("taşı"), "{}", d.hint_tr);
+        assert!(d.hint_tr.contains("taşıyın"), "{}", d.hint_tr);
         // A mod's library unpacked into a temp folder with such a letter.
         let d = analyze(
             "[12:00:01] [Render thread/ERROR]: java.lang.UnsatisfiedLinkError: Can't load library: C:\\Users\\Ay?e\\AppData\\Local\\Temp\\voicechat\\opus4j.dll",
@@ -4826,7 +4828,7 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
         let d = analyze(
             "Error: Unable to initialize main class net.minecraft.client.main.Main\nCaused by: java.lang.NoClassDefFoundError: joptsimple/ValueConverter",
         );
-        assert!(d.hint_tr.contains("tekrar oyna"), "{}", d.hint_tr);
+        assert!(d.hint_tr.contains("tekrar oynayın"), "{}", d.hint_tr);
         let d = analyze(
             "[12:00:00] [main/INFO]: something odd\nException in thread \"main\" java.lang.IllegalStateException: odd",
         );

@@ -104,14 +104,14 @@ impl OfflineNameProblem {
 
     pub fn user_message(self, lang: Lang) -> &'static str {
         match self {
-            Self::Empty => lang.pick("Bir oyuncu adı yaz.", "Type a player name."),
+            Self::Empty => lang.pick("Bir oyuncu adı yazın.", "Type a player name."),
             Self::TooShort => lang.pick("Oyuncu adı en az 3 karakter olmalı.", "A player name needs at least 3 characters."),
             Self::TooLong => lang.pick("Oyuncu adı en fazla 16 karakter olabilir.", "A player name can have at most 16 characters."),
             Self::InvalidCharacters => {
                 lang.pick("Oyuncu adında yalnızca İngilizce harf, rakam ve alt çizgi (_) kullanılabilir. \
                  Boşluk ve Türkçe harf kullanılamaz.", "A player name can only use the letters A to Z, numbers and underscores (_), with no spaces or special letters.")
             }
-            Self::Taken => lang.pick("Bu adla bir hesabın zaten var.", "You already have an account with this name."),
+            Self::Taken => lang.pick("Bu adla bir hesabınız zaten var.", "You already have an account with this name."),
         }
     }
 }
@@ -380,19 +380,19 @@ impl AuthError {
     /// Friendly explanation in `lang` that tells the player what to do. Contains no error codes.
     pub fn user_message(&self, lang: Lang) -> String {
         let relogin = lang.pick(
-            "Oturumunun süresi doldu. Microsoft hesabınla yeniden giriş yap.",
+            "Oturumunuzun süresi doldu. Microsoft hesabınızla yeniden giriş yapın.",
             "Your session expired. Sign in with your Microsoft account again.",
         );
         let rate_limited = lang.pick(
-            "Kısa sürede çok fazla deneme yapıldı. Birkaç dakika bekleyip tekrar dene.",
+            "Kısa sürede çok fazla deneme yapıldı. Birkaç dakika bekleyip tekrar deneyin.",
             "Too many tries in a short time. Wait a few minutes and try again.",
         );
         let mc_down = lang.pick(
-            "Minecraft sunucuları şu an yanıt vermiyor. Biraz sonra tekrar dene.",
+            "Minecraft sunucuları şu an yanıt vermiyor. Biraz sonra tekrar deneyin.",
             "Minecraft's servers aren't answering right now. Try again in a bit.",
         );
         let xbox_down = lang.pick(
-            "Xbox Live şu an yanıt vermiyor. Biraz sonra tekrar dene.",
+            "Xbox Live şu an yanıt vermiyor. Biraz sonra tekrar deneyin.",
             "Xbox Live isn't answering right now. Try again in a bit.",
         );
 
@@ -400,22 +400,22 @@ impl AuthError {
             Self::Cancelled => lang.pick("Giriş iptal edildi.", "Sign-in cancelled."),
             Self::BrowserTimeout { .. } => {
                 lang.pick("Giriş süresi doldu. Tarayıcıdaki adımları beş dakika içinde tamamlayıp tekrar \
-                 dene.", "Sign-in timed out. Finish the steps in your browser within five minutes and try again.")
+                 deneyin.", "Sign-in timed out. Finish the steps in your browser within five minutes and try again.")
             }
             Self::Loopback { .. } => {
-                lang.pick("Giriş yanıtı tarayıcıdan alınamadı. Güvenlik yazılımın launcher'ı engelliyor \
-                 olabilir. İzin verip tekrar dene.", "The sign-in answer didn't come back from the browser. Your security software may be blocking the launcher. Allow it and try again.")
+                lang.pick("Giriş yanıtı tarayıcıdan alınamadı. Güvenlik yazılımınız launcher'ı engelliyor \
+                 olabilir. İzin verip tekrar deneyin.", "The sign-in answer didn't come back from the browser. Your security software may be blocking the launcher. Allow it and try again.")
             }
             Self::StateMismatch { .. } => {
-                lang.pick("Giriş yanıtı doğrulanamadı, güvenliğin için giriş durduruldu. Tekrar dene.", "The sign-in answer couldn't be verified, so sign-in stopped to keep you safe. Try again.")
+                lang.pick("Giriş yanıtı doğrulanamadı, güvenliğiniz için giriş durduruldu. Tekrar deneyin.", "The sign-in answer couldn't be verified, so sign-in stopped to keep you safe. Try again.")
             }
-            Self::MissingCode { .. } => lang.pick("Microsoft'tan giriş onayı alınamadı. Tekrar dene.", "Microsoft didn't confirm the sign-in. Try again."),
+            Self::MissingCode { .. } => lang.pick("Microsoft'tan giriş onayı alınamadı. Tekrar deneyin.", "Microsoft didn't confirm the sign-in. Try again."),
             Self::Authorize { error, .. } => {
                 if error.eq_ignore_ascii_case("access_denied") {
                     lang.pick("Giriş izni verilmedi. Devam etmek için Microsoft sayfasında istenen izni \
-                     onayla.", "Permission wasn't given. To continue, accept the permission on the Microsoft page.")
+                     onaylayın.", "Permission wasn't given. To continue, accept the permission on the Microsoft page.")
                 } else {
-                    lang.pick("Microsoft giriş sayfası isteği reddetti. Tekrar dene.", "The Microsoft sign-in page turned the request down. Try again.")
+                    lang.pick("Microsoft giriş sayfası isteği reddetti. Tekrar deneyin.", "The Microsoft sign-in page turned the request down. Try again.")
                 }
             }
             Self::MicrosoftToken {
@@ -429,30 +429,30 @@ impl AuthError {
                     if *step == AuthStep::Refresh {
                         relogin
                     } else {
-                        lang.pick("Giriş onayı geçersiz ya da süresi dolmuş. Yeniden giriş yap.", "The sign-in confirmation is invalid or expired. Sign in again.")
+                        lang.pick("Giriş onayı geçersiz ya da süresi dolmuş. Yeniden giriş yapın.", "The sign-in confirmation is invalid or expired. Sign in again.")
                     }
                 } else if matches!(error, "unauthorized_client" | "invalid_client") {
-                    lang.pick("Microsoft ile giriş şu an kullanılamıyor. Launcher'ı güncelle. Sorun sürerse \
-                     destek ekibimize yaz.", "Signing in with Microsoft isn't working right now. Update the launcher. If it keeps happening, write to our support team.")
+                    lang.pick("Microsoft ile giriş şu an kullanılamıyor. Launcher'ı güncelleyin. Sorun sürerse \
+                     destek ekibimize yazın.", "Signing in with Microsoft isn't working right now. Update the launcher. If it keeps happening, write to our support team.")
                 } else if is_transient_status(*status) {
-                    lang.pick("Microsoft giriş hizmetine şu an ulaşılamıyor. Biraz sonra tekrar dene.", "Microsoft's sign-in service can't be reached right now. Try again in a bit.")
+                    lang.pick("Microsoft giriş hizmetine şu an ulaşılamıyor. Biraz sonra tekrar deneyin.", "Microsoft's sign-in service can't be reached right now. Try again in a bit.")
                 } else {
-                    lang.pick("Microsoft girişi tamamlanamadı. Tekrar dene.", "Couldn't finish signing in with Microsoft. Try again.")
+                    lang.pick("Microsoft girişi tamamlanamadı. Tekrar deneyin.", "Couldn't finish signing in with Microsoft. Try again.")
                 }
             }
             Self::NoRefreshToken { .. } => relogin,
             Self::DeviceCodeExpired { .. } => {
-                lang.pick("Giriş kodunun süresi doldu. Yeni bir kod alıp tekrar dene.", "The sign-in code expired. Get a new code and try again.")
+                lang.pick("Giriş kodunun süresi doldu. Yeni bir kod alıp tekrar deneyin.", "The sign-in code expired. Get a new code and try again.")
             }
             Self::DeviceCodeDeclined { .. } => {
-                lang.pick("Giriş isteği reddedildi. Devam etmek için isteği onayla.", "The sign-in request was declined. Accept the request to continue.")
+                lang.pick("Giriş isteği reddedildi. Devam etmek için isteği onaylayın.", "The sign-in request was declined. Accept the request to continue.")
             }
             Self::XboxLive { status, .. } => {
                 if is_transient_status(*status) {
                     xbox_down
                 } else {
-                    lang.pick("Xbox Live oturumu açılamadı. Microsoft hesabının bir Xbox profili olduğundan \
-                     emin olup tekrar dene.", "Couldn't sign in to Xbox Live. Make sure your Microsoft account has an Xbox profile and try again.")
+                    lang.pick("Xbox Live oturumu açılamadı. Microsoft hesabınızın bir Xbox profili olduğundan \
+                     emin olup tekrar deneyin.", "Couldn't sign in to Xbox Live. Make sure your Microsoft account has an Xbox profile and try again.")
                 }
             }
             Self::Xsts { xerr, status, .. } => {
@@ -466,24 +466,24 @@ impl AuthError {
                 app_registration: true,
                 ..
             } => {
-                lang.pick("Microsoft ile giriş şu an kullanılamıyor. Sorun hesabında değil, launcher'da. Bu \
-                 sürede oyuncu adıyla oynayabilirsin.", "Signing in with Microsoft isn't working right now. The problem is in the launcher, not your account. Meanwhile you can play with a username.")
+                lang.pick("Microsoft ile giriş şu an kullanılamıyor. Sorun hesabınızda değil, launcher'da. Bu \
+                 sürede oyuncu adıyla oynayabilirsiniz.", "Signing in with Microsoft isn't working right now. The problem is in the launcher, not your account. Meanwhile you can play with a username.")
             }
             Self::MinecraftLogin { status, .. } => match status {
                 401 | 403 => {
-                    lang.pick("Minecraft hesabın doğrulanamadı. Oyunu bu Microsoft hesabıyla satın \
-                     aldığından emin ol.", "Your Minecraft account couldn't be verified. Make sure you bought the game with this Microsoft account.")
+                    lang.pick("Minecraft hesabınız doğrulanamadı. Oyunu bu Microsoft hesabıyla satın \
+                     aldığınızdan emin olun.", "Your Minecraft account couldn't be verified. Make sure you bought the game with this Microsoft account.")
                 }
                 429 => rate_limited,
                 _ => mc_down,
             },
             Self::NoLicense { .. } => {
-                lang.pick("Bu Microsoft hesabında Minecraft: Java Edition yok. Oyunu satın aldığın hesapla \
-                 giriş yap.", "This Microsoft account doesn't own Minecraft: Java Edition. Sign in with the account you bought the game with.")
+                lang.pick("Bu Microsoft hesabında Minecraft: Java Edition yok. Oyunu satın aldığınız hesapla \
+                 giriş yapın.", "This Microsoft account doesn't own Minecraft: Java Edition. Sign in with the account you bought the game with.")
             }
             Self::NoProfile { .. } => {
                 lang.pick("Bu hesapta Minecraft: Java Edition var ama henüz oyuncu profili yok. \
-                 minecraft.net'te giriş yapıp oyuncu adını seç, sonra tekrar dene.", "This account owns Minecraft: Java Edition but has no player profile yet. Sign in at minecraft.net, pick your player name, then try again.")
+                 minecraft.net'te giriş yapıp oyuncu adınızı seçin, sonra tekrar deneyin.", "This account owns Minecraft: Java Edition but has no player profile yet. Sign in at minecraft.net, pick your player name, then try again.")
             }
             Self::MinecraftApi { step, status, .. } => {
                 if *status == 429 {
@@ -494,66 +494,66 @@ impl AuthError {
                     match (step, status) {
                         (AuthStep::Skin, 400) => {
                             lang.pick("Minecraft bu skini kabul etmedi. 64×64 ya da 64×32 boyutunda bir \
-                             PNG dosyası seç.", "Minecraft didn't accept this skin. Pick a 64×64 or 64×32 PNG file.")
+                             PNG dosyası seçin.", "Minecraft didn't accept this skin. Pick a 64×64 or 64×32 PNG file.")
                         }
-                        (AuthStep::Skin, _) => lang.pick("Skin güncellenemedi. Tekrar dene.", "Couldn't change the skin. Try again."),
-                        (AuthStep::Cape, _) => lang.pick("Pelerin değiştirilemedi. Tekrar dene.", "Couldn't change the cape. Try again."),
-                        (AuthStep::Texture, _) => lang.pick("Skin görüntüsü indirilemedi. Tekrar dene.", "Couldn't download the skin picture. Try again."),
-                        (AuthStep::Entitlements, _) => lang.pick("Oyun lisansı denetlenemedi. Tekrar dene.", "Couldn't check the game license. Try again."),
-                        _ => lang.pick("Minecraft profili alınamadı. Tekrar dene.", "Couldn't get the Minecraft profile. Try again."),
+                        (AuthStep::Skin, _) => lang.pick("Skin güncellenemedi. Tekrar deneyin.", "Couldn't change the skin. Try again."),
+                        (AuthStep::Cape, _) => lang.pick("Pelerin değiştirilemedi. Tekrar deneyin.", "Couldn't change the cape. Try again."),
+                        (AuthStep::Texture, _) => lang.pick("Skin görüntüsü indirilemedi. Tekrar deneyin.", "Couldn't download the skin picture. Try again."),
+                        (AuthStep::Entitlements, _) => lang.pick("Oyun lisansı denetlenemedi. Tekrar deneyin.", "Couldn't check the game license. Try again."),
+                        _ => lang.pick("Minecraft profili alınamadı. Tekrar deneyin.", "Couldn't get the Minecraft profile. Try again."),
                     }
                 }
             }
             Self::InvalidSkinFile { problem } => match problem {
                 SkinFileProblem::NotPng => {
                     lang.pick("Bu dosya PNG değil. Skin olarak 64×64 ya da 64×32 boyutunda bir PNG dosyası \
-                     seç.", "This file isn't a PNG. Pick a 64×64 or 64×32 PNG file as the skin.")
+                     seçin.", "This file isn't a PNG. Pick a 64×64 or 64×32 PNG file as the skin.")
                 }
                 SkinFileProblem::BadDimensions { .. } => lang.pick("Skin 64×64 ya da 64×32 piksel olmalı.", "A skin must be 64×64 or 64×32 pixels."),
                 SkinFileProblem::TooLarge => {
-                    lang.pick("Skin dosyası çok büyük. Daha küçük bir PNG dosyası seç.", "The skin file is too big. Pick a smaller PNG file.")
+                    lang.pick("Skin dosyası çok büyük. Daha küçük bir PNG dosyası seçin.", "The skin file is too big. Pick a smaller PNG file.")
                 }
                 SkinFileProblem::InvalidUrl => {
-                    lang.pick("Bu skin bağlantısı geçerli değil. Bir görsel bağlantısı yaz.", "That skin link isn't valid. Type a link to a picture.")
+                    lang.pick("Bu skin bağlantısı geçerli değil. Bir görsel bağlantısı yazın.", "That skin link isn't valid. Type a link to a picture.")
                 }
                 SkinFileProblem::Unreadable { .. } => {
-                    lang.pick("Skin dosyası okunamadı. Dosyanın yerinde olduğundan emin olup tekrar dene.", "Couldn't read the skin file. Make sure it's still there and try again.")
+                    lang.pick("Skin dosyası okunamadı. Dosyanın yerinde olduğundan emin olup tekrar deneyin.", "Couldn't read the skin file. Make sure it's still there and try again.")
                 }
             },
             Self::NotInSkinHistory => lang.pick("Bu skin artık geçmişte yok.", "This skin isn't in your history anymore."),
             Self::Network { .. } => {
-                lang.pick("Sunuculara ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.", "Couldn't reach the servers. Check your internet connection and try again.")
+                lang.pick("Sunuculara ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.", "Couldn't reach the servers. Check your internet connection and try again.")
             }
             Self::UnexpectedResponse { .. } => {
-                lang.pick("Sunucudan beklenmedik bir yanıt geldi. Tekrar dene.", "The server sent an unexpected answer. Try again.")
+                lang.pick("Sunucudan beklenmedik bir yanıt geldi. Tekrar deneyin.", "The server sent an unexpected answer. Try again.")
             }
             Self::InvalidOfflineName { problem } => problem.user_message(lang),
             Self::AccountNotFound { .. } => {
-                lang.pick("Hesap bulunamadı. Hesap listesi değişmiş olabilir, tekrar dene.", "Account not found. The account list may have changed. Try again.")
+                lang.pick("Hesap bulunamadı. Hesap listesi değişmiş olabilir, tekrar deneyin.", "Account not found. The account list may have changed. Try again.")
             }
             Self::NotMicrosoftAccount { .. } => {
                 lang.pick("Bu işlem yalnızca Microsoft hesaplarında kullanılabilir.", "This only works with Microsoft accounts.")
             }
             Self::MissingSecrets { .. } => {
-                lang.pick("Bu hesabın oturum bilgileri bulunamadı. Microsoft hesabınla yeniden giriş yap.", "This account's session wasn't found. Sign in with your Microsoft account again.")
+                lang.pick("Bu hesabın oturum bilgileri bulunamadı. Microsoft hesabınızla yeniden giriş yapın.", "This account's session wasn't found. Sign in with your Microsoft account again.")
             }
             Self::Keychain {
                 unavailable: true, ..
             } => {
                 lang.pick("Sistemin güvenli parola deposuna erişilemedi. Kilitliyse kilidini açıp tekrar \
-                 dene. Linux'ta GNOME Keyring ya da KWallet gibi bir parola deposunun \
-                 çalıştığından emin ol.", "Couldn't reach your system's secure password storage. If it's locked, unlock it and try again. On Linux, make sure a password store like GNOME Keyring or KWallet is running.")
+                 deneyin. Linux'ta GNOME Keyring ya da KWallet gibi bir parola deposunun \
+                 çalıştığından emin olun.", "Couldn't reach your system's secure password storage. If it's locked, unlock it and try again. On Linux, make sure a password store like GNOME Keyring or KWallet is running.")
             }
             Self::Keychain { .. } => {
-                lang.pick("Sistemin güvenli parola deposunda bir sorun oluştu. Tekrar dene.", "Something went wrong with your system's secure password storage. Try again.")
+                lang.pick("Sistemin güvenli parola deposunda bir sorun oluştu. Tekrar deneyin.", "Something went wrong with your system's secure password storage. Try again.")
             }
             Self::Storage { op, .. } => {
                 if *op == "read" {
                     lang.pick("Hesap bilgileri okunamadı. Veri klasörüne erişim izni olduğundan emin olup \
-                     tekrar dene.", "Couldn't read the account details. Make sure the launcher can access its data folder and try again.")
+                     tekrar deneyin.", "Couldn't read the account details. Make sure the launcher can access its data folder and try again.")
                 } else {
                     lang.pick("Hesap bilgileri kaydedilemedi. Diskte yer olduğundan ve veri klasörüne yazma \
-                     izni bulunduğundan emin ol.", "Couldn't save the account details. Make sure there's space on the disk and the launcher can write to its data folder.")
+                     izni bulunduğundan emin olun.", "Couldn't save the account details. Make sure there's space on the disk and the launcher can write to its data folder.")
                 }
             }
         };
@@ -762,14 +762,14 @@ pub(crate) fn xsts_message(xerr: Option<u64>, lang: Lang) -> &'static str {
     match xerr {
         Some(2_148_916_233) => {
             lang.pick("Bu Microsoft hesabına bağlı bir Xbox profili yok. xbox.com'dan ücretsiz bir profil \
-             oluşturup tekrar dene.", "This Microsoft account has no Xbox profile. Make a free one at xbox.com and try again.")
+             oluşturup tekrar deneyin.", "This Microsoft account has no Xbox profile. Make a free one at xbox.com and try again.")
         }
         Some(2_148_916_235) => {
-            lang.pick("Xbox Live, hesabının kayıtlı olduğu ülkede veya bölgede kullanılamıyor.", "Xbox Live isn't available in the country or region your account is registered in.")
+            lang.pick("Xbox Live, hesabınızın kayıtlı olduğu ülkede veya bölgede kullanılamıyor.", "Xbox Live isn't available in the country or region your account is registered in.")
         }
         Some(2_148_916_236 | 2_148_916_237) => {
-            lang.pick("Hesabın için yetişkin doğrulaması gerekiyor. xbox.com'da doğrulamayı tamamlayıp \
-             tekrar dene.", "Your account needs adult verification. Finish it at xbox.com and try again.")
+            lang.pick("Hesabınız için yetişkin doğrulaması gerekiyor. xbox.com'da doğrulamayı tamamlayıp \
+             tekrar deneyin.", "Your account needs adult verification. Finish it at xbox.com and try again.")
         }
         Some(2_148_916_238) => {
             lang.pick("Bu hesap bir çocuk hesabı. Xbox Live'a girebilmesi için bir yetişkinin bu hesabı \
@@ -779,14 +779,14 @@ pub(crate) fn xsts_message(xerr: Option<u64>, lang: Lang) -> &'static str {
             lang.pick("Bu Microsoft hesabı Xbox tarafından engellendiği için Minecraft'a giriş yapılamıyor.", "Xbox has banned this Microsoft account, so it can't sign in to Minecraft.")
         }
         Some(2_148_916_229) => {
-            lang.pick("Hesabında çevrimiçi oyun izni kısıtlanmış. Ailen bu izni Microsoft aile \
+            lang.pick("Hesabınızda çevrimiçi oyun izni kısıtlanmış. Aileniz bu izni Microsoft aile \
              ayarlarından açabilir.", "Online play is restricted on your account. Your parents can allow it in Microsoft's family settings.")
         }
         Some(2_148_916_234) => {
             lang.pick("Xbox kullanım koşulları henüz kabul edilmemiş. xbox.com'da giriş yapıp koşulları \
-             kabul et, sonra tekrar dene.", "The Xbox terms aren't accepted yet. Sign in at xbox.com, accept them, then try again.")
+             kabul edin, sonra tekrar deneyin.", "The Xbox terms aren't accepted yet. Sign in at xbox.com, accept them, then try again.")
         }
-        _ => lang.pick("Xbox Live doğrulaması tamamlanamadı. Tekrar dene.", "Couldn't finish the Xbox Live check. Try again."),
+        _ => lang.pick("Xbox Live doğrulaması tamamlanamadı. Tekrar deneyin.", "Couldn't finish the Xbox Live check. Try again."),
     }
 }
 
@@ -983,11 +983,11 @@ mod tests {
         assert!(
             refresh
                 .user_message_tr()
-                .contains("Oturumunun süresi doldu")
+                .contains("Oturumunuzun süresi doldu")
         );
         assert!(refresh.details().contains("Adım: microsoft-refresh"));
         let sign_in = token(AuthStep::Microsoft);
-        assert!(!sign_in.user_message_tr().contains("Oturumunun"));
+        assert!(!sign_in.user_message_tr().contains("Oturumunuzun"));
         assert_eq!(sign_in.class(), FailureClass::NeedsRelogin);
     }
 

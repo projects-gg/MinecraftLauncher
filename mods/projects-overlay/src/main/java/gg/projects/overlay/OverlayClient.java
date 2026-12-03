@@ -637,7 +637,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         }
     }
 
-    /** The player's "Animasyonları Azaltın" or the launcher's "Hareketi azalt". */
+    /** The player's "Animasyonlar Azaltılsın" here or the launcher's switch of the same name. */
     @Override
     public boolean reducedMotion() {
         return settings.get().reduceMotion() || state.reducedMotion();
@@ -1731,7 +1731,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         voiceSend(Protocol.voiceVolume(id, percent));
     }
 
-    /** "Kendiniz için Susturun" ({@code on}) or its undo. */
+    /** "Sizin için Susturulsun" ({@code on}) or its undo. */
     public void voiceMuteForMe(String id, String name, boolean on) {
         voiceNames.put(id, name);
         voiceSend(Protocol.voiceMuteForMe(id, on));

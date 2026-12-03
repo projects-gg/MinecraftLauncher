@@ -137,9 +137,9 @@ pub(crate) fn result_page(success: bool, reason: Option<&str>, lang: Lang) -> St
     let (tone, title, lead, mark) = if success {
         (
             "ok",
-            lang.pick("Hesabın Onaylandı", "Account Confirmed"),
+            lang.pick("Hesabınız Onaylandı", "Account Confirmed"),
             lang.pick(
-                "Girişin Projects Launcher&#39;da birkaç saniye içinde tamamlanacak.",
+                "Girişiniz Projects Launcher&#39;da birkaç saniye içinde tamamlanacak.",
                 "Projects Launcher will finish signing you in within a few seconds.",
             )
             .to_owned(),
@@ -147,7 +147,7 @@ pub(crate) fn result_page(success: bool, reason: Option<&str>, lang: Lang) -> St
         )
     } else {
         let retry = lang.pick(
-            "Projects Launcher&#39;da tekrar dene.",
+            "Projects Launcher&#39;da tekrar deneyin.",
             "Try again in Projects Launcher.",
         );
         let lead = match reason {
@@ -161,7 +161,7 @@ pub(crate) fn result_page(success: bool, reason: Option<&str>, lang: Lang) -> St
             CROSS,
         )
     };
-    let note = lang.pick("Bu sekmeyi kapatabilirsin.", "You can close this tab.");
+    let note = lang.pick("Bu sekmeyi kapatabilirsiniz.", "You can close this tab.");
     let shell = &*SHELL;
     format!(
         concat!(
@@ -229,20 +229,20 @@ mod tests {
         assert!(ok.starts_with("<!doctype html>"));
         assert!(ok.contains("lang=\"tr\""));
         assert!(ok.contains("#0a090c"));
-        assert!(ok.contains("Hesabın Onaylandı"));
+        assert!(ok.contains("Hesabınız Onaylandı"));
         assert!(ok.contains("status ok"));
         assert!(ok.contains("birkaç saniye içinde tamamlanacak"));
-        assert!(ok.contains("Bu sekmeyi kapatabilirsin."));
+        assert!(ok.contains("Bu sekmeyi kapatabilirsiniz."));
         assert!(!ok.contains("<script"));
 
         let fail = result_page(false, Some("Giriş izni <verilmedi>."), Lang::Tr);
         assert!(fail.contains("Giriş Tamamlanamadı"));
         assert!(fail.contains("status bad"));
         assert!(
-            fail.contains("Giriş izni &lt;verilmedi&gt;. Projects Launcher&#39;da tekrar dene.")
+            fail.contains("Giriş izni &lt;verilmedi&gt;. Projects Launcher&#39;da tekrar deneyin.")
         );
         assert!(
-            result_page(false, None, Lang::Tr).contains("Projects Launcher&#39;da tekrar dene.")
+            result_page(false, None, Lang::Tr).contains("Projects Launcher&#39;da tekrar deneyin.")
         );
     }
 
