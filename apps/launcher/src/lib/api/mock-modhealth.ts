@@ -589,7 +589,7 @@ export function mockCrash(instanceId: string, scenario: string) {
         ...base,
         kind,
         title: "Ayrılan bellek çok yüksek",
-        hint: "En yüksek bellek, bilgisayarının verebileceğinden fazla.",
+        hint: "Oyuna ayrılan en yüksek bellek, bilgisayarınızın şu an verebileceğinden fazla. Kurulum ayarlarından en yüksek belleği düşürüp tekrar deneyin.",
         memory: { currentMb: 12288, suggestedMb: 6144, increase: false },
       };
     case "graphics":
@@ -597,7 +597,7 @@ export function mockCrash(instanceId: string, scenario: string) {
         ...base,
         kind,
         title: "Ekran kartı hazırlanamadı",
-        hint: "Ekran kartı sürücünü güncelleyip tekrar dene.",
+        hint: "Oyun ekran kartını hazırlayamadan kapandı. Bu çoğu zaman eski bir ekran kartı sürücüsünden olur: sürücünüzü güncelleyip tekrar deneyin. Sorun sürerse modsuz (vanilla) bir kurulumla deneyin.",
       };
     case "java":
       return {

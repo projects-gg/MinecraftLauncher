@@ -854,7 +854,7 @@ export function CommandBar() {
     } else if (action === "continue" && !dropAgain) {
       // The connection dropped on the way while the internet was there (NET-HEAL): what came is
       // kept, so the button starts the same launch again and it goes on from there. The line
-      // drops its closing "Tekrar dene.": the button says it.
+      // drops its closing "Tekrar deneyin.": the button says it.
       const again = lastPlay();
       toast.error(helpToastLine(phase.message), {
         ...launchToastOptions("launch-dropped"),
@@ -916,7 +916,7 @@ export function CommandBar() {
         message: phase.message,
         details: phase.details,
       });
-      // The line without its "Tekrar dene.": the toast's button is "Sorunu bul".
+      // The line without its "Tekrar deneyin.": the toast's button is "Sorunu bul".
       toast.error(helpToastLine(phase.message), {
         ...launchToastOptions("launch-help"),
         action: { label: t("help.find"), onClick: openHelp },

@@ -173,7 +173,7 @@ const seeds: Seed[] = [
     // Hosted by us (not on Modrinth): its page is set by hand in Studio.
     id: "wi-zoom",
     title: "WI Zoom",
-    summary: "Yakınlaştırma tuşu. Fare tekerleğiyle yakınlığı ayarlarsın.",
+    summary: "Yakınlaştırma tuşu. Fare tekerleğiyle yakınlığı ayarlarsınız.",
     category: "gameplay",
     iconUrl:
       "https://raw.githubusercontent.com/Wurst-Imperium/WI-Zoom/v1.7-MC26.1.2/src/main/resources/assets/wi_zoom/icon.png",

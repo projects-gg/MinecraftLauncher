@@ -10,9 +10,10 @@ import { tr } from "./tr";
  * launcher's other sources can show (string and template literals, JSX text, the ui package, the
  * Rust messages under src-tauri), and fails on a "sen" form: a second-person-singular pronoun,
  * verb ending or past tense, a sentence that ends on a bare command, or a label that is one
- * ("Kapat" is "Kapatın"). "OYNA" stays as it is (design.md, projects-taste). Mock data, fixtures,
- * test vectors and tests are not read. Quoted player or server text that needs such a form gets its
- * own reviewed entry in QUOTED, never a looser rule.
+ * ("Kapat" is "Kapatın"). "OYNA" stays as it is (design.md, projects-taste). Mock data is read too:
+ * it stands in for the backend's words in browser previews. Fixtures, test vectors and tests are not
+ * read. Quoted player or server text that needs such a form gets its own reviewed entry in QUOTED,
+ * never a looser rule.
  */
 
 const word = (pattern: string) => new RegExp(`(?<!\\p{L})(?:${pattern})(?!\\p{L})`, "iu");
@@ -57,6 +58,7 @@ const NOT_PAST = new Set([
   "versin",
   "sorsun",
   "görsün",
+  "yaratığın",
 ]);
 
 /** A sentence that ends in a bare command ("Tekrar dene.", "Komutu yaz."). */
@@ -122,8 +124,9 @@ function senForms(text: string): string[] {
 /**
  * The texts a source file can show: string literals, template literals (each placeholder as
  * "{x}") and JSX text. Comments are skipped, and so is everything after a Rust test module.
+ * `newlines`: an escaped line break (mock data's markdown) reads as a space.
  */
-function texts(source: string, rust: boolean): string[] {
+function texts(source: string, rust: boolean, newlines = false): string[] {
   const body = rust ? (source.split("#[cfg(test)]")[0] ?? "") : source;
   const out: string[] = [];
   let code = "";
@@ -146,7 +149,7 @@ function texts(source: string, rust: boolean): string[] {
       let text = "";
       while (j < body.length && body[j] !== c && (c === "\x60" || rust || body[j] !== "\n")) {
         if (body[j] === "\\") {
-          text += body[j + 1] ?? "";
+          text += newlines && body[j + 1] === "n" ? " " : (body[j + 1] ?? "");
           j += 2;
         } else if (c === "\x60" && body[j] === "$" && body[j + 1] === "{") {
           let depth = 1;
@@ -223,6 +226,13 @@ const SOURCES = [
   ),
 ];
 
+/** Mock data: the backend's and the services' words in browser previews. */
+const MOCKS = walk(
+  join(LAUNCHER, "src"),
+  (path) =>
+    /\.tsx?$/.test(path) && /mock/i.test(relative(LAUNCHER, path)) && !/\.test\./.test(path),
+);
+
 /**
  * Texts that quote someone else's words (a player's chat line, a server's message): "file: text" in
  * the sources, "key: text" in the dictionary.
@@ -232,12 +242,46 @@ const QUOTED = new Set<string>([
   "apps/launcher/src-tauri/src/commands/social.rs: Hoş geldin! 👋",
   // The server's own words the login rule waits for in its chat ('Sunucu "giriş yap" deyince').
   "tr.setup.account.templates.login.match: giriş yap",
+  // Mock data (MOCKS): what game servers say on an AFK account's console, in their own words
+  // (chat, whispers, a welcome, rules and a dialog's buttons).
+  "apps/launcher/src/features/afk/cloud/mock-feat.ts: 1. Hile yok. 2. Sohbette saygılı ol. 3. Başkasının yapısına dokunma.",
+  "apps/launcher/src/features/afk/cloud/mock-feat.ts: SessizOkcu sana fısıldıyor: pazar açık mı?",
+  "apps/launcher/src/features/afk/cloud/mock-feat.ts: GeceKurdu_ seni partiye çağırıyor",
+  "apps/launcher/src/features/afk/cloud/mock-feat.ts: Partiye katılmak için tıkla",
+  "apps/launcher/src/features/afk/cloud/mock-feat.ts: [Projects] Sunucuya hoş geldin!",
+  "apps/launcher/src/features/afk/cloud/mock-feat.ts: [AuthMe] Başarıyla giriş yaptın.",
+  "apps/launcher/src/features/afk/cloud/mock-feat.ts: Maden bölgesine ışınlandın.",
+  "apps/launcher/src/features/afk/cloud/mock-feat.ts: Hoş geldin",
+  "apps/launcher/src/features/afk/cloud/mock-feat.ts: ✉ »» SessizOkcu: hoş geldin Madenci07",
+  "apps/launcher/src/features/afk/cloud/mock.ts: [Projects] Sunucuya hoş geldin!",
+  "apps/launcher/src/features/afk/cloud/mock.ts: [AuthMe] Başarıyla giriş yaptın.",
+  "apps/launcher/src/features/afk/cloud/mock.ts: Maden bölgesine ışınlandın.",
+  "apps/launcher/src/features/afk/cloud/mock.ts: <SessizOkcu> hoş geldin Madenci07",
+  "apps/launcher/src/lib/api/mock-afk.ts: Başarıyla giriş yaptın.",
+  "apps/launcher/src/lib/api/mock-afk.ts: SessizOkcu sana fısıldıyor: pazar açık mı?",
+  "apps/launcher/src/lib/api/mock-afk.ts: GeceKurdu_ seni partiye çağırıyor",
+  "apps/launcher/src/lib/api/mock-afk.ts: Partiye katılmak için tıkla",
+  "apps/launcher/src/lib/api/mock-afk.ts: Vazgeç",
+  "apps/launcher/src/lib/api/mock-afk.ts: Forumda oku",
+  // Players' own words in mock chat, offers and a crew's description.
+  "apps/launcher/src/features/afk/cloud/plus/mock-data.ts: önce sen /pay at sonra veririm",
+  "apps/launcher/src/lib/api/discover-mock.ts: Yeni başlayanlara SkyBlock'ta ilk adayı birlikte kuruyoruz. Sesli sohbette soru sorabilirsin.",
+  "apps/launcher/src/lib/api/mock-chat.ts: Son raundu nasıl çevirdin anlamadım",
+  "apps/launcher/src/lib/api/mock-chat.ts: Haritadaki köyü buldun mu?",
+  "apps/launcher/src/lib/api/mock-socnext.ts: @EjderAvcisi sen de gel, takımı kuralım",
+  // Words the pattern helper takes as describing a message, never shown.
+  "apps/launcher/src/features/afk/cloud/mock-pattern.ts: yaz",
+  "apps/launcher/src/features/afk/cloud/mock-pattern.ts: iste",
+  // The login rule's match and a new friend's greeting, as the entries above.
+  "apps/launcher/src/features/afk/cloud/mock.ts: giriş yap",
+  "apps/launcher/src/lib/api/mock-crew-badges.ts: Hoş geldin! 👋",
 ]);
 
 describe("The launcher's Turkish speaks as siz", () => {
   it("reads the dictionary and the sources", () => {
     expect(strings(tr, "tr", []).length).toBeGreaterThan(5000);
     expect(SOURCES.length).toBeGreaterThan(500);
+    expect(MOCKS.length).toBeGreaterThan(40);
   });
 
   it("never uses a sen form in the dictionary", () => {
@@ -251,6 +295,16 @@ describe("The launcher's Turkish speaks as siz", () => {
     const found = SOURCES.flatMap((path) => {
       const file = relative(join(LAUNCHER, "../.."), path).replaceAll("\\", "/");
       return texts(readFileSync(path, "utf8"), path.endsWith(".rs"))
+        .filter((text) => !QUOTED.has(`${file}: ${text}`))
+        .flatMap((text) => senForms(text).map((form) => `${file}: ${form} (${text.slice(0, 90)})`));
+    });
+    expect(found).toEqual([]);
+  });
+
+  it("never uses a sen form in mock data", () => {
+    const found = MOCKS.flatMap((path) => {
+      const file = relative(join(LAUNCHER, "../.."), path).replaceAll("\\", "/");
+      return texts(readFileSync(path, "utf8"), false, true)
         .filter((text) => !QUOTED.has(`${file}: ${text}`))
         .flatMap((text) => senForms(text).map((form) => `${file}: ${form} (${text.slice(0, 90)})`));
     });

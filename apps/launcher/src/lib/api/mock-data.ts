@@ -29,7 +29,7 @@ const moveCancelled = () =>
   new MockDataError(
     "IPTAL",
     pick(
-      "Taşıma iptal edildi. Verilerin eski yerinde duruyor.",
+      "Taşıma iptal edildi. Verileriniz eski yerinde duruyor.",
       "Move cancelled. Your data is still in its old place.",
     ),
   );
@@ -83,7 +83,7 @@ export function createMockData(): DataApi {
         throw new MockDataError(
           "TASI-DOLU",
           pick(
-            "Seçtiğin yerde içi dolu bir ProjectsLauncher klasörü var. Başka bir klasör seç.",
+            "Seçtiğiniz yerde içi dolu bir ProjectsLauncher klasörü var. Başka bir klasör seçin.",
             "There's already a ProjectsLauncher folder with files in it there. Pick another folder.",
           ),
         );
@@ -155,7 +155,7 @@ export function createMockData(): DataApi {
       if (localStorage.getItem("pl.mock.resetBlocked") === "game") {
         throw new MockDataError(
           "SIFIRLA-OYUN",
-          pick("Sıfırlamak için önce oyunu kapat.", "Close the game first, then reset."),
+          pick("Sıfırlamak için önce oyunu kapatın.", "Close the game first, then reset."),
         );
       }
     },

@@ -1117,7 +1117,7 @@ function currentTeam(teamId: string): SocialTeam {
   if (!team) {
     throw new MockSocialError(
       "SOSYAL-TAKIM-YOK",
-      pick("Artık bir ekipte değilsin.", "You're not in a crew anymore."),
+      pick("Artık bir ekipte değilsiniz.", "You're not in a crew anymore."),
     );
   }
   return team;
@@ -1136,7 +1136,7 @@ function addCrew(team: SocialTeam) {
   if (view.crew.multi && view.crews.length >= view.crewLimit) {
     throw new MockSocialError(
       "SOSYAL-EKIP-SINIR",
-      pick("Daha fazla ekipte olamazsın.", "You can't be in any more crews."),
+      pick("Daha fazla ekipte olamazsınız.", "You can't be in any more crews."),
     );
   }
   commit((v) => ({
@@ -1290,7 +1290,7 @@ export const mockSocial: SocialApi = {
       throw new MockSocialError(
         "SOSYAL-SINIR",
         pick(
-          "Bugün çok rapor gönderdin. Yarın tekrar dene.",
+          "Bugün çok rapor gönderdiniz. Yarın tekrar deneyin.",
           "You've sent a lot of reports today. Try again tomorrow.",
         ),
       );
@@ -1371,7 +1371,7 @@ export const mockSocial: SocialApi = {
       throw new MockSocialError(
         "SOSYAL-SINIRLI",
         pick(
-          "Discord hesabın yeni olduğu için bugün daha fazla kod deneyemezsin.",
+          "Discord hesabınız yeni olduğu için bugün daha fazla kod deneyemezsiniz.",
           "Your Discord account is new, so you can't try more codes today.",
         ),
       );
@@ -1720,7 +1720,7 @@ export const mockSocial: SocialApi = {
       throw new MockSocialError(
         "SOSYAL",
         pick(
-          "Bir sorun oluştu. Biraz sonra tekrar dene.",
+          "Bir sorun oluştu. Biraz sonra tekrar deneyin.",
           "Something went wrong. Try again in a bit.",
         ),
       );

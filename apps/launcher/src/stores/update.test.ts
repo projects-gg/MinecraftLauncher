@@ -83,14 +83,14 @@ describe("apply", () => {
     expect(useUpdate.getState().step).toBe("installing");
     finish({
       status: "error",
-      error: { code: "GUNCELLEME-KURULUM", message: "Güncelleme kurulamadı. Tekrar dene." },
+      error: { code: "GUNCELLEME-KURULUM", message: "Güncelleme kurulamadı. Tekrar deneyin." },
     });
     await done;
     // Kept for "Tekrar dene".
     expect(useUpdate.getState()).toMatchObject({
       phase: "ready",
       step: null,
-      error: "Güncelleme kurulamadı. Tekrar dene.",
+      error: "Güncelleme kurulamadı. Tekrar deneyin.",
     });
   });
 

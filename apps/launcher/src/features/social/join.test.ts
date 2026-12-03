@@ -42,7 +42,7 @@ describe("joinProjects", () => {
 
   it("tells the player why it could not start (E1: no Projects instance and no connection)", async () => {
     const offline = Object.assign(
-      new Error("Projects paketi indirilemedi. İnternet bağlantını kontrol edip tekrar dene."),
+      new Error("Projects paketi indirilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin."),
       { code: "PAKET-AG", details: "request failed" },
     );
     instances.mockResolvedValue([]);

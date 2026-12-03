@@ -381,7 +381,7 @@ export function badgesApi(ctx: BadgesContext): BadgesApi {
       if (!crew) {
         throw ctx.fail(
           "SOSYAL-TAKIM-YOK",
-          "Artık bu ekipte değilsin.",
+          "Artık bu ekipte değilsiniz.",
           "You're no longer in this crew.",
         );
       }

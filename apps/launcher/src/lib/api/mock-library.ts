@@ -518,7 +518,7 @@ function editMockServers(instanceId: string, edit: ServerEdit): SavedServerEntry
     if (!found) {
       throw failure(
         pick(
-          "Sunucu listesi oyunda değişmiş. Liste yenilendi, tekrar dene.",
+          "Sunucu listesi oyunda değişmiş. Liste yenilendi, tekrar deneyin.",
           "The server list changed in the game. The list is refreshed. Try again.",
         ),
         "SUNUCU-DEGISTI",
@@ -925,7 +925,7 @@ export function createMockLibrary(options: {
       if (liveInstance === instanceId) {
         throw failure(
           pick(
-            "Oyun açıkken sunucu listesi değiştirilemez. Önce oyunu kapat.",
+            "Oyun açıkken sunucu listesi değiştirilemez. Önce oyunu kapatın.",
             "You can't change the server list while the game is open. Close the game first.",
           ),
           "OYUN-ACIK",
@@ -944,7 +944,7 @@ export function createMockLibrary(options: {
       if (liveInstance === instanceId) {
         throw failure(
           pick(
-            "Oyun açıkken grafik ayarı değiştirilemez. Önce oyunu kapat.",
+            "Oyun açıkken grafik ayarı değiştirilemez. Önce oyunu kapatın.",
             "You can't change the graphics setting while the game is open. Close the game first.",
           ),
           "OYUN-ACIK",
@@ -962,7 +962,7 @@ export function createMockLibrary(options: {
       if (liveInstance === instanceId) {
         throw failure(
           pick(
-            "Oyun açıkken grafik ayarı değiştirilemez. Önce oyunu kapat.",
+            "Oyun açıkken grafik ayarı değiştirilemez. Önce oyunu kapatın.",
             "You can't change the graphics setting while the game is open. Close the game first.",
           ),
           "OYUN-ACIK",
@@ -987,7 +987,7 @@ export function createMockLibrary(options: {
       if (liveInstance === instanceId) {
         throw failure(
           pick(
-            "Oyun açıkken grafik ayarı değiştirilemez. Önce oyunu kapat.",
+            "Oyun açıkken grafik ayarı değiştirilemez. Önce oyunu kapatın.",
             "You can't change the graphics setting while the game is open. Close the game first.",
           ),
           "OYUN-ACIK",
@@ -1008,7 +1008,7 @@ export function createMockLibrary(options: {
       if (liveInstance === instanceId) {
         throw failure(
           pick(
-            "Oyun açıkken grafik ayarı değiştirilemez. Önce oyunu kapat.",
+            "Oyun açıkken grafik ayarı değiştirilemez. Önce oyunu kapatın.",
             "You can't change the graphics setting while the game is open. Close the game first.",
           ),
           "OYUN-ACIK",

@@ -34,14 +34,14 @@ class MockSkinError extends Error {
 const notPng = () =>
   new MockSkinError(
     pick(
-      "Bu dosya PNG değil. Skin olarak 64×64 ya da 64×32 boyutunda bir PNG dosyası seç.",
+      "Bu dosya PNG değil. Skin olarak 64×64 ya da 64×32 boyutunda bir PNG dosyası seçin.",
       "This file isn't a PNG. Pick a 64×64 or 64×32 PNG file as the skin.",
     ),
   );
 const unreadable = () =>
   new MockSkinError(
     pick(
-      "Skin dosyası okunamadı. Dosyanın yerinde olduğundan emin olup tekrar dene.",
+      "Skin dosyası okunamadı. Dosyanın yerinde olduğundan emin olup tekrar deneyin.",
       "Couldn't read the skin file. Make sure it's still there and try again.",
     ),
   );
@@ -542,7 +542,7 @@ export function createMockSkins(username: (accountId: string) => string | undefi
       if (scenario === "ratelimit") {
         throw new MockSkinError(
           pick(
-            "Kısa sürede çok fazla deneme yapıldı. Birkaç dakika bekleyip tekrar dene.",
+            "Kısa sürede çok fazla deneme yapıldı. Birkaç dakika bekleyip tekrar deneyin.",
             "Too many tries in a short time. Wait a few minutes and try again.",
           ),
           "MC-SKIN-429",
@@ -550,7 +550,7 @@ export function createMockSkins(username: (accountId: string) => string | undefi
       }
       if (scenario === "fail") {
         throw new MockSkinError(
-          pick("Skin güncellenemedi. Tekrar dene.", "Couldn't change the skin. Try again."),
+          pick("Skin güncellenemedi. Tekrar deneyin.", "Couldn't change the skin. Try again."),
           "MC-SKIN-500",
         );
       }

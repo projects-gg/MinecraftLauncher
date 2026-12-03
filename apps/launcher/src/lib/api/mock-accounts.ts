@@ -26,14 +26,14 @@ const accountNotFound = () =>
   new MockCommandError(
     "HESAP-YOK",
     pick(
-      "Hesap bulunamadı. Hesap listesi değişmiş olabilir, tekrar dene.",
+      "Hesap bulunamadı. Hesap listesi değişmiş olabilir, tekrar deneyin.",
       "Account not found. The account list may have changed. Try again.",
     ),
   );
 const nameTaken = () =>
   new MockCommandError(
     "AD-VAR",
-    pick("Bu adla bir hesabın zaten var.", "You already have an account with this name."),
+    pick("Bu adla bir hesabınız zaten var.", "You already have an account with this name."),
   );
 const signInCancelled = () =>
   new MockCommandError("IPTAL", pick("Giriş iptal edildi.", "Sign-in cancelled."));
@@ -290,25 +290,25 @@ export const mockAccounts = {
       timeout: [
         "waitingForBrowser",
         "MSA-ZAMANASIMI",
-        "Giriş süresi doldu. Tarayıcıdaki adımları beş dakika içinde tamamlayıp tekrar dene.",
+        "Giriş süresi doldu. Tarayıcıdaki adımları beş dakika içinde tamamlayıp tekrar deneyin.",
         "Sign-in timed out. Finish the steps in your browser within five minutes and try again.",
       ],
       network: [
         "xboxLive",
         "AG-BAGLANTI",
-        "Sunuculara ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.",
+        "Sunuculara ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.",
         "Couldn't reach the servers. Check your internet connection and try again.",
       ],
       noLicense: [
         "profile",
         "MC-LISANSYOK",
-        "Bu Microsoft hesabında Minecraft: Java Edition yok. Oyunu satın aldığın hesapla giriş yap.",
+        "Bu Microsoft hesabında Minecraft: Java Edition yok. Oyunu satın aldığınız hesapla giriş yapın.",
         "This Microsoft account doesn't own Minecraft: Java Edition. Sign in with the account you bought the game with.",
       ],
       noProfile: [
         "profile",
         "MC-PROFILYOK",
-        "Bu hesapta Minecraft: Java Edition var ama henüz oyuncu profili yok. minecraft.net'te giriş yapıp oyuncu adını seç, sonra tekrar dene.",
+        "Bu hesapta Minecraft: Java Edition var ama henüz oyuncu profili yok. minecraft.net'te giriş yapıp oyuncu adınızı seçin, sonra tekrar deneyin.",
         "This account owns Minecraft: Java Edition but has no player profile yet. Sign in at minecraft.net, pick your player name, then try again.",
       ],
       child: [
@@ -439,7 +439,7 @@ export const mockAccounts = {
       throw new MockCommandError(
         "AVATAR",
         pick(
-          "Sunucudan beklenmedik bir yanıt geldi. Tekrar dene.",
+          "Sunucudan beklenmedik bir yanıt geldi. Tekrar deneyin.",
           "The server sent an unexpected answer. Try again.",
         ),
       );

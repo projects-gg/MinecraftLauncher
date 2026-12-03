@@ -551,10 +551,10 @@ const sodiumBody = `**Sodium**, Minecraft istemcisi için güçlü bir optimizas
 
 <h2 id="kurulum">Kurulum</h2>
 
-1. Kurulumunda **Fabric** ya da **NeoForge** olduğundan emin ol.
-2. Sodium'u yükle, gerisini launcher halleder.
+1. Kurulumunuzda **Fabric** ya da **NeoForge** olduğundan emin olun.
+2. Sodium'u yükleyin, gerisini launcher halleder.
 
-> Sodium, OptiFine ile birlikte çalışmaz. Shader için **Iris** kullan.
+> Sodium, OptiFine ile birlikte çalışmaz. Shader için **Iris** kullanın.
 
 | Ayar | Önerilen |
 | --- | --- |
@@ -840,7 +840,7 @@ export function createMockContent(deps: {
         throw new MockCommandError(
           "MODRINTH-AG",
           pick(
-            "Modrinth'e ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.",
+            "Modrinth'e ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.",
             "Couldn't reach Modrinth. Check your internet connection and try again.",
           ),
         );
@@ -997,7 +997,7 @@ export function createMockContent(deps: {
         throw new MockCommandError(
           "PAKET-TANINMADI",
           pick(
-            "Bu dosya tanınan bir mod paketi değil. .mrpack, Prism/MultiMC ya da CurseForge zip dosyası seç.",
+            "Bu dosya tanınan bir mod paketi değil. .mrpack, Prism/MultiMC ya da CurseForge zip dosyası seçin.",
             "This file isn't a modpack the launcher knows. Pick an .mrpack, a Prism/MultiMC zip or a CurseForge zip.",
           ),
         );

@@ -22,7 +22,7 @@ describe("helpsWithLaunchError", () => {
 
 describe("helpToastLine", () => {
   it("drops the closing try-again beside 'Sorunu bul'", () => {
-    expect(helpToastLine("Oyun hazırlanırken bir sorun oluştu. Tekrar dene.")).toBe(
+    expect(helpToastLine("Oyun hazırlanırken bir sorun oluştu. Tekrar deneyin.")).toBe(
       "Oyun hazırlanırken bir sorun oluştu.",
     );
     expect(helpToastLine("Something went wrong while getting the game ready. Try again.")).toBe(
@@ -31,11 +31,12 @@ describe("helpToastLine", () => {
   });
 
   it("keeps a message that ends otherwise", () => {
-    const own = "Bu Minecraft sürümü bulunamadı. Kurulumun sürümünü değiştir.";
+    // Its "tekrar deneyin" belongs to the sentence that says what to change.
+    const own = "Bu Minecraft sürümü bulunamadı. Kurulumun sürümünü değiştirip tekrar deneyin.";
     expect(helpToastLine(own)).toBe(own);
   });
 
   it("keeps a message that is nothing but the try-again", () => {
-    expect(helpToastLine("Tekrar dene.")).toBe("Tekrar dene.");
+    expect(helpToastLine("Tekrar deneyin.")).toBe("Tekrar deneyin.");
   });
 });

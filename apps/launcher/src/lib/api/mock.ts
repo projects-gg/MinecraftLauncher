@@ -71,14 +71,14 @@ const seasonBody = `Ejderha Uyanışı ile Projects'te yeni bir sezon başlıyor
 ## Neler var?
 
 - **Yeni harita:** Volkanik adalar, gizli zindanlar ve yüzen kaleler.
-- **Ejderha boss'u:** Her akşam 21.00'de uyanıyor. Takımını topla, ganimeti paylaş.
+- **Ejderha boss'u:** Her akşam 21.00'de uyanıyor. Takımınızı toplayın, ganimeti paylaşın.
 - **Sezon ödülleri:** Seviye atladıkça özel pelerinler, unvanlar ve kozmetikler.
 
 ## Nasıl katılırım?
 
-Launcher'da **Projects** kurulumunu seç ve Oyna'ya bas. Mod paketi otomatik güncellenir, sunucuya doğrudan bağlanırsın.
+Launcher'da **Projects** kurulumunu seçin ve Oyna'ya basın. Mod paketi otomatik güncellenir, sunucuya doğrudan bağlanırsınız.
 
-Sorun yaşarsan Discord'daki destek kanalına yaz.`;
+Sorun yaşarsanız Discord'daki destek kanalına yazın.`;
 
 const content: HomeContent = {
   hero: {
@@ -134,7 +134,7 @@ const content: HomeContent = {
       id: "paket-v13",
       title: "Mod paketi v13 yayında",
       summary: "Sodium güncellendi, yeni minimap ve FPS iyileştirmeleri geldi.",
-      body: "Paket bir sonraki Oyna'da otomatik güncellenir. Eklediğin modlara dokunulmaz.",
+      body: "Paket bir sonraki Oyna'da otomatik güncellenir. Eklediğiniz modlara dokunulmaz.",
       coverUrl: coverForge,
       category: "patchNotes",
       publishedAt: hoursAgo(72),
@@ -144,7 +144,7 @@ const content: HomeContent = {
     {
       id: "insa-yarismasi",
       title: "İnşa yarışması: Gökyüzü şehri",
-      summary: "Takımını kur, 14 gün içinde en iyi gökyüzü şehrini inşa et.",
+      summary: "Takımınızı kurun, 14 gün içinde en iyi gökyüzü şehrini inşa edin.",
       body: "Jüri oylaması yarışma bitiminden sonraki hafta yapılır.",
       coverUrl: coverBuild,
       category: "community",
@@ -240,8 +240,8 @@ function mockMinecraft(): MinecraftNewsItem[] {
       kind: "release",
       title: "Minecraft 26.3 çıktı: Wilderness Bound",
       summary:
-        "Yeni Dappled Forest biyomunu keşfet, Poplar ağaçlarıyla kamp kur, Straw Bed ile geceyi atlat ve Cushion üzerinde dinlen.",
-      body: "Yabana açılma zamanı geldi. Wilderness Bound güncellemesiyle doğada keşif yapabileceğin ve kamp kurabileceğin yepyeni içerikler oyuna ekleniyor.\n\n## Öne çıkanlar\n\n- Soğuk biyomların yakınında ortaya çıkan ve rengarenk yapraklarıyla dikkat çeken **Dappled Forest** biyomu\n- Kendi odun setine sahip üç farklı renkteki **Poplar Trees** ve gövdelerinde yetişen zıplatıcı **Shelf Mushrooms**\n- Sandıklarında ganimetler ve yeni keşif haritaları barındıran **Abandoned Camp** yapıları\n- Doğuş noktanı değiştirmeden tek seferlik geceyi geçirmeni sağlayan **Straw Bed**\n- Üzerine oturabileceğin 16 farklı renkteki **Cushion** eşyası",
+        "Yeni Dappled Forest biyomunu keşfedin, Poplar ağaçlarıyla kamp kurun, Straw Bed ile geceyi atlatın ve Cushion üzerinde dinlenin.",
+      body: "Yabana açılma zamanı geldi. Wilderness Bound güncellemesiyle doğada keşif yapabileceğiniz ve kamp kurabileceğiniz yepyeni içerikler oyuna ekleniyor.\n\n## Öne çıkanlar\n\n- Soğuk biyomların yakınında ortaya çıkan ve rengarenk yapraklarıyla dikkat çeken **Dappled Forest** biyomu\n- Kendi odun setine sahip üç farklı renkteki **Poplar Trees** ve gövdelerinde yetişen zıplatıcı **Shelf Mushrooms**\n- Sandıklarında ganimetler ve yeni keşif haritaları barındıran **Abandoned Camp** yapıları\n- Doğuş noktanızı değiştirmeden tek seferlik geceyi geçirmenizi sağlayan **Straw Bed**\n- Üzerine oturabileceğiniz 16 farklı renkteki **Cushion** eşyası",
       coverUrl: cover("cover-09-autumn-valley"),
       coverBlurhash: "LZFzA:9^I==v}rI=NbxDxGW;R+WV",
       publishedAt: hoursAgo(50),
@@ -261,7 +261,7 @@ function mockMinecraft(): MinecraftNewsItem[] {
       title: "Minecraft 26.1.2 çıktı: hata düzeltmeleri",
       summary:
         "Bu küçük ara güncelleme, son sürümde ortaya çıkan birkaç kritik hatayı çözmeye odaklanıyor.",
-      body: "Minecraft 26.1.2 ile son sürümde karşılaşılan bazı kritik hatalar giderildi. Oyunu güncelleyerek daha sorunsuz ve kararlı bir deneyim yaşayabilirsin.",
+      body: "Minecraft 26.1.2 ile son sürümde karşılaşılan bazı kritik hatalar giderildi. Oyunu güncelleyerek daha sorunsuz ve kararlı bir deneyim yaşayabilirsiniz.",
       // Published without a cover: the season's art stands in.
       coverUrl: heroArt,
       publishedAt: hoursAgo(24 * 9),
@@ -279,8 +279,8 @@ function mockMinecraft(): MinecraftNewsItem[] {
       kind: "release",
       title: "Minecraft 26.1 çıktı: Tiny Takeover",
       summary:
-        "Yavru yaratıklar yenilenen görünümleri ve sesleriyle karşında. Golden Dandelion ile büyümelerini durdurabilir, Name Tag eşyasını artık kendin üretebilirsin.",
-      body: "Tiny Takeover güncellemesiyle yavru yaratıklar yepyeni görünümlere kavuşuyor. Yeni eşyalar ve seslerle dünyan artık çok daha sevimli bir hal alıyor.\n\n## Öne çıkanlar\n\n- Çoğu yavru yaratığın modeli ve dokusu baştan aşağı yenilendi.\n- **Golden Dandelion** eklendi. Dandelion ve Gold Nugget ile üretilen bu çiçekle yavru yaratıkların büyümesini durdurabilir veya yeniden başlatabilirsin.\n- **Name Tag** artık 1 Paper ve 1 metal parçacığı ile üretilebiliyor.\n- Yavru kurt, kedi, domuz, at ve tavuklar için yeni sevimli sesler geldi.",
+        "Yavru yaratıklar yenilenen görünümleri ve sesleriyle karşınızda. Golden Dandelion ile büyümelerini durdurabilir, Name Tag eşyasını artık kendiniz üretebilirsiniz.",
+      body: "Tiny Takeover güncellemesiyle yavru yaratıklar yepyeni görünümlere kavuşuyor. Yeni eşyalar ve seslerle dünyanız artık çok daha sevimli bir hal alıyor.\n\n## Öne çıkanlar\n\n- Çoğu yavru yaratığın modeli ve dokusu baştan aşağı yenilendi.\n- **Golden Dandelion** eklendi. Dandelion ve Gold Nugget ile üretilen bu çiçekle yavru yaratıkların büyümesini durdurabilir veya yeniden başlatabilirsiniz.\n- **Name Tag** artık 1 Paper ve 1 metal parçacığı ile üretilebiliyor.\n- Yavru kurt, kedi, domuz, at ve tavuklar için yeni sevimli sesler geldi.",
       coverUrl: cover("cover-11-scaffold"),
       coverBlurhash: "LRG?R]}p^4xE^5$$soWV9}IsEhR,",
       publishedAt: hoursAgo(24 * 24),
@@ -731,7 +731,7 @@ async function mockInstallOfficial(minecraft?: string): Promise<InstanceSummary>
     throw Object.assign(
       new Error(
         pick(
-          "Projects paketi indirilemedi. İnternet bağlantını kontrol edip tekrar dene.",
+          "Projects paketi indirilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.",
           "Couldn't download the Projects pack. Check your internet connection and try again.",
         ),
       ),
@@ -923,7 +923,7 @@ function fullDetailFor(summary: InstanceSummary): InstanceDetail {
       postExit: "",
       wrapper: "",
       notes: summary.managed
-        ? "Resmî paket. Mod listesi otomatik güncellenir. Eklediğin modlara dokunulmaz."
+        ? "Resmî paket. Mod listesi otomatik güncellenir. Eklediğiniz modlara dokunulmaz."
         : "",
     },
     mods: [
@@ -1393,7 +1393,7 @@ export const mockApi: LauncherApi = {
         ? [
             document.documentElement.lang === "en"
               ? "The worlds weren't copied because the disk is too full. Your worlds are still in the old launcher."
-              : "Dünyalar diskte yeterli yer olmadığı için kopyalanmadı. Eski launcher'daki dünyaların yerinde duruyor.",
+              : "Dünyalar diskte yeterli yer olmadığı için kopyalanmadı. Eski launcher'daki dünyalarınız yerinde duruyor.",
           ]
         : [];
     return {

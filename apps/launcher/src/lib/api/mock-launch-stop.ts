@@ -40,7 +40,7 @@ const stops: Record<string, { code: string; message: () => string; details: stri
     code: "DISK-DOLU",
     message: () =>
       pick(
-        "Diskte yer kalmadı. Biraz yer açıp tekrar dene.",
+        "Diskte yer kalmadı. Biraz yer açıp tekrar deneyin.",
         "The disk is full. Free up some space and try again.",
       ),
     details:
@@ -50,28 +50,32 @@ const stops: Record<string, { code: string; message: () => string; details: stri
     code: "SURUM-YOK",
     message: () =>
       pick(
-        "Bu Minecraft sürümü bulunamadı. Kurulumun sürümünü değiştir.",
-        "This Minecraft version wasn't found. Pick another version for the instance.",
+        "Bu Minecraft sürümü bulunamadı. Kurulumun sürümünü değiştirip tekrar deneyin.",
+        "This Minecraft version wasn't found. Pick another version for the instance and try again.",
       ),
     details: "Minecraft version 1.21.9 was not found",
   },
   process: {
     code: "SUREC",
-    message: () => pick("Oyun başlatılamadı. Tekrar dene.", "The game couldn't start. Try again."),
+    message: () =>
+      pick("Oyun başlatılamadı. Tekrar deneyin.", "The game couldn't start. Try again."),
     details: "process error: the Java process could not start",
   },
   file: {
     code: "BULUNAMADI",
     message: () =>
-      pick("Gereken bir dosya bulunamadı. Tekrar dene.", "A file it needs is missing. Try again."),
+      pick(
+        "Gereken bir dosya bulunamadı. Tekrar deneyin.",
+        "A file it needs is missing. Try again.",
+      ),
     details: "client jar of 1.21.1 not found",
   },
   signIn: {
     code: "MSA-invalid_grant",
     message: () =>
       pick(
-        "Oturumunun süresi doldu. Microsoft hesabınla yeniden giriş yap.",
-        "Your session has expired. Sign in with your Microsoft account again.",
+        "Oturumunuzun süresi doldu. Microsoft hesabınızla yeniden giriş yapın.",
+        "Your session expired. Sign in with your Microsoft account again.",
       ),
     details: "AADSTS70000: The provided grant has expired",
   },
@@ -79,7 +83,7 @@ const stops: Record<string, { code: string; message: () => string; details: stri
     code: "HESAP-YOK",
     message: () =>
       pick(
-        "Oynamak için önce bir hesap ekle (Ayarlar > Hesaplar).",
+        "Oynamak için önce bir hesap ekleyin (Ayarlar > Hesaplar).",
         "Add an account first to play (Settings > Accounts).",
       ),
     details: "no account selected",
@@ -94,7 +98,7 @@ const stops: Record<string, { code: string; message: () => string; details: stri
     code: "OYUN",
     message: () =>
       pick(
-        "Oyun hazırlanırken bir sorun oluştu. Tekrar dene.",
+        "Oyun hazırlanırken bir sorun oluştu. Tekrar deneyin.",
         "Something went wrong while getting the game ready. Try again.",
       ),
     details: "invalid data: version 1.21.1 has no mainClass",

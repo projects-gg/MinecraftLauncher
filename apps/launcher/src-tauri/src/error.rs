@@ -156,7 +156,7 @@ impl CmdError {
 }
 
 /// The line of [`CmdError::CONNECTION_DROPPED`]: what happened and that what came is kept (the
-/// launch's toast drops the closing "Tekrar dene." beside its "Devam Et").
+/// launch's toast drops the closing "Tekrar deneyin." beside its "Devam Et").
 fn connection_dropped_message() -> &'static str {
     pick(
         "Bağlantı yarıda koptu ya da sunucu yanıt vermedi. İnen dosyalar saklandı. Tekrar deneyin.",

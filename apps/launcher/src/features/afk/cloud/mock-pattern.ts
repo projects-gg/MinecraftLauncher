@@ -82,14 +82,14 @@ export async function mockSuggestPattern(text: string, fresh: boolean): Promise<
   if (failure === "busy") {
     refuse(
       "BULUT-YZ-YOGUN",
-      "ProBot AI şu an çok yoğun. Biraz sonra tekrar dene.",
+      "ProBot AI şu an çok yoğun. Biraz sonra tekrar deneyin.",
       "ProBot AI is busy right now. Try again in a moment.",
     );
   }
   if (failure === "down") {
     refuse(
       "BULUT-YZ-KAPALI",
-      "ProBot AI şu an yardım edemiyor. Düz bir söz yazabilir ya da kalıbı kendin yazabilirsin.",
+      "ProBot AI şu an yardım edemiyor. Düz bir söz yazabilir ya da kalıbı kendiniz yazabilirsiniz.",
       "ProBot AI can't help right now. Use a plain phrase or write the pattern yourself.",
     );
   }
@@ -98,7 +98,7 @@ export async function mockSuggestPattern(text: string, fresh: boolean): Promise<
   if (failure === "unclear" || first === undefined) {
     refuse(
       "BULUT-KALIP",
-      "ProBot AI bundan bir kalıp çıkaramadı. Başka sözlerle anlatmayı dene.",
+      "ProBot AI bundan bir kalıp çıkaramadı. Başka sözlerle anlatmayı deneyin.",
       "ProBot AI couldn't make a pattern from that. Try saying it another way.",
     );
   }

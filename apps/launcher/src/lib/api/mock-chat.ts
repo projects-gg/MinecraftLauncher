@@ -915,7 +915,7 @@ export function mockChat(host: ChatHost) {
         throw new MockChatError(
           "SOSYAL-TEPKI-DOLU",
           pick(
-            "Bir mesaja en çok 5 tepki verebilirsin.",
+            "Bir mesaja en çok 5 farklı tepki verebilirsiniz.",
             "You can give a message at most 5 reactions.",
           ),
         );

@@ -461,7 +461,7 @@ export function wave2Api(ctx: Wave2Context): Wave2Api {
         if (v.teamRequests.length >= 3) {
           throw ctx.fail(
             "SOSYAL-EKIP-ISTEK-SINIR",
-            "Bekleyen 3 isteğin var. Önce birini geri çek.",
+            "Bekleyen 3 isteğiniz var. Önce birini geri çekin.",
             "You have 3 requests waiting. Withdraw one first.",
           );
         }
@@ -594,7 +594,7 @@ export function wave2Api(ctx: Wave2Context): Wave2Api {
       if (on && limited("crewLink")) {
         throw ctx.fail(
           "SOSYAL-SINIRLI",
-          "Discord hesabın yeni olduğu için davet bağlantısı oluşturamazsın.",
+          "Discord hesabınız yeni olduğu için davet bağlantısı oluşturamazsınız.",
           "Your Discord account is new, so you can't create invite links yet.",
         );
       }
@@ -628,7 +628,7 @@ export function wave2Api(ctx: Wave2Context): Wave2Api {
       if (limited("crewPlans")) {
         throw ctx.fail(
           "SOSYAL-SINIRLI",
-          "Discord hesabın yeni olduğu için plan yapamazsın.",
+          "Discord hesabınız yeni olduğu için plan yapamazsınız.",
           "Your Discord account is new, so you can't make plans yet.",
         );
       }

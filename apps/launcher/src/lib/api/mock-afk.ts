@@ -475,7 +475,7 @@ const accountGone = () =>
   commandError(
     "AFK-HESAP-YOK",
     pick(
-      "Bu AFK hesabı artık yok. Listeyi yenileyip tekrar dene.",
+      "Bu AFK hesabı artık yok. Listeyi yenileyip tekrar deneyin.",
       "This AFK account is gone. Refresh the list and try again.",
     ),
   );
@@ -1027,7 +1027,7 @@ export const mockAfk = {
         throw commandError(
           "AFK-AYAR-DEGISTI",
           pick(
-            "Giriş komutları bu sırada değişmiş. Ayarları kapatıp yeniden aç.",
+            "Giriş komutları bu sırada değişmiş. Ayarları kapatıp yeniden açın.",
             "The login commands changed in the meantime. Close the settings and open them again.",
           ),
         );

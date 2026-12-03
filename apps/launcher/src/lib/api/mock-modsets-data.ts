@@ -104,7 +104,7 @@ export const mockSetCatalog: MockSetCard[] = [
           {
             id: "wF189hn9",
             title: "uku's Armor HUD",
-            summary: "Zırhının dayanıklılığı ekranda.",
+            summary: "Zırhınızın dayanıklılığı ekranda.",
             kind: "mod",
             iconUrl:
               "https://cdn.modrinth.com/data/wF189hn9/a790ea8edc940ba6fd6bb92f298a19e438904e4a.png",
@@ -135,7 +135,7 @@ export const mockSetCatalog: MockSetCard[] = [
           {
             id: "lIQY64qr",
             title: "TipTapShow",
-            summary: "Bastığın tuşları ekranda gösterir.",
+            summary: "Bastığınız tuşları ekranda gösterir.",
             kind: "mod",
             iconUrl:
               "https://cdn.modrinth.com/data/lIQY64qr/e88ebb29d14977560caa8998d1e5c939af100ea5_96.webp",
@@ -151,7 +151,7 @@ export const mockSetCatalog: MockSetCard[] = [
           {
             id: "VXFg68YU",
             title: "HitColor",
-            summary: "Vuruş rengini sen seçersin.",
+            summary: "Vuruş rengini siz seçersiniz.",
             kind: "mod",
             iconUrl:
               "https://cdn.modrinth.com/data/VXFg68YU/e6388cd0cc58ecd3141fd048bd6b85111953c1c9_96.webp",
@@ -247,7 +247,7 @@ export const mockSetCatalog: MockSetCard[] = [
           {
             id: "mOgUt4GM",
             title: "Mod Menu",
-            summary: "Mod ayarlarına oyunun içinden ulaş.",
+            summary: "Mod ayarlarına oyunun içinden ulaşın.",
             kind: "mod",
             iconUrl:
               "https://cdn.modrinth.com/data/mOgUt4GM/5a20ed1450a0e1e79a1fe04e61bb4e5878bf1d20.png",
@@ -427,7 +427,7 @@ export const mockSetCatalog: MockSetCard[] = [
           {
             id: "wF189hn9",
             title: "uku's Armor HUD",
-            summary: "Zırhının dayanıklılığı ekranda.",
+            summary: "Zırhınızın dayanıklılığı ekranda.",
             kind: "mod",
             iconUrl:
               "https://cdn.modrinth.com/data/wF189hn9/a790ea8edc940ba6fd6bb92f298a19e438904e4a.png",
@@ -458,7 +458,7 @@ export const mockSetCatalog: MockSetCard[] = [
           {
             id: "lIQY64qr",
             title: "TipTapShow",
-            summary: "Bastığın tuşları ekranda gösterir.",
+            summary: "Bastığınız tuşları ekranda gösterir.",
             kind: "mod",
             iconUrl:
               "https://cdn.modrinth.com/data/lIQY64qr/e88ebb29d14977560caa8998d1e5c939af100ea5_96.webp",
@@ -474,7 +474,7 @@ export const mockSetCatalog: MockSetCard[] = [
           {
             id: "VXFg68YU",
             title: "HitColor",
-            summary: "Vuruş rengini sen seçersin.",
+            summary: "Vuruş rengini siz seçersiniz.",
             kind: "mod",
             iconUrl:
               "https://cdn.modrinth.com/data/VXFg68YU/e6388cd0cc58ecd3141fd048bd6b85111953c1c9_96.webp",
@@ -570,7 +570,7 @@ export const mockSetCatalog: MockSetCard[] = [
           {
             id: "mOgUt4GM",
             title: "Mod Menu",
-            summary: "Mod ayarlarına oyunun içinden ulaş.",
+            summary: "Mod ayarlarına oyunun içinden ulaşın.",
             kind: "mod",
             iconUrl:
               "https://cdn.modrinth.com/data/mOgUt4GM/5a20ed1450a0e1e79a1fe04e61bb4e5878bf1d20.png",
@@ -807,7 +807,7 @@ export const mockSetCatalog: MockSetCard[] = [
           {
             id: "mOgUt4GM",
             title: "Mod Menu",
-            summary: "Mod ayarlarına oyunun içinden ulaş.",
+            summary: "Mod ayarlarına oyunun içinden ulaşın.",
             kind: "mod",
             iconUrl:
               "https://cdn.modrinth.com/data/mOgUt4GM/5a20ed1450a0e1e79a1fe04e61bb4e5878bf1d20.png",
@@ -1004,7 +1004,7 @@ export const mockSetCatalog: MockSetCard[] = [
           {
             id: "mOgUt4GM",
             title: "Mod Menu",
-            summary: "Mod ayarlarına oyunun içinden ulaş.",
+            summary: "Mod ayarlarına oyunun içinden ulaşın.",
             kind: "mod",
             iconUrl:
               "https://cdn.modrinth.com/data/mOgUt4GM/5a20ed1450a0e1e79a1fe04e61bb4e5878bf1d20.png",
@@ -1234,7 +1234,7 @@ export const mockSetCatalog: MockSetCard[] = [
     id: "yapi",
     name: "Yapı",
     summary:
-      "Litematica ile şemayı dünyada görerek inşa et. Easy Place Projects'te yasak, kapalı gelir.",
+      "Litematica ile şemayı dünyada görerek inşa edin. Easy Place Projects'te yasak, kapalı gelir.",
     summaryEn:
       "Build with Litematica's schematic in your world. Easy Place stays off: Projects doesn't allow it.",
     purpose: "other",
