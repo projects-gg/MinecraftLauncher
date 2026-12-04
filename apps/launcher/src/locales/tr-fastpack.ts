@@ -12,16 +12,14 @@ export const trFastPack = {
   missing: "Minecraft {{version}} için henüz yok.",
   /** In place of `help` while Play opens an install the launcher does not manage (the player's own). */
   notHere: "Yalnız Projects paketiyle kurulan oyunlarda çalışır.",
-  /** The switch under it (PACK-MEMORY): on by default, in effect only with the one above. */
+  /** The switch under it (PACK-MEMORY): on by default, shown only while the one above is on and works. */
   remember: "Sunucuların Kaynak Paketleri Hatırlansın",
   /**
-   * What it does, under it while it works: the conditions first, the result once, on one line (the
-   * lines it swaps with are one line each; 449 px at 12.5 px).
+   * What it does, under it: the conditions first, the result last. The command bar's switch is named
+   * word for word and in quotes, so the sentence still reads and the name matches the bar (one name
+   * per action, design.md §7), and the server is the one the bar shows under it ("seçili").
+   * "Kaynak paketi" in full, as in the titles.
    */
-  rememberHelp: "Son 7 günde girdiğiniz sunucuya doğrudan bağlanınca paketi açılışta yüklenir.",
-  /**
-   * In place of `rememberHelp` while the player has turned the switch above off. Where the install
-   * holds that one, its own reason (`missing`, `notHere`) takes the place instead.
-   */
-  rememberOff: "Hızlı Kaynak Paketi Yükleme açıkken çalışır.",
+  rememberHelp:
+    "“Doğrudan Sunucuya Bağlansın” açıksa ve seçili sunucuya son 7 günde girdiyseniz, kaynak paketi oyun açılırken yüklenir.",
 };

@@ -45,25 +45,21 @@ export function fastPackRow(
 
 /** The switch under it, "Sunucuların Kaynak Paketleri Hatırlansın" (PACK-MEMORY). */
 export type PackMemoryRowState = {
-  checked: boolean;
-  disabled: boolean;
   /**
-   * Its line: what it does ("help"); that it works while the switch above is on, where the player
-   * turned that one off ("off"); or, where the install Play opens holds that one, its reason word
-   * for word ("held"): the player cannot turn it on, so a line asking for it would lead nowhere.
+   * Whether the row shows: only while the switch above is on and works for the install Play opens.
+   * It comes and goes with that one, as a switch's own fields do, so it never stands as a switch
+   * the player cannot use: turned off or held, the line above says all there is, once
+   * (PACK-MEMORY's unanchored looks, rounds 3 and 4).
    */
-  line: "help" | "off" | "held";
+  shown: boolean;
+  checked: boolean;
 };
 
 /**
  * It works only through the switch above (the launch hands it to the overlay mod only while the
- * fast packs are in effect). Wherever they do nothing, turned off or held for the install Play
- * opens, it is held off and dimmed the same way as that switch, its line says why, and its own
- * preference is kept for when it works again (lead, 29 Oct, TASTE-SWEEP FASTPACK-L r1;
- * PACK-MEMORY's unanchored looks: one rule, a reason, and never a reason the player cannot act on).
+ * fast packs are in effect), so it shows only while they are; its own preference is kept for when
+ * they are on again.
  */
 export function packMemoryRow(fast: FastPackRowState, on: boolean): PackMemoryRowState {
-  const works = fast.checked && !fast.disabled;
-  const line = fast.disabled ? "held" : works ? "help" : "off";
-  return { checked: on && works, disabled: !works, line };
+  return { shown: fast.checked && !fast.disabled, checked: on };
 }

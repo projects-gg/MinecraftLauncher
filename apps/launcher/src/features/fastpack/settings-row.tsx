@@ -1,8 +1,9 @@
-import { Switch } from "@pl/ui";
+import { enter, leave, Switch } from "@pl/ui";
 import { useQuery } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { usePlayInstance } from "@/features/settings/graphics-section";
-import { Row, SwapLine } from "@/features/settings/row";
+import { Row } from "@/features/settings/row";
 import { api, type InstanceSummary } from "@/lib/api";
 import { usePrefs } from "@/stores/prefs";
 import { fastPackStateQuery } from "./api";
@@ -20,12 +21,11 @@ const NO_INSTANCES: InstanceSummary[] = [];
  * preference stays for the installs where it works). The view is the command bar's, read from
  * the cache, and only asked once the install list is read: before that it would answer for no
  * install and show a wrong first frame. Under it, "Sunucuların Kaynak Paketleri Hatırlansın"
- * (PACK-MEMORY, on by default) works only through it: wherever it does nothing, the one under it is
- * held off and dimmed too, and its line changes in place to say why: that it works while the switch
- * above is on, or, where the install holds that one, its reason word for word (`SwapLine`: nothing
- * below moves; every line it swaps fits on one line, so the row keeps the others' height).
+ * (PACK-MEMORY, on by default) works only through it, so it shows only while this one is on and
+ * works for that install: it stands a step in under this switch, comes and goes with it in place (a
+ * fade, never a height animation, as the shader row in `graphics-section.tsx`), and its own
+ * preference is kept meanwhile. Turned off or held, this row's line says all there is, once.
  */
-const MEMORY_LINE = { help: 0, off: 1, held: 2 } as const;
 
 export function FastPackRow() {
   const { t } = useTranslation();
@@ -45,37 +45,41 @@ export function FastPackRow() {
   const row = fastPackRow(on, fastPackLine(view), play?.mcVersion);
   const memory = packMemoryRow(row, remember);
   return (
-    <>
-      <Row title={t("fastPack.setting")} help={t(row.help, { version: row.version })}>
-        <Switch
-          checked={row.checked}
-          onCheckedChange={(v) => set("fastPacks", v)}
-          label={t("fastPack.setting")}
-          hideLabel
-          disabled={row.disabled}
-        />
-      </Row>
-      <Row
-        title={t("fastPack.remember")}
-        help={
-          <SwapLine
-            lines={[
-              t("fastPack.rememberHelp"),
-              t("fastPack.rememberOff"),
-              t(row.help, { version: row.version }),
-            ]}
-            active={MEMORY_LINE[memory.line]}
+    // One block: the switch, then while it works the one under it a step in (a switch's own fields,
+    // design.md: "its fields show only while it is on, a step in"), its line from the step, and one
+    // line after both. Each `Row` ends its own wrapper, so it draws no line of its own.
+    <div className="border-b border-white/6 last:border-b-0">
+      <div>
+        <Row title={t("fastPack.setting")} help={t(row.help, { version: row.version })}>
+          <Switch
+            checked={row.checked}
+            onCheckedChange={(v) => set("fastPacks", v)}
+            label={t("fastPack.setting")}
+            hideLabel
+            disabled={row.disabled}
           />
-        }
-      >
-        <Switch
-          checked={memory.checked}
-          onCheckedChange={(v) => set("packMemory", v)}
-          label={t("fastPack.remember")}
-          hideLabel
-          disabled={memory.disabled}
-        />
-      </Row>
-    </>
+        </Row>
+      </div>
+      <AnimatePresence initial={false}>
+        {memory.shown ? (
+          <motion.div
+            key="packMemory"
+            className="ml-5 border-t border-white/6"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: enter(0.2) }}
+            exit={{ opacity: 0, transition: leave(0.14) }}
+          >
+            <Row title={t("fastPack.remember")} help={t("fastPack.rememberHelp")}>
+              <Switch
+                checked={memory.checked}
+                onCheckedChange={(v) => set("packMemory", v)}
+                label={t("fastPack.remember")}
+                hideLabel
+              />
+            </Row>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
   );
 }
