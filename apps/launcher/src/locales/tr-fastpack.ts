@@ -14,6 +14,14 @@ export const trFastPack = {
   notHere: "Yalnız Projects paketiyle kurulan oyunlarda çalışır.",
   /** The switch under it (PACK-MEMORY): on by default, in effect only with the one above. */
   remember: "Sunucuların Kaynak Paketleri Hatırlansın",
-  /** What it does, under it. */
-  rememberHelp: "Oyun açılırken, son 7 günde girdiğiniz sunucunun kaynak paketini de yükler.",
+  /**
+   * What it does, under it while it works: the conditions first, the result once, on one line (the
+   * lines it swaps with are one line each; 449 px at 12.5 px).
+   */
+  rememberHelp: "Son 7 günde girdiğiniz sunucuya doğrudan bağlanınca paketi açılışta yüklenir.",
+  /**
+   * In place of `rememberHelp` while the player has turned the switch above off. Where the install
+   * holds that one, its own reason (`missing`, `notHere`) takes the place instead.
+   */
+  rememberOff: "Hızlı Kaynak Paketi Yükleme açıkken çalışır.",
 };

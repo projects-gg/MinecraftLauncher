@@ -2,7 +2,7 @@ import { Switch } from "@pl/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { usePlayInstance } from "@/features/settings/graphics-section";
-import { Row } from "@/features/settings/row";
+import { Row, SwapLine } from "@/features/settings/row";
 import { api, type InstanceSummary } from "@/lib/api";
 import { usePrefs } from "@/stores/prefs";
 import { fastPackStateQuery } from "./api";
@@ -20,8 +20,13 @@ const NO_INSTANCES: InstanceSummary[] = [];
  * preference stays for the installs where it works). The view is the command bar's, read from
  * the cache, and only asked once the install list is read: before that it would answer for no
  * install and show a wrong first frame. Under it, "Sunucuların Kaynak Paketleri Hatırlansın"
- * (PACK-MEMORY, on by default) works only through it, so it is held and dimmed with it.
+ * (PACK-MEMORY, on by default) works only through it: wherever it does nothing, the one under it is
+ * held off and dimmed too, and its line changes in place to say why: that it works while the switch
+ * above is on, or, where the install holds that one, its reason word for word (`SwapLine`: nothing
+ * below moves; every line it swaps fits on one line, so the row keeps the others' height).
  */
+const MEMORY_LINE = { help: 0, off: 1, held: 2 } as const;
+
 export function FastPackRow() {
   const { t } = useTranslation();
   const on = usePrefs((s) => s.fastPacks);
@@ -50,7 +55,19 @@ export function FastPackRow() {
           disabled={row.disabled}
         />
       </Row>
-      <Row title={t("fastPack.remember")} help={t("fastPack.rememberHelp")}>
+      <Row
+        title={t("fastPack.remember")}
+        help={
+          <SwapLine
+            lines={[
+              t("fastPack.rememberHelp"),
+              t("fastPack.rememberOff"),
+              t(row.help, { version: row.version }),
+            ]}
+            active={MEMORY_LINE[memory.line]}
+          />
+        }
+      >
         <Switch
           checked={memory.checked}
           onCheckedChange={(v) => set("packMemory", v)}

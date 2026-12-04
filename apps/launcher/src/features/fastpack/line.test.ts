@@ -60,23 +60,26 @@ describe("fastPackRow", () => {
 describe("packMemoryRow", () => {
   it("follows its preference while the fast packs work and are on", () => {
     const fast = fastPackRow(true, "none", "26.1.2");
-    expect(packMemoryRow(fast, true)).toEqual({ checked: true, disabled: false });
-    expect(packMemoryRow(fast, false)).toEqual({ checked: false, disabled: false });
+    expect(packMemoryRow(fast, true)).toEqual({ checked: true, disabled: false, line: "help" });
+    expect(packMemoryRow(fast, false)).toEqual({ checked: false, disabled: false, line: "help" });
   });
 
-  it("is dimmed with its preference kept while the fast packs are off", () => {
+  it("is held off and points at the switch above while the player has turned that one off", () => {
     const fast = fastPackRow(false, "none", "26.1.2");
-    expect(packMemoryRow(fast, true)).toEqual({ checked: true, disabled: true });
-    expect(packMemoryRow(fast, false)).toEqual({ checked: false, disabled: true });
+    for (const on of [true, false]) {
+      expect(packMemoryRow(fast, on)).toEqual({ checked: false, disabled: true, line: "off" });
+    }
   });
 
-  it("is held off with them where they do nothing", () => {
+  it("is held off with the reason of the switch above where the install holds that one", () => {
     for (const fast of [
       fastPackRow(true, "missing", "26.3"),
       fastPackRow(true, "notHere", "26.1.2"),
       fastPackRow(false, "notHere", undefined),
     ]) {
-      expect(packMemoryRow(fast, true)).toEqual({ checked: false, disabled: true });
+      for (const on of [true, false]) {
+        expect(packMemoryRow(fast, on)).toEqual({ checked: false, disabled: true, line: "held" });
+      }
     }
   });
 });
