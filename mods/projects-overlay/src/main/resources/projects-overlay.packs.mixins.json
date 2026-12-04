@@ -3,6 +3,7 @@
   "package": "gg.projects.overlay.packs.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "ClientCommonPacketListenerImplMixin",
     "ClientConfigurationPacketListenerImplMixin",
     "DownloadedPackSourceMixin",
     "MinecraftPreloadMixin",

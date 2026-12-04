@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -129,7 +130,7 @@ final class PackMemory {
         return List.copyOf(servers);
     }
 
-    /** Writes the memory (a whole new file, then moved in place). */
+    /** Writes the memory (a whole new file, then moved in place; two games on one folder: the last write wins). */
     void write() throws IOException {
         JsonArray list = new JsonArray();
         for (Server server : servers) {
@@ -151,15 +152,21 @@ final class PackMemory {
         root.addProperty("version", FORMAT);
         root.add("servers", list);
         Path dir = file.toAbsolutePath().getParent();
-        if (dir != null) {
-            Files.createDirectories(dir);
+        if (dir == null) {
+            throw new IOException("No folder for " + file);
         }
-        Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.writeString(tmp, root.toString(), StandardCharsets.UTF_8);
+        Files.createDirectories(dir);
+        // A file of its own for each write: two games on one folder do not write into each other's.
+        Path tmp = Files.createTempFile(dir, file.getFileName() + ".", ".tmp");
         try {
-            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            Files.writeString(tmp, root.toString(), StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 
@@ -167,7 +174,15 @@ final class PackMemory {
     static void erase(Path file) {
         try {
             Files.deleteIfExists(file);
-            Files.deleteIfExists(file.resolveSibling(file.getFileName() + ".tmp"));
+            Path dir = file.toAbsolutePath().getParent();
+            if (dir != null && Files.isDirectory(dir)) {
+                // Writes a game did not finish (a file of its own for each).
+                try (DirectoryStream<Path> left = Files.newDirectoryStream(dir, file.getFileName() + ".*tmp")) {
+                    for (Path tmp : left) {
+                        Files.deleteIfExists(tmp);
+                    }
+                }
+            }
         } catch (IOException e) {
             // Tried again at the next start.
         }

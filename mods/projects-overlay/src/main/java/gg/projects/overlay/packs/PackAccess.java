@@ -5,7 +5,6 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.net.URL;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.client.resources.server.PackLoadFeedback;
@@ -16,7 +15,9 @@ import org.slf4j.LoggerFactory;
 /**
  * The game's private server pack state ({@code ServerPackManager} and its {@code ServerPackData}), read and changed
  * through reflection: the game keeps it private. Looked up once, at the first use. Null when the game's classes are
- * not the shape this mod knows, or after a read or write failed: every caller then leaves the packs to the game
+ * not the shape this mod knows, or after a read or write failed: every caller then leaves the server's packs to the
+ * game, but for packs the mod has put in the game's list or holds there already (the packs loaded with the game's
+ * start, packs a server's pop took that wait a moment), which it settles with the reference it took then
  * ({@link SamePack}, {@link Preload}). Render thread only, as the game's pack list is.
  */
 final class PackAccess {
@@ -120,15 +121,6 @@ final class PackAccess {
         return (List<Object>) packs.get(manager);
     }
 
-    /** Every pack the game holds for the server, as {@link SamePack} reads it. */
-    List<SamePack.Held> held(ServerPackManager manager) throws IllegalAccessException {
-        List<SamePack.Held> held = new ArrayList<>();
-        for (Object pack : list(manager)) {
-            held.add(new SamePack.Held(id(pack), hash(pack), removed(pack), accepted(pack), downloaded(pack), active(pack)));
-        }
-        return held;
-    }
-
     /**
      * A pack as the game holds one the server pushed, the player accepted and the game downloaded to {@code file}, its
      * reload pending: not in the game's list yet.
@@ -201,6 +193,11 @@ final class PackAccess {
         if (removal.get(pack) == null) {
             removal.set(pack, serverRemoved);
         }
+    }
+
+    /** A pack a server's pop took is kept after all ({@link SamePack}: the server pushed it again): it does not go. */
+    void keep(Object pack) throws IllegalAccessException {
+        removal.set(pack, null);
     }
 
     /** The game looks at its list again, on the render thread, and reloads if what it shows has to change. */

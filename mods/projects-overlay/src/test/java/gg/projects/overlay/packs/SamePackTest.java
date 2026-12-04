@@ -140,6 +140,80 @@ class SamePackTest {
     }
 
     @Test
+    void aPackTheServerTakesAwayAndSendsAgainAtOnceIsKept() throws Exception {
+        // A server that replaces its packs (Paper's setResourcePack): "take all away", then the same pack again.
+        PackGame game = new PackGame().applied(PACK, SHA1);
+        game.pop(null);
+        assertTrue(game.reloads.isEmpty());
+        game.push(PACK, SHA1);
+        assertEquals(List.of("pack ACCEPTED", "pack DOWNLOADED", "pack APPLIED"), game.said);
+        assertEquals(1, game.asked.size());
+        assertTrue(game.reloads.isEmpty());
+        // Nothing goes later either.
+        game.ticks(SamePack.HOLD_TICKS);
+        assertTrue(game.reloads.isEmpty());
+    }
+
+    @Test
+    void aPackTakenAwayAndNotSentAgainGoesAfterAMoment() throws Exception {
+        PackGame game = new PackGame().applied(PACK, SHA1);
+        game.pop(PACK);
+        game.ticks(SamePack.HOLD_TICKS - 1);
+        assertTrue(game.reloads.isEmpty());
+        game.ticks(1);
+        assertEquals(List.of(), game.loading());
+        assertTrue(game.said.isEmpty());
+    }
+
+    @Test
+    void aPackTakenAwayGoesAtOnceWhenTheServerSendsAnother() throws Exception {
+        PackGame game = new PackGame().applied(PACK, SHA1);
+        game.pop(null);
+        game.push(PACK, NEWER);
+        assertEquals(List.of("pack ACCEPTED"), game.said);
+        game.downloaded();
+        // One reload, with the server's new pack only.
+        assertEquals(List.of(PackGame.downloadedFile(PACK)), game.loading());
+    }
+
+    @Test
+    void packsTakenAwayAndSentAgainInTheirOrderAreKept() throws Exception {
+        PackGame game = new PackGame().applied(PACK, SHA1);
+        game.push(OTHER, NEWER);
+        game.downloaded();
+        game.reloaded();
+        game.said.clear();
+
+        game.pop(null);
+        game.push(PACK, SHA1);
+        game.push(OTHER, NEWER);
+        assertEquals(
+            List.of("pack ACCEPTED", "pack DOWNLOADED", "pack APPLIED", "other ACCEPTED", "other DOWNLOADED", "other APPLIED"),
+            game.said);
+        assertEquals(2, game.asked.size());
+        assertTrue(game.reloads.isEmpty());
+        game.ticks(SamePack.HOLD_TICKS);
+        assertTrue(game.reloads.isEmpty());
+    }
+
+    @Test
+    void packsSentAgainTheOtherWayRoundLoadAsTheGameStacksThem() throws Exception {
+        PackGame game = new PackGame().applied(PACK, SHA1);
+        game.push(OTHER, NEWER);
+        game.downloaded();
+        game.reloaded();
+        game.said.clear();
+
+        game.pop(null);
+        // The upper one first: kept. The lower one after it would go on top: it loads as the game loads it.
+        game.push(OTHER, NEWER);
+        game.push(PACK, SHA1);
+        assertEquals(List.of("other ACCEPTED", "other DOWNLOADED", "other APPLIED", "pack ACCEPTED"), game.said);
+        game.downloaded();
+        assertEquals(List.of(PackGame.downloadedFile(OTHER), PackGame.downloadedFile(PACK)), game.loading());
+    }
+
+    @Test
     void onlyTheLaunchersOnSwitchesItOn() {
         assertTrue(SamePack.switchedOn("on"));
         assertTrue(SamePack.switchedOn(" ON "));

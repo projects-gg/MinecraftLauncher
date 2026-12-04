@@ -286,6 +286,7 @@ class PreloadTest {
         game.downloaded();
         game.reloaded();
         preload.recordApplied(NOW + 2_000);
+        preload.configurationFinished(NOW + 2_000);
         assertEquals(List.of(pack(PACK, NEWER)), memory.find(HOST, GAME, NOW).orElseThrow().packs());
         assertEquals(
             List.of(pack(PACK, NEWER)),
@@ -306,13 +307,95 @@ class PreloadTest {
         memory.remember(HOST, GAME, List.of(pack(OTHER, NEWER)), NOW);
         PackGame unhashed = new PackGame();
         Preload recorder = new Preload(unhashed.manager, PackAccess.get(), memory, GAME);
+        Preload.use(recorder);
         recorder.configuring(new Object(), HOST);
-        unhashed.manager.pushPack(PACK, java.net.URI.create("https://packs.example/p").toURL(), null);
-        unhashed.manager.tick();
+        unhashed.push(PACK, null);
         unhashed.downloaded();
         unhashed.reloaded();
-        recorder.recordApplied(NOW);
+        recorder.configurationFinished(NOW);
         assertTrue(memory.find(HOST, GAME, NOW).isEmpty());
+    }
+
+    @Test
+    void theServerTakingThemAwayAndSendingThemAgainAtOnceKeepsThem() throws Exception {
+        // A server that replaces its packs (Paper's setResourcePack): "take all away", then the same pack.
+        joining(pack(PACK, SHA1));
+        game.pop(null);
+        assertTrue(game.reloads.isEmpty());
+        game.push(PACK, SHA1);
+        assertEquals(APPLIED, game.said);
+        assertTrue(game.asked.isEmpty());
+        assertTrue(game.reloads.isEmpty());
+        assertEquals(Preload.Stage.DONE, preload.stage());
+        game.ticks(SamePack.HOLD_TICKS);
+        assertTrue(game.reloads.isEmpty());
+    }
+
+    @Test
+    void pushesAfterTheJoinAreOverAfterAQuietMoment() throws Exception {
+        // A plugin pushes after the join, not in the configuration: this time only the first of the two packs.
+        joining(pack(PACK, SHA1), pack(OTHER, NEWER));
+        preload.configurationFinished(NOW);
+        assertEquals(Preload.Stage.CLAIMED, preload.stage());
+        game.push(PACK, SHA1);
+        assertEquals(APPLIED, game.said);
+        for (int i = 1; i < Preload.SETTLE_TICKS; i++) {
+            preload.ticked(NOW + 1_000);
+        }
+        game.manager.tick();
+        assertTrue(game.reloads.isEmpty());
+        preload.ticked(NOW + 2_000);
+        game.manager.tick();
+        // The pack it did not push again goes: one reload, with the first only, which is what is kept.
+        assertEquals(List.of(cached(pack(PACK, SHA1))), game.loading());
+        assertEquals(List.of(pack(PACK, SHA1)), memory.find(HOST, GAME, NOW + 2_000).orElseThrow().packs());
+    }
+
+    @Test
+    void pushesAfterTheJoinThatTakeThemAllKeepThemWithoutAReloadAndAreRemembered() throws Exception {
+        memory.remember(HOST, GAME, List.of(pack(PACK, SHA1)), NOW);
+        joining(pack(PACK, SHA1));
+        preload.configurationFinished(NOW);
+        game.push(PACK, SHA1);
+        assertEquals(APPLIED, game.said);
+        for (int i = 0; i < Preload.SETTLE_TICKS; i++) {
+            preload.ticked(NOW + 60_000);
+        }
+        game.manager.tick();
+        assertTrue(game.reloads.isEmpty());
+        assertEquals(NOW + 60_000, memory.find(HOST, GAME, NOW + 60_000).orElseThrow().seen());
+    }
+
+    @Test
+    void packsTheServerDidNotSendAgainAreNotRememberedAgain() throws Exception {
+        // A server that no longer sends its pack keeps it through its configuration, as a lobby would; a later reload
+        // (the player's options) does not keep it for another 7 days.
+        memory.remember(HOST, GAME, List.of(pack(PACK, SHA1)), NOW);
+        joining(pack(PACK, SHA1));
+        preload.configurationFinished(NOW + 1_000);
+        preload.recordApplied(NOW + 2_000);
+        for (int i = 0; i < Preload.SETTLE_TICKS; i++) {
+            preload.ticked(NOW + 3_000);
+        }
+        assertEquals(NOW, memory.find(HOST, GAME, NOW + 3_000).orElseThrow().seen());
+    }
+
+    @Test
+    void aTransferGoesOnWithTheFirstServersRecord() throws Exception {
+        preload.configuring(connection, HOST);
+        game.push(PACK, SHA1);
+        game.downloaded();
+        game.reloaded();
+        preload.configurationFinished(NOW);
+        assertEquals(List.of(pack(PACK, SHA1)), memory.find(HOST, GAME, NOW).orElseThrow().packs());
+
+        // A transfer: a new connection with nothing taken away; the game keeps the first server's address.
+        preload.configuring(new Object(), HOST);
+        game.push(OTHER, NEWER);
+        game.downloaded();
+        game.reloaded();
+        preload.configurationFinished(NOW + 1_000);
+        assertEquals(List.of(pack(PACK, SHA1)), memory.find(HOST, GAME, NOW + 1_000).orElseThrow().packs());
     }
 
     @Test

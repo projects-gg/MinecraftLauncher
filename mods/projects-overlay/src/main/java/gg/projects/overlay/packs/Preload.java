@@ -9,6 +9,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -36,18 +37,22 @@ import org.slf4j.LoggerFactory;
  * had the game apply when the player last joined it, in the last 7 days ({@link PackMemory}). When the server then
  * pushes the same packs, unchanged and in the same order, each is answered applied at once, as {@link SamePack} answers
  * a pack pushed again: joining costs no second resource reload. Everything else stays the game's own. A pack the server
- * no longer sends goes at the end of that configuration, a changed one loads as usual (one reload, as without the
- * memory), and the packs never stay where the player did not go: not on the title screen, not after a failed or
- * cancelled join, not on another server. Leaving the server takes them away as the game takes any server's packs.
+ * no longer sends goes once its pushes are over (at the end of the configuration; pushes after the join, a plugin's,
+ * after a quiet moment), a changed one loads as usual (one reload, as without the memory), and the packs never stay
+ * where the player did not go: not on the title screen, not after a failed or cancelled join, not on another server. A
+ * configuration without pushes keeps them, as a network's lobby does: a network that moves the player between its
+ * servers takes no pack away (Velocity), so they stay as the packs of a server the player came from would. Leaving the
+ * server takes them away as the game takes any server's packs.
  *
  * <p>The game's first load is what applies them. The packs go into the game's pack list as packs the server pushed,
  * the player accepted and the game downloaded, with a reload of the game's own kind pending ({@link StartupReload}):
  * the first load. Should that load fail, the game recovers without them the way it drops a server pack that failed,
  * the memory forgets them, and the player's own packs, which the game's recovery deselects, come back after it.
  *
- * <p>What is remembered: for each connection to a server, the packs applied by its first configuration that pushed
- * any (on a network, the first server the player went to from the lobby; with the launcher's auto-join, that server).
- * That is what the next join is likeliest to push first.
+ * <p>What is remembered: for each connection to a server, the packs applied by its first pushes, once they are over
+ * and applied (on a network, the first server the player went to from the lobby; with the launcher's auto-join, that
+ * server). That is what the next join is likeliest to push first. A transfer goes on with the connection it left: the
+ * game keeps the first server's address and packs through it. Packs the server did not push again are never kept.
  *
  * <p>On only while the launcher passes {@code -Dprojects.overlay.packmemory=on} (its switch and the fast-pack one on)
  * and {@link SamePack} is on; {@code off} deletes what was kept. The game keeps its pack state private: it is read
@@ -56,6 +61,9 @@ import org.slf4j.LoggerFactory;
 public final class Preload {
     /** The JVM argument's system property: {@code on} while the launcher's switch is on, {@code off} to forget. */
     public static final String PROPERTY = "projects.overlay.packmemory";
+
+    /** Client ticks without a push after which pushes after the join are over (2 seconds). */
+    static final int SETTLE_TICKS = 40;
 
     private static final Logger LOG = LoggerFactory.getLogger("Projects Overlay");
 
@@ -94,11 +102,15 @@ public final class Preload {
     /** The connection whose packs are remembered (its identity), and its server. */
     private Object connection;
     private String current;
-    /** The configuration under way had pushes. */
+    /** Pushes came that are not over yet: the configuration's, or those after the join. */
     private boolean pushed;
-    /** The connection's first configuration with pushes is over: what it applied is kept. */
+    /** The connection's first pushes are over and what they applied is kept. */
     private boolean frozen;
     private boolean freezeOnReload;
+    /** A configuration with the server is under way. */
+    private boolean configuringNow;
+    /** Client ticks left before pushes after the join are over; 0: none under way. */
+    private int quiet;
 
     /** The player's packs from before the game's recovery dropped them, after a first load that failed. */
     private Selection restore;
@@ -151,9 +163,10 @@ public final class Preload {
             Preload preload = new Preload(
                 source.manager(packSource), access, PackMemory.read(file, now), SharedConstants.getCurrentVersion().id());
             game = preload;
+            ClientTickEvents.END_CLIENT_TICK.register(Preload::tick);
             String address = address(config.quickPlay);
-            if (address != null && preload.start(minecraft, source, packSource, address, now)) {
-                ClientTickEvents.END_CLIENT_TICK.register(Preload::tick);
+            if (address != null) {
+                preload.start(minecraft, source, packSource, address, now);
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
             LOG.warn("The remembered server packs could not be loaded ahead; the server's packs load as usual.", e);
@@ -200,21 +213,42 @@ public final class Preload {
             }
             files.add(file);
         }
+        for (Path file : files) {
+            touch(file, now);
+        }
         StartupReload pending = install(key, kept.packs(), files);
         if (pending == null) {
             return false;
         }
-        List<?> loaded = source.load(packSource, pending.packsToLoad());
-        if (loaded == null) {
-            // The game could not read a pack's description: as for a server's pack, none load.
+        try {
+            List<?> loaded = source.load(packSource, pending.packsToLoad());
+            if (loaded == null) {
+                // The game could not read a pack's description: as for a server's pack, none load.
+                undo();
+                memory.forget(key, version);
+                save();
+                return false;
+            }
+            source.prepare(packSource, loaded, pending);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // Out of the game's list again: a pack left pending there would hold back every server pack reload.
             undo();
-            memory.forget(key, version);
-            save();
-            return false;
+            throw e;
         }
-        source.prepare(packSource, loaded, pending);
         LOG.info("{} remembered server pack(s) load with the game's start.", files.size());
         return true;
+    }
+
+    /**
+     * Marks a cached pack used now, as the game marks one a download finds in its cache: the cache keeps its newest
+     * files, and a pack the start uses again and again would otherwise age out of it.
+     */
+    private static void touch(Path file, long now) {
+        try {
+            Files.setLastModifiedTime(file, FileTime.fromMillis(now));
+        } catch (IOException e) {
+            // Only its place in the cache: a pack that ages out downloads again as usual.
+        }
     }
 
     /** Whether {@code file} is there with SHA-1 {@code sha1}, as the game checks a cached pack before it uses it. */
@@ -227,7 +261,7 @@ public final class Preload {
         }
     }
 
-    /** The client tick, while packs from the start are watched. */
+    /** The client tick, while the memory is on. */
     private static void tick(Minecraft minecraft) {
         Preload preload = game;
         if (preload == null) {
@@ -236,6 +270,7 @@ public final class Preload {
         preload.confirmFirstLoad(minecraft);
         preload.idle(
             minecraft.isGameLoadFinished(), !Compat.overlayShowing(minecraft), Compat.screen(minecraft) instanceof ConnectScreen);
+        preload.ticked(System.currentTimeMillis());
         preload.restoreSelection(minecraft);
     }
 
@@ -295,6 +330,16 @@ public final class Preload {
         Preload preload = game;
         if (preload != null) {
             preload.keepSelection(minecraft.options);
+        }
+    }
+
+    /** The game's server pack manager in {@code source}; null when the mod cannot read it. */
+    static ServerPackManager manager(DownloadedPackSource source) {
+        Source fields = Source.get();
+        try {
+            return fields == null ? null : fields.manager(source);
+        } catch (IllegalAccessException | RuntimeException e) {
+            return null;
         }
     }
 
@@ -383,15 +428,24 @@ public final class Preload {
         }
     }
 
-    /** A configuration began: its connection and the server it talks to (null: none, a world). */
+    /**
+     * A configuration began: its connection and the server it talks to (null: none, a world). A new connection while
+     * the last one was not left (the game took no pack away) is a transfer: it goes on with that connection's record.
+     */
     synchronized void configuring(Object connection, String server) {
         if (this.connection != connection) {
+            boolean transfer = this.connection != null;
             this.connection = connection;
-            current = server;
-            frozen = false;
-            freezeOnReload = false;
+            if (!transfer) {
+                current = server;
+                frozen = false;
+                freezeOnReload = false;
+            }
         }
+        configuringNow = true;
+        // Pushes after the last join that were not over yet: this configuration's are matched next.
         pushed = false;
+        quiet = 0;
         if (stage == Stage.LOADING || stage == Stage.PROVISIONAL) {
             claimPending = true;
             claimHost = server;
@@ -415,6 +469,10 @@ public final class Preload {
     synchronized boolean answerPush(UUID id, HashCode hash, Predicate<UUID> selected) {
         settleClaim();
         pushed = true;
+        if (!configuringNow) {
+            // After the join (a plugin's push on joining): the pushes are over after a quiet moment.
+            quiet = SETTLE_TICKS;
+        }
         if (stage == Stage.PROVISIONAL) {
             // A push with no configuration seen for it: the server it comes from is not known to be theirs.
             dropFrom(0, "a server pushed packs before their server was reached");
@@ -477,16 +535,29 @@ public final class Preload {
         return next == entries.size();
     }
 
-    /**
-     * A configuration ended. One that had pushes settles the packs from the start (those it did not push again go) and,
-     * as the connection's first such one, what it applied is kept.
-     */
+    /** A configuration ended: its pushes, if any, are over. One without pushes keeps the packs from the start. */
     synchronized void configurationFinished(long now) {
         settleClaim();
-        if (!pushed) {
-            return;
+        configuringNow = false;
+        if (pushed) {
+            pushesEnded(now);
         }
+    }
+
+    /** A client tick (render thread): pushes after the join are over once a quiet moment passed. */
+    synchronized void ticked(long now) {
+        if (quiet > 0 && --quiet == 0 && pushed && !configuringNow) {
+            pushesEnded(now);
+        }
+    }
+
+    /**
+     * A server's pushes are over: the packs from the start it did not push again go and, as the connection's first
+     * pushes, what they applied is kept, now or after the reload they wait for.
+     */
+    private void pushesEnded(long now) {
         pushed = false;
+        quiet = 0;
         if (stage == Stage.CLAIMED) {
             dropFrom(confirmed, "their server did not send them again");
         }
@@ -500,16 +571,14 @@ public final class Preload {
         }
     }
 
-    /** A reload ended well: while the connection's first configuration with pushes is not over, its packs are kept. */
+    /** A reload ended well: what the connection's first pushes applied is kept once nothing of theirs waits. */
     synchronized void recordApplied(long now) {
-        if (current == null || frozen) {
+        if (current == null || frozen || !freezeOnReload || !settled()) {
             return;
         }
         keepApplied(now);
-        if (freezeOnReload && settled()) {
-            frozen = true;
-            freezeOnReload = false;
-        }
+        frozen = true;
+        freezeOnReload = false;
     }
 
     /** Keeps the packs the game shows for the server now, if any: none keep what was kept. */
@@ -561,6 +630,8 @@ public final class Preload {
         connection = null;
         current = null;
         pushed = false;
+        configuringNow = false;
+        quiet = 0;
         frozen = false;
         freezeOnReload = false;
         claimPending = false;
