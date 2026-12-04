@@ -6,7 +6,7 @@ import { Row } from "@/features/settings/row";
 import { api, type InstanceSummary } from "@/lib/api";
 import { usePrefs } from "@/stores/prefs";
 import { fastPackStateQuery } from "./api";
-import { fastPackLine, fastPackRow } from "./line";
+import { fastPackLine, fastPackRow, packMemoryRow } from "./line";
 
 /** Before the instance list is read. */
 const NO_INSTANCES: InstanceSummary[] = [];
@@ -19,11 +19,13 @@ const NO_INSTANCES: InstanceSummary[] = [];
  * nothing, the reason takes the line's place and the switch is held off and dimmed (the stored
  * preference stays for the installs where it works). The view is the command bar's, read from
  * the cache, and only asked once the install list is read: before that it would answer for no
- * install and show a wrong first frame.
+ * install and show a wrong first frame. Under it, "Sunucuların Kaynak Paketleri Hatırlansın"
+ * (PACK-MEMORY, on by default) works only through it, so it is held and dimmed with it.
  */
 export function FastPackRow() {
   const { t } = useTranslation();
   const on = usePrefs((s) => s.fastPacks);
+  const remember = usePrefs((s) => s.packMemory);
   const set = usePrefs((s) => s.set);
   const { data: instances } = useQuery({
     queryKey: ["instances"],
@@ -36,15 +38,27 @@ export function FastPackRow() {
   });
   if (!view?.shown) return null;
   const row = fastPackRow(on, fastPackLine(view), play?.mcVersion);
+  const memory = packMemoryRow(row, remember);
   return (
-    <Row title={t("fastPack.setting")} help={t(row.help, { version: row.version })}>
-      <Switch
-        checked={row.checked}
-        onCheckedChange={(v) => set("fastPacks", v)}
-        label={t("fastPack.setting")}
-        hideLabel
-        disabled={row.disabled}
-      />
-    </Row>
+    <>
+      <Row title={t("fastPack.setting")} help={t(row.help, { version: row.version })}>
+        <Switch
+          checked={row.checked}
+          onCheckedChange={(v) => set("fastPacks", v)}
+          label={t("fastPack.setting")}
+          hideLabel
+          disabled={row.disabled}
+        />
+      </Row>
+      <Row title={t("fastPack.remember")} help={t("fastPack.rememberHelp")}>
+        <Switch
+          checked={memory.checked}
+          onCheckedChange={(v) => set("packMemory", v)}
+          label={t("fastPack.remember")}
+          hideLabel
+          disabled={memory.disabled}
+        />
+      </Row>
+    </>
   );
 }

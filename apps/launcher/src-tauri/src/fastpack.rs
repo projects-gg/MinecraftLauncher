@@ -1,7 +1,10 @@
 //! "Hızlı kaynak paketi yükleme" (FASTPACK): Settings → Genel's switch over the official pack's
 //! fast-pack item (quick-pack; its ResourcePackCached item is never installed, FASTPACK-LEAVE)
 //! and, in a game whose overlay mod is the launcher's own, the same server pack again within one
-//! connection without a reload (`pl_overlay::FAST_PACKS_ARG`, passed by the launch). Shown while
+//! connection without a reload (`pl_overlay::FAST_PACKS_ARG`, passed by the launch), and its
+//! sub-switch "Sunucuların Kaynak Paketleri Hatırlansın" (PACK-MEMORY,
+//! `pl_overlay::PACK_MEMORY_ARG`): the mod keeps the packs of the servers joined in the last 7 days
+//! and loads a server's with the game's start when the game starts straight into it. Shown while
 //! the signed config's `features.fastPacks` is on. The page owns the choice and pushes it at its
 //! start and on every change; the data folder keeps a copy of it and of the last applied flag, so
 //! the syncs before the page asks or the content is read (background preparation) follow them too
@@ -28,6 +31,8 @@ const CONFIG_FILE: &str = "fast-packs.json";
 static ENABLED: AtomicBool = AtomicBool::new(true);
 /// The applied content's `features.fastPacks` (off until Studio turns it on).
 static FLAG: AtomicBool = AtomicBool::new(false);
+/// "Sunucuların Kaynak Paketleri Hatırlansın" (on by default), under the switch.
+static REMEMBER: AtomicBool = AtomicBool::new(true);
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -36,6 +41,8 @@ struct Kept {
     enabled: bool,
     /// The flag of the content applied last.
     flag: bool,
+    /// "Sunucuların Kaynak Paketleri Hatırlansın".
+    remember: bool,
 }
 
 impl Default for Kept {
@@ -43,6 +50,7 @@ impl Default for Kept {
         Self {
             enabled: true,
             flag: false,
+            remember: true,
         }
     }
 }
@@ -55,6 +63,7 @@ pub fn load(root: &Path) {
         .unwrap_or_default();
     ENABLED.store(kept.enabled, Ordering::Relaxed);
     FLAG.store(kept.flag, Ordering::Relaxed);
+    REMEMBER.store(kept.remember, Ordering::Relaxed);
 }
 
 /// The applied content snapshot's flag (`commands::content::apply_snapshot`), kept when it changed.
@@ -67,6 +76,12 @@ pub fn apply_flag(root: &Path, on: bool) {
 /// Whether "Hızlı kaynak paketi yükleme" is in effect: the switch and the content flag both on.
 pub fn on() -> bool {
     ENABLED.load(Ordering::Relaxed) && FLAG.load(Ordering::Relaxed)
+}
+
+/// Whether "Sunucuların Kaynak Paketleri Hatırlansın" is in effect: its switch on, under the fast
+/// packs in effect.
+pub fn remember() -> bool {
+    on() && REMEMBER.load(Ordering::Relaxed)
 }
 
 /// The launcher settings that own pack items for a sync of `game_dir`: the overlay's, this switch
@@ -111,6 +126,7 @@ fn save(root: &Path) {
     let kept = Kept {
         enabled: ENABLED.load(Ordering::Relaxed),
         flag: FLAG.load(Ordering::Relaxed),
+        remember: REMEMBER.load(Ordering::Relaxed),
     };
     let saved = serde_json::to_vec(&kept)
         .map_err(|error| error.to_string())
@@ -129,6 +145,17 @@ fn save(root: &Path) {
 #[specta::specta]
 pub fn fast_packs_configure(state: State<'_, AppState>, enabled: bool) {
     if ENABLED.swap(enabled, Ordering::Relaxed) != enabled {
+        save(&state.root);
+    }
+}
+
+/// "Sunucuların Kaynak Paketleri Hatırlansın", under the switch: called at the page's start and on
+/// every change. The next game start passes it to the overlay mod; off there, the mod deletes what
+/// it kept.
+#[tauri::command]
+#[specta::specta]
+pub fn fast_packs_remember(state: State<'_, AppState>, enabled: bool) {
+    if REMEMBER.swap(enabled, Ordering::Relaxed) != enabled {
         save(&state.root);
     }
 }

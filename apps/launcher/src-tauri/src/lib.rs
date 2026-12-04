@@ -378,6 +378,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             // Settings → Genel "Hızlı kaynak paketi yükleme" (FASTPACK; shown only while the signed
             // config's features.fastPacks is on)
             fastpack::fast_packs_configure,
+            fastpack::fast_packs_remember,
             fastpack::fast_packs_state,
             // Settings → Genel "Hesapları Oyun İçi Hesap Değiştiriciye Ekle" (SRV-ACC; shown
             // only while the signed config's features.iasSync is on)

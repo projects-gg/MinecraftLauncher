@@ -42,3 +42,19 @@ export function fastPackRow(
   const held = help !== "fastPack.help";
   return { help, version: mcVersion, checked: on && !held, disabled: held };
 }
+
+/** The switch under it, "Sunucuların Kaynak Paketleri Hatırlansın" (PACK-MEMORY). */
+export type PackMemoryRowState = {
+  checked: boolean;
+  disabled: boolean;
+};
+
+/**
+ * It works only through the switch above (the launch hands it to the overlay mod only while the
+ * fast packs are in effect). Where they do nothing for the install Play opens, it is held off with
+ * them; while the player has them off, it is dimmed with its own preference shown and kept, like
+ * the Discord rows under the Discord switch.
+ */
+export function packMemoryRow(fast: FastPackRowState, on: boolean): PackMemoryRowState {
+  return { checked: on && !fast.disabled, disabled: fast.disabled || !fast.checked };
+}

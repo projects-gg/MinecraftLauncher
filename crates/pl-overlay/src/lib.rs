@@ -52,8 +52,8 @@ pub use hub::{
 pub use route::{RouteLaunch, route_pick};
 pub use server::{
     BYE_TIMEOUT, Bridge, BridgeEvent, ConnId, Control, EMOJI_ARG, Endpoint, FAST_PACKS_ARG,
-    LANG_ARG, PANEL_ARG, PORT_ARG, ROUTE_ARG, TOKEN_ARG, WORLD_ARG, fast_packs_jvm_arg,
-    is_secret_jvm_arg, route_jvm_arg, world_jvm_arg,
+    LANG_ARG, PACK_MEMORY_ARG, PANEL_ARG, PORT_ARG, ROUTE_ARG, TOKEN_ARG, WORLD_ARG,
+    fast_packs_jvm_arg, is_secret_jvm_arg, pack_memory_jvm_arg, route_jvm_arg, world_jvm_arg,
 };
 pub use session::{CONNECT_WAIT, ConnectOutcome, Manage, Managed, PeopleChange, SocialActions};
 pub use token::SessionToken;

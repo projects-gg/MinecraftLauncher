@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fastPackLine, fastPackRow } from "./line";
+import { fastPackLine, fastPackRow, packMemoryRow } from "./line";
 
 describe("fastPackLine", () => {
   it("adds nothing while the switch works or nothing is known", () => {
@@ -54,5 +54,29 @@ describe("fastPackRow", () => {
       checked: true,
       disabled: false,
     });
+  });
+});
+
+describe("packMemoryRow", () => {
+  it("follows its preference while the fast packs work and are on", () => {
+    const fast = fastPackRow(true, "none", "26.1.2");
+    expect(packMemoryRow(fast, true)).toEqual({ checked: true, disabled: false });
+    expect(packMemoryRow(fast, false)).toEqual({ checked: false, disabled: false });
+  });
+
+  it("is dimmed with its preference kept while the fast packs are off", () => {
+    const fast = fastPackRow(false, "none", "26.1.2");
+    expect(packMemoryRow(fast, true)).toEqual({ checked: true, disabled: true });
+    expect(packMemoryRow(fast, false)).toEqual({ checked: false, disabled: true });
+  });
+
+  it("is held off with them where they do nothing", () => {
+    for (const fast of [
+      fastPackRow(true, "missing", "26.3"),
+      fastPackRow(true, "notHere", "26.1.2"),
+      fastPackRow(false, "notHere", undefined),
+    ]) {
+      expect(packMemoryRow(fast, true)).toEqual({ checked: false, disabled: true });
+    }
   });
 });

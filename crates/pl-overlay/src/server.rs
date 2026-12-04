@@ -67,6 +67,20 @@ pub fn fast_packs_jvm_arg() -> String {
     format!("{FAST_PACKS_ARG}on")
 }
 
+/// PACK-MEMORY: "Sunucuların Kaynak Paketleri Hatırlansın", under "Hızlı kaynak paketi yükleme",
+/// for an official pack install whose overlay mod is the launcher's own ([`pack_memory_jvm_arg`]).
+/// `on`, with [`FAST_PACKS_ARG`] on: the mod keeps the packs each server had the game apply (7
+/// days, per address and game version, the packs' ids and SHA-1s only), and a game started straight
+/// into one of those servers loads its packs with its own first load, so joining reloads nothing
+/// when the server sends the same packs. `off`: the mod deletes what it kept. A mod from before it
+/// ignores it.
+pub const PACK_MEMORY_ARG: &str = "-Dprojects.overlay.packmemory=";
+
+/// The JVM argument for [`PACK_MEMORY_ARG`]: `on` while the switch is in effect, `off` otherwise.
+pub fn pack_memory_jvm_arg(on: bool) -> String {
+    format!("{PACK_MEMORY_ARG}{}", if on { "on" } else { "off" })
+}
+
 /// Whether a launch argument carries the session token and must be masked in logs.
 pub fn is_secret_jvm_arg(arg: &str) -> bool {
     arg.starts_with(TOKEN_ARG)
@@ -966,6 +980,20 @@ mod tests {
         // The mod's SamePack.PROPERTY, switched on by exactly this value (SamePackTest).
         assert_eq!(fast_packs_jvm_arg(), "-Dprojects.overlay.fastpacks=on");
         assert!(!is_secret_jvm_arg(&fast_packs_jvm_arg()));
+    }
+
+    #[test]
+    fn the_pack_memory_argument_is_the_one_the_mod_reads() {
+        // The mod's Preload.PROPERTY: on only for "on", and "off" deletes what it kept (PreloadTest).
+        assert_eq!(
+            pack_memory_jvm_arg(true),
+            "-Dprojects.overlay.packmemory=on"
+        );
+        assert_eq!(
+            pack_memory_jvm_arg(false),
+            "-Dprojects.overlay.packmemory=off"
+        );
+        assert!(!is_secret_jvm_arg(&pack_memory_jvm_arg(true)));
     }
 
     #[test]

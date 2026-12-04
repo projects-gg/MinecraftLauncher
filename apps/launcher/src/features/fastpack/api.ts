@@ -7,12 +7,15 @@ import { mockFastPack } from "./mock";
 export interface FastPackApi {
   /** The page's choice: called at its start and whenever it changes. */
   configure(enabled: boolean): Promise<void>;
+  /** "Sunucuların Kaynak Paketleri Hatırlansın" under it, the same way. */
+  remember(enabled: boolean): Promise<void>;
   /** Whether the switch shows, and what it does for the install Play opens (`null`: none). */
   state(instanceId: string | null): Promise<FastPacksView>;
 }
 
 const tauriFastPack: FastPackApi = {
   configure: (enabled) => commands.fastPacksConfigure(enabled),
+  remember: (enabled) => commands.fastPacksRemember(enabled),
   state: async (instanceId) => {
     const result = await commands.fastPacksState(instanceId);
     if (result.status === "ok") return result.data;

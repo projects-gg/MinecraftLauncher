@@ -86,6 +86,12 @@ interface PrefsState {
    */
   fastPacks: boolean;
   /**
+   * Settings → Genel "Sunucuların Kaynak Paketleri Hatırlansın" (PACK-MEMORY), under it and in
+   * effect only with it: the overlay mod keeps the packs of the servers joined in the last 7 days
+   * and loads a server's with the game's start (features/fastpack, src-tauri fastpack.rs).
+   */
+  packMemory: boolean;
+  /**
    * Settings → Genel "Hesapları Oyun İçi Hesap Değiştiriciye Ekle" (SRV-ACC): before a game starts,
    * the username accounts join the In-Game Account Switcher's list while Studio's
    * `features.iasSync` is on too (features/ias-sync, src-tauri ias.rs).
@@ -175,6 +181,7 @@ export const usePrefs = create<PrefsState>()(
       passwordEye: true,
       tooltipFit: true,
       fastPacks: true,
+      packMemory: true,
       iasSync: true,
       updateChannel: "stable",
       autoDownloadUpdates: true,

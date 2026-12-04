@@ -1,0 +1,761 @@
+package gg.projects.overlay.packs;
+
+import com.google.common.hash.HashCode;
+import com.google.common.hash.Hashing;
+import com.google.common.io.MoreFiles;
+import gg.projects.overlay.compat.Compat;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Predicate;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.main.GameConfig;
+import net.minecraft.client.multiplayer.CommonListenerCookie;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.ServerList;
+import net.minecraft.client.resources.server.DownloadedPackSource;
+import net.minecraft.client.resources.server.PackLoadFeedback;
+import net.minecraft.client.resources.server.PackReloadConfig;
+import net.minecraft.client.resources.server.ServerPackManager;
+import net.minecraft.network.Connection;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * "Sunucuların Kaynak Paketleri Hatırlansın" (PACK-MEMORY), under "Hızlı Kaynak Paketi Yükleme". A game the launcher
+ * starts straight into a server (quick play) loads that server's packs with its own first load: the packs the server
+ * had the game apply when the player last joined it, in the last 7 days ({@link PackMemory}). When the server then
+ * pushes the same packs, unchanged and in the same order, each is answered applied at once, as {@link SamePack} answers
+ * a pack pushed again: joining costs no second resource reload. Everything else stays the game's own. A pack the server
+ * no longer sends goes at the end of that configuration, a changed one loads as usual (one reload, as without the
+ * memory), and the packs never stay where the player did not go: not on the title screen, not after a failed or
+ * cancelled join, not on another server. Leaving the server takes them away as the game takes any server's packs.
+ *
+ * <p>The game's first load is what applies them. The packs go into the game's pack list as packs the server pushed,
+ * the player accepted and the game downloaded, with a reload of the game's own kind pending ({@link StartupReload}):
+ * the first load. Should that load fail, the game recovers without them the way it drops a server pack that failed,
+ * the memory forgets them, and the player's own packs, which the game's recovery deselects, come back after it.
+ *
+ * <p>What is remembered: for each connection to a server, the packs applied by its first configuration that pushed
+ * any (on a network, the first server the player went to from the lobby; with the launcher's auto-join, that server).
+ * That is what the next join is likeliest to push first.
+ *
+ * <p>On only while the launcher passes {@code -Dprojects.overlay.packmemory=on} (its switch and the fast-pack one on)
+ * and {@link SamePack} is on; {@code off} deletes what was kept. The game keeps its pack state private: it is read
+ * through reflection ({@link PackAccess}), and should it change in a later version the game simply loads as usual.
+ */
+public final class Preload {
+    /** The JVM argument's system property: {@code on} while the launcher's switch is on, {@code off} to forget. */
+    public static final String PROPERTY = "projects.overlay.packmemory";
+
+    private static final Logger LOG = LoggerFactory.getLogger("Projects Overlay");
+
+    /** Where the packs the game applied at its start stand. */
+    enum Stage {
+        /** In the game's pack list for its first load, which has not ended. */
+        LOADING,
+        /** Applied by the first load; the game has not reached their server yet. */
+        PROVISIONAL,
+        /** The game is joining their server: its pushes are matched against them. */
+        CLAIMED,
+        /** Nothing to watch: none were applied, or they were taken, dropped or left with the server. */
+        DONE
+    }
+
+    /** The game's own, made at its start while the memory is on; null otherwise. */
+    private static volatile Preload game;
+
+    private final ServerPackManager manager;
+    private final PackAccess access;
+    private final PackMemory memory;
+    private final String version;
+
+    private Stage stage = Stage.DONE;
+    /** The server the packs were applied for (as {@link PackMemory#host} writes it). */
+    private String host;
+    /** Their entries in the game's pack list, in push order. */
+    private List<Object> entries = List.of();
+    /** How many of them the server pushed again, in order. */
+    private int confirmed;
+    private StartupReload reload;
+    /** A configuration began before the render thread judged it: for whom (null: no server, a world). */
+    private boolean claimPending;
+    private String claimHost;
+
+    /** The connection whose packs are remembered (its identity), and its server. */
+    private Object connection;
+    private String current;
+    /** The configuration under way had pushes. */
+    private boolean pushed;
+    /** The connection's first configuration with pushes is over: what it applied is kept. */
+    private boolean frozen;
+    private boolean freezeOnReload;
+
+    /** The player's packs from before the game's recovery dropped them, after a first load that failed. */
+    private Selection restore;
+
+    Preload(ServerPackManager manager, PackAccess access, PackMemory memory, String version) {
+        this.manager = manager;
+        this.access = access;
+        this.memory = memory;
+        this.version = version;
+    }
+
+    /** The player's resource packs as the options hold them. */
+    private record Selection(List<String> packs, List<String> incompatible) {
+    }
+
+    /** The property as the launcher passes it: off only for {@code off}. */
+    static boolean switchedOff(String property) {
+        return property != null && property.strip().equalsIgnoreCase("off");
+    }
+
+    /** Tests: the game's one. */
+    static void use(Preload preload) {
+        game = preload;
+    }
+
+    // The game's hooks (mixins and the client tick).
+
+    /**
+     * Minecraft's constructor, before its pack repository first looks for packs: with the memory on and the game
+     * starting straight into a server whose packs are kept, those packs go in, so the first load applies them.
+     */
+    public static void atStartup(Minecraft minecraft, GameConfig config) {
+        Path file = minecraft.gameDirectory.toPath().resolve(PackMemory.FILE_NAME);
+        String property = System.getProperty(PROPERTY);
+        if (switchedOff(property)) {
+            PackMemory.erase(file);
+            return;
+        }
+        if (!SamePack.switchedOn(property) || !SamePack.enabled()) {
+            return;
+        }
+        PackAccess access = PackAccess.get();
+        Source source = Source.get();
+        if (access == null || source == null) {
+            return;
+        }
+        DownloadedPackSource packSource = minecraft.getDownloadedPackSource();
+        long now = System.currentTimeMillis();
+        try {
+            Preload preload = new Preload(
+                source.manager(packSource), access, PackMemory.read(file, now), SharedConstants.getCurrentVersion().id());
+            game = preload;
+            String address = address(config.quickPlay);
+            if (address != null && preload.start(minecraft, source, packSource, address, now)) {
+                ClientTickEvents.END_CLIENT_TICK.register(Preload::tick);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.warn("The remembered server packs could not be loaded ahead; the server's packs load as usual.", e);
+        }
+    }
+
+    /** The server address the game starts straight into, or null. */
+    private static String address(GameConfig.QuickPlayData quickPlay) {
+        if (quickPlay != null && quickPlay.variant() instanceof GameConfig.QuickPlayMultiplayerData multiplayer
+            && multiplayer.isEnabled()) {
+            return multiplayer.serverAddress();
+        }
+        return null;
+    }
+
+    /**
+     * Puts the kept packs of the server at {@code address} into the game's pack list when they may load ahead: the
+     * game's server list takes that server's packs without asking, and each pack's file is in the game's download
+     * cache, whole. True when they went in.
+     */
+    private boolean start(Minecraft minecraft, Source source, DownloadedPackSource packSource, String address, long now)
+        throws ReflectiveOperationException {
+        String key = PackMemory.host(address);
+        PackMemory.Server kept = memory.find(key, version, now).orElse(null);
+        if (kept == null) {
+            return false;
+        }
+        ServerList list = new ServerList(minecraft);
+        list.load();
+        ServerData listed = list.get(address);
+        if (listed == null || listed.getResourcePackStatus() != ServerData.ServerPackStatus.ENABLED) {
+            LOG.info("The server's packs are not loaded ahead: the server list does not take them without asking.");
+            return false;
+        }
+        Path downloads = minecraft.gameDirectory.toPath().resolve("downloads");
+        List<Path> files = new ArrayList<>();
+        for (PackMemory.Pack pack : kept.packs()) {
+            Path file = downloads.resolve(pack.id().toString()).resolve(pack.sha1().toString());
+            if (!whole(file, pack.sha1())) {
+                LOG.info("A remembered server pack is no longer in the game's download cache; it loads as usual.");
+                memory.forget(key, version);
+                save();
+                return false;
+            }
+            files.add(file);
+        }
+        StartupReload pending = install(key, kept.packs(), files);
+        if (pending == null) {
+            return false;
+        }
+        List<?> loaded = source.load(packSource, pending.packsToLoad());
+        if (loaded == null) {
+            // The game could not read a pack's description: as for a server's pack, none load.
+            undo();
+            memory.forget(key, version);
+            save();
+            return false;
+        }
+        source.prepare(packSource, loaded, pending);
+        LOG.info("{} remembered server pack(s) load with the game's start.", files.size());
+        return true;
+    }
+
+    /** Whether {@code file} is there with SHA-1 {@code sha1}, as the game checks a cached pack before it uses it. */
+    @SuppressWarnings("deprecation")
+    private static boolean whole(Path file, HashCode sha1) {
+        try {
+            return Files.isRegularFile(file) && MoreFiles.asByteSource(file).hash(Hashing.sha1()).equals(sha1);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** The client tick, while packs from the start are watched. */
+    private static void tick(Minecraft minecraft) {
+        Preload preload = game;
+        if (preload == null) {
+            return;
+        }
+        preload.confirmFirstLoad(minecraft);
+        preload.idle(
+            minecraft.isGameLoadFinished(), !Compat.overlayShowing(minecraft), Compat.screen(minecraft) instanceof ConnectScreen);
+        preload.restoreSelection(minecraft);
+    }
+
+    /**
+     * A server pushes pack {@code id} with {@code hash} to {@code manager}: true when it is the next of the packs the
+     * game applied at its start for this server, answered applied; the caller drops the push.
+     */
+    static boolean answer(ServerPackManager manager, UUID id, HashCode hash, Predicate<UUID> selected) {
+        Preload preload = game;
+        if (preload == null || preload.manager != manager) {
+            return false;
+        }
+        if (preload.loading()) {
+            preload.confirmFirstLoad(Minecraft.getInstance());
+        }
+        return preload.answerPush(id, hash, selected);
+    }
+
+    /** A configuration with a server begins ({@code ClientConfigurationPacketListenerImpl}); any thread. */
+    public static void configuring(Connection connection, CommonListenerCookie cookie) {
+        Preload preload = game;
+        if (preload != null) {
+            ServerData data = cookie.serverData();
+            preload.configuring(connection, data == null ? null : PackMemory.host(data.ip));
+        }
+    }
+
+    /** A configuration with a server ends; render thread. */
+    public static void configured() {
+        Preload preload = game;
+        if (preload != null) {
+            preload.configurationFinished(System.currentTimeMillis());
+        }
+    }
+
+    /** A reload of the game's resources ended well ({@code DownloadedPackSource.onReloadSuccess}). */
+    public static void reloaded() {
+        Preload preload = game;
+        if (preload != null) {
+            preload.recordApplied(System.currentTimeMillis());
+        }
+    }
+
+    /** The game takes every server pack away: the player left ({@code DownloadedPackSource.cleanupAfterDisconnect}). */
+    public static void left() {
+        Preload preload = game;
+        if (preload != null) {
+            preload.disconnected();
+        }
+    }
+
+    /**
+     * The game's resources failed to load and it is about to deselect the player's packs to recover. When that is
+     * its first load, with packs from the start in it, the player's packs come back once the game has recovered.
+     */
+    public static void loadFailed(Minecraft minecraft) {
+        Preload preload = game;
+        if (preload != null) {
+            preload.keepSelection(minecraft.options);
+        }
+    }
+
+    // What the hooks do, on the game's pack list.
+
+    /**
+     * Puts {@code packs} of the server at {@code key} (their files {@code files}) at the end of the game's pack list,
+     * ready and pending, and returns the reload that applies them; null when the game holds packs already.
+     */
+    synchronized StartupReload install(String key, List<PackMemory.Pack> packs, List<Path> files)
+        throws ReflectiveOperationException {
+        List<Object> list = access.list(manager);
+        if (!list.isEmpty()) {
+            return null;
+        }
+        List<Object> made = new ArrayList<>();
+        for (int i = 0; i < packs.size(); i++) {
+            made.add(access.ready(packs.get(i).id(), packs.get(i).sha1(), files.get(i)));
+        }
+        list.addAll(made);
+        host = key;
+        entries = List.copyOf(made);
+        confirmed = 0;
+        stage = Stage.LOADING;
+        reload = new StartupReload();
+        return reload;
+    }
+
+    /** Takes the packs out of the game's list again before anything loaded them. */
+    private synchronized void undo() throws IllegalAccessException {
+        access.list(manager).removeIf(pack -> entries.stream().anyMatch(entry -> entry == pack));
+        entries = List.of();
+        stage = Stage.DONE;
+    }
+
+    synchronized boolean loading() {
+        return stage == Stage.LOADING;
+    }
+
+    synchronized Stage stage() {
+        return stage;
+    }
+
+    /**
+     * The game's first load ended well: the game tells server packs nothing then (it does after every later reload),
+     * so the reload pending for the packs, ours, is told here.
+     */
+    private void confirmFirstLoad(Minecraft minecraft) {
+        StartupReload pendingReload;
+        synchronized (this) {
+            if (stage != Stage.LOADING || minecraft == null || !minecraft.isGameLoadFinished()) {
+                return;
+            }
+            pendingReload = reload;
+        }
+        DownloadedPackSource packSource = minecraft.getDownloadedPackSource();
+        Source source = Source.get();
+        try {
+            if (source != null && source.pending(packSource) == pendingReload) {
+                packSource.onReloadSuccess();
+                return;
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.warn("The game's pack source could not be read.", e);
+        }
+        // Not ours pending any more, though nothing told us: they go, as the game would drop them.
+        synchronized (this) {
+            if (stage == Stage.LOADING) {
+                try {
+                    for (Object entry : entries) {
+                        access.activate(entry);
+                    }
+                } catch (ReflectiveOperationException e) {
+                    PackAccess.broken(e);
+                }
+                dropFrom(0, "the game's first load did not report them");
+            }
+        }
+    }
+
+    /** The render thread looks at the game: packs from the start with no join to their server under way go. */
+    synchronized void idle(boolean loaded, boolean noOverlay, boolean connecting) {
+        settleClaim();
+        if (stage == Stage.PROVISIONAL && loaded && noOverlay && !connecting) {
+            dropFrom(0, "the game is not joining their server");
+        }
+    }
+
+    /** A configuration began: its connection and the server it talks to (null: none, a world). */
+    synchronized void configuring(Object connection, String server) {
+        if (this.connection != connection) {
+            this.connection = connection;
+            current = server;
+            frozen = false;
+            freezeOnReload = false;
+        }
+        pushed = false;
+        if (stage == Stage.LOADING || stage == Stage.PROVISIONAL) {
+            claimPending = true;
+            claimHost = server;
+        }
+    }
+
+    /** On the render thread: a configuration that began while the packs waited is judged. */
+    private void settleClaim() {
+        if (!claimPending || stage != Stage.PROVISIONAL) {
+            return;
+        }
+        claimPending = false;
+        if (host.equals(claimHost)) {
+            stage = Stage.CLAIMED;
+        } else {
+            dropFrom(0, "the game joined another server");
+        }
+    }
+
+    /** See {@link #answer(ServerPackManager, UUID, HashCode, Predicate)}. */
+    synchronized boolean answerPush(UUID id, HashCode hash, Predicate<UUID> selected) {
+        settleClaim();
+        pushed = true;
+        if (stage == Stage.PROVISIONAL) {
+            // A push with no configuration seen for it: the server it comes from is not known to be theirs.
+            dropFrom(0, "a server pushed packs before their server was reached");
+            return false;
+        }
+        if (stage != Stage.CLAIMED || confirmed >= entries.size()) {
+            return false;
+        }
+        try {
+            Object expected = entries.get(confirmed);
+            if (hash != null && id.equals(access.id(expected)) && hash.equals(access.hash(expected))
+                && ready(expected) && onlyRestAbove(confirmed) && access.allowed(manager) && selected.test(id)) {
+                PackLoadFeedback feedback = access.feedback(manager);
+                confirmed++;
+                if (confirmed == entries.size()) {
+                    stage = Stage.DONE;
+                }
+                feedback.reportUpdate(id, PackLoadFeedback.Update.ACCEPTED);
+                feedback.reportUpdate(id, PackLoadFeedback.Update.DOWNLOADED);
+                feedback.reportFinalResult(id, PackLoadFeedback.FinalResult.APPLIED);
+                LOG.info("Server resource pack {} was loaded with the game's start: applied without a reload.", id);
+                return true;
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            PackAccess.broken(e);
+        }
+        // The server asks for something else: what it has not pushed again goes, its push loads as usual.
+        dropFrom(confirmed, "the server sent other packs");
+        return false;
+    }
+
+    private boolean ready(Object pack) throws IllegalAccessException {
+        return !access.removed(pack) && access.accepted(pack) && access.downloaded(pack) && access.active(pack);
+    }
+
+    /** Whether the packs the game still holds after packs[index] are exactly the start's packs after it, in order. */
+    private boolean onlyRestAbove(int index) throws IllegalAccessException {
+        List<Object> list = access.list(manager);
+        int at = -1;
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i) == entries.get(index)) {
+                at = i;
+                break;
+            }
+        }
+        if (at < 0) {
+            return false;
+        }
+        int next = index + 1;
+        for (int i = at + 1; i < list.size(); i++) {
+            Object pack = list.get(i);
+            if (access.removed(pack)) {
+                continue;
+            }
+            if (next >= entries.size() || pack != entries.get(next)) {
+                return false;
+            }
+            next++;
+        }
+        return next == entries.size();
+    }
+
+    /**
+     * A configuration ended. One that had pushes settles the packs from the start (those it did not push again go) and,
+     * as the connection's first such one, what it applied is kept.
+     */
+    synchronized void configurationFinished(long now) {
+        settleClaim();
+        if (!pushed) {
+            return;
+        }
+        pushed = false;
+        if (stage == Stage.CLAIMED) {
+            dropFrom(confirmed, "their server did not send them again");
+        }
+        if (current != null && !frozen) {
+            if (settled()) {
+                keepApplied(now);
+                frozen = true;
+            } else {
+                freezeOnReload = true;
+            }
+        }
+    }
+
+    /** A reload ended well: while the connection's first configuration with pushes is not over, its packs are kept. */
+    synchronized void recordApplied(long now) {
+        if (current == null || frozen) {
+            return;
+        }
+        keepApplied(now);
+        if (freezeOnReload && settled()) {
+            frozen = true;
+            freezeOnReload = false;
+        }
+    }
+
+    /** Keeps the packs the game shows for the server now, if any: none keep what was kept. */
+    private void keepApplied(long now) {
+        try {
+            List<PackMemory.Pack> applied = new ArrayList<>();
+            for (Object pack : access.list(manager)) {
+                if (!ready(pack)) {
+                    continue;
+                }
+                HashCode sha1 = access.hash(pack);
+                if (sha1 == null) {
+                    // A pack without a SHA-1 cannot be checked at the next start: the server's packs load as usual.
+                    memory.forget(current, version);
+                    save();
+                    return;
+                }
+                applied.add(new PackMemory.Pack(access.id(pack), sha1));
+            }
+            if (!applied.isEmpty()) {
+                memory.remember(current, version, applied, now);
+                save();
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            PackAccess.broken(e);
+        }
+    }
+
+    /** Whether no pack the game holds for the server waits for its download or reload. */
+    private boolean settled() {
+        try {
+            for (Object pack : access.list(manager)) {
+                if (!access.removed(pack) && access.accepted(pack) && !(access.downloaded(pack) && access.active(pack))) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (IllegalAccessException e) {
+            return false;
+        }
+    }
+
+    /** The player left: the game takes every server pack away now, the start's ones with them. */
+    synchronized void disconnected() {
+        settleClaim();
+        if (stage == Stage.PROVISIONAL || stage == Stage.CLAIMED) {
+            stage = Stage.DONE;
+        }
+        connection = null;
+        current = null;
+        pushed = false;
+        frozen = false;
+        freezeOnReload = false;
+        claimPending = false;
+        claimHost = null;
+    }
+
+    /** Marks packs[from..] gone (nothing said to a server); the game reloads without them. Ends the watch. */
+    private void dropFrom(int from, String why) {
+        stage = Stage.DONE;
+        int dropped = 0;
+        try {
+            for (int i = from; i < entries.size(); i++) {
+                if (!access.removed(entries.get(i))) {
+                    access.remove(entries.get(i));
+                    dropped++;
+                }
+            }
+            if (dropped > 0) {
+                access.update(manager);
+                LOG.info("{} server pack(s) loaded with the game's start went: {}.", dropped, why);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            PackAccess.broken(e);
+        }
+    }
+
+    private void keepSelection(Options options) {
+        synchronized (this) {
+            if (stage != Stage.LOADING || restore != null) {
+                return;
+            }
+            restore = new Selection(List.copyOf(options.resourcePacks), List.copyOf(options.incompatibleResourcePacks));
+        }
+    }
+
+    /** After the game recovered from a first load that failed: the player's packs are selected again. */
+    private void restoreSelection(Minecraft minecraft) {
+        Selection selection;
+        synchronized (this) {
+            selection = restore;
+            if (selection == null || !minecraft.isGameLoadFinished() || Compat.overlayShowing(minecraft)) {
+                return;
+            }
+            restore = null;
+        }
+        Options options = minecraft.options;
+        if (options.resourcePacks.equals(selection.packs())
+            && options.incompatibleResourcePacks.equals(selection.incompatible())) {
+            return;
+        }
+        options.resourcePacks.clear();
+        options.resourcePacks.addAll(selection.packs());
+        options.incompatibleResourcePacks.clear();
+        options.incompatibleResourcePacks.addAll(selection.incompatible());
+        options.loadSelectedResourcePacks(minecraft.getResourcePackRepository());
+        options.save();
+        minecraft.reloadResourcePacks();
+        LOG.info("The player's resource packs are selected again after the game's first load failed.");
+    }
+
+    private void save() {
+        try {
+            memory.write();
+        } catch (IOException e) {
+            LOG.warn("The remembered server packs could not be written.", e);
+        }
+    }
+
+    /**
+     * The game's first load as the reload of the packs from the start, in the game's pack list's terms: theirs pending
+     * until it ends. Its failure comes from the game (DownloadedPackSource.onRecovery, before the game recovers
+     * without them); its success from {@link #confirmFirstLoad} or, should the game reload again before, from the game.
+     */
+    final class StartupReload implements PackReloadConfig.Callbacks {
+        private boolean failed;
+
+        @Override
+        public void onSuccess() {
+            synchronized (Preload.this) {
+                try {
+                    if (!failed) {
+                        for (Object entry : entries) {
+                            access.activate(entry);
+                        }
+                    }
+                    if (stage == Stage.LOADING) {
+                        stage = Stage.PROVISIONAL;
+                    }
+                    access.update(manager);
+                } catch (ReflectiveOperationException e) {
+                    PackAccess.broken(e);
+                }
+            }
+        }
+
+        @Override
+        public void onFailure(boolean isRecovery) {
+            synchronized (Preload.this) {
+                try {
+                    for (Object entry : entries) {
+                        access.deactivate(entry, !isRecovery);
+                    }
+                    if (!isRecovery && !failed) {
+                        failed = true;
+                        stage = Stage.DONE;
+                        memory.forget(host, version);
+                        save();
+                        LOG.warn("The game's first load failed with remembered server packs in it; they are forgotten.");
+                    }
+                    if (!isRecovery) {
+                        access.update(manager);
+                    }
+                } catch (ReflectiveOperationException e) {
+                    PackAccess.broken(e);
+                }
+            }
+        }
+
+        @Override
+        public List<PackReloadConfig.IdAndPath> packsToLoad() {
+            synchronized (Preload.this) {
+                if (failed) {
+                    return List.of();
+                }
+                List<PackReloadConfig.IdAndPath> packs = new ArrayList<>();
+                try {
+                    for (Object entry : entries) {
+                        packs.add(new PackReloadConfig.IdAndPath(access.id(entry), access.path(entry)));
+                    }
+                } catch (IllegalAccessException e) {
+                    PackAccess.broken(e);
+                    return List.of();
+                }
+                return packs;
+            }
+        }
+    }
+
+    /** The private parts of the game's pack source ({@code DownloadedPackSource}) the start needs, looked up once. */
+    private static final class Source {
+        private static Source shared;
+        private static boolean lookedUp;
+
+        private final Field manager;
+        private final Field packSource;
+        private final Field pendingReload;
+        private final Method load;
+        private final Method configure;
+
+        private Source() throws ReflectiveOperationException {
+            Class<?> owner = DownloadedPackSource.class;
+            manager = open(owner.getDeclaredField("manager"));
+            packSource = open(owner.getDeclaredField("packSource"));
+            pendingReload = open(owner.getDeclaredField("pendingReload"));
+            load = owner.getDeclaredMethod("loadRequestedPacks", List.class);
+            load.setAccessible(true);
+            configure = owner.getDeclaredMethod("configureSource", List.class);
+            configure.setAccessible(true);
+        }
+
+        private static Field open(Field field) {
+            field.setAccessible(true);
+            return field;
+        }
+
+        static synchronized Source get() {
+            if (!lookedUp) {
+                lookedUp = true;
+                try {
+                    shared = new Source();
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    LOG.warn("The game's pack source is not the one this mod knows; server packs load as usual.", e);
+                }
+            }
+            return shared;
+        }
+
+        ServerPackManager manager(DownloadedPackSource source) throws IllegalAccessException {
+            return (ServerPackManager) manager.get(source);
+        }
+
+        Object pending(DownloadedPackSource source) throws IllegalAccessException {
+            return pendingReload.get(source);
+        }
+
+        /** The game's own reading of the packs' files; null when it could not read a pack's description. */
+        List<?> load(DownloadedPackSource source, List<PackReloadConfig.IdAndPath> packs) throws ReflectiveOperationException {
+            return (List<?>) load.invoke(source, packs);
+        }
+
+        /** The packs become the source's, with {@code reload} as the reload pending for them, as the game's would be. */
+        void prepare(DownloadedPackSource source, List<?> packs, PackReloadConfig.Callbacks reload)
+            throws ReflectiveOperationException {
+            packSource.set(source, configure.invoke(null, packs));
+            pendingReload.set(source, reload);
+        }
+    }
+}

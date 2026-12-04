@@ -1,5 +1,5 @@
-// Settings → Genel "Hızlı Kaynak Paketi Yükleme" (FASTPACK). Short, titles in Title Case, "sen" (the
-// setting's name in Title Case, the owner, 7 Nov 2026). The line
+// Settings → Genel "Hızlı Kaynak Paketi Yükleme" (FASTPACK). Short, titles in Title Case, "siz"
+// (the owner, 30 Nov 2026; the setting's name in Title Case, the owner, 7 Nov 2026). The line
 // under the switch says what it does; where it does nothing, the reason takes its place and names
 // the thing, and the switch is held off and dimmed (lead, 29 Oct, TASTE-SWEEP FASTPACK-L r1:
 // "kaynak paketi" as everywhere else in the launcher and the game).
@@ -12,4 +12,8 @@ export const trFastPack = {
   missing: "Minecraft {{version}} için henüz yok.",
   /** In place of `help` while Play opens an install the launcher does not manage (the player's own). */
   notHere: "Yalnız Projects paketiyle kurulan oyunlarda çalışır.",
+  /** The switch under it (PACK-MEMORY): on by default, in effect only with the one above. */
+  remember: "Sunucuların Kaynak Paketleri Hatırlansın",
+  /** What it does, under it. */
+  rememberHelp: "Oyun açılırken, son 7 günde girdiğiniz sunucunun kaynak paketini de yükler.",
 };

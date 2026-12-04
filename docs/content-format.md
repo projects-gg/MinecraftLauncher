@@ -508,9 +508,15 @@ news feed, the launcher's built-in recommended Minecraft version.
   are on, an official pack install whose in-game overlay mod is the launcher's own also gets
   `-Dprojects.overlay.fastpacks=on`: the mod answers a server pack pushed again unchanged within
   one connection (the same id and SHA-1, already applied) as applied, without reloading the
-  game's resources (FASTPACK-LEAVE). Off by default, outside the friends feature. While it is
-  `false` (or missing) launchers show no switch, pass nothing and remove the copies a pack sync
-  installed. Turn it on only after the FASTPACK measurement passed and the pack's family members
+  game's resources (FASTPACK-LEAVE). Under the switch, "Sunucuların Kaynak Paketleri Hatırlansın"
+  (PACK-MEMORY, on by default; launchers from 2.2.15) adds `-Dprojects.overlay.packmemory=on` to the
+  same games: the mod keeps the ids and SHA-1s of the packs each server had the game apply (per
+  server address and game version, for 7 days, in `projects-overlay-packs.json` in the game
+  directory), and a game started straight into one of those servers loads them from the game's
+  download cache with its own first load, so joining reloads nothing while the server sends the same
+  packs. Off by default, outside the friends feature. While it is `false` (or missing) launchers
+  show no switch, pass only `-Dprojects.overlay.packmemory=off` (as while either switch is off: the
+  mod deletes what it kept) and remove the copies a pack sync installed. Turn it on only after the FASTPACK measurement passed and the pack's family members
   list the item. Writers omit it while it is `false`; launchers that do not know the field ignore
   it. Publishing it needs a Studio of `aa95309` or later (STUDIO3).
 - `features.overlayJars`: the in-game overlay's jars from the index (OVL-AUTO,

@@ -315,6 +315,12 @@ export const commands = {
 	 *  install (its next start, the mod center, background preparation) installs or removes the mods.
 	 */
 	fastPacksConfigure: (enabled: boolean) => __TAURI_INVOKE<void>("fast_packs_configure", { enabled }),
+	/**
+	 *  "Sunucuların Kaynak Paketleri Hatırlansın", under the switch: called at the page's start and on
+	 *  every change. The next game start passes it to the overlay mod; off there, the mod deletes what
+	 *  it kept.
+	 */
+	fastPacksRemember: (enabled: boolean) => __TAURI_INVOKE<void>("fast_packs_remember", { enabled }),
 	fastPacksState: (instanceId: string | null) => typedError<FastPacksView, CmdError>(__TAURI_INVOKE("fast_packs_state", { instanceId })),
 	/**  The page's choice: called at its start and on every change; the next launch follows it. */
 	iasSyncConfigure: (enabled: boolean) => __TAURI_INVOKE<void>("ias_sync_configure", { enabled }),

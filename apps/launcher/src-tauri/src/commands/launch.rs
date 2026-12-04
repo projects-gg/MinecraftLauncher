@@ -1621,6 +1621,14 @@ async fn prepare_and_spawn(
             .launcher_jvm_args
             .push(pl_overlay::fast_packs_jvm_arg());
     }
+    // "Sunucuların Kaynak Paketleri Hatırlansın" under it (PACK-MEMORY): the mod loads the
+    // remembered packs of the server the game starts straight into with the game's start. Off is
+    // passed too, so the mod deletes what it kept once the player (or Studio's flag) turns it off.
+    if overlay_mod.ours && instance.managed_pack.is_some() {
+        options
+            .launcher_jvm_args
+            .push(pl_overlay::pack_memory_jvm_arg(crate::fastpack::remember()));
+    }
     options.launcher_version = launcher_version;
     // "Devam et" and an invite's "Katıl" first (a server on every version, a world only with
     // quick play), else the instance's server when auto-join is on.

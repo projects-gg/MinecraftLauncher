@@ -2,7 +2,13 @@
   "required": true,
   "package": "gg.projects.overlay.packs.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["MinecraftQuitReloadMixin", "ServerPackManagerMixin"],
+  "client": [
+    "ClientConfigurationPacketListenerImplMixin",
+    "DownloadedPackSourceMixin",
+    "MinecraftPreloadMixin",
+    "MinecraftQuitReloadMixin",
+    "ServerPackManagerMixin"
+  ],
   "injectors": {
     "defaultRequire": 0
   }

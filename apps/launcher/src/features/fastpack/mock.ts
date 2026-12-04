@@ -21,6 +21,7 @@ function mode(): string {
 
 export const mockFastPack: FastPackApi = {
   async configure() {},
+  async remember() {},
   async state(): Promise<FastPacksView> {
     const which = mode();
     return {
