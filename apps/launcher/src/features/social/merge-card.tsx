@@ -108,12 +108,12 @@ function Why({ offer }: { offer: MergeOffer }) {
   const steps = offer.why === "otherWays";
   return (
     <div className="mt-4">
-      <p className="text-[13px] leading-relaxed text-bone-100">
+      <p className="text-[13px] leading-relaxed text-pretty text-bone-100">
         {t(key, { provider, other: other ?? "" })}
       </p>
       {steps ? (
         <>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-[13px] leading-relaxed text-bone-100 marker:text-ash-400">
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-[13px] leading-relaxed text-pretty text-bone-100 marker:text-ash-400">
             <li>
               {other ? t("identity.merge.why.step1", { other }) : t("identity.merge.why.step1Any")}
             </li>
@@ -218,7 +218,7 @@ export function MergeCard({ offer }: { offer: MergeOffer }) {
           </>
         }
       >
-        <p className="text-[14px] leading-relaxed text-bone-100">
+        <p className="text-[14px] leading-relaxed text-pretty text-bone-100">
           {t("identity.merge.confirm.body", { name: offer.account.name })}
         </p>
       </Dialog>

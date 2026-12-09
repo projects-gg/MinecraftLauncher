@@ -88,7 +88,7 @@ export const enIdentity = {
     ok: "OK",
     confirm: {
       title: "Merge the accounts?",
-      body: "{{name}} will be closed, and its friends and crews move to this account. Its messages are deleted, and this can't be undone.",
+      body: "{{name}} will be closed, and its friends and crews move to this account. Its messages are deleted. This can't be undone.",
       merge: "Merge Accounts",
       cancel: "Cancel",
     },
