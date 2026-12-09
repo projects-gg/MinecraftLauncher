@@ -103,9 +103,7 @@ export const enIdentity = {
       step3: "Come back to this account and link your {{provider}} account again.",
       otherWaysHelp: "If you can't get into that account, write to the support channel.",
       restricted:
-        "That account is suspended or banned. Only staff can merge these accounts, so write to the support channel.",
-      protected:
-        "One of these is a staff account. Only the server owner can merge them, so write to the support channel.",
+        "One of the accounts is suspended or banned. Only staff can merge them, so write to the support channel.",
       other: "Only staff can merge these accounts, so write to the support channel.",
     },
     done: "Accounts merged. {{provider}} is now linked to this account.",

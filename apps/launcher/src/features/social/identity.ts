@@ -137,8 +137,6 @@ export function mergeWhyKey(offer: Pick<MergeOffer, "allowed" | "why" | "provide
         : "identity.merge.why.otherWaysAny";
     case "restricted":
       return "identity.merge.why.restricted";
-    case "protected":
-      return "identity.merge.why.protected";
     default:
       return "identity.merge.why.other";
   }

@@ -7666,11 +7666,12 @@ export type MergeWhy =
  *  player signs in to it with that way and removes this one there, or asks staff.
  */
 "otherWays" | 
-/**  That account is suspended or banned (`restricted`): staff only. */
+/**  One of the two accounts is suspended or banned (`restricted`): staff only. */
 "restricted" | 
-/**  One of the two is a staff account (`protected`): staff only. */
-"protected" | 
-/**  A reason this version does not know: staff only, as the safe reading. */
+/**
+ *  A reason this version does not know: staff only, as the safe reading. `protected` (a
+ *  staff account) reads so too: the service never sends it to players (contract, 9 Dec 2026).
+ */
 "other";
 
 /**  Where one of the player's messages stands. */

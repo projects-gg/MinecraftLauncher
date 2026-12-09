@@ -112,9 +112,7 @@ export const trIdentity = {
       step3: "Bu hesaba dönüp {{provider}} hesabınızı yeniden bağlayın.",
       otherWaysHelp: "O hesaba giremiyorsanız destek kanalına yazın.",
       restricted:
-        "O hesap askıya alınmış ya da yasaklanmış. Hesapları yalnız yetkililer birleştirebilir. Destek kanalına yazın.",
-      protected:
-        "Hesaplardan biri yetkili hesabı. Bunları yalnız sunucu sahibi birleştirebilir. Destek kanalına yazın.",
+        "Hesaplardan biri askıya alınmış ya da yasaklanmış. Bunları yalnız yetkililer birleştirebilir. Destek kanalına yazın.",
       other: "Bu hesapları yalnız yetkililer birleştirebilir. Destek kanalına yazın.",
     },
     done: "Hesaplar birleştirildi. {{provider}} artık bu hesaba bağlı.",

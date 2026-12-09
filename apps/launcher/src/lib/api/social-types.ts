@@ -60,10 +60,10 @@ export type IdentityFailure =
 
 /**
  * HESAP-KURTARMA: why the player cannot merge the account a refused way in is on. `otherWays`: it
- * has another way in as well; `restricted`: it is suspended or banned; `protected`: a staff
- * account; `other`: a reason this version does not know (staff only).
+ * has another way in as well; `restricted`: one of the two is suspended or banned; `other`: a
+ * reason this version does not know (staff only).
  */
-export type MergeWhy = "otherWays" | "restricted" | "protected" | "other";
+export type MergeWhy = "otherWays" | "restricted" | "other";
 
 /** The other Projects account a refused way in belongs to, as the merge card names it. */
 export interface MergeAccount {

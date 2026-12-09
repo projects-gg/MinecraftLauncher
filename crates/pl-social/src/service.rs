@@ -8659,6 +8659,64 @@ mod tests {
         }
     }
 
+    /// HESAP-KURTARMA: the service may show a page before a Microsoft sign-in opens a new account
+    /// ("Discord ile Giriş Yap" / "Yeni Hesap Aç"). Whichever the player picks, the browser chain
+    /// ends in the same `projects://auth/done` code, and the claim signs in the account it names:
+    /// here the player went to Discord, so an account opened with Discord, with no name step.
+    #[tokio::test]
+    async fn a_microsoft_sign_in_that_turns_to_discord_signs_in_that_account() {
+        let discord_me = me_with(
+            r#""discordId":"123456789012345678","identities":[{"provider":"discord",
+            "linkedOn":"2026-10-16","isNew":false,"hint":"ayse"}],"signInVia":"discord",
+            "nameSource":"discord""#,
+        );
+        let server = MockServer::start(move |req| {
+            presence_refused(&req.path).unwrap_or_else(|| {
+                match (req.method.as_str(), req.path.as_str()) {
+                    ("GET", "/v1/health") => MockReply::json(200, r#"{"ok":true,"api":1}"#),
+                    ("POST", "/v1/auth/claim") => MockReply::json(
+                        200,
+                        &format!(r#"{{"token":"pls_{}","me":{discord_me}}}"#, "B".repeat(43)),
+                    ),
+                    ("GET", "/v1/friends") => MockReply::json(200, FRIENDS),
+                    _ => MockReply::json(404, r#"{"error":{"code":"not_found","message":"x"}}"#),
+                }
+            })
+        })
+        .await;
+        let harness = Harness::new(Arc::new(MemoryTokenStore::new()));
+        harness.service.configure(url(&server));
+        harness
+            .service
+            .begin_sign_in(Provider::Microsoft)
+            .await
+            .unwrap();
+        assert!(
+            harness
+                .service
+                .complete_sign_in(&format!("projects://auth/done?c={}", "C".repeat(43)))
+        );
+        let view = harness
+            .until("signed in", |view| {
+                view.loaded && view.auth == AuthPhase::SignedIn
+            })
+            .await;
+        assert_eq!(view.signing_in_with, None);
+        let me = view.me.unwrap();
+        assert_eq!(me.sign_in_via, Provider::Discord);
+        assert_eq!(me.discord_id.as_deref(), Some("123456789012345678"));
+        noticed(&harness, "no name step", |notice| {
+            matches!(
+                notice,
+                SocialNotice::SignedIn {
+                    ask_name: false,
+                    ..
+                }
+            )
+        })
+        .await;
+    }
+
     /// A Microsoft sign-in starts at its own page and names its way while it waits; a new
     /// account asks for a name, checked here first and then by the service.
     #[tokio::test]

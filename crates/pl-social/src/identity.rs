@@ -342,11 +342,10 @@ pub enum MergeWhy {
     /// That account has another way in as well (`other_ways`): proving one is not owning it. The
     /// player signs in to it with that way and removes this one there, or asks staff.
     OtherWays,
-    /// That account is suspended or banned (`restricted`): staff only.
+    /// One of the two accounts is suspended or banned (`restricted`): staff only.
     Restricted,
-    /// One of the two is a staff account (`protected`): staff only.
-    Protected,
-    /// A reason this version does not know: staff only, as the safe reading.
+    /// A reason this version does not know: staff only, as the safe reading. `protected` (a
+    /// staff account) reads so too: the service never sends it to players (contract, 9 Dec 2026).
     Other,
 }
 
@@ -355,7 +354,6 @@ impl MergeWhy {
         match value {
             "other_ways" => Self::OtherWays,
             "restricted" => Self::Restricted,
-            "protected" => Self::Protected,
             _ => Self::Other,
         }
     }
@@ -671,7 +669,7 @@ mod tests {
         for (why, read) in [
             (r#""other_ways""#, MergeWhy::OtherWays),
             (r#""restricted""#, MergeWhy::Restricted),
-            (r#""protected""#, MergeWhy::Protected),
+            (r#""protected""#, MergeWhy::Other),
             (r#""brand_new""#, MergeWhy::Other),
             ("null", MergeWhy::Other),
         ] {

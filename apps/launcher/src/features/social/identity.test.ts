@@ -63,9 +63,6 @@ describe("the merge card (HESAP-KURTARMA)", () => {
     expect(mergeWhyKey({ ...base, allowed: false, why: "restricted" })).toBe(
       "identity.merge.why.restricted",
     );
-    expect(mergeWhyKey({ ...base, allowed: false, why: "protected" })).toBe(
-      "identity.merge.why.protected",
-    );
     expect(mergeWhyKey({ ...base, allowed: false, why: "other" })).toBe("identity.merge.why.other");
     expect(mergeWhyKey({ ...base, allowed: false })).toBe("identity.merge.why.other");
   });

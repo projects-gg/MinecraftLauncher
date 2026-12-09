@@ -16,7 +16,7 @@
 // - `limitedAccount`: a new account without Discord is limited ("Hesabın yeni olduğu için…");
 // - `mergeOffer`: linking Microsoft was refused, its account (GeceKuzgunu, Microsoft alone) can be
 //   merged into this one ("Hesapları Birleştirin");
-// - `mergeOtherWays`, `mergeRestricted`, `mergeProtected`: the same, refused, with why.
+// - `mergeOtherWays`, `mergeRestricted`: the same, refused, with why.
 // `&mergeError=<result>` makes the next merge end so (`stale`, `refused`, `tooMany`, `offline`,
 // `failed`).
 // Switches: `&identityError=<reason>` makes the next link or removal fail so
@@ -51,7 +51,6 @@ export const IDENTITY_SCENARIOS = [
   "mergeOffer",
   "mergeOtherWays",
   "mergeRestricted",
-  "mergeProtected",
 ];
 
 interface Context {
@@ -98,8 +97,6 @@ function mergeOfferOf(scenario: string): MergeOffer | undefined {
       };
     case "mergeRestricted":
       return { provider: "microsoft", allowed: false, why: "restricted", account };
-    case "mergeProtected":
-      return { provider: "microsoft", allowed: false, why: "protected", account };
     default:
       return undefined;
   }
@@ -221,7 +218,6 @@ export function identitySnapshot(view: SocialSnapshot, ctx: Pick<Context, "scena
     case "mergeOffer":
     case "mergeOtherWays":
     case "mergeRestricted":
-    case "mergeProtected":
       return me
         ? { ...base, me: discordMe(me, false), identityMerge: mergeOfferOf(ctx.scenario) }
         : base;
