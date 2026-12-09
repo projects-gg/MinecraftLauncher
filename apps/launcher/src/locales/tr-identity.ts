@@ -103,9 +103,9 @@ export const trIdentity = {
     },
     why: {
       otherWays:
-        "Bu hesaba {{other}} ile de giriliyor. Birleştirmek için önce o hesaptan {{provider}} bağlantısını kaldırın:",
+        "O hesaba {{other}} ile de giriliyor. Birleştirmek için önce o hesaptan {{provider}} bağlantısını kaldırın:",
       otherWaysAny:
-        "Bu hesaba başka bir yolla da giriliyor. Birleştirmek için önce o hesaptan {{provider}} bağlantısını kaldırın:",
+        "O hesaba başka bir yolla da giriliyor. Birleştirmek için önce o hesaptan {{provider}} bağlantısını kaldırın:",
       step1: "O hesaba {{other}} ile giriş yapın.",
       step1Any: "O hesaba diğer giriş yoluyla girin.",
       step2: "Bağlı Hesaplar'dan {{provider}} bağlantısını kaldırın.",
