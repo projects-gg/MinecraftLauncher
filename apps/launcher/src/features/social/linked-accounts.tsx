@@ -295,6 +295,12 @@ export function LinkedAccountsSection({ me }: { me: SocialMe }) {
       setMergeError(null);
     };
   }, [setFailure, setMergeError]);
+  // The merge card says the refusal itself: its "taken" line goes for good, whichever came first
+  // (the card and the notice of a refused link arrive together), so it never comes back once the
+  // card is merged, dismissed or stale.
+  useEffect(() => {
+    if (merge && failure?.reason === "taken") setFailure(null);
+  }, [merge, failure, setFailure]);
   const closeRemoval = () => setRemoval((now) => ({ ...now, open: false }));
 
   const step = async (run: () => Promise<IdentityStep>, provider: SocialProvider) => {

@@ -340,6 +340,11 @@ export function identityApi(ctx: Context): IdentityApi {
     async linkIdentity(provider) {
       await delay(400);
       const reason = takeFailure();
+      // As the service: a refused link whose way in is on another account brings its merge card.
+      if (reason === "taken") {
+        ctx.commit((v) => ({ ...v, identityMerge: mergeOfferOf("mergeOffer") }));
+        ctx.tell({ kind: "identityFailed", provider, unlink: false, reason });
+      }
       if (reason) return { kind: "refused", reason };
       return toBrowser(provider, false);
     },
