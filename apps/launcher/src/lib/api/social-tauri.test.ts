@@ -59,6 +59,7 @@ const view = (friends: FriendView[]): SocialView =>
     providersKnown: true,
     signingInWith: null,
     identityChange: null,
+    identityMerge: null,
   }) as unknown as SocialView;
 
 describe("snapshot", () => {
@@ -74,5 +75,42 @@ describe("snapshot", () => {
   it("leaves it out when they cannot be called", () => {
     const [friend] = snapshot(view([friendView(null)])).friends;
     expect(friend?.voice).toBeUndefined();
+  });
+
+  // HESAP-KURTARMA: a refused link's merge card, nulls as none; no card without one.
+  it("keeps the merge card a refused link offers", () => {
+    expect(snapshot(view([])).identityMerge).toBeUndefined();
+    const merge = {
+      provider: "microsoft",
+      allowed: false,
+      why: "otherWays",
+      account: {
+        name: "GeceKuzgunu",
+        username: null,
+        avatar: null,
+        createdOn: "2026-11-02",
+        lastSeenOn: null,
+        ways: ["discord", "microsoft"],
+      },
+      brings: null,
+    } as const;
+    const card = snapshot({
+      ...view([]),
+      identityMerge: merge,
+    } as unknown as SocialView).identityMerge;
+    expect(card).toEqual({
+      provider: "microsoft",
+      allowed: false,
+      why: "otherWays",
+      account: {
+        name: "GeceKuzgunu",
+        username: undefined,
+        avatar: undefined,
+        createdOn: "2026-11-02",
+        lastSeenOn: undefined,
+        ways: ["discord", "microsoft"],
+      },
+      brings: undefined,
+    });
   });
 });

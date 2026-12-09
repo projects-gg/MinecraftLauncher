@@ -7,7 +7,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { IdentityFailure, SocialProvider } from "@/lib/api/social-types";
+import type { IdentityFailure, MergeResult, SocialProvider } from "@/lib/api/social-types";
 import { type MicrosoftOffer, microsoftOffer } from "./identity";
 import { useSocialUi } from "./store";
 
@@ -18,6 +18,9 @@ interface IdentityUi {
   /** Why the last link or removal did not go through, said under "Bağlı hesaplar". */
   failure: { provider: SocialProvider; reason: IdentityFailure } | null;
   setFailure: (failure: { provider: SocialProvider; reason: IdentityFailure } | null) => void;
+  /** HESAP-KURTARMA: why the last merge did not go through, said under "Bağlı Hesaplar". */
+  mergeError: { provider: SocialProvider; result: MergeResult } | null;
+  setMergeError: (error: { provider: SocialProvider; result: MergeResult } | null) => void;
   /** Grows when "Bağlı hesapları aç" wants the section on screen. */
   linkedCue: number;
 }
@@ -27,6 +30,8 @@ export const useIdentityUi = create<IdentityUi>()((set) => ({
   setNameStep: (nameStep) => set({ nameStep }),
   failure: null,
   setFailure: (failure) => set({ failure }),
+  mergeError: null,
+  setMergeError: (mergeError) => set({ mergeError }),
   linkedCue: 0,
 }));
 

@@ -725,6 +725,30 @@ impl Session {
         Ok(claimed.me)
     }
 
+    /// HESAP-KURTARMA: merges the account a refused link found the way in on into this one, with
+    /// the sealed offer of that refusal (`409 identity_taken`'s `merge.offer`). Answers the profile
+    /// with the way in linked, and the merged account's number when the service said.
+    pub async fn merge_identity(&self, offer: &str) -> Result<(Me, Option<String>)> {
+        #[derive(Deserialize)]
+        struct Merged {
+            me: Me,
+            #[serde(default)]
+            merged: Option<serde_json::Value>,
+        }
+        let body = serde_json::json!({ "offer": offer });
+        let answer: Merged = self
+            .call(Method::POST, "v1/me/identities/merge", Some(body))
+            .await?
+            .json()?;
+        let account = answer
+            .merged
+            .as_ref()
+            .and_then(|merged| merged.get("account"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        Ok((answer.me, account))
+    }
+
     /// Friends, incoming and outgoing requests and blocked users. SCALE-SOC: with `rel=1` a
     /// service that knows it also brings `me` and the relations version (an older one ignores
     /// the query and brings neither).

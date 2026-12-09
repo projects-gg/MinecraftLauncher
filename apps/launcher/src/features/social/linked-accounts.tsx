@@ -5,7 +5,8 @@
 // "Microsoft hesabını bağla" for a way the service offers that is not linked. A link, or a removal
 // that needs a proof, waits in a calm card while the browser is open; what went wrong is said under
 // the rows. No "Yeni" or "Bu cihaz" chips (projects-taste): the date says when, and "Oturumlar"
-// says which way each session came in by.
+// says which way each session came in by. A link refused because its way in is on another account
+// shows that account and what can be done (HESAP-KURTARMA, merge-card.tsx) where the buttons stood.
 import { LockSimple, WarningCircle } from "@phosphor-icons/react";
 import { Button, Dialog, Field, Input, toast } from "@pl/ui";
 import { AnimatePresence, motion } from "motion/react";
@@ -37,9 +38,11 @@ import {
   identitiesOf,
   linkableOf,
   linkedDate,
+  mergeErrorKey,
   proofProvider,
 } from "./identity";
 import { useIdentityUi, useMicrosoftOffer } from "./identity-store";
+import { MergeCard } from "./merge-card";
 import { rise, useSocialMotion } from "./motion";
 import { nameError } from "./name-step";
 import { ProviderTile } from "./provider-mark";
@@ -253,8 +256,12 @@ export function LinkedAccountsSection({ me }: { me: SocialMe }) {
   const { t } = useTranslation();
   const offer = useMicrosoftOffer();
   const change = useSocialUi((s) => s.view.identityChange);
+  const merge = useSocialUi((s) => s.view.identityMerge);
   const failure = useIdentityUi((s) => s.failure);
   const setFailure = useIdentityUi((s) => s.setFailure);
+  const mergeError = useIdentityUi((s) => s.mergeError);
+  const setMergeError = useIdentityUi((s) => s.setMergeError);
+  const mergeErrorText = mergeError ? mergeErrorKey(mergeError.result) : null;
   const cue = useIdentityUi((s) => s.linkedCue);
   const { reduce } = useSocialMotion();
   // The removal asked about; `provider` stays while the dialog closes (its title fades with it).
@@ -285,13 +292,15 @@ export function LinkedAccountsSection({ me }: { me: SocialMe }) {
     return () => {
       shown.current = false;
       setFailure(null);
+      setMergeError(null);
     };
-  }, [setFailure]);
+  }, [setFailure, setMergeError]);
   const closeRemoval = () => setRemoval((now) => ({ ...now, open: false }));
 
   const step = async (run: () => Promise<IdentityStep>, provider: SocialProvider) => {
     setBusy(true);
     setFailure(null);
+    setMergeError(null);
     const answer = await run().catch((): IdentityStep => ({ kind: "refused", reason: "failed" }));
     setBusy(false);
     if (answer.kind === "refused" && shown.current) {
@@ -314,6 +323,9 @@ export function LinkedAccountsSection({ me }: { me: SocialMe }) {
       <AnimatePresence mode="popLayout" initial={false}>
         {change ? (
           <WaitingCard key="waiting" change={change} />
+        ) : merge ? (
+          // A refused link's merge card: it says the refusal itself.
+          <MergeCard key="merge" offer={merge} />
         ) : linkable.length ? (
           <motion.div key="link" className="mt-3 flex flex-wrap gap-2" {...rise(reduce, 4)}>
             {linkable.map((provider) => (
@@ -338,7 +350,7 @@ export function LinkedAccountsSection({ me }: { me: SocialMe }) {
         ) : null}
       </AnimatePresence>
       <AnimatePresence initial={false}>
-        {failure ? (
+        {failure && !merge ? (
           <motion.p
             key={`${failure.provider}-${failure.reason}`}
             role="alert"
@@ -348,6 +360,19 @@ export function LinkedAccountsSection({ me }: { me: SocialMe }) {
             <WarningCircle size={16} weight="fill" className="mt-px shrink-0" aria-hidden />
             {t(failureKey(failure.reason), {
               provider: t(`identity.providers.${failure.provider}`),
+            })}
+          </motion.p>
+        ) : null}
+        {mergeError && mergeErrorText ? (
+          <motion.p
+            key={`merge-${mergeError.result}`}
+            role="alert"
+            className="mt-3 flex items-start gap-2 text-[13px] text-flare-400"
+            {...rise(reduce, 4)}
+          >
+            <WarningCircle size={16} weight="fill" className="mt-px shrink-0" aria-hidden />
+            {t(mergeErrorText, {
+              provider: t(`identity.providers.${mergeError.provider}`),
             })}
           </motion.p>
         ) : null}

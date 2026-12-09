@@ -335,6 +335,233 @@ pub struct IdentityChangeView {
     pub url: String,
 }
 
+/// HESAP-KURTARMA: why the account a refused way in belongs to cannot be merged by the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MergeWhy {
+    /// That account has another way in as well (`other_ways`): proving one is not owning it. The
+    /// player signs in to it with that way and removes this one there, or asks staff.
+    OtherWays,
+    /// That account is suspended or banned (`restricted`): staff only.
+    Restricted,
+    /// One of the two is a staff account (`protected`): staff only.
+    Protected,
+    /// A reason this version does not know: staff only, as the safe reading.
+    Other,
+}
+
+impl MergeWhy {
+    pub fn parse(value: &str) -> Self {
+        match value {
+            "other_ways" => Self::OtherWays,
+            "restricted" => Self::Restricted,
+            "protected" => Self::Protected,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// The other Projects account a refused way in belongs to, as the merge card names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeAccount {
+    pub name: String,
+    pub username: Option<String>,
+    /// An `https://` picture, or none (the card draws the letter).
+    pub avatar: Option<String>,
+    /// `YYYY-MM-DD`, when the service said.
+    pub created_on: Option<String>,
+    /// `YYYY-MM-DD`, or none (never seen, or the service did not say).
+    pub last_seen_on: Option<String>,
+    /// Its ways in, Discord first; a way this version does not know is left out.
+    pub ways: Vec<Provider>,
+}
+
+/// What a merge moves into the signed-in account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeBrings {
+    pub friends: u32,
+    pub crews: u32,
+    pub badges: u32,
+    /// Its Minecraft link (and Projects skin) comes along: this account has none.
+    pub minecraft: bool,
+}
+
+/// A link refused because the way in is on another account, with what the service offers
+/// (`409 identity_taken` with `merge`). The settings show it as the merge card; the sealed
+/// offer itself never leaves this crate ([`MergeOffer`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeView {
+    /// The way in that was being linked (the card's words name it).
+    pub provider: Provider,
+    /// The player may merge the other account into this one.
+    pub allowed: bool,
+    /// Why not, when `allowed` is false.
+    pub why: Option<MergeWhy>,
+    pub account: MergeAccount,
+    /// What moves, when the service said.
+    pub brings: Option<MergeBrings>,
+}
+
+/// The `merge` object of a refusal as this version reads it: the card plus the sealed offer the
+/// merge sends back. `provider` is none when the service named a way this version does not know
+/// (the change's own way stands in).
+#[derive(Clone, PartialEq, Eq)]
+pub struct MergeOffer {
+    pub offer: Option<String>,
+    pub provider: Option<Provider>,
+    pub allowed: bool,
+    pub why: Option<MergeWhy>,
+    pub account: MergeAccount,
+    pub brings: Option<MergeBrings>,
+}
+
+/// The offer is a bearer ticket: it is never printed.
+impl std::fmt::Debug for MergeOffer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MergeOffer")
+            .field("offer", &self.offer.as_ref().map(|_| "<sealed>"))
+            .field("provider", &self.provider)
+            .field("allowed", &self.allowed)
+            .field("why", &self.why)
+            .field("account", &self.account)
+            .field("brings", &self.brings)
+            .finish()
+    }
+}
+
+impl MergeOffer {
+    /// The card, with `provider` standing in for a way the service named that this version
+    /// does not know.
+    pub fn view(&self, provider: Provider) -> MergeView {
+        MergeView {
+            provider: self.provider.unwrap_or(provider),
+            allowed: self.allowed,
+            why: self.why,
+            account: self.account.clone(),
+            brings: self.brings,
+        }
+    }
+}
+
+/// Longest sealed offer taken (the service's are well under 1 KB).
+const MAX_OFFER: usize = 4096;
+
+fn day_of(value: Option<&serde_json::Value>) -> Option<String> {
+    let text = value?.as_str()?;
+    let bytes = text.as_bytes();
+    let shaped = bytes.len() == 10
+        && bytes.iter().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                *b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    shaped.then(|| text.to_owned())
+}
+
+fn text_of(value: Option<&serde_json::Value>) -> Option<String> {
+    let text = value?.as_str()?.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn count_of(value: Option<&serde_json::Value>) -> u32 {
+    value
+        .and_then(serde_json::Value::as_u64)
+        .map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX))
+}
+
+/// Reads a refusal's `merge` object. Anything this version cannot use reads as no offer at all,
+/// and the refusal stays the plain "taken" line: no object, no account name, no `allowed`, or an
+/// allowed merge without its offer. A refused merge keeps no offer; an unknown `why` reads as
+/// staff only; unknown ways are left out; `brings` that is no object reads as none.
+pub(crate) fn merge_offer_of(value: &serde_json::Value) -> Option<MergeOffer> {
+    let merge = value.as_object()?;
+    let allowed = merge.get("allowed")?.as_bool()?;
+    let account = merge.get("account")?.as_object()?;
+    let username = text_of(account.get("username"));
+    let name = text_of(account.get("name")).or_else(|| username.clone())?;
+    let mut ways: Vec<Provider> = account
+        .get("ways")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .filter_map(Provider::parse)
+                .collect()
+        })
+        .unwrap_or_default();
+    ways.sort_by_key(|way| Provider::ALL.iter().position(|known| known == way));
+    ways.dedup();
+    let offer = if allowed {
+        let offer = merge.get("offer")?.as_str()?;
+        if offer.is_empty() || offer.len() > MAX_OFFER {
+            return None;
+        }
+        Some(offer.to_owned())
+    } else {
+        None
+    };
+    let why = (!allowed).then(|| {
+        merge
+            .get("why")
+            .and_then(serde_json::Value::as_str)
+            .map_or(MergeWhy::Other, MergeWhy::parse)
+    });
+    let brings = merge
+        .get("brings")
+        .and_then(serde_json::Value::as_object)
+        .map(|brings| MergeBrings {
+            friends: count_of(brings.get("friends")),
+            crews: count_of(brings.get("crews")),
+            badges: count_of(brings.get("badges")),
+            minecraft: brings
+                .get("minecraft")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+        });
+    Some(MergeOffer {
+        offer,
+        provider: merge
+            .get("provider")
+            .and_then(serde_json::Value::as_str)
+            .and_then(Provider::parse),
+        allowed,
+        why,
+        account: MergeAccount {
+            name,
+            username,
+            avatar: text_of(account.get("avatar")).filter(|url| url.starts_with("https://")),
+            created_on: day_of(account.get("createdOn")),
+            last_seen_on: day_of(account.get("lastSeenOn")),
+            ways,
+        },
+        brings,
+    })
+}
+
+/// What became of "Hesapları Birleştirin".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MergeResult {
+    /// Done: the profile shows the account with the way in linked.
+    Merged,
+    /// Something changed since the offer, or it expired (`merge_stale`, `bad_request`, or 15
+    /// minutes passed): the card goes and the player links again.
+    Stale,
+    /// The service refused it (`merge_refused`): the card now says why.
+    Refused,
+    /// Too many tries (`rate_limited`): the card stays.
+    TooMany,
+    /// The service could not be reached: the card stays.
+    Offline,
+    Failed,
+}
+
 /// What became of a new profile name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -409,6 +636,78 @@ mod tests {
         "avatar":"discord","avatarHash":"abc","discordAvatarHash":"abc","friendCode":"PRJ-ABCD-EFGH",
         "status":"online","privacy":{"shareServer":false,"shareLastSeen":true},
         "createdOn":"2026-10-16","settings":null}"#;
+
+    fn merge(json: &str) -> Option<MergeOffer> {
+        merge_offer_of(&serde_json::from_str(json).unwrap())
+    }
+
+    #[test]
+    fn a_merge_offer_reads_leniently() {
+        let offer = merge(
+            r#"{"offer":"t","allowed":true,"why":null,"provider":"discord",
+            "account":{"name":" Elder_07 ","username":"elder07","avatar":"https://cdn.discordapp.com/a.png",
+            "createdOn":"2026-11-02","lastSeenOn":null,"ways":["microsoft","discord","discord"]},
+            "brings":{"friends":2,"crews":"x","minecraft":1}}"#,
+        )
+        .unwrap();
+        assert_eq!(offer.offer.as_deref(), Some("t"));
+        assert_eq!(offer.provider, Some(Provider::Discord));
+        assert_eq!(offer.account.name, "Elder_07");
+        assert_eq!(offer.account.ways, [Provider::Discord, Provider::Microsoft]);
+        assert_eq!(offer.account.created_on.as_deref(), Some("2026-11-02"));
+        assert_eq!(offer.account.last_seen_on, None);
+        assert_eq!(
+            offer.brings,
+            Some(MergeBrings {
+                friends: 2,
+                crews: 0,
+                badges: 0,
+                minecraft: false,
+            })
+        );
+        assert_eq!(offer.view(Provider::Microsoft).provider, Provider::Discord);
+
+        // Refused: no offer kept, each why read, an unknown one is staff only.
+        for (why, read) in [
+            (r#""other_ways""#, MergeWhy::OtherWays),
+            (r#""restricted""#, MergeWhy::Restricted),
+            (r#""protected""#, MergeWhy::Protected),
+            (r#""brand_new""#, MergeWhy::Other),
+            ("null", MergeWhy::Other),
+        ] {
+            let offer = merge(&format!(
+                r#"{{"offer":"t","allowed":false,"why":{why},"provider":"owl",
+                "account":{{"username":"elder07","createdOn":"26-11-2","avatar":"http://x"}},"brings":null}}"#
+            ))
+            .unwrap();
+            assert_eq!(offer.offer, None);
+            assert_eq!(offer.why, Some(read));
+            assert_eq!(offer.brings, None);
+            // A way this version does not know: the change's own way stands in.
+            assert_eq!(offer.provider, None);
+            assert_eq!(
+                offer.view(Provider::Microsoft).provider,
+                Provider::Microsoft
+            );
+            // The name falls back to the username; odd dates and plain http pictures read as none.
+            assert_eq!(offer.account.name, "elder07");
+            assert_eq!(offer.account.created_on, None);
+            assert_eq!(offer.account.avatar, None);
+            assert!(offer.account.ways.is_empty());
+        }
+
+        // Allowed without its offer, or with one far too long: no card.
+        assert!(merge(r#"{"allowed":true,"account":{"name":"a"}}"#).is_none());
+        let long = "x".repeat(MAX_OFFER + 1);
+        assert!(
+            merge(&format!(
+                r#"{{"offer":"{long}","allowed":true,"account":{{"name":"a"}}}}"#
+            ))
+            .is_none()
+        );
+        assert!(merge(r#"{"offer":"t","allowed":"yes","account":{"name":"a"}}"#).is_none());
+        assert!(merge(r#"[]"#).is_none());
+    }
 
     #[test]
     fn an_older_profile_reads_as_an_account_opened_with_discord() {

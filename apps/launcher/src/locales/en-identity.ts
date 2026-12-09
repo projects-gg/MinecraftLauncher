@@ -65,6 +65,58 @@ export const enIdentity = {
     linked: "{{provider}} linked.",
     removed: "{{provider}} removed.",
   },
+  /** HESAP-KURTARMA: the merge card under "Linked Accounts" when the way in is on another account. */
+  merge: {
+    lead: "This {{provider}} account is linked to another Projects account:",
+    created: "Created on {{date}}",
+    lastSeen: "Last used on {{date}}",
+    /** Its ways in, as a list: "Signs in with Discord and Microsoft". */
+    ways: "Signs in with {{ways}}",
+    bringsTitle: "Moves to This Account",
+    brings: {
+      way: "Signing in with {{provider}}",
+      friends_one: "{{count}} friend",
+      friends_other: "{{count}} friends",
+      crews_one: "{{count}} crew",
+      crews_other: "{{count}} crews",
+      badges_one: "{{count}} badge",
+      badges_other: "{{count}} badges",
+      minecraft: "Minecraft link and Projects skin",
+    },
+    merge: "Merge Accounts",
+    cancel: "Cancel",
+    ok: "OK",
+    confirm: {
+      title: "Merge the accounts?",
+      body: "{{name}} will be closed, and its friends and crews move to this account. Its messages are deleted, and this can't be undone.",
+      merge: "Merge Accounts",
+      cancel: "Cancel",
+    },
+    why: {
+      otherWays:
+        "That account also signs in with {{other}}. To merge, first remove {{provider}} from it:",
+      otherWaysAny:
+        "That account also signs in another way. To merge, first remove {{provider}} from it:",
+      step1: "Sign in to that account with {{other}}.",
+      step1Any: "Sign in to that account its other way.",
+      step2: "Remove {{provider}} under Linked Accounts.",
+      step3: "Come back to this account and link your {{provider}} account again.",
+      otherWaysHelp: "If you can't get into that account, write to the support channel.",
+      restricted:
+        "That account is suspended or banned. Only staff can merge these accounts, so write to the support channel.",
+      protected:
+        "One of these is a staff account. Only the server owner can merge them, so write to the support channel.",
+      other: "Only staff can merge these accounts, so write to the support channel.",
+    },
+    done: "Accounts merged. {{provider}} is now linked to this account.",
+    errors: {
+      stale:
+        "Something changed on one of the accounts meanwhile. Try linking your {{provider}} account again.",
+      tooMany: "Too many tries. Try again in a bit.",
+      offline: "Can't connect right now. Try again in a moment.",
+      failed: "Couldn't merge the accounts. Try again in a bit.",
+    },
+  },
   errors: {
     providerOff: "{{provider}} accounts can't be linked right now.",
     exists: "A {{provider}} account is already linked to your account.",

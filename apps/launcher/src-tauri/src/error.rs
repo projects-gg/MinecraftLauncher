@@ -791,6 +791,14 @@ impl From<pl_social::SocialError> for CmdError {
                     "Something went wrong. Try again in a bit.",
                 ),
             ),
+            // The identity screens word it themselves (IdentityFailure::Taken, the merge card).
+            E::IdentityTaken { .. } => (
+                "SOSYAL-HESAP-BAGLI",
+                pick(
+                    "Bu hesap başka bir Projects hesabına bağlı.",
+                    "This account is linked to another Projects account.",
+                ),
+            ),
             // Said by `social_special` above, with their details.
             E::Restricted { .. }
             | E::Limited { .. }

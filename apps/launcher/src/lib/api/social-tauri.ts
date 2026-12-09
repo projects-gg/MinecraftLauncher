@@ -16,6 +16,7 @@ import {
   type FriendView,
   type InviteView,
   type JoinRequestView,
+  type MergeView as MergeViewBinding,
   type MeView,
   type ModNoticeView,
   type SocialNotice as NoticeBinding,
@@ -47,6 +48,7 @@ import type {
   FriendRequest,
   JoinRequest,
   LimitedKey,
+  MergeOffer,
   ModNotice,
   SocialApi,
   SocialGame,
@@ -609,6 +611,25 @@ export function snapshot(v: SocialView): SocialSnapshot {
     providersKnown: v.providersKnown,
     signingInWith: opt(v.signingInWith),
     identityChange: opt(v.identityChange),
+    identityMerge: v.identityMerge ? mergeOffer(v.identityMerge) : undefined,
+  };
+}
+
+/** HESAP-KURTARMA: the merge card, absent fields as none. */
+export function mergeOffer(v: MergeViewBinding): MergeOffer {
+  return {
+    provider: v.provider,
+    allowed: v.allowed,
+    why: opt(v.why),
+    account: {
+      name: v.account.name,
+      username: opt(v.account.username),
+      avatar: opt(v.account.avatar),
+      createdOn: opt(v.account.createdOn),
+      lastSeenOn: opt(v.account.lastSeenOn),
+      ways: v.account.ways,
+    },
+    brings: opt(v.brings),
   };
 }
 
@@ -719,6 +740,10 @@ export const tauriSocial: SocialApi = {
   unlinkIdentity: (provider) => ok(commands.socialUnlinkIdentity(provider)),
   async cancelIdentityChange() {
     await commands.socialIdentityCancel();
+  },
+  mergeAccounts: () => ok(commands.socialMergeAccounts()),
+  async dismissMerge() {
+    await commands.socialMergeDismiss();
   },
   setName: (name) => ok(commands.socialSetName(name)),
   async signOut() {

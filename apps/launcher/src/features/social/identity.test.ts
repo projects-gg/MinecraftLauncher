@@ -6,14 +6,83 @@ import {
   identitiesOf,
   linkableOf,
   linkedDate,
+  mergeBringsLines,
+  mergeErrorKey,
+  mergeOtherWay,
+  mergeWhyKey,
   microsoftOffer,
   ownNameOffered,
   proofProvider,
   suggestedName,
+  waysList,
   yearIn,
 } from "./identity";
 
 const NOW = Date.UTC(2026, 10, 1, 12);
+
+describe("the merge card (HESAP-KURTARMA)", () => {
+  const account = { name: "GeceKuzgunu", ways: ["microsoft" as const] };
+
+  it("names the other account's other way in, when it has one", () => {
+    expect(mergeOtherWay({ provider: "microsoft", account })).toBeNull();
+    expect(
+      mergeOtherWay({
+        provider: "microsoft",
+        account: { ...account, ways: ["discord", "microsoft"] },
+      }),
+    ).toBe("discord");
+  });
+
+  it("lists what moves: the way in, counts above zero, then Minecraft", () => {
+    expect(mergeBringsLines(undefined)).toEqual([{ key: "way" }]);
+    expect(mergeBringsLines({ friends: 3, crews: 0, badges: 2, minecraft: true })).toEqual([
+      { key: "way" },
+      { key: "friends", count: 3 },
+      { key: "badges", count: 2 },
+      { key: "minecraft" },
+    ]);
+    expect(mergeBringsLines({ friends: 0, crews: 0, badges: 0, minecraft: false })).toEqual([
+      { key: "way" },
+    ]);
+  });
+
+  it("says why per reason, staff only for one it does not know", () => {
+    const base = { provider: "microsoft" as const, account };
+    expect(mergeWhyKey({ ...base, allowed: true })).toBeNull();
+    expect(mergeWhyKey({ ...base, allowed: false, why: "otherWays" })).toBe(
+      "identity.merge.why.otherWaysAny",
+    );
+    expect(
+      mergeWhyKey({
+        ...base,
+        account: { ...account, ways: ["discord", "microsoft"] },
+        allowed: false,
+        why: "otherWays",
+      }),
+    ).toBe("identity.merge.why.otherWays");
+    expect(mergeWhyKey({ ...base, allowed: false, why: "restricted" })).toBe(
+      "identity.merge.why.restricted",
+    );
+    expect(mergeWhyKey({ ...base, allowed: false, why: "protected" })).toBe(
+      "identity.merge.why.protected",
+    );
+    expect(mergeWhyKey({ ...base, allowed: false, why: "other" })).toBe("identity.merge.why.other");
+    expect(mergeWhyKey({ ...base, allowed: false })).toBe("identity.merge.why.other");
+  });
+
+  it("words a merge that did not go through, and nothing for one the screen shows", () => {
+    expect(mergeErrorKey("stale")).toBe("identity.merge.errors.stale");
+    expect(mergeErrorKey("offline")).toBe("identity.merge.errors.offline");
+    expect(mergeErrorKey("merged")).toBeNull();
+    expect(mergeErrorKey("refused")).toBeNull();
+  });
+
+  it("joins the ways in the screen's language", () => {
+    expect(waysList(["Discord", "Microsoft"], "tr")).toBe("Discord ve Microsoft");
+    expect(waysList(["Discord", "Microsoft"], "en")).toBe("Discord and Microsoft");
+    expect(waysList(["Microsoft"], "tr")).toBe("Microsoft");
+  });
+});
 
 describe("whose Discord a profile has", () => {
   it("reads a profile that does not say as an account opened with Discord", () => {

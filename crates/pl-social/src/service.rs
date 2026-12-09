@@ -41,8 +41,8 @@ use crate::error::{ErrorCode, Result, SocialError};
 use crate::game::{self, GameActivity};
 use crate::history::{Change, Conversation, Entry, History, crew_conversation};
 use crate::identity::{
-    IdentityAnswer, IdentityChangeView, IdentityFailure, IdentityStep, LimitedReason, NameResult,
-    NameSource, Provider, clean_name, sign_in_ways, sign_up_ways,
+    IdentityAnswer, IdentityChangeView, IdentityFailure, IdentityStep, LimitedReason, MergeResult,
+    MergeView, MergeWhy, NameResult, NameSource, Provider, clean_name, sign_in_ways, sign_up_ways,
 };
 use crate::kept::{KeptCopy, KeptLists};
 use crate::links::{find_links, first_link};
@@ -82,6 +82,9 @@ const REFETCH_AFTER: Duration = Duration::from_secs(60);
 const MANUAL_REFRESH_GAP: Duration = Duration::from_secs(10);
 /// The ways into an account are asked at most this often (SOC-ID; when the panel opens).
 const PROVIDERS_GAP: Duration = Duration::from_secs(60);
+/// How long a merge offer is sent back (HESAP-KURTARMA): the service seals it for 15 minutes, and a
+/// minute less here leaves room for a slow answer and the two clocks.
+const MERGE_OFFER_LIFE: Duration = Duration::from_secs(14 * 60);
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// What the service tells the UI.
@@ -282,6 +285,8 @@ struct Core {
     providers_asked: Option<Instant>,
     /// SOC-ID: a link or a removal waiting for its browser step.
     identity: Option<PendingIdentity>,
+    /// HESAP-KURTARMA: the merge a refused link offers, while its card shows.
+    merge: Option<PendingMerge>,
     /// BADGES: the badge catalogue every card's `marks` name (the built-in one until the
     /// service's arrives) and its `ETag`. It is public: it survives sign-outs, not a new service.
     catalog: MarkCatalog,
@@ -309,6 +314,18 @@ struct PendingIdentity {
     /// Its link came back and the claim is on its way: the change still waits (the settings
     /// keep showing it until the answer), and another copy of the link changes nothing.
     claiming: bool,
+}
+
+/// HESAP-KURTARMA: a link refused because its way in is on another account, with the service's
+/// merge offer. The sealed offer stays here (never in the view, never printed); the view shows
+/// the card.
+struct PendingMerge {
+    offer: Option<String>,
+    view: MergeView,
+    /// When the refusal came ([`MERGE_OFFER_LIFE`]).
+    at: Instant,
+    /// "Hesapları Birleştirin" is on its way: the card stays, a second press sends nothing.
+    busy: bool,
 }
 
 /// What a claim of a link or a removal needs ([`SocialService::claim_identity`]).
@@ -2958,6 +2975,10 @@ impl SocialService {
                         url: url.clone(),
                         claiming: false,
                     });
+                    // A new try takes the place of an older refusal's merge card.
+                    if !unlink {
+                        core.merge = None;
+                    }
                 }
                 self.emit_view();
                 IdentityStep::Browser {
@@ -2972,6 +2993,10 @@ impl SocialService {
             }
             Err(error) => {
                 tracing::info!(%error, "the ways into the account did not change");
+                if !unlink {
+                    keep_merge(&mut self.lock(), provider, &error);
+                    self.emit_view();
+                }
                 IdentityStep::Refused {
                     reason: IdentityFailure::of(&error),
                 }
@@ -3016,6 +3041,9 @@ impl SocialService {
                         return;
                     }
                     finish_identity(&mut core, &claimed);
+                    if !unlink {
+                        keep_merge(&mut core, provider, &error);
+                    }
                 }
                 self.emit_view();
                 self.notify(SocialNotice::IdentityFailed {
@@ -3040,6 +3068,19 @@ impl SocialService {
         linked: bool,
         claimed: Option<String>,
     ) {
+        self.show_own_change(generation, me, provider, linked, claimed);
+        self.notify(SocialNotice::IdentityChanged { provider, linked });
+    }
+
+    /// [`Self::own_change`] without its notice: a merge says itself (its own toast).
+    fn show_own_change(
+        &self,
+        generation: u64,
+        me: Me,
+        provider: Provider,
+        linked: bool,
+        claimed: Option<String>,
+    ) {
         let kind = if linked {
             NoticeKind::IdentityLinked
         } else {
@@ -3057,10 +3098,112 @@ impl SocialService {
             if let Some(verifier) = &claimed {
                 finish_identity(core, verifier);
             }
+            // The way in is this account's now: no merge is left to offer.
+            if linked {
+                core.merge = None;
+            }
             core.state.set_me(me);
             core.state.notices_seen(&ids);
         });
-        self.notify(SocialNotice::IdentityChanged { provider, linked });
+    }
+
+    /// HESAP-KURTARMA "Hesapları Birleştirin" (after its confirmation): the account the refused way
+    /// in is on goes into this one with the offer the refusal kept, and the way in is linked here.
+    /// The profile comes from the answer, the friend list is read again (the other account's
+    /// friends are this one's now). Only the offer goes to the service: the claim that brought it
+    /// proved both accounts already.
+    pub async fn merge_accounts(&self) -> MergeResult {
+        let started = {
+            let mut core = self.lock();
+            match core.merge.as_mut() {
+                None => Err(MergeResult::Stale),
+                Some(merge) if merge.busy => Err(MergeResult::Failed),
+                Some(merge) if merge.at.elapsed() >= MERGE_OFFER_LIFE => Ok(None),
+                Some(merge) => match merge.offer.clone() {
+                    None => Err(MergeResult::Refused),
+                    Some(offer) => {
+                        merge.busy = true;
+                        Ok(Some((offer, merge.view.provider)))
+                    }
+                },
+            }
+        };
+        let (offer, provider) = match started {
+            Err(result) => return result,
+            // Expired here already: nothing is sent; the player links again.
+            Ok(None) => {
+                self.lock().merge = None;
+                self.emit_view();
+                return MergeResult::Stale;
+            }
+            Ok(Some(started)) => started,
+        };
+        let answer = self
+            .call(|session| async move { session.merge_identity(&offer).await })
+            .await;
+        match answer {
+            Ok(((me, _merged), generation)) => {
+                if self.lock().generation != generation {
+                    return MergeResult::Failed;
+                }
+                self.lock().merge = None;
+                self.show_own_change(generation, me, provider, true, None);
+                self.fetch_friends(generation).await;
+                MergeResult::Merged
+            }
+            Err(error) => {
+                tracing::info!(%error, "the accounts were not merged");
+                let result = match &error {
+                    SocialError::RateLimited { .. } => MergeResult::TooMany,
+                    SocialError::Unavailable { .. } | SocialError::Network(_) => {
+                        MergeResult::Offline
+                    }
+                    _ => match error.code() {
+                        Some(
+                            ErrorCode::MergeStale
+                            | ErrorCode::BadRequest
+                            | ErrorCode::IdentityExists
+                            | ErrorCode::IdentityTaken,
+                        ) => MergeResult::Stale,
+                        Some(ErrorCode::MergeRefused) => MergeResult::Refused,
+                        _ => MergeResult::Failed,
+                    },
+                };
+                {
+                    let mut core = self.lock();
+                    if result == MergeResult::Stale {
+                        core.merge = None;
+                    } else if let Some(merge) = core.merge.as_mut() {
+                        merge.busy = false;
+                        if result == MergeResult::Refused {
+                            // The card now says why, and offers nothing.
+                            merge.offer = None;
+                            merge.view.allowed = false;
+                            merge.view.why =
+                                Some(error.detail().map_or(MergeWhy::Other, MergeWhy::parse));
+                        }
+                    }
+                }
+                self.emit_view();
+                result
+            }
+        }
+    }
+
+    /// "Vazgeçin" on the merge card: it goes (not while its merge is on its way).
+    pub fn dismiss_merge(&self) {
+        let dropped = {
+            let mut core = self.lock();
+            if core.merge.as_ref().is_some_and(|merge| !merge.busy) {
+                core.merge = None;
+                true
+            } else {
+                false
+            }
+        };
+        if dropped {
+            self.emit_view();
+        }
     }
 
     /// The profile name ("Profil adı", and the name step of a new account): checked here as the
@@ -4705,6 +4848,20 @@ fn finish_identity(core: &mut Core, verifier: &str) {
     }
 }
 
+/// HESAP-KURTARMA: a refused link keeps the merge its refusal offers for the card; any other
+/// refusal (or one without an offer this version can read) leaves no card.
+fn keep_merge(core: &mut Core, provider: Provider, error: &SocialError) {
+    core.merge = match error {
+        SocialError::IdentityTaken { merge: Some(offer) } => Some(PendingMerge {
+            offer: offer.offer.clone(),
+            view: offer.view(provider),
+            at: Instant::now(),
+            busy: false,
+        }),
+        _ => None,
+    };
+}
+
 fn remember_closed_invites(core: &mut Core) {
     let (Some(file), Some(me)) = (&core.closed_invites, core.state.me()) else {
         return;
@@ -4881,6 +5038,7 @@ fn reset(core: &mut Core) {
     core.cards_asked.clear();
     core.backup_waits_until = None;
     core.identity = None;
+    core.merge = None;
 }
 
 /// The categories the UI wants saved, checked as the service will check them.
@@ -5738,6 +5896,7 @@ fn build_view(core: &mut Core) -> SocialView {
             unlink: change.unlink,
             url: change.url.to_string(),
         }),
+        identity_merge: core.merge.as_ref().map(|merge| merge.view.clone()),
         mark_defs: core.catalog.marks.clone(),
     };
     core.catalog_unknown = names_unknown_marks(&view, &core.catalog);
@@ -8784,6 +8943,143 @@ mod tests {
         .await;
         // Its note stays at the service: the account's other devices still show it.
         assert!(!seen.load(Ordering::SeqCst));
+    }
+
+    /// HESAP-KURTARMA: a link refused because its way in is on another account keeps the merge
+    /// offer for the card (never in the view), a refused merge turns the card into its why, and a
+    /// merge brings the profile from its answer and reads the friend list again.
+    #[tokio::test]
+    async fn a_refused_link_offers_a_merge() {
+        let merges = Arc::new(AtomicUsize::new(0));
+        let friend_reads = Arc::new(AtomicUsize::new(0));
+        let both = me_with(
+            r#""discordId":"123456789012345678","identities":[{"provider":"discord",
+            "linkedOn":"2026-10-16","isNew":false,"hint":"ayse"},{"provider":"microsoft",
+            "linkedOn":"2026-12-09","isNew":true,"hint":null}],"signInVia":"discord",
+            "nameSource":"discord""#,
+        );
+        let taken = r#"{"error":{"code":"identity_taken","message":"Linked to another account",
+            "merge":{"offer":"sealed-offer","allowed":true,"why":null,"provider":"microsoft",
+            "account":{"name":"Elder_07","username":"elder07","avatar":null,
+            "createdOn":"2026-11-02","lastSeenOn":"2026-12-01","ways":["microsoft"]},
+            "brings":{"friends":3,"crews":1,"badges":0,"minecraft":true}}}}"#;
+        let server = MockServer::start({
+            let merges = merges.clone();
+            let friend_reads = friend_reads.clone();
+            move |req| {
+                presence_refused(&req.path).unwrap_or_else(|| {
+                    match (req.method.as_str(), req.path.as_str()) {
+                        ("GET", "/v1/me") => MockReply::json(200, ME),
+                        ("GET", "/v1/friends") => {
+                            friend_reads.fetch_add(1, Ordering::SeqCst);
+                            MockReply::json(200, FRIENDS)
+                        }
+                        ("POST", "/v1/me/identities/link") => {
+                            let host = req.header("host").unwrap().to_owned();
+                            MockReply::json(
+                                200,
+                                &format!(r#"{{"url":"http://{host}/auth/link?t=abc"}}"#),
+                            )
+                        }
+                        ("POST", "/v1/me/identities/claim") => MockReply::json(409, taken),
+                        ("POST", "/v1/me/identities/merge") => {
+                            assert_eq!(req.json()["offer"], "sealed-offer");
+                            if merges.fetch_add(1, Ordering::SeqCst) == 0 {
+                                MockReply::json(
+                                    403,
+                                    r#"{"error":{"code":"merge_refused","message":"x","why":"other_ways"}}"#,
+                                )
+                            } else {
+                                MockReply::json(
+                                    200,
+                                    &format!(r#"{{"me":{both},"merged":{{"account":"77"}}}}"#),
+                                )
+                            }
+                        }
+                        _ => {
+                            MockReply::json(404, r#"{"error":{"code":"not_found","message":"x"}}"#)
+                        }
+                    }
+                })
+            }
+        })
+        .await;
+        let tokens = Arc::new(MemoryTokenStore::new());
+        tokens.save(&token()).unwrap();
+        let harness = Harness::new(tokens);
+        harness.service.configure(url(&server));
+        harness.until("friends", |view| view.loaded).await;
+        // Nothing offered yet: nothing to merge.
+        assert_eq!(harness.service.merge_accounts().await, MergeResult::Stale);
+
+        let step = harness.service.link_identity(Provider::Microsoft).await;
+        assert!(matches!(step, IdentityStep::Browser { .. }), "{step:?}");
+        assert!(
+            harness
+                .service
+                .complete_sign_in(&format!("projects://auth/done?c={}", "D".repeat(43)))
+        );
+        let view = harness
+            .until("offered", |view| view.identity_merge.is_some())
+            .await;
+        assert!(view.identity_change.is_none());
+        let card = view.identity_merge.clone().unwrap();
+        assert!(card.allowed);
+        assert_eq!(card.why, None);
+        assert_eq!(card.provider, Provider::Microsoft);
+        assert_eq!(card.account.name, "Elder_07");
+        assert_eq!(card.account.last_seen_on.as_deref(), Some("2026-12-01"));
+        assert_eq!(card.brings.map(|b| b.friends), Some(3));
+        // The sealed offer never reaches the launcher's screens.
+        assert!(
+            !serde_json::to_string(&view)
+                .unwrap()
+                .contains("sealed-offer")
+        );
+        noticed(&harness, "taken", |notice| {
+            *notice
+                == SocialNotice::IdentityFailed {
+                    provider: Provider::Microsoft,
+                    unlink: false,
+                    reason: IdentityFailure::Taken,
+                }
+        })
+        .await;
+
+        // Refused by the service: the card says why and sends nothing more.
+        assert_eq!(harness.service.merge_accounts().await, MergeResult::Refused);
+        let card = harness.service.view().identity_merge.unwrap();
+        assert!(!card.allowed);
+        assert_eq!(card.why, Some(MergeWhy::OtherWays));
+        assert_eq!(harness.service.merge_accounts().await, MergeResult::Refused);
+        assert_eq!(merges.load(Ordering::SeqCst), 1);
+        // "Vazgeçin": the card goes.
+        harness.service.dismiss_merge();
+        assert!(harness.service.view().identity_merge.is_none());
+        assert_eq!(harness.service.merge_accounts().await, MergeResult::Stale);
+
+        // Linked again, and merged this time.
+        let step = harness.service.link_identity(Provider::Microsoft).await;
+        assert!(matches!(step, IdentityStep::Browser { .. }), "{step:?}");
+        assert!(
+            harness
+                .service
+                .complete_sign_in(&format!("projects://auth/done?c={}", "E".repeat(43)))
+        );
+        harness
+            .until("offered again", |view| {
+                view.identity_merge
+                    .as_ref()
+                    .is_some_and(|card| card.allowed)
+            })
+            .await;
+        let reads = friend_reads.load(Ordering::SeqCst);
+        assert_eq!(harness.service.merge_accounts().await, MergeResult::Merged);
+        let view = harness.service.view();
+        assert!(view.identity_merge.is_none());
+        assert_eq!(view.me.unwrap().identities.len(), 2);
+        assert_eq!(merges.load(Ordering::SeqCst), 2);
+        assert!(friend_reads.load(Ordering::SeqCst) > reads);
     }
 
     #[tokio::test]

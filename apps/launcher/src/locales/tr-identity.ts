@@ -74,6 +74,58 @@ export const trIdentity = {
     linked: "{{provider}} bağlandı.",
     removed: "{{provider}} bağlantısı kaldırıldı.",
   },
+  /** HESAP-KURTARMA: the merge card under "Bağlı Hesaplar" when the way in is on another account. */
+  merge: {
+    lead: "Bu {{provider}} hesabı başka bir Projects hesabına bağlı:",
+    created: "{{date}} açıldı",
+    lastSeen: "En son {{date}} kullanıldı",
+    /** Its ways in, as a list: "Discord ve Microsoft ile giriliyor". */
+    ways: "{{ways}} ile giriliyor",
+    bringsTitle: "Bu Hesaba Taşınanlar",
+    brings: {
+      way: "{{provider}} ile giriş",
+      friends_one: "{{count}} arkadaş",
+      friends_other: "{{count}} arkadaş",
+      crews_one: "{{count}} ekip",
+      crews_other: "{{count}} ekip",
+      badges_one: "{{count}} rozet",
+      badges_other: "{{count}} rozet",
+      minecraft: "Minecraft bağlantısı ve Projects skini",
+    },
+    merge: "Hesapları Birleştirin",
+    cancel: "Vazgeçin",
+    ok: "Tamam",
+    confirm: {
+      title: "Hesaplar birleştirilsin mi?",
+      body: "{{name}} hesabı kapanır, arkadaşları ve ekipleri bu hesaba geçer. O hesabın mesajları silinir ve bu geri alınamaz.",
+      merge: "Hesapları Birleştirin",
+      cancel: "Vazgeçin",
+    },
+    why: {
+      otherWays:
+        "Bu hesaba {{other}} ile de giriliyor. Birleştirmek için önce o hesaptan {{provider}} bağlantısını kaldırın:",
+      otherWaysAny:
+        "Bu hesaba başka bir yolla da giriliyor. Birleştirmek için önce o hesaptan {{provider}} bağlantısını kaldırın:",
+      step1: "O hesaba {{other}} ile giriş yapın.",
+      step1Any: "O hesaba diğer giriş yoluyla girin.",
+      step2: "Bağlı Hesaplar'dan {{provider}} bağlantısını kaldırın.",
+      step3: "Bu hesaba dönüp {{provider}} hesabınızı yeniden bağlayın.",
+      otherWaysHelp: "O hesaba giremiyorsanız destek kanalına yazın.",
+      restricted:
+        "O hesap askıya alınmış ya da yasaklanmış. Hesapları yalnız yetkililer birleştirebilir. Destek kanalına yazın.",
+      protected:
+        "Hesaplardan biri yetkili hesabı. Bunları yalnız sunucu sahibi birleştirebilir. Destek kanalına yazın.",
+      other: "Bu hesapları yalnız yetkililer birleştirebilir. Destek kanalına yazın.",
+    },
+    done: "Hesaplar birleştirildi. {{provider}} artık bu hesaba bağlı.",
+    errors: {
+      stale:
+        "Bu arada hesaplardan birinde bir şey değişti. {{provider}} hesabınızı yeniden bağlamayı deneyin.",
+      tooMany: "Çok fazla denediniz. Biraz sonra tekrar deneyin.",
+      offline: "Şu an bağlanılamıyor. Biraz sonra tekrar deneyin.",
+      failed: "Hesaplar birleştirilemedi. Biraz sonra tekrar deneyin.",
+    },
+  },
   errors: {
     providerOff: "Şu an {{provider}} hesabı bağlanamıyor.",
     exists: "Hesabınıza zaten bir {{provider}} hesabı bağlı.",

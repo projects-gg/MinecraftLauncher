@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-use crate::identity::LimitedReason;
+use crate::identity::{LimitedReason, MergeOffer, merge_offer_of};
 use crate::model::{ChatQuota, ChatRejection, LimitedKey, LinkRule, SettingsMeta};
 
 /// Stable error codes of the service (`{"error": {"code": …}}`).
@@ -181,6 +181,11 @@ pub enum ErrorCode {
     NameRejected,
     /// SOC-ID: SKIN1 and 7/24 Bulut work only for accounts opened with Discord for now.
     DiscordRequired,
+    /// HESAP-KURTARMA: something changed since the merge offer (the other account, its ways in, or
+    /// this account got the way meanwhile).
+    MergeStale,
+    /// HESAP-KURTARMA: the merge is not the player's to make (its `why` in the refusal's detail).
+    MergeRefused,
     UpgradeRequired,
     RateLimited,
     Internal,
@@ -288,6 +293,8 @@ const CODES: &[(&str, ErrorCode)] = &[
     ("invalid_name", ErrorCode::InvalidName),
     ("name_rejected", ErrorCode::NameRejected),
     ("discord_required", ErrorCode::DiscordRequired),
+    ("merge_stale", ErrorCode::MergeStale),
+    ("merge_refused", ErrorCode::MergeRefused),
     ("upgrade_required", ErrorCode::UpgradeRequired),
     ("rate_limited", ErrorCode::RateLimited),
     ("internal", ErrorCode::Internal),
@@ -341,7 +348,8 @@ pub enum SocialError {
     SettingsConflict { current: Option<SettingsMeta> },
     /// The service understood the request and refused it (validation, limits, not found…).
     /// `detail`: what a socket refusal is about, where the service says (CHAT2: the extra of
-    /// `chat_feature_off`, `mine` or `kinds` of `chat_reactions_full`, the rule of `unfurl_failed`).
+    /// `chat_feature_off`, `mine` or `kinds` of `chat_reactions_full`, the rule of `unfurl_failed`),
+    /// and the `why` of an HTTP refusal that has one (`merge_refused`).
     #[error("request refused: {code} (HTTP {status})")]
     Refused {
         status: u16,
@@ -349,6 +357,11 @@ pub enum SocialError {
         message: String,
         detail: Option<String>,
     },
+    /// SOC-ID: the way in belongs to another Projects account (`identity_taken`). `merge`
+    /// (HESAP-KURTARMA): that account and the service's offer to merge it into this one, when the
+    /// service made one this version can read; none: the plain refusal, as before.
+    #[error("request refused: identity_taken")]
+    IdentityTaken { merge: Option<Box<MergeOffer>> },
     #[error("network error: {0}")]
     Network(String),
     #[error("unexpected response: {0}")]
@@ -404,6 +417,7 @@ impl SocialError {
     pub fn code(&self) -> Option<&ErrorCode> {
         match self {
             Self::Refused { code, .. } => Some(code),
+            Self::IdentityTaken { .. } => Some(&ErrorCode::IdentityTaken),
             Self::Restricted { .. } => Some(&ErrorCode::AccountRestricted),
             Self::Limited { .. } => Some(&ErrorCode::AccountLimited),
             Self::SignupsClosed { .. } => Some(&ErrorCode::SignupsClosed),
@@ -488,6 +502,12 @@ struct ErrorBody {
     /// `account_limited` (SOC-ID): why, when the service says (`discord` or `account`).
     #[serde(default)]
     reason: Option<String>,
+    /// `identity_taken` (HESAP-KURTARMA): the other account and the merge offer, read leniently.
+    #[serde(default)]
+    merge: Option<serde_json::Value>,
+    /// `merge_refused`: why (`other_ways`, `restricted`, `protected`).
+    #[serde(default)]
+    why: Option<String>,
 }
 
 /// Maps a non-success response. Bodies that are not the service's JSON envelope (for example a
@@ -537,11 +557,15 @@ pub(crate) fn from_response(status: u16, retry_after: Option<&str>, body: &[u8])
         (403, Some(body)) if body.code == "voice_muted" => {
             SocialError::VoiceMuted { until: body.until }
         }
+        (_, Some(body)) if body.code == "identity_taken" => SocialError::IdentityTaken {
+            merge: body.merge.as_ref().and_then(merge_offer_of).map(Box::new),
+        },
         (_, Some(body)) => SocialError::Refused {
             status,
             code: ErrorCode::parse(&body.code),
             message: body.message,
-            detail: None,
+            // A refused merge says why; no other HTTP refusal carries one.
+            detail: body.why,
         },
         (_, None) => SocialError::Protocol(format!("HTTP {status} without an error body")),
     }
@@ -550,6 +574,56 @@ pub(crate) fn from_response(status: u16, retry_after: Option<&str>, body: &[u8])
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::identity::Provider;
+
+    #[test]
+    fn identity_taken_carries_a_readable_merge_offer() {
+        let body = br#"{"error":{"code":"identity_taken","message":"Linked to another account",
+            "merge":{"offer":"sealed.ticket","allowed":true,"why":null,"provider":"microsoft",
+            "account":{"name":"Elder_07","username":"elder07","avatar":null,"createdOn":"2026-11-02",
+            "lastSeenOn":"2026-12-01","ways":["microsoft","pigeon"]},
+            "brings":{"friends":3,"crews":1,"badges":0,"minecraft":true}}}}"#;
+        let error = from_response(409, None, body);
+        assert_eq!(error.code(), Some(&ErrorCode::IdentityTaken));
+        let SocialError::IdentityTaken { merge: Some(merge) } = &error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(merge.offer.as_deref(), Some("sealed.ticket"));
+        assert_eq!(merge.account.ways, [Provider::Microsoft]);
+        assert_eq!(
+            merge.brings.map(|b| (b.friends, b.minecraft)),
+            Some((3, true))
+        );
+        // The sealed offer is never printed.
+        assert!(!format!("{error:?} {error}").contains("sealed.ticket"));
+
+        // An older service, and a merge object this version cannot use: the plain refusal.
+        for body in [
+            br#"{"error":{"code":"identity_taken","message":"x"}}"#.as_slice(),
+            br#"{"error":{"code":"identity_taken","message":"x","merge":null}}"#,
+            br#"{"error":{"code":"identity_taken","message":"x","merge":"yes"}}"#,
+            br#"{"error":{"code":"identity_taken","message":"x","merge":{"allowed":true,"account":{"name":"a"}}}}"#,
+            br#"{"error":{"code":"identity_taken","message":"x","merge":{"offer":"t","account":{"name":"a"}}}}"#,
+            br#"{"error":{"code":"identity_taken","message":"x","merge":{"offer":"t","allowed":true,"account":{}}}}"#,
+        ] {
+            let error = from_response(409, None, body);
+            assert!(
+                matches!(error, SocialError::IdentityTaken { merge: None }),
+                "{error:?}"
+            );
+            assert_eq!(error.code(), Some(&ErrorCode::IdentityTaken));
+        }
+
+        let body = br#"{"error":{"code":"merge_refused","message":"x","why":"other_ways"}}"#;
+        let error = from_response(403, None, body);
+        assert_eq!(error.code(), Some(&ErrorCode::MergeRefused));
+        assert_eq!(error.detail(), Some("other_ways"));
+        let body = br#"{"error":{"code":"merge_stale","message":"x"}}"#;
+        assert_eq!(
+            from_response(409, None, body).code(),
+            Some(&ErrorCode::MergeStale)
+        );
+    }
 
     #[test]
     fn codes_round_trip() {

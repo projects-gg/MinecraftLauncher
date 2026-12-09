@@ -2833,6 +2833,7 @@ pub(crate) mod tests {
             providers_known: false,
             signing_in_with: None,
             identity_change: None,
+            identity_merge: None,
             mark_defs: pl_social::MarkCatalog::builtin().marks,
         }
     }

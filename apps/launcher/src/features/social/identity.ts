@@ -3,6 +3,9 @@
 // "25 Ekim'de bağlandı" date, and the profile name's rules (the service checks them again).
 import type {
   IdentityFailure,
+  MergeBrings,
+  MergeOffer,
+  MergeResult,
   SocialIdentity,
   SocialMe,
   SocialProfile,
@@ -94,6 +97,72 @@ export function proofProvider(change: { provider: SocialProvider; unlink: boolea
 /** A failure's sentence key (`identity.errors.*`). */
 export function failureKey(reason: IdentityFailure): string {
   return `identity.errors.${reason}`;
+}
+
+/** HESAP-KURTARMA: the other account's way in besides the one being linked, or null when unknown. */
+export function mergeOtherWay(
+  offer: Pick<MergeOffer, "provider" | "account">,
+): SocialProvider | null {
+  return offer.account.ways.find((way) => way !== offer.provider) ?? null;
+}
+
+/** One line of "Bu Hesaba Taşınanlar". */
+export type MergeBringsLine =
+  | { key: "way" }
+  | { key: "friends" | "crews" | "badges"; count: number }
+  | { key: "minecraft" };
+
+/**
+ * What a merge moves, as the card lists it: the way in first (always), then each count above
+ * zero, then the Minecraft link. No `brings` (the service did not say): the way in alone.
+ */
+export function mergeBringsLines(brings: MergeBrings | undefined): MergeBringsLine[] {
+  const lines: MergeBringsLine[] = [{ key: "way" }];
+  if (!brings) return lines;
+  for (const key of ["friends", "crews", "badges"] as const) {
+    const count = brings[key];
+    if (Number.isFinite(count) && count > 0) lines.push({ key, count });
+  }
+  if (brings.minecraft) lines.push({ key: "minecraft" });
+  return lines;
+}
+
+/** Why the player cannot merge (`identity.merge.why.*`); null for an allowed merge. */
+export function mergeWhyKey(offer: Pick<MergeOffer, "allowed" | "why" | "provider" | "account">) {
+  if (offer.allowed) return null;
+  switch (offer.why) {
+    case "otherWays":
+      return mergeOtherWay(offer)
+        ? "identity.merge.why.otherWays"
+        : "identity.merge.why.otherWaysAny";
+    case "restricted":
+      return "identity.merge.why.restricted";
+    case "protected":
+      return "identity.merge.why.protected";
+    default:
+      return "identity.merge.why.other";
+  }
+}
+
+/**
+ * The sentence for a merge that did not go through (`identity.merge.errors.*`); null when the
+ * screen says it otherwise (`merged`: a toast; `refused`: the card turns to its why).
+ */
+export function mergeErrorKey(result: MergeResult): string | null {
+  switch (result) {
+    case "stale":
+    case "tooMany":
+    case "offline":
+    case "failed":
+      return `identity.merge.errors.${result}`;
+    default:
+      return null;
+  }
+}
+
+/** The ways as a sentence's list, in the screen's language: "Discord ve Microsoft". */
+export function waysList(names: readonly string[], lang: "tr" | "en"): string {
+  return new Intl.ListFormat(lang === "tr" ? "tr" : "en-GB", { type: "conjunction" }).format(names);
 }
 
 const TR_MONTHS = [

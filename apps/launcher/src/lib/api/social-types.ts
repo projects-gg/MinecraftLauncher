@@ -58,6 +58,52 @@ export type IdentityFailure =
   | "offline"
   | "failed";
 
+/**
+ * HESAP-KURTARMA: why the player cannot merge the account a refused way in is on. `otherWays`: it
+ * has another way in as well; `restricted`: it is suspended or banned; `protected`: a staff
+ * account; `other`: a reason this version does not know (staff only).
+ */
+export type MergeWhy = "otherWays" | "restricted" | "protected" | "other";
+
+/** The other Projects account a refused way in belongs to, as the merge card names it. */
+export interface MergeAccount {
+  name: string;
+  username?: string;
+  /** An `https://` picture; none: the letter. */
+  avatar?: string;
+  /** `YYYY-MM-DD`. */
+  createdOn?: string;
+  /** `YYYY-MM-DD`; none: never seen, or not said. */
+  lastSeenOn?: string;
+  /** Its ways in, Discord first. */
+  ways: SocialProvider[];
+}
+
+/** What a merge moves into this account. */
+export interface MergeBrings {
+  friends: number;
+  crews: number;
+  badges: number;
+  /** Its Minecraft link (and Projects skin) comes along. */
+  minecraft: boolean;
+}
+
+/**
+ * HESAP-KURTARMA: a link refused because its way in is on another account, with what the service
+ * offers (the merge card under "Bağlı Hesaplar"). The sealed offer stays in the backend.
+ */
+export interface MergeOffer {
+  /** The way in that was being linked. */
+  provider: SocialProvider;
+  allowed: boolean;
+  why?: MergeWhy;
+  account: MergeAccount;
+  brings?: MergeBrings;
+}
+
+/** What became of "Hesapları Birleştirin". `stale`: the offer changed or expired (link again). */
+export type MergeResult = "merged" | "stale" | "refused" | "tooMany" | "offline" | "failed";
+
 /** What a link or a removal needs next (SOC-ID): the browser on that page, done, or refused. */
 export type IdentityStep =
   | { kind: "browser"; url: string }
@@ -1042,6 +1088,8 @@ export interface SocialSnapshot {
   signingInWith?: SocialProvider;
   /** SOC-ID: a link or a removal waiting for its browser step. */
   identityChange?: { provider: SocialProvider; unlink: boolean; url: string };
+  /** HESAP-KURTARMA: a refused link's merge card. */
+  identityMerge?: MergeOffer;
 }
 
 export type SocialNotice =
@@ -1179,6 +1227,10 @@ export interface SocialApi {
   unlinkIdentity(provider: SocialProvider): Promise<IdentityStep>;
   /** SOC-ID: "Vazgeç" while the browser is open on a link or a removal. */
   cancelIdentityChange(): Promise<void>;
+  /** HESAP-KURTARMA "Hesapları Birleştirin" (confirmed): merges `identityMerge`'s account into this one. */
+  mergeAccounts(): Promise<MergeResult>;
+  /** HESAP-KURTARMA: "Vazgeçin" on the merge card. */
+  dismissMerge(): Promise<void>;
   /** SOC-ID: the profile name ("Profil adı"; a new account's name step). */
   setName(name: string): Promise<NameResult>;
   signOut(): Promise<void>;

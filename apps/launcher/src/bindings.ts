@@ -1868,6 +1868,13 @@ export const commands = {
 	socialUnlinkIdentity: (provider: Provider) => typedError<IdentityStep, CmdError>(__TAURI_INVOKE("social_unlink_identity", { provider })),
 	/**  SOC-ID: "Vazgeç" while the browser is open on a link or a removal. */
 	socialIdentityCancel: () => __TAURI_INVOKE<void>("social_identity_cancel"),
+	/**
+	 *  HESAP-KURTARMA "Hesapları Birleştirin" (after its confirmation): the account a refused link
+	 *  found the way in on goes into this one (the view's `identityMerge` card).
+	 */
+	socialMergeAccounts: () => typedError<MergeResult, CmdError>(__TAURI_INVOKE("social_merge_accounts")),
+	/**  HESAP-KURTARMA: "Vazgeçin" on the merge card. */
+	socialMergeDismiss: () => __TAURI_INVOKE<void>("social_merge_dismiss"),
 	/**  SOC-ID: the profile name ("Profil adı", the name step of a new account). */
 	socialSetName: (name: string) => typedError<NameResult, CmdError>(__TAURI_INVOKE("social_set_name", { name })),
 	socialSignOut: () => typedError<null, CmdError>(__TAURI_INVOKE("social_sign_out")),
@@ -7596,6 +7603,76 @@ export type MemoryAdviceView = {
 	increase: boolean,
 };
 
+/**  The other Projects account a refused way in belongs to, as the merge card names it. */
+export type MergeAccount = {
+	name: string,
+	username: string | null,
+	/**  An `https://` picture, or none (the card draws the letter). */
+	avatar: string | null,
+	/**  `YYYY-MM-DD`, when the service said. */
+	createdOn: string | null,
+	/**  `YYYY-MM-DD`, or none (never seen, or the service did not say). */
+	lastSeenOn: string | null,
+	/**  Its ways in, Discord first; a way this version does not know is left out. */
+	ways: Provider[],
+};
+
+/**  What a merge moves into the signed-in account. */
+export type MergeBrings = {
+	friends: number,
+	crews: number,
+	badges: number,
+	/**  Its Minecraft link (and Projects skin) comes along: this account has none. */
+	minecraft: boolean,
+};
+
+/**  What became of "Hesapları Birleştirin". */
+export type MergeResult = 
+/**  Done: the profile shows the account with the way in linked. */
+"merged" | 
+/**
+ *  Something changed since the offer, or it expired (`merge_stale`, `bad_request`, or 15
+ *  minutes passed): the card goes and the player links again.
+ */
+"stale" | 
+/**  The service refused it (`merge_refused`): the card now says why. */
+"refused" | 
+/**  Too many tries (`rate_limited`): the card stays. */
+"tooMany" | 
+/**  The service could not be reached: the card stays. */
+"offline" | "failed";
+
+/**
+ *  A link refused because the way in is on another account, with what the service offers
+ *  (`409 identity_taken` with `merge`). The settings show it as the merge card; the sealed
+ *  offer itself never leaves this crate ([`MergeOffer`]).
+ */
+export type MergeView = {
+	/**  The way in that was being linked (the card's words name it). */
+	provider: Provider,
+	/**  The player may merge the other account into this one. */
+	allowed: boolean,
+	/**  Why not, when `allowed` is false. */
+	why: MergeWhy | null,
+	account: MergeAccount,
+	/**  What moves, when the service said. */
+	brings: MergeBrings | null,
+};
+
+/**  HESAP-KURTARMA: why the account a refused way in belongs to cannot be merged by the player. */
+export type MergeWhy = 
+/**
+ *  That account has another way in as well (`other_ways`): proving one is not owning it. The
+ *  player signs in to it with that way and removes this one there, or asks staff.
+ */
+"otherWays" | 
+/**  That account is suspended or banned (`restricted`): staff only. */
+"restricted" | 
+/**  One of the two is a staff account (`protected`): staff only. */
+"protected" | 
+/**  A reason this version does not know: staff only, as the safe reading. */
+"other";
+
 /**  Where one of the player's messages stands. */
 export type MessageState = "sent" | 
 /**  On its way (shown at once, settled by the service's answer). */
@@ -12305,6 +12382,11 @@ export type SocialView_Deserialize = {
 	/**  A link or a removal waiting for its browser step (SOC-ID). */
 	identityChange: IdentityChangeView | null,
 	/**
+	 *  A link refused because its way in is on another account, with what the service offers
+	 *  (HESAP-KURTARMA): the merge card. The sealed offer itself stays in the service.
+	 */
+	identityMerge: MergeView | null,
+	/**
 	 *  The profile badges that show, in order, the most important first (BADGES): what the
 	 *  `marks` keys of every card name. The built-in catalogue until the service's arrives; a key
 	 *  missing here is not drawn.
@@ -12420,6 +12502,11 @@ export type SocialView_Serialize = {
 	signingInWith: Provider | null,
 	/**  A link or a removal waiting for its browser step (SOC-ID). */
 	identityChange: IdentityChangeView | null,
+	/**
+	 *  A link refused because its way in is on another account, with what the service offers
+	 *  (HESAP-KURTARMA): the merge card. The sealed offer itself stays in the service.
+	 */
+	identityMerge: MergeView | null,
 	/**
 	 *  The profile badges that show, in order, the most important first (BADGES): what the
 	 *  `marks` keys of every card name. The built-in catalogue until the service's arrives; a key

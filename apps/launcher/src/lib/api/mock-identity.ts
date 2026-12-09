@@ -13,7 +13,12 @@
 // - `linkedOne`: an account opened with Discord, Microsoft offered ("Microsoft hesabını bağla");
 // - `identityWaiting`: a link of Microsoft waits for the browser;
 // - `identityNotice`: Microsoft was linked on another device (the one-time note);
-// - `limitedAccount`: a new account without Discord is limited ("Hesabın yeni olduğu için…").
+// - `limitedAccount`: a new account without Discord is limited ("Hesabın yeni olduğu için…");
+// - `mergeOffer`: linking Microsoft was refused, its account (GeceKuzgunu, Microsoft alone) can be
+//   merged into this one ("Hesapları Birleştirin");
+// - `mergeOtherWays`, `mergeRestricted`, `mergeProtected`: the same, refused, with why.
+// `&mergeError=<result>` makes the next merge end so (`stale`, `refused`, `tooMany`, `offline`,
+// `failed`).
 // Switches: `&identityError=<reason>` makes the next link or removal fail so
 // (`taken`, `proofFailed`, `tooMany`…); `&nameError=<result>` the next name (`rejected`,
 // `tooMany`…); `&unlink=browser` makes a removal ask for the browser proof.
@@ -21,6 +26,8 @@
 import type {
   IdentityFailure,
   IdentityStep,
+  MergeOffer,
+  MergeResult,
   NameResult,
   SocialApi,
   SocialMe,
@@ -41,6 +48,10 @@ export const IDENTITY_SCENARIOS = [
   "identityWaiting",
   "identityNotice",
   "limitedAccount",
+  "mergeOffer",
+  "mergeOtherWays",
+  "mergeRestricted",
+  "mergeProtected",
 ];
 
 interface Context {
@@ -63,6 +74,35 @@ function daysAgo(days: number): string {
   const at = new Date(Date.now() - days * 86_400_000);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+}
+
+/** The merge card of each merge scenario: GeceKuzgunu opened their account with Microsoft. */
+function mergeOfferOf(scenario: string): MergeOffer | undefined {
+  const account = {
+    name: "GeceKuzgunu",
+    username: "gecekuzgunu",
+    createdOn: daysAgo(40),
+    lastSeenOn: daysAgo(2),
+    ways: ["microsoft" as const],
+  };
+  const brings = { friends: 4, crews: 1, badges: 2, minecraft: true };
+  switch (scenario) {
+    case "mergeOffer":
+      return { provider: "microsoft", allowed: true, account, brings };
+    case "mergeOtherWays":
+      return {
+        provider: "microsoft",
+        allowed: false,
+        why: "otherWays",
+        account: { ...account, ways: ["discord", "microsoft"] },
+      };
+    case "mergeRestricted":
+      return { provider: "microsoft", allowed: false, why: "restricted", account };
+    case "mergeProtected":
+      return { provider: "microsoft", allowed: false, why: "protected", account };
+    default:
+      return undefined;
+  }
 }
 
 /** A new account opened with Microsoft: no Discord, the service's placeholder name. */
@@ -178,6 +218,13 @@ export function identitySnapshot(view: SocialSnapshot, ctx: Pick<Context, "scena
             ],
           }
         : base;
+    case "mergeOffer":
+    case "mergeOtherWays":
+    case "mergeRestricted":
+    case "mergeProtected":
+      return me
+        ? { ...base, me: discordMe(me, false), identityMerge: mergeOfferOf(ctx.scenario) }
+        : base;
     default:
       return me ? { ...base, me: discordMe(me, false) } : base;
   }
@@ -221,15 +268,24 @@ const NAME_RESULTS: NameResult[] = [
   "failed",
 ];
 
+const MERGE_RESULTS: MergeResult[] = ["stale", "refused", "tooMany", "offline", "failed"];
+
 type IdentityApi = Pick<
   SocialApi,
-  "refreshProviders" | "linkIdentity" | "unlinkIdentity" | "cancelIdentityChange" | "setName"
+  | "refreshProviders"
+  | "linkIdentity"
+  | "unlinkIdentity"
+  | "cancelIdentityChange"
+  | "setName"
+  | "mergeAccounts"
+  | "dismissMerge"
 >;
 
 export function identityApi(ctx: Context): IdentityApi {
   // The asked failure comes once; the next try goes through.
   let failOnce = ctx.param("identityError") as IdentityFailure | null;
   let nameOnce = ctx.param("nameError") as NameResult | null;
+  let mergeOnce = ctx.param("mergeError") as MergeResult | null;
   const takeFailure = (): IdentityFailure | null => {
     const reason = failOnce && FAILURES.includes(failOnce) ? failOnce : null;
     failOnce = null;
@@ -300,6 +356,40 @@ export function identityApi(ctx: Context): IdentityApi {
       if (pending) clearTimeout(pending);
       pending = null;
       ctx.commit((v) => ({ ...v, identityChange: undefined }));
+    },
+    async mergeAccounts() {
+      await delay(700);
+      const offer = ctx.view().identityMerge;
+      if (!offer) return "stale";
+      if (!offer.allowed) return "refused";
+      const asked = mergeOnce && MERGE_RESULTS.includes(mergeOnce) ? mergeOnce : null;
+      mergeOnce = null;
+      if (asked === "stale") {
+        ctx.commit((v) => ({ ...v, identityMerge: undefined }));
+        return asked;
+      }
+      if (asked === "refused") {
+        ctx.commit((v) =>
+          v.identityMerge
+            ? { ...v, identityMerge: { ...v.identityMerge, allowed: false, why: "otherWays" } }
+            : v,
+        );
+        return asked;
+      }
+      if (asked) return asked;
+      ctx.commit((v) => {
+        const me = v.me;
+        if (!me) return { ...v, identityMerge: undefined };
+        const identities = [
+          ...(me.identities ?? []),
+          { provider: offer.provider, linkedOn: daysAgo(0), isNew: true },
+        ];
+        return { ...v, identityMerge: undefined, me: { ...me, identities } };
+      });
+      return "merged";
+    },
+    async dismissMerge() {
+      ctx.commit((v) => ({ ...v, identityMerge: undefined }));
     },
     async setName(name) {
       await delay(450);

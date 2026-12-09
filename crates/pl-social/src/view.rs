@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::identity::{
-    Identity, IdentityChangeView, IdentityFailure, LimitedReason, NameSource, Provider,
+    Identity, IdentityChangeView, IdentityFailure, LimitedReason, MergeView, NameSource, Provider,
 };
 use crate::model::{
     ChatExtras, ChatLinkRules, CrewMute, FriendGroup, JoinMode, LimitedItem, LimitedKey, Limits,
@@ -115,6 +115,9 @@ pub struct SocialView {
     pub signing_in_with: Option<Provider>,
     /// A link or a removal waiting for its browser step (SOC-ID).
     pub identity_change: Option<IdentityChangeView>,
+    /// A link refused because its way in is on another account, with what the service offers
+    /// (HESAP-KURTARMA): the merge card. The sealed offer itself stays in the service.
+    pub identity_merge: Option<MergeView>,
     /// The profile badges that show, in order, the most important first (BADGES): what the
     /// `marks` keys of every card name. The built-in catalogue until the service's arrives; a key
     /// missing here is not drawn.

@@ -731,6 +731,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::social::social_link_identity,
             commands::social::social_unlink_identity,
             commands::social::social_identity_cancel,
+            commands::social::social_merge_accounts,
+            commands::social::social_merge_dismiss,
             commands::social::social_set_name,
             commands::social::social_sign_out,
             commands::social::social_refresh,

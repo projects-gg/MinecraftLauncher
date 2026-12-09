@@ -14,9 +14,10 @@ use pl_mc::launch::{GameEvent, QuickPlay};
 use pl_social::{
     BadgeRequestResult, CallAnswer, CallOutcome, ChatCardView, ChatPage, ChatQuota, CrewMuteEdit,
     ErrorCode, FriendGroup, GroupMember, IdentityStep, InviteResult, JoinMode, JoinResult,
-    LookupView, NameResult, PermissionsEdit, PlanAnswer, ProfileUpdate, Provider, ReportReason,
-    ReportTarget, SendOutcome, SessionInfo, SettingsMeta, SocialError, SocialService, SocialUpdate,
-    SocialView, StatusMode, TeamEdit, TeamLook, TeamLookupView, TeamNotificationsEdit,
+    LookupView, MergeResult, NameResult, PermissionsEdit, PlanAnswer, ProfileUpdate, Provider,
+    ReportReason, ReportTarget, SendOutcome, SessionInfo, SettingsMeta, SocialError, SocialService,
+    SocialUpdate, SocialView, StatusMode, TeamEdit, TeamLook, TeamLookupView,
+    TeamNotificationsEdit,
 };
 use tauri::{AppHandle, State};
 
@@ -322,6 +323,21 @@ pub async fn social_unlink_identity(
 #[specta::specta]
 pub fn social_identity_cancel(state: State<'_, AppState>) {
     state.social.cancel_identity_change();
+}
+
+/// HESAP-KURTARMA "Hesapları Birleştirin" (after its confirmation): the account a refused link
+/// found the way in on goes into this one (the view's `identityMerge` card).
+#[tauri::command]
+#[specta::specta]
+pub async fn social_merge_accounts(state: State<'_, AppState>) -> CmdResult<MergeResult> {
+    Ok(state.social.merge_accounts().await)
+}
+
+/// HESAP-KURTARMA: "Vazgeçin" on the merge card.
+#[tauri::command]
+#[specta::specta]
+pub fn social_merge_dismiss(state: State<'_, AppState>) {
+    state.social.dismiss_merge();
 }
 
 /// SOC-ID: the profile name ("Profil adı", the name step of a new account).
