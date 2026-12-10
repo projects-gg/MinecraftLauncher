@@ -150,6 +150,65 @@ fn local_ip() -> IpAddr {
     routed().unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST))
 }
 
+/// The extensions a candidate line may carry after `typ <kind>` (`raddr`/`rport` go first), in the
+/// order libwebrtc writes them and str0m reads them: one out of place, or one str0m does not know,
+/// fails the whole line, and str0m drops it.
+const CANDIDATE_EXTENSIONS: [&str; 5] = [
+    "tcptype",
+    "generation",
+    "network-id",
+    "ufrag",
+    "network-cost",
+];
+
+/// A candidate line with its extensions in str0m's order, the ones it does not know dropped; a
+/// line it cannot read stays as it is. The SFU's answers carry `… typ host ufrag <u> generation 0`
+/// (seen December 2026): str0m 0.25 dropped the SFU's only candidate, ICE never sent a check, and
+/// the first viewer's pull found no track and the room ended the share.
+fn canonical_candidate(line: &str) -> std::borrow::Cow<'_, str> {
+    use std::fmt::Write as _;
+    let Some(rest) = line.strip_prefix("a=candidate:") else {
+        return line.into();
+    };
+    let parts: Vec<&str> = rest.split(' ').collect();
+    if parts.len() < 8 || parts[6] != "typ" || !(parts.len() - 8).is_multiple_of(2) {
+        return line.into();
+    }
+    let extension = |key: &str| {
+        parts[8..]
+            .chunks(2)
+            .find(|pair| pair[0] == key)
+            .map(|pair| pair[1])
+    };
+    let mut out = format!("a=candidate:{}", parts[..8].join(" "));
+    if let (Some(addr), Some(port)) = (extension("raddr"), extension("rport")) {
+        let _ = write!(out, " raddr {addr} rport {port}");
+    }
+    for key in CANDIDATE_EXTENSIONS {
+        if let Some(value) = extension(key) {
+            let _ = write!(out, " {key} {value}");
+        }
+    }
+    out.into()
+}
+
+/// `sdp` with every candidate line as [`canonical_candidate`] writes it, its line ends kept.
+fn canonical_candidates(sdp: &str) -> String {
+    let mut out = String::with_capacity(sdp.len());
+    for piece in sdp.split_inclusive('\n') {
+        let (line, end) = match piece.strip_suffix("\r\n") {
+            Some(line) => (line, "\r\n"),
+            None => match piece.strip_suffix('\n') {
+                Some(line) => (line, "\n"),
+                None => (piece, ""),
+            },
+        };
+        out.push_str(&canonical_candidate(line));
+        out.push_str(end);
+    }
+    out
+}
+
 /// A new session's offer. `initial_bps` seeds the bandwidth estimator.
 pub fn prepare(audio: bool, initial_bps: u64) -> Result<(Prepared, String), TransportError> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(TransportError::Io)?;
@@ -235,8 +294,9 @@ pub fn prepare(audio: bool, initial_bps: u64) -> Result<(Prepared, String), Tran
 impl Prepared {
     /// Applies the SFU's answer.
     pub fn accept(mut self, answer: &str) -> Result<Negotiated, TransportError> {
-        let answer =
-            SdpAnswer::from_sdp_string(answer).map_err(|e| TransportError::Sdp(e.to_string()))?;
+        // The SFU's candidates in the order str0m reads (else it drops them, and ICE never starts).
+        let answer = SdpAnswer::from_sdp_string(&canonical_candidates(answer))
+            .map_err(|e| TransportError::Sdp(e.to_string()))?;
         let pending = self
             .pending
             .take()
@@ -681,5 +741,85 @@ mod tests {
         let (_prepared, sdp) = prepare(false, 1_000_000).unwrap();
         assert_eq!(sdp.lines().filter(|l| l.starts_with("m=")).count(), 1);
         assert!(!sdp.contains("opus"));
+    }
+
+    /// A candidate line as the Realtime SFU writes it: `ufrag` before `generation`.
+    const SFU_CANDIDATE: &str = "a=candidate:513273236 1 udp 2130648831 141.101.90.0 1473 typ host ufrag 0123abcd generation 0";
+
+    #[test]
+    fn candidate_extensions_go_in_str0m_order() {
+        let canonical = "a=candidate:513273236 1 udp 2130648831 141.101.90.0 1473 typ host generation 0 ufrag 0123abcd";
+        assert_eq!(canonical_candidate(SFU_CANDIDATE), canonical);
+        assert_eq!(canonical_candidate(canonical), canonical);
+        assert_eq!(
+            canonical_candidate(
+                "a=candidate:1 1 tcp 1518280447 192.0.2.1 443 typ srflx network-cost 10 tcptype passive foo bar rport 9 raddr 0.0.0.0"
+            ),
+            "a=candidate:1 1 tcp 1518280447 192.0.2.1 443 typ srflx raddr 0.0.0.0 rport 9 tcptype passive network-cost 10"
+        );
+        for line in [
+            "a=candidate:1 1 udp 1 192.0.2.1 9 typ host",
+            "a=candidate:broken",
+            "a=candidate:1 1 udp 1 192.0.2.1 9 typ host ufrag",
+            "a=ice-lite",
+        ] {
+            assert_eq!(canonical_candidate(line), line);
+        }
+        let sdp = format!("v=0\r\n{SFU_CANDIDATE}\r\na=setup:passive\r\n");
+        assert_eq!(
+            canonical_candidates(&sdp),
+            format!("v=0\r\n{canonical}\r\na=setup:passive\r\n")
+        );
+    }
+
+    /// The SFU's candidate lines as it writes them: its first eight fields, then `ufrag` and
+    /// `generation` in that order.
+    fn like_the_sfu(answer: &str) -> String {
+        let ufrag = answer
+            .lines()
+            .find_map(|l| l.strip_prefix("a=ice-ufrag:"))
+            .expect("ice-ufrag")
+            .trim()
+            .to_string();
+        answer
+            .split("\r\n")
+            .map(|line| match line.strip_prefix("a=candidate:") {
+                Some(rest) => {
+                    let base: Vec<&str> = rest.split(' ').take(8).collect();
+                    format!("a=candidate:{} ufrag {ufrag} generation 0", base.join(" "))
+                }
+                None => line.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join("\r\n")
+    }
+
+    /// An answer whose candidate is written the SFU's way still gets ICE checks sent to it.
+    #[test]
+    fn an_sfu_shaped_answer_starts_ice_checks() {
+        let (prepared, offer) = prepare(false, 1_000_000).unwrap();
+        let sfu_addr: SocketAddr = "141.101.90.0:1473".parse().unwrap();
+        let mut sfu = Rtc::builder().set_ice_lite(true).build(Instant::now());
+        sfu.add_local_candidate(Candidate::host(sfu_addr, "udp").unwrap());
+        let offer = str0m::change::SdpOffer::from_sdp_string(&offer).unwrap();
+        let answer = sfu.sdp_api().accept_offer(offer).unwrap().to_sdp_string();
+        let answer = like_the_sfu(&answer);
+        assert!(answer.contains(" typ host ufrag "), "{answer}");
+
+        let mut rtc = prepared.accept(&answer).unwrap().prepared.rtc;
+        let mut checked = false;
+        for _ in 0..100 {
+            match rtc.poll_output().unwrap() {
+                Output::Transmit(t) => {
+                    if t.destination == sfu_addr {
+                        checked = true;
+                        break;
+                    }
+                }
+                Output::Timeout(at) => rtc.handle_input(Input::Timeout(at)).unwrap(),
+                Output::Event(_) => {}
+            }
+        }
+        assert!(checked, "no ICE check went to the SFU's candidate");
     }
 }
