@@ -32,6 +32,7 @@ describe("saved preferences of older versions", () => {
       dialogFocus: false,
       passwordEye: false,
       tooltipFit: false,
+      dialogWheel: false,
     });
     // Either on, or never touched: the tweaks come with their default (on).
     expect(migratePrefs({ inGameOverlay: false, chatEmoji: true }, 4)).not.toHaveProperty(
@@ -54,6 +55,7 @@ describe("saved preferences of older versions", () => {
       dialogFocus: true,
       passwordEye: false,
       tooltipFit: false,
+      dialogWheel: false,
     });
     // Either switch on, or never touched: they come with their default (on).
     for (const saved of [{ inGameOverlay: true, chatEmoji: false }, { chatEmoji: false }, {}]) {
@@ -70,6 +72,25 @@ describe("saved preferences of older versions", () => {
     expect([kept.passwordEye, kept.tooltipFit]).toEqual([true, true]);
     const fresh = usePrefs.getInitialState();
     expect([fresh.passwordEye, fresh.tooltipFit]).toEqual([true, true]);
+  });
+
+  it("start the wheel's tweak off for a player with both switches off (DIALOG-WHEEL)", () => {
+    // Saved by version 6: both switches off, the older tweaks as the player left them.
+    const saved = { inGameOverlay: false, chatEmoji: false, dialogFocus: true, passwordEye: true };
+    expect(migratePrefs({ ...saved, tooltipFit: false }, 6)).toEqual({
+      ...saved,
+      tooltipFit: false,
+      dialogWheel: false,
+    });
+    // Either switch on, or never touched: it comes with its default (on).
+    for (const other of [{ inGameOverlay: true, chatEmoji: false }, { chatEmoji: false }, {}]) {
+      expect(migratePrefs({ ...other, tooltipFit: false }, 6)).not.toHaveProperty("dialogWheel");
+    }
+    // Saved by this version: the player's own choice stays.
+    expect(
+      migratePrefs({ inGameOverlay: false, chatEmoji: false, dialogWheel: true }, 7).dialogWheel,
+    ).toBe(true);
+    expect(usePrefs.getInitialState().dialogWheel).toBe(true);
   });
 
   it("move everyone from the old tray switch to the new close default", () => {

@@ -3,7 +3,7 @@
   "id": "projects_overlay_gametest",
   "version": "0.0.0",
   "name": "Projects Overlay game test",
-  "description": "Test only: the overlay's smoke test for a Minecraft version (OVL-AUTO) and its client tweaks' (DIALOG-FOCUS). Never shipped.",
+  "description": "Test only: the overlay's smoke test for a Minecraft version (OVL-AUTO) and its client tweaks' (DIALOG-FOCUS, DIALOG-WHEEL). Never shipped.",
   "license": "GPL-3.0-only",
   "environment": "client",
   "entrypoints": {
@@ -11,9 +11,11 @@
       "gg.projects.overlay.gametest.OverlaySmokeTest",
       "gg.projects.overlay.gametest.DialogFocusTest",
       "gg.projects.overlay.gametest.PasswordEyeTest",
-      "gg.projects.overlay.gametest.TooltipFitTest"
+      "gg.projects.overlay.gametest.TooltipFitTest",
+      "gg.projects.overlay.gametest.DialogWheelTest"
     ]
   },
+  "mixins": ["projects_overlay_gametest.mixins.json"],
   "depends": {
     "projects_overlay": "*"
   }

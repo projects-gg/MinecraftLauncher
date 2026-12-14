@@ -37,6 +37,7 @@ export function useOverlaySync() {
   const dialogFocus = usePrefs((s) => s.dialogFocus);
   const passwordEye = usePrefs((s) => s.passwordEye);
   const tooltipFit = usePrefs((s) => s.tooltipFit);
+  const dialogWheel = usePrefs((s) => s.dialogWheel);
   const crewCalls = useSocialPrefs((s) => s.notifyCrewCalls);
   const crewChat = useSocialPrefs((s) => s.notifyCrewChat);
   // SOC-NEXT: a friend the player ignores sends no card (their conversation counts as muted).
@@ -77,7 +78,7 @@ export function useOverlaySync() {
       .configure({
         enabled,
         emoji,
-        tweaks: clientTweaks({ dialogFocus, passwordEye, tooltipFit }),
+        tweaks: clientTweaks({ dialogFocus, passwordEye, tooltipFit, dialogWheel }),
         reducedMotion,
         notify: {
           crewCalls,
@@ -101,6 +102,7 @@ export function useOverlaySync() {
     dialogFocus,
     passwordEye,
     tooltipFit,
+    dialogWheel,
     crewCalls,
     crewChat,
     chatMutes,

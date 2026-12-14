@@ -3142,6 +3142,12 @@ export type ClientTweaks = {
 	 *  (Minecraft 26.2+ can put it above the top edge with room below) stays readable on it.
 	 */
 	tooltipFit?: boolean,
+	/**
+	 *  "Sunucu Pencerelerinde Fare Tekerleği Çalışsın" (DIALOG-WHEEL, on by default): in a server
+	 *  window whose list scrolls with arrows (ProLib's dialog menus mark them), a wheel notch
+	 *  does what one click on the arrow does; any other window scrolls as the game scrolls it.
+	 */
+	dialogWheel?: boolean,
 };
 
 /**  How a screenshot reached the clipboard. */

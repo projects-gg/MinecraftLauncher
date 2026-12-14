@@ -16,9 +16,9 @@ import org.junit.jupiter.api.Test;
 class ClientTweaksTest {
     @Test
     void theLaunchersIdsAndPropertyAreTheMods() {
-        // The launcher's side: pl_overlay::tweaks (TWEAKS_ARG, DIALOG_FOCUS, PASSWORD_EYE, TOOLTIP_FIT).
+        // The launcher's side: pl_overlay::tweaks (TWEAKS_ARG, DIALOG_FOCUS, PASSWORD_EYE, TOOLTIP_FIT, DIALOG_WHEEL).
         assertEquals("projects.overlay.tweaks", ClientTweaks.PROPERTY);
-        assertEquals(List.of("dialog-focus", "password-eye", "tooltip-fit"),
+        assertEquals(List.of("dialog-focus", "password-eye", "tooltip-fit", "dialog-wheel"),
             List.copyOf(ClientTweaks.tweaks().keySet()));
     }
 

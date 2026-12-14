@@ -49,6 +49,7 @@ public final class ClientTweaks {
         all.put(DialogFocus.ID, () -> new DialogFocus());
         all.put(PasswordEye.ID, () -> new PasswordEye());
         all.put(TooltipFit.ID, () -> new TooltipFit());
+        all.put(DialogWheel.ID, () -> new DialogWheel());
         return Collections.unmodifiableMap(all);
     }
 
