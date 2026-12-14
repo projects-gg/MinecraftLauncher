@@ -1,5 +1,5 @@
-//! The overlay mod's client tweaks (DIALOG-FOCUS, TIP-EYE): small fixes to the game's own
-//! screens, each with its own switch in Settings → Genel, on by default. They live in the
+//! The overlay mod's client tweaks (DIALOG-FOCUS, TIP-EYE, DIALOG-WHEEL): small fixes to the
+//! game's own screens, each with its own switch in Settings → Genel, on by default. They live in the
 //! overlay's jar, so a tweak that is on brings the jar into a game too
 //! ([`crate::OverlayConfig::wants_mod`]), with the panel and the chat's emoji picker off as well
 //! (the mod's third mode).
@@ -31,6 +31,9 @@ pub const PASSWORD_EYE: &str = "password-eye";
 /// [`ClientTweaks::tooltip_fit`]'s id (TIP-EYE; the mod's `TooltipFit.ID`).
 pub const TOOLTIP_FIT: &str = "tooltip-fit";
 
+/// [`ClientTweaks::dialog_wheel`]'s id (DIALOG-WHEEL; the mod's `DialogWheel.ID`).
+pub const DIALOG_WHEEL: &str = "dialog-wheel";
+
 /// The player's switches of the client tweaks ([`crate::OverlayConfig::tweaks`]). A field the page
 /// does not send keeps its default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -46,6 +49,10 @@ pub struct ClientTweaks {
     /// "İpuçlarını Ekrana Sığdır" (TIP-EYE, on by default): a tooltip that would run off the screen
     /// (Minecraft 26.2+ can put it above the top edge with room below) stays readable on it.
     pub tooltip_fit: bool,
+    /// "Sunucu Pencerelerinde Fare Tekerleği Çalışsın" (DIALOG-WHEEL, on by default): in a server
+    /// window whose list scrolls with arrows (ProLib's dialog menus mark them), a wheel notch
+    /// does what one click on the arrow does; any other window scrolls as the game scrolls it.
+    pub dialog_wheel: bool,
 }
 
 impl Default for ClientTweaks {
@@ -60,6 +67,7 @@ impl ClientTweaks {
         dialog_focus: true,
         password_eye: true,
         tooltip_fit: true,
+        dialog_wheel: true,
     };
     /// Every tweak off: the mod taken out of the games as a whole (the crash help's "Bu modu
     /// kapat"), or a player who had it out before the tweaks came.
@@ -67,6 +75,7 @@ impl ClientTweaks {
         dialog_focus: false,
         password_eye: false,
         tooltip_fit: false,
+        dialog_wheel: false,
     };
 
     /// The ids of the tweaks on, in the order the mod starts them.
@@ -75,6 +84,7 @@ impl ClientTweaks {
             (self.dialog_focus, DIALOG_FOCUS),
             (self.password_eye, PASSWORD_EYE),
             (self.tooltip_fit, TOOLTIP_FIT),
+            (self.dialog_wheel, DIALOG_WHEEL),
         ]
         .into_iter()
         .filter_map(|(on, id)| on.then_some(id))
@@ -115,20 +125,23 @@ mod tests {
         let tweaks = ClientTweaks::default();
         assert_eq!(tweaks, ClientTweaks::ON);
         assert!(tweaks.any());
-        assert_eq!(tweaks.ids(), [DIALOG_FOCUS, PASSWORD_EYE, TOOLTIP_FIT]);
+        assert_eq!(
+            tweaks.ids(),
+            [DIALOG_FOCUS, PASSWORD_EYE, TOOLTIP_FIT, DIALOG_WHEEL]
+        );
         // The mod's ClientTweaks.PROPERTY and its tweaks' ids (ClientTweaksTest asserts the same).
         assert_eq!(
             tweaks.jvm_arg().as_deref(),
-            Some("-Dprojects.overlay.tweaks=dialog-focus,password-eye,tooltip-fit")
+            Some("-Dprojects.overlay.tweaks=dialog-focus,password-eye,tooltip-fit,dialog-wheel")
         );
         let some = ClientTweaks {
             password_eye: false,
             ..ClientTweaks::ON
         };
-        assert_eq!(some.ids(), [DIALOG_FOCUS, TOOLTIP_FIT]);
+        assert_eq!(some.ids(), [DIALOG_FOCUS, TOOLTIP_FIT, DIALOG_WHEEL]);
         assert_eq!(
             some.jvm_arg().as_deref(),
-            Some("-Dprojects.overlay.tweaks=dialog-focus,tooltip-fit")
+            Some("-Dprojects.overlay.tweaks=dialog-focus,tooltip-fit,dialog-wheel")
         );
         assert!(!crate::is_secret_jvm_arg(&tweaks.jvm_arg().unwrap()));
     }
@@ -145,7 +158,7 @@ mod tests {
         let tweaks: ClientTweaks = serde_json::from_str("{}").unwrap();
         assert_eq!(tweaks, ClientTweaks::ON);
         let tweaks: ClientTweaks = serde_json::from_str(
-            r#"{"dialogFocus":false,"passwordEye":false,"tooltipFit":false,"later":true}"#,
+            r#"{"dialogFocus":false,"passwordEye":false,"tooltipFit":false,"dialogWheel":false,"later":true}"#,
         )
         .unwrap();
         assert_eq!(tweaks, ClientTweaks::OFF);
@@ -160,8 +173,13 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&ClientTweaks::ON).unwrap(),
-            r#"{"dialogFocus":true,"passwordEye":true,"tooltipFit":true}"#
+            r#"{"dialogFocus":true,"passwordEye":true,"tooltipFit":true,"dialogWheel":true}"#
         );
+        // A page from before DIALOG-WHEEL names three: the wheel's keeps its default.
+        let tweaks: ClientTweaks =
+            serde_json::from_str(r#"{"dialogFocus":true,"passwordEye":false,"tooltipFit":true}"#)
+                .unwrap();
+        assert!(tweaks.dialog_wheel && !tweaks.password_eye);
     }
 
     #[test]
@@ -177,5 +195,15 @@ mod tests {
         );
         let saved = serde_json::to_value(ClientTweaks::ON).unwrap();
         assert_eq!(ClientTweaks::saved_or_off(Some(&saved)), ClientTweaks::ON);
+        // DIALOG-WHEEL: a copy from TIP-EYE names three tweaks; the wheel's starts off.
+        let saved =
+            serde_json::json!({ "dialogFocus": true, "passwordEye": true, "tooltipFit": true });
+        assert_eq!(
+            ClientTweaks::saved_or_off(Some(&saved)),
+            ClientTweaks {
+                dialog_wheel: false,
+                ..ClientTweaks::ON
+            }
+        );
     }
 }

@@ -51,6 +51,7 @@ import { SOURCE_URL } from "@/features/home/stars";
 import { IasSyncRow } from "@/features/ias-sync/settings-row";
 import {
   DialogFocusRow,
+  DialogWheelRow,
   EmojiRow,
   OverlayRow,
   PasswordEyeRow,
@@ -229,9 +230,11 @@ function General() {
       {/* The same mod's client tweaks (DIALOG-FOCUS): not under the overlay's switch, so a player
           with the panel off keeps them. */}
       <DialogFocusRow />
-      {/* Its newer tweaks (TIP-EYE) right under the first: passwords, then tooltips. */}
+      {/* Its newer tweaks right under the first: passwords and tooltips (TIP-EYE), then the wheel
+          (DIALOG-WHEEL; not a third "Sunucu Pencerelerinde" row in a row). */}
       <PasswordEyeRow />
       <TooltipFitRow />
+      <DialogWheelRow />
       {/* The official pack's other launcher-owned mods (FASTPACK; only while Studio's flag is on). */}
       <FastPackRow />
       {/* The launcher's username accounts in the official pack's account switcher mod (SRV-ACC; only

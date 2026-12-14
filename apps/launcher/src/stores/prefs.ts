@@ -80,6 +80,12 @@ interface PrefsState {
    */
   tooltipFit: boolean;
   /**
+   * Settings → Genel "Sunucu Pencerelerinde Fare Tekerleği Çalışsın" (DIALOG-WHEEL), a client tweak
+   * too: in a server window whose list scrolls with arrows (ProLib's dialog menus), a wheel notch
+   * does what one click on the arrow does.
+   */
+  dialogWheel: boolean;
+  /**
    * Settings → Genel "Hızlı kaynak paketi yükleme" (FASTPACK): the official pack installs its
    * fast-pack mods while Studio's `features.fastPacks` is on too (features/fastpack, src-tauri
    * fastpack.rs).
@@ -180,6 +186,7 @@ export const usePrefs = create<PrefsState>()(
       dialogFocus: true,
       passwordEye: true,
       tooltipFit: true,
+      dialogWheel: true,
       fastPacks: true,
       packMemory: true,
       iasSync: true,
@@ -218,7 +225,7 @@ export const usePrefs = create<PrefsState>()(
         }),
       setPerformanceMode: (performanceMode) => set({ performanceMode, perfTouched: true }),
     }),
-    { name: "pl.prefs", version: 6, migrate: migratePrefs },
+    { name: "pl.prefs", version: 7, migrate: migratePrefs },
   ),
 );
 
@@ -246,6 +253,9 @@ export const usePrefs = create<PrefsState>()(
  * Gizle", "İpuçlarını Ekrana Sığdır"), on by default. For a player with both switches off they
  * start off as the first one did, so no new part of the mod comes into their games on its own
  * (Rust's saved copy: a tweak it does not name).
+ *
+ * Version 7 (DIALOG-WHEEL, 14 Dec 2026): one more client tweak ("Sunucu Pencerelerinde Fare
+ * Tekerleği Çalışsın"), on by default, off for a player with both switches off as the ones before.
  */
 export function migratePrefs(persisted: unknown, version: number): PrefValues {
   const prefs = {
@@ -262,6 +272,9 @@ export function migratePrefs(persisted: unknown, version: number): PrefValues {
   if (version < 6 && prefs.inGameOverlay === false && prefs.chatEmoji === false) {
     prefs.passwordEye = false;
     prefs.tooltipFit = false;
+  }
+  if (version < 7 && prefs.inGameOverlay === false && prefs.chatEmoji === false) {
+    prefs.dialogWheel = false;
   }
   return prefs as PrefValues;
 }

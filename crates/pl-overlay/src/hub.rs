@@ -1361,7 +1361,12 @@ mod tests {
         let config: OverlayConfig = serde_json::from_value(serde_json::json!({
             "enabled": false,
             "emoji": false,
-            "tweaks": { "dialogFocus": false, "passwordEye": false, "tooltipFit": false },
+            "tweaks": {
+                "dialogFocus": false,
+                "passwordEye": false,
+                "tooltipFit": false,
+                "dialogWheel": false,
+            },
         }))
         .unwrap();
         assert!(!config.wants_mod());
@@ -1371,6 +1376,12 @@ mod tests {
         )
         .unwrap();
         assert!(config.tweaks.password_eye && config.tweaks.tooltip_fit && config.wants_mod());
+        // DIALOG-WHEEL: the same for a push from before the wheel's tweak.
+        let config: OverlayConfig = serde_json::from_str(
+            r#"{"enabled":false,"emoji":false,"tweaks":{"dialogFocus":false,"passwordEye":false,"tooltipFit":false}}"#,
+        )
+        .unwrap();
+        assert!(config.tweaks.dialog_wheel && config.wants_mod());
     }
 
     #[test]
@@ -1449,6 +1460,19 @@ mod tests {
             config.tweaks,
             ClientTweaks {
                 dialog_focus: false,
+                ..ClientTweaks::ON
+            }
+        );
+        // DIALOG-WHEEL: a file from TIP-EYE names three tweaks. Both switches off: the wheel's
+        // starts off, the three keep the player's choice.
+        let config = OverlayConfig::from_saved(
+            br#"{"enabled":false,"emoji":false,"tweaks":{"dialogFocus":true,"passwordEye":true,"tooltipFit":true}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            config.tweaks,
+            ClientTweaks {
+                dialog_wheel: false,
                 ..ClientTweaks::ON
             }
         );

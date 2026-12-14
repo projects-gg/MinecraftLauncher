@@ -1,5 +1,5 @@
-// The overlay mod's client tweaks (DIALOG-FOCUS, TIP-EYE): small fixes to the game's own
-// screens, each a launcher preference of its own name, on by default. Rust gets them as
+// The overlay mod's client tweaks (DIALOG-FOCUS, TIP-EYE, DIALOG-WHEEL): small fixes to the game's
+// own screens, each a launcher preference of its own name, on by default. Rust gets them as
 // `ClientTweaks` (`OverlayConfig.tweaks`, a launch's settings) and passes the ones on to the game
 // on their own launch property, so they run without the bridge too. Adding one: its field in
 // Rust's `ClientTweaks`, its preference (stores/prefs.ts, with a `migratePrefs` version for a
@@ -12,6 +12,7 @@ export const TWEAK_KEYS = [
   "dialogFocus",
   "passwordEye",
   "tooltipFit",
+  "dialogWheel",
 ] as const satisfies readonly (keyof ClientTweaks)[];
 export type TweakKey = (typeof TWEAK_KEYS)[number];
 
@@ -21,5 +22,6 @@ export function clientTweaks(prefs: Partial<Record<TweakKey, boolean>>): Require
     dialogFocus: prefs.dialogFocus ?? true,
     passwordEye: prefs.passwordEye ?? true,
     tooltipFit: prefs.tooltipFit ?? true,
+    dialogWheel: prefs.dialogWheel ?? true,
   };
 }

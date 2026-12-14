@@ -96,10 +96,11 @@ function storedPrefs(): {
   copyScreenshots?: boolean;
   inGameOverlay?: boolean;
   chatEmoji?: boolean;
-  /** DIALOG-FOCUS, TIP-EYE: the overlay mod's client tweaks (features/overlay/tweaks.ts). */
+  /** The overlay mod's client tweaks (DIALOG-FOCUS, TIP-EYE, DIALOG-WHEEL; overlay/tweaks.ts). */
   dialogFocus?: boolean;
   passwordEye?: boolean;
   tooltipFit?: boolean;
+  dialogWheel?: boolean;
   defaultMaxMemoryMb?: number | null;
   defaultJvmArgs?: string;
 } {

@@ -104,6 +104,15 @@ export function TooltipFitRow() {
 }
 
 /**
+ * Settings → Genel "Sunucu Pencerelerinde Fare Tekerleği Çalışsın" (DIALOG-WHEEL, on by default),
+ * under the tooltip one: in a server window whose list scrolls with arrows (ProLib's
+ * dialog menus mark them), a wheel notch does what one click on the arrow does.
+ */
+export function DialogWheelRow() {
+  return <TweakSwitchRow tweak="dialogWheel" />;
+}
+
+/**
  * A client tweak's switch (`tweak`): the mod's jar carries it and it needs no launcher during the
  * game, so it follows the picker's rule (`tweakRow`): held off and dimmed where the mod cannot go,
  * the player's choice kept; the overlay's or the picker's line above says why. Its name says what
