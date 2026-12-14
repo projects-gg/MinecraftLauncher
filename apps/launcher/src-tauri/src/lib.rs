@@ -132,7 +132,15 @@ pub fn run() {
     builder
         .plugin(language_plugin(&signals))
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_opener::init())
+        // Without the plugin's click script: the page opens its links itself (`lib/links.ts`:
+        // https:// pages in the browser, projects:// ones inside). The script gave a Ctrl- or
+        // Shift-click on one of the launcher's own links (http://tauri.localhost/...) to the opener,
+        // whose https-only scope refused it: nothing opened, and the page reported an error.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
