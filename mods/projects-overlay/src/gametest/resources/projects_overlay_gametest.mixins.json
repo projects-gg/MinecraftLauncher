@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "gg.projects.overlay.gametest.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["ServerClicksMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
