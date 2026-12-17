@@ -10,6 +10,9 @@ def targets = [
     '26.2'  : [minecraft: '26.2', fabricApi: '0.161.0+26.2', range: '~26.2', compat: 'mc26_2'],
     '26.3'  : [minecraft: '26.3', fabricApi: '0.164.0+26.3', range: '~26.3', compat: 'mc26_3'],
 ]
+// Minecraft 26.4 changed how everything is drawn (and a few names): what the versions before it share there is one more
+// source set, beside each one's own.
+def sharedSets = [mc26_1: 'before26_4', mc26_2: 'before26_4', mc26_3: 'before26_4']
 def mc = providers.gradleProperty('mc').getOrElse(project.default_mc)
 def target = targets[mc]
 // CI's try of a Minecraft version without a row here (OVL-AUTO, .github/workflows/overlay-auto.yml): an existing
@@ -49,6 +52,9 @@ sourceSets {
     main {
         java {
             srcDir "src/${target.compat}/java"
+            if (sharedSets[target.compat]) {
+                srcDir "src/${sharedSets[target.compat]}/java"
+            }
         }
     }
     // Test driver for runClient only (scripted scenario, frame timing). Never part of the released jar.

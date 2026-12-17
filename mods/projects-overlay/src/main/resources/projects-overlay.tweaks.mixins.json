@@ -3,6 +3,7 @@
   "package": "gg.projects.overlay.tweaks.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "EditBoxEyeMixin",
     "EditBoxMixin",
     "GuiGraphicsExtractorMixin",
     "TooltipText",

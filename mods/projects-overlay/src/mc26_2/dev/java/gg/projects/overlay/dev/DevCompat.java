@@ -12,7 +12,15 @@ import net.minecraft.world.level.levelgen.WorldDimensions;
 
 /** What the scenario driver needs that differs between Minecraft versions (26.2). */
 final class DevCompat {
+    /** The modifiers of a key pressed with Shift held (GLFW's bit). */
+    static final int SHIFT = 0x0001;
+
     private DevCompat() {
+    }
+
+    /** Tab as this version's keyboard reports it. */
+    static KeyEvent tab() {
+        return new KeyEvent(InputConstants.KEY_TAB, 0, 0);
     }
 
     static RenderTarget mainTarget(Minecraft mc) {

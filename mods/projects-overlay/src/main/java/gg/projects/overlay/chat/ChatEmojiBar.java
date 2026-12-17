@@ -3,6 +3,7 @@ package gg.projects.overlay.chat;
 import com.mojang.blaze3d.platform.InputConstants;
 import gg.projects.overlay.EmojiKey;
 import gg.projects.overlay.OverlayClient;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.emoji.Emoji;
 import gg.projects.overlay.emoji.EmojiState;
 import gg.projects.overlay.emoji.Insertion;
@@ -18,7 +19,6 @@ import gg.projects.overlay.ui.draw.Frames;
 import gg.projects.overlay.ui.panel.PanelInput;
 import java.util.List;
 import java.util.function.UnaryOperator;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
@@ -158,7 +158,7 @@ public final class ChatEmojiBar {
         }
         ChatEmojiBar bar = new ChatEmojiBar(host, chat, line);
         last = bar;
-        ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> bar.draw(g, mouseX, mouseY));
+        GuiCompat.afterDraw(screen, bar::draw);
         ScreenKeyboardEvents.allowKeyPress(screen).register((s, event) -> bar.allowKey(event));
         ScreenMouseEvents.allowMouseClick(screen).register((s, event) -> bar.allowClick(event));
         ScreenMouseEvents.allowMouseScroll(screen).register(
@@ -414,8 +414,8 @@ public final class ChatEmojiBar {
 
     private static boolean free(List<AbstractWidget> others, int x, int y) {
         for (AbstractWidget o : others) {
-            if (o.visible && o.getX() < x + SIZE + 3 && o.getX() + o.getWidth() > x - 3 && o.getY() < y + SIZE + 3
-                && o.getY() + o.getHeight() > y - 3) {
+            if (GuiCompat.visible(o) && o.getX() < x + SIZE + 3 && o.getX() + o.getWidth() > x - 3
+                && o.getY() < y + SIZE + 3 && o.getY() + o.getHeight() > y - 3) {
                 return false;
             }
         }

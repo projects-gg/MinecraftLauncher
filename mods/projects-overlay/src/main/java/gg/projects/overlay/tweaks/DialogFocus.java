@@ -1,5 +1,6 @@
 package gg.projects.overlay.tweaks;
 
+import gg.projects.overlay.compat.GuiCompat;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -39,7 +40,7 @@ final class DialogFocus implements ClientTweak {
 
         @Override
         public boolean shown(GuiEventListener node) {
-            return !(node instanceof AbstractWidget widget) || widget.visible;
+            return !(node instanceof AbstractWidget widget) || GuiCompat.visible(widget);
         }
 
         @Override

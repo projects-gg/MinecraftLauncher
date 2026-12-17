@@ -1,6 +1,7 @@
 package gg.projects.overlay.tweaks;
 
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
+import gg.projects.overlay.compat.GuiCompat;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -92,7 +93,7 @@ public final class PasswordEye implements ClientTweak {
     /** The window's widgets in the order it lays them out: texts, one-line boxes and the rest; holders opened. */
     private static void walk(GuiEventListener node, List<GuiEventListener> widgets, List<SecretLabel.Node> nodes,
                              int depth) {
-        if (depth > MAX_DEPTH || (node instanceof AbstractWidget widget && !widget.visible)) {
+        if (depth > MAX_DEPTH || (node instanceof AbstractWidget widget && !GuiCompat.visible(widget))) {
             return;
         }
         if (node instanceof EditBox box) {
@@ -122,12 +123,19 @@ public final class PasswordEye implements ClientTweak {
             && y < box.getY() + box.getHeight();
     }
 
+    /** A text box just drew itself ({@code EditBoxEyeMixin}): a password box on screen gets its eye on top. */
+    public static void drawn(GuiGraphicsExtractor graphics, EditBox box, int mouseX, int mouseY) {
+        if (box instanceof SecretBox secret && secret.projects$isSecret() && box.isVisible()) {
+            drawEye(graphics, box, !secret.projects$hidden(), mouseX, mouseY);
+        }
+    }
+
     /**
      * Draws the eye of a password box: open while hidden, struck through while shown; brighter under the pointer, with
      * the pointing hand and a tooltip saying what a press does.
      */
-    public static void drawEye(GuiGraphicsExtractor graphics, AbstractWidget box, boolean shown, int mouseX,
-                               int mouseY) {
+    private static void drawEye(GuiGraphicsExtractor graphics, AbstractWidget box, boolean shown, int mouseX,
+                                int mouseY) {
         TweakGuard at = guard;
         if (at == null) {
             return;

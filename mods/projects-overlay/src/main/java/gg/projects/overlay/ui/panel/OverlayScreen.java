@@ -7,6 +7,8 @@ import gg.projects.overlay.Perf;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.Protocol;
 import gg.projects.overlay.chat.GameFont;
+import gg.projects.overlay.compat.CompatScreen;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.emoji.EmojiCatalog;
 import gg.projects.overlay.host.HostController;
 import gg.projects.overlay.motion.Ease;
@@ -64,7 +66,7 @@ import net.minecraft.util.FormattedCharSequence;
  * the caret stay where they are. It slides in on the drawer curve (opacity only under reduced motion);
  * closing hands the last picture to the HUD, which fades it out while the game already has the input.
  */
-public final class OverlayScreen extends Screen {
+public final class OverlayScreen extends CompatScreen {
     /**
      * The panel's pages; {@code WORLD} is world sharing (HOST1), reached from its card or the pause menu; {@code VOICE}
      * is the voice room (VOICE-O), reached from its strip.
@@ -463,14 +465,14 @@ public final class OverlayScreen extends Screen {
         friendFilter.setResponder(text -> {
             // Typing filters at once (the list lays itself out again only in a layout otherwise).
             friends.setFilter(text);
-            if (friends.visible) {
+            if (friends.isVisible()) {
                 friends.refresh(state, this::canJoin);
             }
         });
         stickerButton = new IconButton(Icon.SMILEY, Texts.tr("chat.picker"), this::togglePicker);
         replyClose = new IconButton(Icon.CLOSE, Texts.tr("chat.reply.cancel"), this::clearReply);
         picker = new StickerPicker(this::sendSticker, (tab, keys) -> openPicker(tab, true, keys));
-        picker.visible = false;
+        picker.setVisible(false);
         emojiPicker = new EmojiPanel(new EmojiPanel.Actions() {
             @Override
             public void pick(String emoji, boolean keys) {
@@ -482,7 +484,7 @@ public final class OverlayScreen extends Screen {
                 openPicker(tab, true, keys);
             }
         });
-        emojiPicker.visible = false;
+        emojiPicker.setVisible(false);
         languageRevision = Texts.language().revision();
         // "Kısayol": both keys of the Projects category in the game's Controls (the overlay's and the emoji picker's).
         Runnable controls = () -> Compat.setScreen(minecraft, new KeyBindsScreen(this, minecraft.options));
@@ -662,7 +664,7 @@ public final class OverlayScreen extends Screen {
 
     /** Where a guest's row is on the world page (the scenario driver points at it), or null. */
     public float[] hostRow(String friendId) {
-        return host.list.visible ? host.list.rowCenter(friendId) : null;
+        return host.list.isVisible() ? host.list.rowCenter(friendId) : null;
     }
 
     /** The world page's buttons (the scenario driver presses them as the pointer would). */
@@ -676,7 +678,7 @@ public final class OverlayScreen extends Screen {
             case "card-join" -> host.cardJoin;
             default -> null;
         };
-        if (b != null && b.visible && b.active) {
+        if (b != null && b.isVisible() && b.active) {
             // As a mouse would: most players click here, and a key press would leave the keyboard ring on.
             b.onClick(new MouseButtonEvent(b.getX() + b.getWidth() / 2.0, b.getY() + b.getHeight() / 2.0,
                 new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
@@ -718,17 +720,17 @@ public final class OverlayScreen extends Screen {
 
     /** Where a friend's tag chip is in the list (TEAM6; the scenario driver points at it), or null. */
     public float[] friendChip(String friendId) {
-        return friends.visible ? friends.chipCenter(friendId) : null;
+        return friends.isVisible() ? friends.chipCenter(friendId) : null;
     }
 
     /** Where the tag chip before a sender's name is in the conversation (TEAM6), or null. */
     public float[] senderChip(String from) {
-        return messages.visible ? messages.chipCenter(from) : null;
+        return messages.isVisible() ? messages.chipCenter(from) : null;
     }
 
     /** Whether crew chat's quick replies show now (the scenario driver checks it). */
     public boolean quickRepliesShowing() {
-        return quick.visible;
+        return quick.isVisible();
     }
 
     /** Opens the picker on its sticker tab, or closes it (the scenario driver; the button opens the last tab). */
@@ -756,7 +758,7 @@ public final class OverlayScreen extends Screen {
 
     /** Presses a pill of crew chat's "Sesli" as a click would (the scenario driver; "+": "Yeni oda"); false without it. */
     public boolean pressCrewRoom(String room) {
-        return crewVoice.visible && crewVoice.pressRoom(room);
+        return crewVoice.isVisible() && crewVoice.pressRoom(room);
     }
 
     /** Whether the conversation shows "Yeni mesajlar" (the scenario driver checks it). */
@@ -1550,7 +1552,7 @@ public final class OverlayScreen extends Screen {
         float mid = HEADER_H / 2f;
         if (statusX >= 0) {
             // OVL-SOC 2: the switcher under the dot, the tag and the name (its plate under the pointer).
-            statusButton.visible = true;
+            statusButton.setVisible(true);
             PanelWidget.place(statusButton, Math.round(statusX) - 3, Math.round(mid - StatusButton.HEIGHT / 2f),
                 Math.round(statusRight - statusX) + 6, StatusButton.HEIGHT);
             if (!state.presence().equals(statusShown) || state.presenceUntil() != statusShownUntil) {
@@ -1616,17 +1618,17 @@ public final class OverlayScreen extends Screen {
 
     /** Where a friend's row is on screen (the scenario driver points at it), or null. */
     public float[] friendRow(String friendId) {
-        return friends.visible ? friends.rowCenter(friendId) : null;
+        return friends.isVisible() ? friends.rowCenter(friendId) : null;
     }
 
     /** SHARE-LIVE: where a friend's "YAYINDA" is (the scenario driver points at it), or null. */
     public float[] friendLiveChip(String friendId) {
-        return friends.visible ? friends.liveChipCenter(friendId) : null;
+        return friends.isVisible() ? friends.liveChipCenter(friendId) : null;
     }
 
     /** SHARE-LIVE: where someone's "YAYINDA" is on the room page (the scenario driver points at it), or null. */
     public float[] voiceLiveChip(String id) {
-        return voice.list.visible ? voice.list.liveChipCenter(id) : null;
+        return voice.list.isVisible() ? voice.list.liveChipCenter(id) : null;
     }
 
     /** Puts the keyboard on a friend's row (the scenario driver uses it). */
@@ -1691,7 +1693,7 @@ public final class OverlayScreen extends Screen {
 
     /** OVL-SOC 2 (the scenario driver): the status switcher's menu, as Enter on it would open it. */
     public boolean openStatusMenuForDriver() {
-        if (!statusButton.visible) {
+        if (!statusButton.isVisible()) {
             return false;
         }
         PanelInput.usedKeyboard();
@@ -1713,7 +1715,7 @@ public final class OverlayScreen extends Screen {
 
     /** OVL-SOC 2 (the scenario driver): types into "Arkadaşlarınızda arayın" as the keys would; false while it is hidden. */
     public boolean filterFriends(String text) {
-        if (!friendFilter.visible) {
+        if (!friendFilter.isVisible()) {
             return false;
         }
         setFocused(friendFilter);
@@ -1723,12 +1725,12 @@ public final class OverlayScreen extends Screen {
 
     /** OVL-SOC 2 (the scenario driver): "Gösterin" on the first fold of ignored lines; false without one. */
     public boolean unfoldIgnored() {
-        return messages.visible && messages.unfoldFirst();
+        return messages.isVisible() && messages.unfoldFirst();
     }
 
     /** OVL-SOC 2 (the scenario driver checks it): the folds of ignored lines the conversation shows. */
     public int ignoredFolds() {
-        return messages.visible ? messages.folds() : 0;
+        return messages.isVisible() ? messages.folds() : 0;
     }
 
     /** A friend's chip menu as a right click on it (or, {@code keys}, Shift+F10) would open it (the scenario driver). */
@@ -2244,7 +2246,7 @@ public final class OverlayScreen extends Screen {
         emojiPicker.close();
         if (hadKeys) {
             // The keys never stay with a closed picker (Enter there would still send or write).
-            setFocused(field.visible ? field : null);
+            setFocused(field.isVisible() ? field : null);
         }
     }
 
@@ -2451,8 +2453,8 @@ public final class OverlayScreen extends Screen {
         boolean settingsPage = page == Page.SETTINGS;
         boolean worldPage = page == Page.WORLD;
         boolean voicePage = page == Page.VOICE;
-        gear.visible = !settingsPage && !worldPage && !voicePage;
-        back.visible = settingsPage || worldPage || voicePage;
+        gear.setVisible(!settingsPage && !worldPage && !voicePage);
+        back.setVisible(settingsPage || worldPage || voicePage);
         PanelWidget.place(gear, panelX + panelW - P - IconButton.SIZE + 3, (HEADER_H - IconButton.SIZE) / 2,
             IconButton.SIZE, IconButton.SIZE);
         PanelWidget.place(back, x0 - 4, (HEADER_H - IconButton.SIZE) / 2, IconButton.SIZE, IconButton.SIZE);
@@ -2489,13 +2491,13 @@ public final class OverlayScreen extends Screen {
         }
         chatTop = y;
         if (settingsPage) {
-            settingsList.visible = true;
+            settingsList.setVisible(true);
             PanelWidget.place(settingsList, x0, y, cw, Math.max(40, height - P - y));
             return;
         }
         boolean chat = state.has("chat") || !state.welcomed();
         if (chat && state.signedIn()) {
-            tabs.visible = true;
+            tabs.setVisible(true);
             PanelWidget.place(tabs, x0, y, cw, Segmented.HEIGHT);
             tabs.setMarker(0, page != Page.CHATS && state.unreadTotal() > 0);
             y += Segmented.HEIGHT + 8;
@@ -2503,20 +2505,20 @@ public final class OverlayScreen extends Screen {
         if (page == Page.FRIENDS || !chat) {
             // OVL-SOC 2: "Arkadaşlarınızda arayın" from eight friends (the launcher's list); fewer, nobody is filtered.
             if (state.signedIn() && state.friends().size() >= SEARCH_FROM) {
-                friendFilter.visible = true;
+                friendFilter.setVisible(true);
                 filterY = y;
                 PanelWidget.place(friendFilter, x0 + 18, y + (FILTER_H - 12) / 2 + 1, cw - 18 - 6, 12);
                 y += FILTER_H + 6;
             } else if (!friendFilter.getValue().isEmpty()) {
                 friendFilter.setValue("");
             }
-            friends.visible = true;
+            friends.setVisible(true);
             PanelWidget.place(friends, x0, y, cw, Math.max(30, height - P - y));
             friends.refresh(state, this::canJoin);
             return;
         }
-        chips.visible = !chips.isEmpty();
-        if (chips.visible) {
+        chips.setVisible(!chips.isEmpty());
+        if (chips.isVisible()) {
             PanelWidget.place(chips, x0, y, cw, ChipRow.HEIGHT);
             y += ChipRow.HEIGHT + 6;
         }
@@ -2524,7 +2526,7 @@ public final class OverlayScreen extends Screen {
         VoiceState.CrewRooms crewRooms = isCrew(conversation) && state.online()
             ? overlay.voice().crewRooms(conversation) : null;
         if (crewRooms != null && !crewRooms.rooms().isEmpty()) {
-            crewVoice.visible = true;
+            crewVoice.setVisible(true);
             PanelWidget.place(crewVoice, x0, y, cw, CrewVoiceStrip.HEIGHT);
             crewVoice.show(crewRooms, overlay.voice(), VoicePanel.WORDS, now);
             crewVoiceSpeaking = overlay.voice().speakingRevision();
@@ -2536,7 +2538,7 @@ public final class OverlayScreen extends Screen {
         if (barCrew != null) {
             PanelWidget.place(crewBar, x0, y, cw, CrewBar.HEIGHT);
             if (crewBar.show(state, barCrew, System.currentTimeMillis())) {
-                crewBar.visible = true;
+                crewBar.setVisible(true);
                 y += CrewBar.HEIGHT + 6;
             }
         }
@@ -2551,9 +2553,9 @@ public final class OverlayScreen extends Screen {
         if (conversation == null) {
             listBottom = height - P;
         } else if (composerOpen()) {
-            field.visible = true;
+            field.setVisible(true);
             field.setEditable(true);
-            send.visible = true;
+            send.setVisible(true);
             send.setMessage(Texts.tr(editing != null ? "chat.edit.save" : "chat.send"));
             // The picker's button: emoji always (the launcher's set is in the jar), stickers when the service takes them.
             boolean stickers = true;
@@ -2562,7 +2564,7 @@ public final class OverlayScreen extends Screen {
                 cw - 8 - SendButton.SIZE - 6 - stickerRoom, 12);
             PanelWidget.place(send, x0 + cw - SendButton.SIZE - 2, composerY + (COMPOSER_H - SendButton.SIZE) / 2,
                 SendButton.SIZE, SendButton.SIZE);
-            stickerButton.visible = stickers;
+            stickerButton.setVisible(stickers);
             if (stickers) {
                 PanelWidget.place(stickerButton, send.getX() - 2 - IconButton.SIZE,
                     composerY + (COMPOSER_H - IconButton.SIZE) / 2, IconButton.SIZE, IconButton.SIZE);
@@ -2588,7 +2590,7 @@ public final class OverlayScreen extends Screen {
             if (editing != null) {
                 // CHAT3: "Mesajı düzenliyorsunuz" over the field in the reply strip's place; its ✕ leaves the edit.
                 replyY = composerY - 4 - EDIT_H;
-                replyClose.visible = true;
+                replyClose.setVisible(true);
                 replyClose.setMessage(Texts.tr("join.cancel"));
                 PanelWidget.place(replyClose, x0 + cw - IconButton.SIZE - 2, replyY + (EDIT_H - IconButton.SIZE) / 2,
                     IconButton.SIZE, IconButton.SIZE);
@@ -2596,7 +2598,7 @@ public final class OverlayScreen extends Screen {
                 listBottom = replyY - 6;
             } else if (replying()) {
                 replyY = composerY - 4 - REPLY_H;
-                replyClose.visible = true;
+                replyClose.setVisible(true);
                 replyClose.setMessage(Texts.tr("chat.reply.cancel"));
                 PanelWidget.place(replyClose, x0 + cw - IconButton.SIZE - 2, replyY + (REPLY_H - IconButton.SIZE) / 2,
                     IconButton.SIZE, IconButton.SIZE);
@@ -2612,7 +2614,7 @@ public final class OverlayScreen extends Screen {
             quick.setCrew(isCrew(conversation));
             if (quick.hasChips() && !replying() && editing == null && !pickerOpen()
                 && !Protocol.roomConversation(conversation) && qy - 6 - y >= MIN_LIST_WITH_QUICK) {
-                quick.visible = true;
+                quick.setVisible(true);
                 PanelWidget.place(quick, x0, qy, cw, QuickReplies.HEIGHT);
                 quick.setHidden(!field.getValue().isEmpty(), now);
                 listBottom = qy - 6;
@@ -2636,7 +2638,7 @@ public final class OverlayScreen extends Screen {
             closePickers();
             replyY = -1;
         }
-        messages.visible = true;
+        messages.setVisible(true);
         PanelWidget.place(messages, x0, y, cw, Math.max(20, listBottom - y));
         // "Yazıyor…" and the reaction notes float over the list's bottom: the newest message keeps clear of them.
         messages.setFloatingLine(state.has("typing") || state.has("reactions") ? LINE_PLATE_H : 0);
@@ -2660,7 +2662,7 @@ public final class OverlayScreen extends Screen {
             chips, crewVoice, crewBar, messages, quick, field, send, friends, settingsList, stickerButton,
             replyClose,
             statusButton, friendFilter}) {
-            w.visible = false;
+            GuiCompat.setVisible(w, false);
         }
         filterY = -1;
         host.hideAll();
@@ -2724,7 +2726,7 @@ public final class OverlayScreen extends Screen {
         ActionButton button) {
         int h = 8 + lines.size() * 10 + 8;
         if (button != null) {
-            button.visible = true;
+            button.setVisible(true);
             int bw = button.preferredWidth();
             h += 2 + ActionButton.HEIGHT;
             PanelWidget.place(button, x0 + cw - 8 - bw, y + h - 8 - ActionButton.HEIGHT, bw, ActionButton.HEIGHT);
@@ -2749,14 +2751,14 @@ public final class OverlayScreen extends Screen {
             int by = y + h - 8 - ActionButton.HEIGHT;
             String mine = call.id().equals(pendingAnswerCall) && call.mine() == null ? pendingAnswer : call.mine();
             for (int i = 0; i < answers.length; i++) {
-                answers[i].visible = true;
+                answers[i].setVisible(true);
                 answers[i].active = state.online();
                 answers[i].setSelected(ANSWERS[i].equals(mine));
                 PanelWidget.place(answers[i], x0 + 8 + i * (bw + 4), by, bw, ActionButton.HEIGHT);
             }
         }
         if (joinable) {
-            callJoin.visible = true;
+            callJoin.setVisible(true);
             int jw = callJoin.preferredWidth();
             PanelWidget.place(callJoin, x0 + cw - 8 - jw, y + 8 + callTitle.size() * 10 - 3, jw, ActionButton.HEIGHT);
         }
@@ -2786,16 +2788,16 @@ public final class OverlayScreen extends Screen {
      * rest (SQOL-O, {@code keys/TextFocus}).
      */
     public boolean typesText() {
-        return field.isFocused() && field.visible || menu.naming()
-            || friendFilter.visible && friendFilter.isFocused()
+        return field.isFocused() && field.isVisible() || menu.naming()
+            || friendFilter.isVisible() && friendFilter.isFocused()
             || emojiPicker.isFocused() && emojiPicker.isOpen();
     }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
         // A name typed into the menu's "Yeni kategori…" field types too (OVL-UX3), and the friend filter (OVL-SOC 2).
-        boolean filtering = friendFilter.visible && friendFilter.isFocused();
-        boolean typing = field.isFocused() && field.visible || menu.naming() || filtering;
+        boolean filtering = friendFilter.isVisible() && friendFilter.isFocused();
+        boolean typing = field.isFocused() && field.isVisible() || menu.naming() || filtering;
         // The emoji search types too (OVL-SOC): the panel's key bound to a letter types there.
         if (overlay.key().closes(event, typesText())) {
             // Closes, unless this is the held press that opened the panel repeating (F7-OPEN).
@@ -2821,7 +2823,7 @@ public final class OverlayScreen extends Screen {
             friends.selectFirst();
             return true;
         }
-        if (friendFilter.visible && !typing && event.key() == InputConstants.KEY_F && event.hasControlDown()
+        if (friendFilter.isVisible() && !typing && event.key() == InputConstants.KEY_F && event.hasControlDown()
             && !event.hasAltDown()) {
             // Ctrl+F finds a friend (not with Alt: Windows reports AltGr as Ctrl+Alt).
             PanelInput.usedKeyboard();
@@ -2859,12 +2861,12 @@ public final class OverlayScreen extends Screen {
             syncMenu();
             return true;
         }
-        if (friendFilter.visible && friendFilter.isFocused() && !friendFilter.getValue().isEmpty()) {
+        if (friendFilter.isVisible() && friendFilter.isFocused() && !friendFilter.getValue().isEmpty()) {
             // Esc in the friend filter empties it first (OVL-SOC 2).
             friendFilter.setValue("");
             return true;
         }
-        if ((friends.visible && friends.closeBubble()) || (messages.visible && messages.closeBubble())
+        if ((friends.isVisible() && friends.closeBubble()) || (messages.isVisible() && messages.closeBubble())
             || identityBubble.close(now())) {
             // A tag's bubble first: it is the topmost thing.
             return true;
@@ -2872,7 +2874,7 @@ public final class OverlayScreen extends Screen {
         if (pickerOpen()) {
             closePickers();
             layout();
-            setFocused(field.visible ? field : chips);
+            setFocused(field.isVisible() ? field : chips);
             return true;
         }
         if (messages.dismiss()) {
@@ -2898,7 +2900,7 @@ public final class OverlayScreen extends Screen {
             return true;
         }
         boolean handled = super.charTyped(event);
-        if (page == Page.CHATS && quick.visible) {
+        if (page == Page.CHATS && quick.isVisible()) {
             quick.setHidden(!field.getValue().isEmpty(), now());
         }
         if (field.isFocused()) {
@@ -2924,10 +2926,10 @@ public final class OverlayScreen extends Screen {
             menu.mouseClicked(event.x(), event.y(), width, height, now());
             syncMenu();
             // A right click on someone else (a row, a chip, a sender's name) opens theirs.
-            boolean onPeople = (friends.visible && friends.isMouseOver(event.x(), event.y()))
-                || (chips.visible && chips.isMouseOver(event.x(), event.y()))
-                || (messages.visible && messages.isMouseOver(event.x(), event.y()))
-                || (voice.list.visible && voice.list.isMouseOver(event.x(), event.y()));
+            boolean onPeople = (friends.isVisible() && friends.isMouseOver(event.x(), event.y()))
+                || (chips.isVisible() && chips.isMouseOver(event.x(), event.y()))
+                || (messages.isVisible() && messages.isMouseOver(event.x(), event.y()))
+                || (voice.list.isVisible() && voice.list.isMouseOver(event.x(), event.y()));
             if (onMenu || event.button() != InputConstants.MOUSE_BUTTON_RIGHT || !onPeople) {
                 return true;
             }
@@ -2956,9 +2958,9 @@ public final class OverlayScreen extends Screen {
         // widget the press hid (a closed picker, the crew strip under the room page) never keeps them.
         AbstractWidget want = pendingFocus;
         pendingFocus = null;
-        if (want != null && want.visible) {
+        if (want != null && GuiCompat.visible(want)) {
             setFocused(want);
-        } else if (getFocused() instanceof AbstractWidget w && !w.visible) {
+        } else if (getFocused() instanceof AbstractWidget w && !GuiCompat.visible(w)) {
             setFocused(initialFocus());
         }
         return handled;
@@ -3036,7 +3038,7 @@ public final class OverlayScreen extends Screen {
             overlay.swapPanel(new OverlayScreen(overlay, this));
             return;
         }
-        if (page == Page.CHATS && quick.visible) {
+        if (page == Page.CHATS && quick.isVisible()) {
             quick.setHidden(!field.getValue().isEmpty(), now());
         }
         if (call != null && !call.liveAt(System.currentTimeMillis())) {
@@ -3046,7 +3048,7 @@ public final class OverlayScreen extends Screen {
             layout();
         }
         // OVL-SOC2: crew chat's plan says "Başladı" on time, and goes when the plan is over.
-        if (crewBar.visible && crewBar.stale(System.currentTimeMillis())) {
+        if (crewBar.isVisible() && crewBar.stale(System.currentTimeMillis())) {
             layout();
         }
     }
@@ -3054,10 +3056,10 @@ public final class OverlayScreen extends Screen {
     // ---- Drawing ------------------------------------------------------------------------------------
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (minecraft != null && minecraft.level == null) {
             // OVL-RPC: opened from the game's menus there is no world behind: the menus' own background first.
-            super.extractBackground(g, mouseX, mouseY, partialTick);
+            super.drawBackground(g, mouseX, mouseY, partialTick);
         }
         float t = Math.min(1f, (now() - openedAt) / (float) ENTER_MS);
         drawScrim(g, Ease.OUT.at(t));
@@ -3068,7 +3070,7 @@ public final class OverlayScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         long started = Perf.start();
         if (PanelInput.pointerSet()) {
             // The scenario driver points at something (never the player's own pointer, never the OS's).
@@ -3140,7 +3142,7 @@ public final class OverlayScreen extends Screen {
         if (page != Page.WORLD && page != Page.SETTINGS && page != Page.VOICE) {
             host.drawCard(g, mouseX, mouseY);
         }
-        if (messages.visible) {
+        if (messages.isVisible()) {
             // Cheap unless something changed (or a message waited too long for its answer).
             messages.refresh(state, now);
         }
@@ -3151,11 +3153,12 @@ public final class OverlayScreen extends Screen {
         g.pose().translate(0f, reducedMotion() ? 0f : (1f - pe) * 4f);
         // Under an open sticker picker the tabs and the conversation chips step aside as it rises, so its edge never
         // cuts through them.
-        float underPicker = picker.visible ? picker.opacity(now) : emojiPicker.visible ? emojiPicker.opacity(now) : 0f;
+        float underPicker = picker.isVisible() ? picker.opacity(now)
+            : emojiPicker.isVisible() ? emojiPicker.opacity(now) : 0f;
         Draw.stratum(g);
         renderUnder(g, tabs, underPicker, mouseX, mouseY);
         renderUnder(g, chips, underPicker, mouseX, mouseY);
-        if (crewVoice.visible && overlay.voice().speakingRevision() != crewVoiceSpeaking) {
+        if (crewVoice.isVisible() && overlay.voice().speakingRevision() != crewVoiceSpeaking) {
             // Who speaks moved: only the rings of the player's own room follow, nothing is laid out again.
             crewVoiceSpeaking = overlay.voice().speakingRevision();
             crewVoice.speaking(overlay.voice(), now);
@@ -3165,7 +3168,7 @@ public final class OverlayScreen extends Screen {
         Draw.stratum(g);
         messages.setFloatingShown(lineText == null ? 0f : lineAlpha.value(now));
         render(g, messages, mouseX, mouseY);
-        if (messages.visible) {
+        if (messages.isVisible()) {
             drawConversationLine(g, now);
         }
         Draw.stratum(g);
@@ -3174,11 +3177,11 @@ public final class OverlayScreen extends Screen {
             drawReplyStrip(g, mouseX, mouseY);
             drawComposer(g, mouseX, mouseY);
         }
-        if (picker.visible) {
+        if (picker.isVisible()) {
             Draw.stratum(g);
             render(g, picker, mouseX, mouseY);
         }
-        if (emojiPicker.visible) {
+        if (emojiPicker.isVisible()) {
             Draw.stratum(g);
             render(g, emojiPicker, mouseX, mouseY);
         }
@@ -3220,7 +3223,7 @@ public final class OverlayScreen extends Screen {
 
     /** A row the open sticker picker covers fades out with the picker's rise (only one it really covers). */
     private void renderUnder(GuiGraphicsExtractor g, AbstractWidget w, float underPicker, int mouseX, int mouseY) {
-        if (!w.visible) {
+        if (!GuiCompat.visible(w)) {
             return;
         }
         PanelWidget open = openPicker();
@@ -3234,8 +3237,8 @@ public final class OverlayScreen extends Screen {
     }
 
     private void render(GuiGraphicsExtractor g, AbstractWidget w, int mouseX, int mouseY) {
-        if (w.visible) {
-            w.extractRenderState(g, mouseX, mouseY, 0f);
+        if (GuiCompat.visible(w)) {
+            GuiCompat.draw(g, w, mouseX, mouseY, 0f);
         }
     }
 
@@ -3317,7 +3320,7 @@ public final class OverlayScreen extends Screen {
                 + COMPOSER_H / 2f), Theme.ASH_300);
             return;
         }
-        if (!field.visible) {
+        if (!field.isVisible()) {
             return;
         }
         boolean focused = field.isFocused();
@@ -3327,7 +3330,7 @@ public final class OverlayScreen extends Screen {
         render(g, field, mouseX, mouseY);
         render(g, stickerButton, mouseX, mouseY);
         render(g, send, mouseX, mouseY);
-        if (stickerButton.visible && (stickerButton.isHovered() || stickerButton.isFocused())) {
+        if (stickerButton.isVisible() && (stickerButton.isHovered() || stickerButton.isFocused())) {
             // The pictures get ready while the pointer is on the button: the picker opens with them.
             StickerArt.prepare(StickerPicker.artSize(cw));
         }

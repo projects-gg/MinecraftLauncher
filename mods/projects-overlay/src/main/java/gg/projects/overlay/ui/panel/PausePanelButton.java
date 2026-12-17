@@ -1,6 +1,7 @@
 package gg.projects.overlay.ui.panel;
 
 import gg.projects.overlay.OverlayClient;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.motion.Ease;
 import gg.projects.overlay.ui.Fonts;
 import gg.projects.overlay.ui.Texts;
@@ -8,7 +9,6 @@ import gg.projects.overlay.ui.Theme;
 import gg.projects.overlay.ui.draw.Draw;
 import gg.projects.overlay.ui.draw.Frames;
 import java.util.List;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -101,9 +101,9 @@ public final class PausePanelButton extends PanelWidget {
         PausePanelButton button = new PausePanelButton(overlay, screen, label, key);
         last = button;
         Screens.getWidgets(screen).add(button);
-        ScreenEvents.beforeExtract(screen).register((s, g, mouseX, mouseY, delta) -> button.placeOnce());
+        GuiCompat.beforeDraw(screen, (g, mouseX, mouseY) -> button.placeOnce());
         // Over everything the menu drew, the way the overlay's toasts sit over a screen.
-        ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> button.drawTip(g));
+        GuiCompat.afterDraw(screen, (g, mouseX, mouseY) -> button.drawTip(g));
     }
 
     /** Takes a free corner once every mod has added its buttons (the menu's first frame). */
@@ -133,7 +133,7 @@ public final class PausePanelButton extends PanelWidget {
 
     private boolean free(List<AbstractWidget> others, int x, int y) {
         for (AbstractWidget o : others) {
-            if (o != this && o.visible && o.getX() < x + SIZE + 3 && o.getX() + o.getWidth() > x - 3
+            if (o != this && GuiCompat.visible(o) && o.getX() < x + SIZE + 3 && o.getX() + o.getWidth() > x - 3
                 && o.getY() < y + SIZE + 3 && o.getY() + o.getHeight() > y - 3) {
                 return false;
             }

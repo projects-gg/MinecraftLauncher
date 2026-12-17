@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.connect.WorldResume;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -77,7 +78,7 @@ public final class ResumeScenario implements ClientModInitializer {
                 if (!results.has("framesAtTitleInit")) {
                     results.addProperty("framesAtTitleInit", WorldResume.frames());
                 }
-                ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> {
+                GuiCompat.afterDraw(screen, (g, mouseX, mouseY) -> {
                     if (!results.has("titleFrameAt")) {
                         results.addProperty("titleFrameAt", seconds());
                         results.addProperty("titleFrameClientTicks", clientTicks);

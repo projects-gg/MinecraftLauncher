@@ -4,7 +4,6 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import gg.projects.overlay.tweaks.PasswordEye;
 import gg.projects.overlay.tweaks.SecretBox;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -22,9 +21,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * typed) but draws and measures dots of the same count while hidden: every place the box reads its text to draw it,
  * place the caret, scroll, find a clicked character or a word gets the dots instead. So the caret, the selection and
  * clicks sit on the dots, and words are not told apart (no spaces to see). While hidden, copying and cutting do
- * nothing; the narrator never reads a password box. Its text area ends before the eye; a press on the eye shows or
- * hides the text and moves no caret. Boxes nobody marked, and every box while the tweak is off, are the game's own.
- * Not required: an injection a version does not take leaves that part as the game has it.
+ * nothing; the narrator never reads a password box. Its text area ends before the eye ({@code EditBoxEyeMixin} draws
+ * it); a press on the eye shows or hides the text and moves no caret. Boxes nobody marked, and every box while the
+ * tweak is off, are the game's own. Not required: an injection a version does not take leaves that part as the game has
+ * it.
  */
 @Mixin(EditBox.class)
 abstract class EditBoxMixin implements SecretBox {
@@ -110,13 +110,6 @@ abstract class EditBoxMixin implements SecretBox {
     @ModifyReturnValue(method = "getInnerWidth", at = @At("RETURN"))
     private int projects$roomForEye(int width) {
         return projects$isSecret() ? Math.max(0, width - PasswordEye.SPACE) : width;
-    }
-
-    @Inject(method = "extractWidgetRenderState", at = @At("TAIL"))
-    private void projects$eye(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a, CallbackInfo info) {
-        if (projects$isSecret() && projects$self().isVisible()) {
-            PasswordEye.drawEye(graphics, projects$self(), projects$shown, mouseX, mouseY);
-        }
     }
 
     @Inject(method = "onClick", at = @At("HEAD"), cancellable = true)
