@@ -1432,7 +1432,7 @@ a top-level `projects` object that other launchers ignore; Studio can export a r
     the id does, so older Studios keep it like any item. Clients without the setting (older
     launchers, Android) treat it as an ordinary item; the mod does nothing without the launcher's
     bridge.
-  - The overlay is built per Minecraft version (one jar each for 26.1.2, 26.2 and 26.3, every jar
+  - The overlay is built per Minecraft version (one jar each for 26.1.2, 26.2, 26.3 and 26.4, every jar
     requiring exactly its version). Studio lists, in each family member's manifest (one per
     Minecraft version, see [Pack families](#pack-families)), the jar built for that version under
     the same id `projects-overlay`, at a path that names the version

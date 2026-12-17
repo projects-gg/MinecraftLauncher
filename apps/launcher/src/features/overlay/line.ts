@@ -15,11 +15,11 @@ import type { InstanceSummary, OfficialStatus } from "@/lib/api";
  * - `notFabric`: the install Play opens is not Fabric (the backend's `NotFabric`);
  * - `version`: it is Fabric on a version the mod does not ship for (`NoJar`);
  * - `notYet` (OVL-AUTO): it is Fabric on a release newer than every version the launcher has a
- *   tested jar for, its own or the signed content's: "not out for Minecraft 26.4 yet". A tested jar
+ *   tested jar for, its own or the signed content's: "not out for Minecraft 26.5 yet". A tested jar
  *   comes through the content without a launcher update; an untested one never goes in;
  * - `waits`: one of those while its game is prepared or open: the command bar's picker is locked,
  *   so the line says where it can switch after the game.
- * `notFabric` and `version` say the same need ("Fabric 26.1.2–26.3", `versionRange`); they and
+ * `notFabric` and `version` say the same need ("Fabric 26.1.2–26.4", `versionRange`); they and
  * `notYet` switch Play to an install that carries it, named in the action.
  */
 export const OVERLAY_LINES = [
@@ -172,7 +172,7 @@ export function newerThanAll(minecraft: string, versions: readonly string[]): bo
 }
 
 /**
- * The Minecraft versions the mod ships for, as one range for a sentence ("26.1.2–26.3"; one
+ * The Minecraft versions the mod ships for, as one range for a sentence ("26.1.2–26.4"; one
  * version alone as it is). Patch releases in between count too (`shipsFor`). Releases in their
  * order, anything else after them.
  */

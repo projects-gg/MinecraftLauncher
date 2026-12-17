@@ -60,7 +60,7 @@ export const mockOverlay: OverlayApi = {
       config,
       connected: on,
       kinds: on ? MOCK_KINDS : [],
-      versions: ["26.1.2", "26.2", "26.3"],
+      versions: ["26.1.2", "26.2", "26.3", "26.4"],
     };
   },
   onStatus() {
