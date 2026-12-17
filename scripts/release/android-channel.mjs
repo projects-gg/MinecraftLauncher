@@ -20,7 +20,8 @@
 //
 //   node scripts/release/android-channel.mjs make --apk <release.apk> --notes-tr <txt> --notes-en <txt> \
 //     --out <dir> [--channel stable|beta] [--key secrets/updater.key] [--pubkey <key>] [--cert <sha256>|any] \
-//     [--package gg.projects.mobile] [--source-tag android-<v>] [--sdk <Android SDK>] [--allow-http]
+//     [--package gg.projects.mobile] [--source-tag android-<v>] [--sdk <Android SDK>] [--allow-http] \
+//     [--allow-jre] [--allow-no-push]   (both take an APK that make refuses: strayEntries, missingPush)
 //   (or --notes <txt> for both languages in one file, as a launcher release's notes: the Turkish,
 //   then a `--- en ---` line and the English; lib.mjs `parseNotes`)
 //   node scripts/release/android-channel.mjs verify --dir <dir> | --url <channel url> [--check-apk] [--channel stable]
@@ -64,6 +65,7 @@ const USAGE = `usage: node scripts/release/android-channel.mjs <make|verify|publ
   make    --apk <apk> (--notes-tr <file> --notes-en <file> | --notes <file>) --out <dir> [--channel stable|beta]
           [--key <minisign secret key>] [--pubkey <public key>] [--cert <sha256>|any]
           [--package <application id>] [--source-tag <tag>] [--sdk <dir>] [--tauri <tauri.js>] [--allow-http]
+          [--allow-jre] [--allow-no-push]
   verify  --dir <dir> | --url <channel url> [--check-apk] [--channel stable|beta] [--pubkey <public key>]
   publish --dir <dir> [--dry-run] [--allow-downgrade] [--no-prune] [--keep-days 3] [--pubkey <public key>]
   show    [--channel stable|beta]`;
@@ -432,6 +434,8 @@ function apkFacts(apk, sdkFlag) {
   const facts = parseBadging(tool(aapt2, ["dump", "badging", apk]));
   // apksigner verifies every scheme the APK carries before it prints the certificates.
   facts.signers = parseSigners(tool("java", ["-jar", apksigner, "verify", "--print-certs", apk]));
+  // Names only: the values are the Firebase project's own.
+  facts.missingPush = missingPush(tool(aapt2, ["dump", "resources", "--no-values", apk]));
   return facts;
 }
 
@@ -470,6 +474,26 @@ export const STRAY_APK_PREFIXES = ["assets/components/jre/"];
 
 export function strayEntries(names) {
   return names.filter((name) => STRAY_APK_PREFIXES.some((prefix) => name.startsWith(prefix)));
+}
+
+/**
+ * The resources Firebase starts the app's notifications from. The build writes them out of the
+ * git-ignored google-services.json and leaves them out without it, so an APK built in a fresh tree
+ * looks fine and never gets a notification (0.5.6 and 0.5.7). --allow-no-push takes it anyway.
+ */
+export const PUSH_RESOURCES = [
+  "gcm_defaultSenderId",
+  "google_api_key",
+  "google_app_id",
+  "project_id",
+];
+
+/** Those that `aapt2 dump resources --no-values` does not list. */
+export function missingPush(resources) {
+  const strings = new Set(
+    [...resources.matchAll(/^\s*resource 0x[0-9a-f]+ string\/(\S+)/gm)].map((m) => m[1]),
+  );
+  return PUSH_RESOURCES.filter((name) => !strings.has(name));
 }
 
 function fileFacts(path) {
@@ -531,6 +555,11 @@ async function make(flags) {
   if (stray.length > 0 && !flags["allow-jre"]) {
     throw new Error(
       `the APK carries ${stray.length} file(s) of ${STRAY_APK_PREFIXES.join(", ")} (e.g. ${stray[0]}): move the git-ignored assets/components/jre out of the tree and build again, or pass --allow-jre`,
+    );
+  }
+  if (facts.missingPush.length > 0 && !flags["allow-no-push"]) {
+    throw new Error(
+      `the APK has no ${facts.missingPush.join(", ")}: its phones would get no notifications. Put google-services.json (secrets/firebase-google-services.json) into app_pojavlauncher and build again, or pass --allow-no-push`,
     );
   }
   const doc = buildChannel({
@@ -802,6 +831,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       "dry-run": "boolean",
       "allow-downgrade": "boolean",
       "allow-jre": "boolean",
+      "allow-no-push": "boolean",
       "no-prune": "boolean",
       "keep-days": "string",
     });
