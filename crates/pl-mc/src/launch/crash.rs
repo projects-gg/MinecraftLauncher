@@ -19,11 +19,13 @@ use std::time::{Duration, SystemTime};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::launch::freeze::Freeze;
 use crate::loaders::LoaderKind;
 use crate::mods::check::{CheckEnvironment, DisableReason, ModFix, older_copies};
 use crate::mods::scan::{DeclaredMod, ModSnapshot, ScannedJar};
 use crate::mods::version::{Mismatch, VersionReq, minimum_java};
 
+mod echo;
 mod trace;
 
 pub use trace::{CrashTrace, FAULT_ERRORS, FAULT_THREADS, NOT_RESPONDING_EXIT, NativeFault};
@@ -273,6 +275,8 @@ pub struct CrashInput<'a> {
     /// crash with no graphics driver frame is a graphics driver failure only before that: once
     /// the window is up the driver works, and the crash is the game's or a mod's (CRASH-EXIT).
     pub window_shown: bool,
+    /// What the overlay mod saw of the freeze this run never came back from (FREEZE).
+    pub freeze: Option<&'a Freeze>,
 }
 
 /// The game gave up opening its window and ended itself with no error code: Minecraft logs "Failed
@@ -285,8 +289,13 @@ pub fn window_refused(output: &str) -> bool {
 }
 
 /// The legacy rule: a non-zero exit, or a short run that left a crash report.
+/// A game Windows closed because the player signed out or shut down did not fail.
 pub fn is_failure(exit_code: Option<i32>, runtime: Duration, has_crash_report: bool) -> bool {
-    exit_code != Some(0) || (runtime < SHORT_RUN && has_crash_report)
+    match exit_code {
+        Some(0) => runtime < SHORT_RUN && has_crash_report,
+        Some(trace::SESSION_END_EXIT) => has_crash_report,
+        _ => true,
+    }
 }
 
 /// Newest `crash-reports/crash-*.txt` written since `since` (minus a small margin).
@@ -732,7 +741,13 @@ fn reported_failure(report: Option<&str>) -> bool {
 
 /// Classify a failed run.
 pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
-    let report = input.crash_report.map(fatal_error_head);
+    // A crash report that is only the echo of a failure the game swallowed is read as that one.
+    let behind = input
+        .crash_report
+        .and_then(|report| echo::behind(input.output, report));
+    let report = behind
+        .as_deref()
+        .or_else(|| input.crash_report.map(fatal_error_head));
     let mut text =
         String::with_capacity(input.output.len() + report.map(str::len).unwrap_or_default() + 1);
     text.push_str(input.output);
@@ -746,6 +761,17 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     let lower = text.to_lowercase();
     let has = |needle: &str| lower.contains(needle);
     let any = |needles: &[&str]| needles.iter().any(|n| lower.contains(n));
+    // While the game was on screen it lived through the errors it logged (a resource pack that
+    // would not open, a file it could not write): the report it wrote says what ended it.
+    let reported = reported_failure(report);
+    let told = match report {
+        Some(report) if input.window_shown && reported => {
+            trace::report_stack(report).to_lowercase()
+        }
+        _ => String::new(),
+    };
+    let told = if told.is_empty() { &lower } else { &told };
+    let ended_by = |needles: &[&str]| needles.iter().any(|n| told.contains(n));
 
     // Java read a path of ours with a letter the system's code page lacks: no crash of the game's,
     // the data folder has to move (YOL-HARF; before the start failures it looks like).
@@ -874,7 +900,14 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         // The JVM died in the hook of a program that draws over games (RivaTuner, Discord's,
         // Steam's or NVIDIA's overlay, OBS): above the driver, before or after the window showed.
         (CrashKind::OtherProgram, Vec::new(), None)
-    } else if any(&[
+    } else if input.exit_code == Some(NOT_RESPONDING_EXIT)
+        && input.window_shown
+        && !reported
+        && !has("a fatal error has been detected by the java runtime environment")
+    {
+        // A game on screen that stopped responding: a freeze, whatever it logged before.
+        (CrashKind::NotResponding, Vec::new(), None)
+    } else if ended_by(&[
         "does not support required extensions",
         "does not have required feature",
         "failed to create window",
@@ -886,7 +919,7 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         "glfw error 65543",
         "glfw error 65545",
     ]) || GPU_DRIVER_FRAME.is_match(&text)
-        || graphics_device_missing(&lower)
+        || graphics_device_missing(told)
         // A native crash with no frame in a driver: while the window opens that is most often
         // the driver; after it showed, the game's own (freetype.dll, jvm.dll, a mod's library).
         || (!input.window_shown
@@ -911,7 +944,7 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     {
         // Named from the suspects below: the mods whose code failed.
         (CrashKind::ModError, Vec::new(), None)
-    } else if any(&[
+    } else if ended_by(&[
         "java.util.zip.zipexception",
         "zip end header not found",
         "invalid loc header",
@@ -920,7 +953,7 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         "classnotfoundexception: net.minecraft.client",
     ]) {
         (CrashKind::CorruptedFiles, Vec::new(), None)
-    } else if any(&[
+    } else if ended_by(&[
         "access is denied",
         "accessdeniedexception",
         "unauthorizedaccessexception",
@@ -934,8 +967,7 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         "could not create the java virtual machine",
     ]) {
         (CrashKind::MemoryReserve, Vec::new(), None)
-    } else if input.exit_code == Some(NOT_RESPONDING_EXIT) && !reported_failure(input.crash_report)
-    {
+    } else if input.exit_code == Some(NOT_RESPONDING_EXIT) && !reported {
         // Windows closed it after it stopped responding (the player chose "Close the program"):
         // a freeze, not a crash with a report (a report the game wrote before it hung says what
         // happened).
@@ -944,6 +976,16 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         (CrashKind::NoOutput, Vec::new(), None)
     } else {
         (CrashKind::Unknown, Vec::new(), None)
+    };
+    // The overlay mod watched the freeze: with the heap full and the collector at work it was
+    // memory that held the game, not what it drew.
+    let freeze = input
+        .freeze
+        .filter(|_| input.exit_code == Some(NOT_RESPONDING_EXIT));
+    let kind = if kind == CrashKind::NotResponding && freeze.is_some_and(Freeze::out_of_memory) {
+        CrashKind::OutOfMemory
+    } else {
+        kind
     };
 
     let mut suspects = collect_suspects(&text, kind);
@@ -960,7 +1002,9 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     // report counts: the output's earlier stacks are of errors the game lived through.
     // On the loading screen ("Rendering overlay": the mods' resources and their loading work) the
     // game had not started yet: a mod stopped it from starting (CRASH-HEAL).
-    let (kind, mut suspects) = match in_game_mod_suspects(kind, input).filter(|_| !path_letters) {
+    let (kind, mut suspects) = match in_game_mod_suspects(kind, input, report)
+        .filter(|_| !path_letters)
+    {
         Some(found) if report.is_some_and(on_loading_screen) && !entered_world(input.output) => {
             (CrashKind::ModError, found)
         }
@@ -985,6 +1029,9 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         !input.window_shown,
     );
     trace.path_letters = path_letters;
+    if let Some(freeze) = freeze {
+        trace.at = Some(trace::frozen(freeze));
+    }
     let (mut title_tr, mut hint_tr, mut suggested_actions) = describe(kind, &mods, required, input);
     if path_letters {
         title_tr = "Java klasör yolunu okuyamadı".to_owned();
@@ -1016,13 +1063,15 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
 /// failures, mod loading failures and the report's "Suspected Mods", else the mods of its stack
 /// (their classes and Mixin handlers above the game's main loop, mods that carry other mods' code
 /// last: [`trace::stack_mods`]). `None` when the crash is explained, or no mod is named.
-fn in_game_mod_suspects(kind: CrashKind, input: &CrashInput<'_>) -> Option<Vec<CrashSuspect>> {
+fn in_game_mod_suspects(
+    kind: CrashKind,
+    input: &CrashInput<'_>,
+    report: Option<&str>,
+) -> Option<Vec<CrashSuspect>> {
     if kind != CrashKind::Unknown || !input.window_shown {
         return None;
     }
-    let report = input
-        .crash_report
-        .filter(|report| report.contains(trace::REPORT_HEADER))?;
+    let report = report.filter(|report| report.contains(trace::REPORT_HEADER))?;
     // The loader's and the report's own words, else the mods of the report's stack.
     let found = collect_suspects(report, CrashKind::Unknown);
     (!found.is_empty()).then_some(found)
@@ -4734,6 +4783,147 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
         assert_eq!(d.kind, CrashKind::Unknown);
         assert!(d.suspects.is_empty(), "{:?}", d.suspects);
         assert_eq!(d.trace.sig, "java/NullPointerException/none");
+    }
+
+    #[test]
+    fn a_player_that_never_came_is_the_echo_of_a_failed_join() {
+        // The game sets its level, then makes its player: a mod that fails in between is logged and
+        // swallowed with the login packet, and the next frame dies on the missing player. The
+        // crash report alone names nothing (Iris#3330, Noxesium#189).
+        let output = sample!("fabric-26.1.2-login-packet-failure-latest-log.txt");
+        let report = sample!("fabric-26.1.2-vanilla-npe-crash-report.txt");
+        let d = analyze_shown(&output, Some(&report), Some(-1));
+        assert_eq!(d.kind, CrashKind::ModCrash);
+        assert_eq!(d.mods, ["examplemod"]);
+        assert_eq!(d.trace.sig, "java/IllegalStateException/mod");
+        assert_eq!(d.trace.phase, Some("Unexpected error"));
+        // A mod's own class in that stack is named too.
+        let iris = output.replace(
+            "net.minecraft.client.renderer.LevelRenderer.handler$bcd000$examplemod$onSetLevel(LevelRenderer.java:3043)",
+            "net.irisshaders.iris.Iris.onLevelChange(Iris.java:99)",
+        );
+        assert_ne!(iris, output);
+        let d = analyze_shown(&iris, Some(&report), Some(-1));
+        assert_eq!(d.trace.sig, "java/IllegalStateException/iris");
+        // Without a mod in it the trace still says what failed first, and where.
+        let vanilla: String = output
+            .lines()
+            .filter(|line| !line.contains("handler$"))
+            .fold(String::new(), |text, line| text + line + "\n");
+        let d = analyze_shown(&vanilla, Some(&report), Some(-1));
+        assert_eq!(d.kind, CrashKind::Unknown);
+        assert_eq!(d.trace.sig, "java/IllegalStateException/none");
+        assert_eq!(d.trace.at.as_deref(), Some("LevelRenderer::setLevel"));
+        // A report of another failure is read as it is.
+        let other = report.replace("\"this.minecraft.player\" is null", "\"section\" is null");
+        assert_ne!(other, report);
+        let d = analyze_shown(&output, Some(&other), Some(-1));
+        assert_eq!(d.trace.sig, "java/NullPointerException/none");
+        assert_eq!(d.trace.at.as_deref(), Some("LevelRenderer::update"));
+    }
+
+    #[test]
+    fn a_watched_freeze_says_what_the_game_was_doing() {
+        let frozen = |freeze: &Freeze| {
+            analyze_crash(&CrashInput {
+                output: "[18:02:11] [Render thread/INFO]: Connecting to mc.example, 25565\n",
+                exit_code: Some(trace::NOT_RESPONDING_EXIT),
+                runtime: Duration::from_secs(900),
+                max_memory_mb: Some(4096),
+                window_shown: true,
+                freeze: Some(freeze),
+                ..CrashInput::default()
+            })
+        };
+        let driver = Freeze {
+            pid: 1,
+            time_ms: 1,
+            blocked_ms: 20_000,
+            in_world: true,
+            heap_used_mb: 1800,
+            heap_max_mb: 4096,
+            gc_ms: 40,
+            sample_ms: 20_000,
+            state: "RUNNABLE".into(),
+            stack: "\tat knot//org.lwjgl.glfw.GLFW.glfwSwapBuffers(Native Method)\n\tat knot//com.mojang.blaze3d.platform.Window.updateDisplay(Window.java:300)\n\tat knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1226)".into(),
+            owner: String::new(),
+        };
+        let d = frozen(&driver);
+        assert_eq!(d.kind, CrashKind::NotResponding);
+        assert_eq!(d.trace.sig, "exit/hung");
+        assert_eq!(
+            d.trace.at.as_deref(),
+            Some("frozen at GLFW::glfwSwapBuffers in Window::updateDisplay")
+        );
+        // It waits for another thread: what that one did.
+        let lock = Freeze {
+            state: "BLOCKED".into(),
+            owner: "\tat knot//me.jellysquid.mods.sodium.client.Chunks.build(Chunks.java:41)\n\tat knot//net.minecraft.client.renderer.LevelRenderer.update(LevelRenderer.java:9)".into(),
+            ..driver.clone()
+        };
+        assert_eq!(
+            frozen(&lock).trace.at.as_deref(),
+            Some("waiting in LevelRenderer::update by sodium")
+        );
+        // The heap is full and the collector runs: memory is what the player can change.
+        let full = Freeze {
+            heap_used_mb: 4000,
+            gc_ms: 17_000,
+            ..driver.clone()
+        };
+        let d = frozen(&full);
+        assert_eq!(d.kind, CrashKind::OutOfMemory);
+        assert!(d.trace.at.as_deref().unwrap().starts_with("collecting at "));
+        // A mod nobody knows stays unnamed, and so does its class.
+        let unknown = Freeze {
+            stack: "\tat knot//com.example.secret.Loop.spin(Loop.java:4)\n\tat knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1226)".into(),
+            ..driver
+        };
+        assert_eq!(
+            frozen(&unknown).trace.at.as_deref(),
+            Some("frozen in Minecraft::runTick by mod")
+        );
+    }
+
+    #[test]
+    fn errors_before_a_crash_on_screen_do_not_explain_it() {
+        // Lines the game logged and lived through (a resource pack it could not open, a file it
+        // could not write, a window error), then a freeze: the player closed a frozen game.
+        let noise = "[18:02:11] [Render thread/WARN]: Failed to open pack broken.zip\njava.util.zip.ZipException: zip END header not found\n[18:02:12] [IO-Worker-1/ERROR]: Failed to save\njava.nio.file.AccessDeniedException: options.txt\n[18:02:13] [Render thread/ERROR]: ########## GL ERROR ##########\n[18:02:13] [Render thread/ERROR]: GLFW error 65545: The driver does not appear to support OpenGL\n";
+        let d = analyze_shown(noise, None, Some(trace::NOT_RESPONDING_EXIT));
+        assert_eq!(d.kind, CrashKind::NotResponding);
+        assert_eq!(d.trace.sig, "exit/hung");
+        // The game's own report says what happened, not the lines before it.
+        let overflow = game_report(
+            "Unexpected error",
+            "java.lang.StackOverflowError\n\tat java.base/java.util.HashMap.hash(HashMap.java:338)\n\tat net.minecraft.client.gui.Font.width(Font.java:90)",
+        );
+        let d = analyze_shown(noise, Some(&overflow), Some(-1));
+        assert_eq!(d.kind, CrashKind::Unknown);
+        assert_eq!(d.trace.sig, "java/StackOverflowError/none");
+        assert_eq!(d.trace.at.as_deref(), Some("Font::width"));
+        // ... and still does when its own failure is one of those.
+        let denied = game_report(
+            "Unexpected error",
+            "java.nio.file.AccessDeniedException: C:\\x\\options.txt\n\tat net.minecraft.client.Options.save(Options.java:90)",
+        );
+        let d = analyze_shown("", Some(&denied), Some(-1));
+        assert_eq!(d.kind, CrashKind::AccessDenied);
+        // Before the window showed they are all there is to go by.
+        let d = analyze_crash(&CrashInput {
+            output: noise,
+            exit_code: Some(1),
+            ..CrashInput::default()
+        });
+        assert_eq!(d.kind, CrashKind::GraphicsDriver);
+    }
+
+    #[test]
+    fn a_game_the_system_closed_at_sign_out_did_not_fail() {
+        let long = Duration::from_secs(1800);
+        assert!(!is_failure(Some(0x4001_0004), long, false));
+        assert!(is_failure(Some(0x4001_0004), long, true));
+        assert!(is_failure(Some(1), long, false));
     }
 
     #[test]

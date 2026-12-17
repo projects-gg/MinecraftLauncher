@@ -30,8 +30,8 @@ public final class WorldResume {
     /** A world folder name longer than this is not one the launcher sends. */
     private static final int MAX_CHARS = 255;
 
-    /** Frames the game began, counted on the render thread. */
-    private static long frames;
+    /** Frames the game began, counted on the render thread and read by the freeze watch's thread (FREEZE). */
+    private static volatile long frames;
 
     /** What the flow needs from the game. */
     public interface Game {

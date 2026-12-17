@@ -4,7 +4,6 @@ import com.google.gson.GsonBuilder;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.Perf;
 import gg.projects.overlay.bridge.BridgeClient;
@@ -654,15 +653,11 @@ public final class HostScenario implements ClientModInitializer {
             HostSession.Guest g = s == null ? null : s.byUuid(p.getUUID());
             o.addProperty("guestId", g == null ? "" : g.identity.guest());
             o.addProperty("stage", g == null ? "" : g.stage().name());
-            boolean commands;
-            try {
-                server.getCommands().getDispatcher().execute("time query daytime",
-                    p.createCommandSourceStack().withSuppressedOutput());
-                commands = true;
-            } catch (CommandSyntaxException e) {
-                commands = false;
-            }
-            o.addProperty("guestCommands", commands);
+            // An operator's command, as the guest would type it: it succeeds only for one who may use commands.
+            boolean[] commands = {false};
+            server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withSuppressedOutput()
+                .withCallback((success, result) -> commands[0] |= success), "time query gametime");
+            o.addProperty("guestCommands", commands[0]);
         }
         Path file = server.getWorldPath(LevelResource.ROOT).resolve("projects-guests.json");
         o.addProperty("bindingFile", Files.exists(file));

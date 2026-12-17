@@ -1,5 +1,6 @@
 package gg.projects.overlay.ui;
 
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.lang.Dictionary;
 import gg.projects.overlay.lang.Language;
 import gg.projects.overlay.lang.LanguageChoice;
@@ -90,7 +91,7 @@ public final class Texts {
         List<FormattedText> parts = font.getSplitter().splitLines(text, width, Style.EMPTY);
         List<FormattedCharSequence> out = new ArrayList<>(Math.min(parts.size(), maxLines));
         for (int i = 0; i < parts.size() && i < maxLines; i++) {
-            String line = parts.get(i).getString();
+            String line = GuiCompat.plain(parts.get(i));
             if (i == maxLines - 1 && parts.size() > maxLines) {
                 line = fit(font, line + " " + rest(parts, i + 1), width);
             }
@@ -216,17 +217,15 @@ public final class Texts {
             return Component.literal(text);
         }
         MutableComponent out = Component.empty();
-        withEmoji(text, Style.EMPTY).visit((style, part) -> {
-            out.append(Component.literal(part).withStyle(style));
-            return java.util.Optional.empty();
-        }, Style.EMPTY);
+        GuiCompat.eachPart(withEmoji(text, Style.EMPTY),
+            (style, part) -> out.append(Component.literal(part).withStyle(style)));
         return out;
     }
 
     private static String rest(List<FormattedText> parts, int from) {
         StringBuilder b = new StringBuilder();
         for (int i = from; i < parts.size(); i++) {
-            b.append(parts.get(i).getString());
+            b.append(GuiCompat.plain(parts.get(i)));
         }
         return b.toString();
     }

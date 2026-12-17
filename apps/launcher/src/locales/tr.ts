@@ -1739,6 +1739,7 @@ export const tr = {
       skipped:
         "{{count}} dosya eklenmedi. Aynı adda bir dosya var ya da dosya türü bu bölüme uygun değil.",
       noUpdates: "Hepsi güncel.",
+      held: "{{name}} güncellenmedi. Yeni sürümü {{because}} ile çalışmıyor.",
       updatesOffline: "Modrinth'e ulaşılamadı, güncellemeler denetlenemedi.",
     },
     updates: {

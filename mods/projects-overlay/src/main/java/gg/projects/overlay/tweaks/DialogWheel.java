@@ -1,6 +1,7 @@
 package gg.projects.overlay.tweaks;
 
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -145,7 +146,7 @@ final class DialogWheel implements ClientTweak {
 
     /** The first text of the window with marked arrows, and the scroll area around it. */
     private static Read find(GuiEventListener node, AbstractScrollArea area, int depth) {
-        if (node instanceof MultiLineTextWidget text && text.visible) {
+        if (node instanceof MultiLineTextWidget text && GuiCompat.visible(text)) {
             Lines lines = new Lines();
             text.visitLines(lines);
             if (!lines.arrows.isEmpty()) {

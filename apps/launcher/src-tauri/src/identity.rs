@@ -51,6 +51,10 @@ fn refuse(error: &str) -> ! {
 /// title.
 pub fn context() -> tauri::Context<tauri::Wry> {
     let mut context = tauri::generate_context!();
+    // `setup` makes the window itself, with a few tries (main_window).
+    for window in &mut context.config_mut().app.windows {
+        window.create = false;
+    }
     let identity = current();
     if identity.is_isolated() {
         context

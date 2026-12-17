@@ -637,6 +637,7 @@ pub async fn content_install(
             vec![version],
             &target,
             AddonInstallOptions {
+                hold_breaking: None,
                 with_dependencies: kind == ImportKind::Mod,
                 concurrency: 6,
                 cancel: job.token.clone(),
@@ -729,6 +730,8 @@ pub async fn content_update(
                 with_dependencies: kind == ImportKind::Mod,
                 concurrency: 6,
                 cancel: job.token.clone(),
+                // An update that would stop another mod stays out (UPD-PAIR).
+                hold_breaking: Some(super::modhealth::environment(&instance, None)),
                 progress: Some(Arc::new(move |p: AddonProgress| {
                     send(&events, addon_progress(p))
                 })),

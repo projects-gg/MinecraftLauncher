@@ -156,6 +156,8 @@ export interface ContentInstallResult {
   unresolved: Array<{ title?: string; fileName?: string }>;
   /** Installed projects a new version declares incompatible. */
   conflicts: Array<{ title?: string; projectId: string }>;
+  /** Updates left out: they do not work with another installed mod (`because`). */
+  held: Array<{ title?: string; projectId: string; because: string }>;
 }
 
 export type PackFormat = "mrpack" | "prism" | "curseForge";

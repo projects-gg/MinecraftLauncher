@@ -1,6 +1,7 @@
 package gg.projects.overlay.ui.panel;
 
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
+import gg.projects.overlay.compat.CompatEditBox;
 import gg.projects.overlay.ui.Fonts;
 import gg.projects.overlay.ui.Theme;
 import gg.projects.overlay.ui.draw.Draw;
@@ -23,7 +24,7 @@ import net.minecraft.network.chat.Component;
  * the caret or the selection moves. If a later game version renames the box's private fields, the game's
  * own drawing takes over.
  */
-public final class ComposerField extends EditBox {
+public final class ComposerField extends CompatEditBox {
     private static final VarHandle DISPLAY_POS = field("displayPos");
     private static final VarHandle HIGHLIGHT_POS = field("highlightPos");
     private static final long BLINK_MS = 530;
@@ -84,9 +85,9 @@ public final class ComposerField extends EditBox {
     }
 
     @Override
-    public void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawWidget(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (DISPLAY_POS == null || HIGHLIGHT_POS == null) {
-            super.extractWidgetRenderState(g, mouseX, mouseY, partialTick);
+            super.drawWidget(g, mouseX, mouseY, partialTick);
             return;
         }
         if (!isVisible()) {

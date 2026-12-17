@@ -9,6 +9,7 @@ import gg.projects.overlay.Perf;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.Protocol;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.toast.ToastLayer;
 import gg.projects.overlay.ui.PreparedLine;
 import gg.projects.overlay.ui.draw.Draw;
@@ -29,7 +30,6 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.input.CharacterEvent;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -349,7 +349,7 @@ public final class ScenarioDriver implements ClientModInitializer {
                 if (at(0, 0.1)) {
                     REPLY.codePoints().forEach(cp -> panel.charTyped(new CharacterEvent(cp)));
                     results.addProperty("typedMatches", REPLY.equals(panel.input().getValue()));
-                    panel.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                    panel.keyPressed(GuiCompat.key(InputConstants.KEY_RETURN, 0, 0));
                     dev(overlay, "edit");
                     dev(overlay, "delete");
                 }
@@ -368,7 +368,7 @@ public final class ScenarioDriver implements ClientModInitializer {
                 }
                 if (at(0, 0.1)) {
                     "Şuraya bak: site.gg".codePoints().forEach(cp -> panel.charTyped(new CharacterEvent(cp)));
-                    panel.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                    panel.keyPressed(GuiCompat.key(InputConstants.KEY_RETURN, 0, 0));
                 }
                 if (at(1, 0.9)) {
                     shot(mc, "panel-refused");

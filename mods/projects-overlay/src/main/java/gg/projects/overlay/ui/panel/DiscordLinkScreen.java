@@ -2,6 +2,8 @@ package gg.projects.overlay.ui.panel;
 
 import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.CompatScreen;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.link.LinkMessages;
 import gg.projects.overlay.motion.Ease;
 import gg.projects.overlay.ui.Fonts;
@@ -14,7 +16,6 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -29,7 +30,7 @@ import net.minecraft.util.FormattedCharSequence;
  * POLISH5) a key or a click in its first {@link #ARM_MS} is not an answer, so a reflexive Enter is never a 30-day
  * "Hayır" or a link. Nothing dims meanwhile. Escape and closing are "not now": nothing goes to the server.
  */
-public final class DiscordLinkScreen extends Screen {
+public final class DiscordLinkScreen extends CompatScreen {
     private static final int WIDTH = 236;
     private static final int PAD = 12;
     private static final int CARD_PAD = 7;
@@ -166,13 +167,13 @@ public final class DiscordLinkScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         float t = Ease.OUT.at(Math.min(1f, (now() - openedAt) / 180f));
         Draw.fill(g, 0, 0, width, height, Theme.withAlpha(0x000000, 0.45f * t));
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         long since = now() - openedAt;
         float t = Math.min(1f, since / 240f);
         float rise = overlay.reducedMotion() ? 0f : (1f - Ease.OUT_EXPO.at(t)) * 8f;
@@ -198,8 +199,8 @@ public final class DiscordLinkScreen extends Screen {
             Draw.text(g, Fonts.small(), line, x, Fonts.centeredY(Fonts.Face.SMALL, y + 4.5f), Theme.ASH_400);
             y += 9;
         }
-        no.extractRenderState(g, mouseX, mouseY - (int) rise, partialTick);
-        yes.extractRenderState(g, mouseX, mouseY - (int) rise, partialTick);
+        GuiCompat.draw(g, no, mouseX, mouseY - (int) rise, partialTick);
+        GuiCompat.draw(g, yes, mouseX, mouseY - (int) rise, partialTick);
         g.pose().popMatrix();
         Draw.popAlpha();
     }

@@ -498,6 +498,7 @@ async fn add_mods(
             versions,
             &target,
             pl_mc::addons::AddonInstallOptions {
+                hold_breaking: None,
                 with_dependencies: false,
                 concurrency: 6,
                 cancel: pl_net::CancellationToken::new(),

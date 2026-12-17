@@ -3,6 +3,7 @@
 
 pub mod apply;
 pub mod check;
+pub mod guard;
 pub(crate) mod lenient_json;
 mod metadata;
 pub mod repair;

@@ -12,7 +12,15 @@ import net.minecraft.world.level.levelgen.WorldDimensions;
 
 /** What the scenario driver needs that differs between Minecraft versions (26.3). */
 final class DevCompat {
+    /** The modifiers of a key pressed with Shift held (SDL's two Shift keys). */
+    static final int SHIFT = 0x0003;
+
     private DevCompat() {
+    }
+
+    /** Tab as this version's keyboard reports it (the menus read it from SDL's keycode, 9). */
+    static KeyEvent tab() {
+        return new KeyEvent(InputConstants.KEY_TAB, 9, 0);
     }
 
     static RenderTarget mainTarget(Minecraft mc) {

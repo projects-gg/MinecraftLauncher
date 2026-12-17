@@ -125,6 +125,19 @@ pub fn panicked(info: &std::panic::PanicHookInfo<'_>) {
     }
 }
 
+/// The main window could not be made and the launcher ends (main_window): left beside the file for
+/// the next start, with WebView2's code (`8007139f`) in a form the scrubber keeps.
+pub fn window_failed(code: &str) {
+    let note = CrashNote {
+        kind: CrashKind::Panic,
+        at: pl_telemetry::scrub::location(file!(), line!()),
+        msg: pl_telemetry::scrub::message(&format!("window refused webview2::hresult_{code}")),
+        ver: String::new(),
+        n: 1,
+    };
+    pl_telemetry::recorder::panicked_early(&crate::state::default_root(), &note);
+}
+
 /// The applied content's `features.telemetry` (`commands::content::apply_snapshot`).
 pub fn apply_flag(on: bool) {
     if let Some(recorder) = recorder() {
@@ -179,9 +192,15 @@ pub fn game_crashed(diagnosis: &pl_mc::launch::crash::CrashDiagnosis, aot: AotUs
         .and_then(|value| value.as_str().map(str::to_owned))
         .unwrap_or_else(|| "unknown".to_owned());
     let trace = &diagnosis.trace;
+    // Where the game was, and where in its own code it failed when no mod is named:
+    // `Unexpected error in LevelRenderer::update`.
+    let place = match (trace.phase, &trace.at) {
+        (Some(phase), Some(at)) => Some(format!("{phase} in {at}")),
+        (phase, at) => phase.map(str::to_owned).or_else(|| at.clone()),
+    };
     let trace = (!trace.sig.is_empty()).then_some(GameTrace {
         sig: &trace.sig,
-        phase: trace.phase,
+        phase: place.as_deref(),
         opening: trace.opening,
         aot,
         fault: trace.fault.map(|fault| (fault.error(), fault.thread())),

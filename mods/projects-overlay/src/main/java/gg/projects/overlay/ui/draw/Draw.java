@@ -1,10 +1,10 @@
 package gg.projects.overlay.ui.draw;
 
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.ui.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import org.joml.Matrix3x2fStack;
@@ -357,7 +357,7 @@ public final class Draw {
 
     private static void blit(GuiGraphicsExtractor g, Identifier tex, int x, int y, float u, float v, int w, int h,
         int uw, int vh, int tw, int th, int color) {
-        g.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, u, v, w, h, uw, vh, tw, th, color);
+        GuiCompat.blit(g, tex, x, y, u, v, w, h, uw, vh, tw, th, color);
     }
 
     /** Before the first bake: the frame's fill as a plain rectangle, so nothing is missing. */

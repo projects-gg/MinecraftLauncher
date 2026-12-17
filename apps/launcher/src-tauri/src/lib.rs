@@ -7,6 +7,7 @@ mod fastpack;
 mod host;
 mod ias;
 mod identity;
+mod main_window;
 mod notify;
 mod overlay;
 mod prepare;
@@ -166,17 +167,17 @@ pub fn run() {
             // finished launching it, without touching the data folder (single_instance_macos).
             #[cfg(target_os = "macos")]
             if single_instance_macos::is_secondary() {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.destroy();
-                }
                 single_instance_macos::hand_over(app.handle());
                 return Ok(());
             }
+            // First, as Tauri would make it: the page loads while the rest is set up.
+            main_window::create(app)?;
             specta.mount_events(app);
             let version = app.package_info().version.to_string();
             let state = state::AppState::init(app.handle(), &version)?;
             // Usage data's recorder, before the content (and its flag) is applied (TELEMETRY).
             telemetry::open(app.handle(), &state.root);
+            main_window::report();
             // Cached news art and instance files are shown through the asset protocol.
             app.asset_protocol_scope()
                 .allow_directory(state.root.join("cache"), true)?;

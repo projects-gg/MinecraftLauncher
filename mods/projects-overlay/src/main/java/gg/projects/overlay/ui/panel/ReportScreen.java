@@ -3,6 +3,8 @@ package gg.projects.overlay.ui.panel;
 import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.bridge.Protocol;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.CompatScreen;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.motion.Ease;
 import gg.projects.overlay.motion.Tween;
 import gg.projects.overlay.state.OverlayState;
@@ -19,7 +21,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -35,7 +36,7 @@ import net.minecraft.util.FormattedCharSequence;
  * <p>SQOL-O: the same dialog for a message in the voice room's chat ({@link #forMessage}): a message's reasons (the
  * launcher's), no "Ayrıca Engellensin".
  */
-public final class ReportScreen extends Screen {
+public final class ReportScreen extends CompatScreen {
     private static final int WIDTH = 236;
     private static final int PAD = 10;
     private static final int REASON_H = 13;
@@ -222,10 +223,10 @@ public final class ReportScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (minecraft != null && minecraft.level == null) {
             // OVL-RPC: over the panel opened from the game's menus, no world behind: the menus' background first.
-            super.extractBackground(g, mouseX, mouseY, partialTick);
+            super.drawBackground(g, mouseX, mouseY, partialTick);
         }
         long now = System.nanoTime() / 1_000_000L;
         panel.drawStill(g, now);
@@ -234,7 +235,7 @@ public final class ReportScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (PanelInput.pointerSet()) {
             // The scenario driver points somewhere (never the player's own pointer, never the OS's).
             mouseX = PanelInput.pointerX();
@@ -262,13 +263,13 @@ public final class ReportScreen extends Screen {
             Draw.text(g, Fonts.small(), line, x, Fonts.centeredY(Fonts.Face.SMALL, y + 4.5f), Theme.ASH_300);
             y += 9;
         }
-        reasons.extractRenderState(g, mouseX, my, partialTick);
+        GuiCompat.draw(g, reasons, mouseX, my, partialTick);
         // The note: the field's frame here, the game's text box inside it.
         boolean focused = note.isFocused();
         boolean lit = mouseX >= x && mouseX < x + WIDTH - 2 * PAD && my >= noteY && my < noteY + FIELD_H;
         Draw.frame(g, focused ? Frames.FIELD_FOCUS : lit ? Frames.FIELD_HOVER : Frames.FIELD, x, noteY,
             WIDTH - 2 * PAD, FIELD_H);
-        note.extractRenderState(g, mouseX, my, partialTick);
+        GuiCompat.draw(g, note, mouseX, my, partialTick);
         float hy = noteY + FIELD_H + 2;
         Font small = Fonts.small();
         Draw.text(g, small, help, x, Fonts.centeredY(Fonts.Face.SMALL, hy + 4.5f), Theme.ASH_400);
@@ -279,10 +280,10 @@ public final class ReportScreen extends Screen {
                 hy + 4.5f), length >= Protocol.MAX_REPORT_NOTE_CHARS ? Theme.FLARE_300 : Theme.ASH_400);
         }
         if (block != null) {
-            block.extractRenderState(g, mouseX, my, partialTick);
+            GuiCompat.draw(g, block, mouseX, my, partialTick);
         }
-        cancel.extractRenderState(g, mouseX, my, partialTick);
-        send.extractRenderState(g, mouseX, my, partialTick);
+        GuiCompat.draw(g, cancel, mouseX, my, partialTick);
+        GuiCompat.draw(g, send, mouseX, my, partialTick);
         g.pose().popMatrix();
         Draw.popAlpha();
     }

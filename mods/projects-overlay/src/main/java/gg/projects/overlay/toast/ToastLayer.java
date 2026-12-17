@@ -16,9 +16,7 @@ import gg.projects.overlay.ui.draw.Draw;
 import gg.projects.overlay.ui.draw.Frames;
 import gg.projects.overlay.ui.draw.Shapes;
 import java.util.List;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ChatScreen;
@@ -39,7 +37,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
  * the panel ({@link #cardAt}). The emoji picker, when it is open over a toast, keeps the pointer. The pointer resting on
  * the profile badge right of a title's name names every badge of that person (BADGES-UI, {@link MarkTip}).
  */
-public final class ToastLayer implements HudElement {
+public final class ToastLayer {
     /** Something drawn over the HUD for a short while (the panel fading out after it closed). */
     public interface Afterimage {
         /** Draws one frame; returns false once it is over. */
@@ -459,8 +457,8 @@ public final class ToastLayer implements HudElement {
         return Math.round(base * settings.duration().factor * accessibility);
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
+    /** Draws the toasts for one frame, in the mod's own layer of the HUD. */
+    public void drawHud(GuiGraphicsExtractor g) {
         if (stack.isEmpty() && afterimage == null && travel == null) {
             return;
         }

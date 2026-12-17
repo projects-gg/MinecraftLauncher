@@ -1566,6 +1566,12 @@ async fn prepare_and_spawn(
         pl_mc::instance::system_memory_mb(),
         pl_mc::mods::count_enabled_mods(&game_dir.join("mods")),
     );
+    // ... nor above what Windows can still promise (MEM-COMMIT). A player's own value stays.
+    let memory = if instance.memory_auto {
+        pl_mc::instance::fit_to_commit(memory)
+    } else {
+        memory
+    };
     tracing::info!(
         max_mb = memory.max_mb,
         auto = instance.memory_auto,

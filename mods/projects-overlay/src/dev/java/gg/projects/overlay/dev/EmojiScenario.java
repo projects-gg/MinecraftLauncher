@@ -8,6 +8,7 @@ import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.chat.ChatEmojiBar;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.toast.ToastLayer;
 import gg.projects.overlay.ui.Fonts;
 import gg.projects.overlay.ui.Texts;
@@ -32,7 +33,6 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.packs.PackType;
@@ -282,12 +282,12 @@ public final class EmojiScenario implements ClientModInitializer {
         step(0.4, "shot unicode hover", mc -> shot(mc, "picker-unicode-hover"));
         step(0.1, "keys", mc -> {
             PanelInput.clearPointer();
-            bar().keyForDriver(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
-            bar().keyForDriver(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
-            bar().keyForDriver(new KeyEvent(InputConstants.KEY_DOWN, 0, 0));
+            bar().keyForDriver(GuiCompat.key(InputConstants.KEY_RIGHT, 0, 0));
+            bar().keyForDriver(GuiCompat.key(InputConstants.KEY_RIGHT, 0, 0));
+            bar().keyForDriver(GuiCompat.key(InputConstants.KEY_DOWN, 0, 0));
         });
         step(0.4, "shot keys", mc -> shot(mc, "picker-unicode-keys"));
-        step(0.1, "enter writes it", mc -> bar().keyForDriver(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+        step(0.1, "enter writes it", mc -> bar().keyForDriver(GuiCompat.key(InputConstants.KEY_RETURN, 0, 0)));
         step(0.5, "shot written", mc -> {
             results.addProperty("lineAfterEnter", bar().lineForDriver());
             results.addProperty("pickerOpenAfterEnter", bar().pickerOpen());
@@ -303,7 +303,7 @@ public final class EmojiScenario implements ClientModInitializer {
         step(0.2, "ctrl+e", mc -> bar().keyForDriver(DevCompat.ctrlE()));
         step(0.3, "f9 in the chat", mc -> {
             results.addProperty("pickerOpenAfterCtrlE", bar().pickerOpen());
-            bar().keyForDriver(new KeyEvent(InputConstants.KEY_F9, 0, 0));
+            bar().keyForDriver(GuiCompat.key(InputConstants.KEY_F9, 0, 0));
         });
         step(0.6, "point at a VIP+ emoji", mc -> {
             results.addProperty("pickerOpenAfterShortcut", bar().pickerOpen());
@@ -517,7 +517,7 @@ public final class EmojiScenario implements ClientModInitializer {
     }
 
     private static void key(OverlayScreen panel, int key) {
-        panel.keyPressed(new KeyEvent(key, 0, 0));
+        panel.keyPressed(GuiCompat.key(key, 0, 0));
     }
 
     /** Whether the picker would draw the server pack's picture for ":hmm:" now. */

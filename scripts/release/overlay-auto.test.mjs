@@ -26,6 +26,7 @@ import {
   newestTry,
   planTries,
   releaseNumbers,
+  setupFailed,
   testsPassed,
   tildeTakes,
   tryOf,
@@ -84,13 +85,19 @@ function makeZip(entries) {
 
 const GPL = "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n";
 
-function jar({ range = "~26.4", proto = 1, extra = [], license = GPL } = {}) {
+function jar({
+  range = "~26.4",
+  proto = 1,
+  extra = [],
+  license = GPL,
+  fabricloader = ">=0.20.1",
+} = {}) {
   const meta = {
     schemaVersion: 1,
     id: "projects_overlay",
     version: "0.1.0+26.4",
     custom: { "projects:bridge": { proto } },
-    depends: { minecraft: range },
+    depends: { fabricloader, minecraft: range },
   };
   return makeZip([
     ["fabric.mod.json", JSON.stringify(meta)],
@@ -261,11 +268,11 @@ test("the report describes the jar from the jar itself", () => {
     minecraft: "26.4",
     range: "~26.4",
     fabricApi: "0.170.0+26.4",
-    loader: "0.19.5",
     compat: "mc26_3",
     tests: GREEN,
   });
   assert.equal(entry.proto, 1);
+  assert.equal(entry.loader, "0.20.1", "the Fabric Loader the jar asks for");
   assert.equal(entry.version, "0.1.0+26.4");
   assert.equal(entry.sha256, createHash("sha256").update(bytes).digest("hex"));
   assert.equal(entry.sha1, createHash("sha1").update(bytes).digest("hex"));
@@ -280,8 +287,12 @@ test("the report describes the jar from the jar itself", () => {
   assert.equal(doc.modId, "projects_overlay");
   assert.throws(() => buildReport({ commit: "6b892a6a", testedAt: "x", jars: [] }), /full SHA/);
 
-  const opts = { minecraft: "26.4", range: "~26.4", fabricApi: "x", loader: "y", tests: GREEN };
+  const opts = { minecraft: "26.4", range: "~26.4", fabricApi: "x", tests: GREEN };
   assert.throws(() => describeTested("x.jar", jar({ range: "~26.3" }), opts), /range ~26.3/);
+  assert.throws(
+    () => describeTested("x.jar", jar({ fabricloader: "*" }), opts),
+    /asks for no Fabric Loader/,
+  );
   assert.throws(() => describeTested("x.jar", jar({ license: null }), opts), /no GPL text/);
   assert.throws(() => describeTested("x.jar", jar({ proto: 0 }), opts), /bridge protocol stamp/);
   assert.throws(
@@ -304,7 +315,6 @@ test("issues say only the facts", () => {
         minecraft: "26.4",
         range: "~26.4",
         fabricApi: "0.170.0+26.4",
-        loader: "0.19.5",
         compat: "mc26_3",
         tests: GREEN,
       }),
@@ -337,6 +347,22 @@ test("issues say only the facts", () => {
   assert.deepEqual(compat.labels, [LABEL, LABEL_COMPAT]);
   assert.match(compat.body, /error: cannot find symbol/);
   assert.match(compat.body, /src\/mc26_4\/java/);
+
+  // Gradle never got to the mod's code (the 26.4 run of 8 Dec, with Loom 1.18): the tools, not a class.
+  const log = [
+    "* What went wrong:",
+    "A problem occurred configuring root project 'projects-overlay'.",
+    '> Failed to setup Minecraft, java.lang.NumberFormatException: For input string: "3-mojang"',
+  ].join("\n");
+  assert.ok(setupFailed(log));
+  assert.ok(!setupFailed("> Task :compileJava\nCompat.java:12: error: cannot find symbol\n"));
+  assert.ok(!setupFailed("> Task :test FAILED\nThere were failing tests.\n"));
+  const tools = issueText("compat", { minecraft: "26.4", log: errorLines(log), setup: true });
+  assert.equal(tools.title, "Overlay: Minecraft 26.4: needs newer build tools");
+  assert.deepEqual(tools.labels, [LABEL, LABEL_COMPAT]);
+  assert.match(tools.body, /3-mojang/);
+  assert.match(tools.body, /loom_version/);
+  assert.doesNotMatch(tools.body, /src\/mc26_4/);
   assert.throws(
     () => issueText("ready", { minecraft: "26.5", report }),
     /no jar for Minecraft 26.5/,

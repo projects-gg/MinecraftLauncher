@@ -124,10 +124,10 @@ def mc = 1`;
 
   // The real build file: every version in order, the first one the default.
   const real = parseTargets(readFileSync(join(MOD_DIR, "build.gradle"), "utf8"));
-  assert.ok(real.length >= 3);
+  assert.ok(real.length >= 4);
   assert.deepEqual(
-    real.slice(0, 3).map((t) => t.minecraft),
-    ["26.1.2", "26.2", "26.3"],
+    real.slice(0, 4).map((t) => t.minecraft),
+    ["26.1.2", "26.2", "26.3", "26.4"],
   );
   assert.ok(real.every((t) => t.range.startsWith("~")));
   parseModVersion(readFileSync(join(MOD_DIR, "gradle.properties"), "utf8"));

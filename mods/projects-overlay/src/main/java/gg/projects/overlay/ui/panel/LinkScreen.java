@@ -1,6 +1,8 @@
 package gg.projects.overlay.ui.panel;
 
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.CompatScreen;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.motion.Ease;
 import gg.projects.overlay.state.LinkRule;
 import gg.projects.overlay.ui.Fonts;
@@ -13,7 +15,6 @@ import java.net.URI;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -26,7 +27,7 @@ import org.slf4j.LoggerFactory;
  * "Açın". Only a link the launcher let the player press and the mod's own check passes ({@link LinkRule}) gets
  * here; the game's own way of opening a link opens it. Over the panel, which stays where it was.
  */
-public final class LinkScreen extends Screen {
+public final class LinkScreen extends CompatScreen {
     private static final Logger LOG = LoggerFactory.getLogger("Projects Overlay");
     private static final int WIDTH = 236;
     private static final int PAD = 12;
@@ -124,10 +125,10 @@ public final class LinkScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (minecraft != null && minecraft.level == null) {
             // OVL-RPC: over the panel opened from the game's menus, no world behind: the menus' background first.
-            super.extractBackground(g, mouseX, mouseY, partialTick);
+            super.drawBackground(g, mouseX, mouseY, partialTick);
         }
         long now = System.nanoTime() / 1_000_000L;
         panel.drawStill(g, now);
@@ -136,7 +137,7 @@ public final class LinkScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         long now = System.nanoTime() / 1_000_000L;
         float t = Math.min(1f, (now - openedAt) / 240f);
         float rise = panel.reducedMotion() ? 0f : (1f - Ease.OUT_EXPO.at(t)) * 8f;
@@ -159,8 +160,8 @@ public final class LinkScreen extends Screen {
         Draw.text(g, Fonts.small(), address, x + 6, Fonts.centeredY(Fonts.Face.SMALL, y + 7), Theme.BONE_100);
         y += 14 + 6;
         Draw.text(g, Fonts.small(), note, x, Fonts.centeredY(Fonts.Face.SMALL, y + 4.5f), Theme.ASH_400);
-        cancel.extractRenderState(g, mouseX, mouseY - (int) rise, partialTick);
-        open.extractRenderState(g, mouseX, mouseY - (int) rise, partialTick);
+        GuiCompat.draw(g, cancel, mouseX, mouseY - (int) rise, partialTick);
+        GuiCompat.draw(g, open, mouseX, mouseY - (int) rise, partialTick);
         g.pose().popMatrix();
         Draw.popAlpha();
     }

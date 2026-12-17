@@ -5,7 +5,7 @@ members = ["crates/*", "apps/launcher/src-tauri"]
 [workspace.package]
 version = "2.0.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "GPL-3.0-only"
 authors = ["Projects.gg"]
 repository = "https://github.com/projects-gg/MinecraftLauncher"
@@ -67,7 +67,7 @@ ed25519-dalek = { version = "3", features = ["rand_core"] }
 rand = "0.10"
 
 # Archives
-zip = { version = "9", default-features = false, features = ["deflate"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 
 # Utilities
 uuid = { version = "1.28", features = ["v3", "v4", "serde"] }
@@ -100,7 +100,9 @@ tauri-plugin-autostart = "2.7"
 tauri-plugin-process = "2.4"
 tauri-plugin-os = "2.4"
 tauri-plugin-clipboard-manager = "2.5"
-tauri-plugin-updater = "2.14"
+# Without its "zip" feature: it only opens update packages this launcher never publishes (a zipped
+# installer), and it would bring an old zip with it.
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["rustls-tls", "system-proxy"] }
 specta = { version = "=2.0.0-rc.25", features = ["derive", "serde_json", "url", "uuid", "jiff", "semver"] }
 specta-typescript = "0.0.12"
 tauri-specta = { version = "=2.0.0-rc.25", features = ["derive", "typescript"] }

@@ -21,6 +21,7 @@
 //!   launcher's name and picture for it.
 //! - [`tcp`]: which process owns a loopback connection (the local endpoint of a friend's world
 //!   takes only the game's).
+//! - [`webview_error`]: what Windows said when the launcher's window could not be made.
 //! - [`taskbar`]: the taskbar button's overlay badge (Windows), e.g. the live mark while the
 //!   player shares their screen.
 //! - [`page_hold`]: the events kept for the launcher's page while it sleeps (a game runs, the
@@ -44,6 +45,7 @@ pub mod tcp;
 #[cfg(test)]
 mod test_support;
 pub mod toast;
+pub mod webview_error;
 pub mod window;
 
 pub use error::{Error, Result};

@@ -309,8 +309,16 @@ export function useContentActions(instanceId: string, kind: ContentKind) {
           toast.success(t("content.toasts.updated", { name: only.title ?? only.fileName }));
         } else if (updated.length > 1) {
           toast.success(t("content.toasts.updatedMany", { count: updated.length }));
-        } else {
+        } else if (result.held.length === 0) {
           toast(t("content.toasts.noUpdates"));
+        }
+        for (const held of result.held) {
+          toast(
+            t("content.toasts.held", {
+              name: held.title ?? held.projectId,
+              because: held.because,
+            }),
+          );
         }
         if (result.unresolved.length > 0) {
           toast(t("content.toasts.unresolved", { names: names(result.unresolved) }));

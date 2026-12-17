@@ -2240,6 +2240,15 @@ export type AddonEntry = {
 	update: AddonUpdate | null,
 };
 
+/**  An update left out because it does not work with another installed mod (UPD-PAIR). */
+export type AddonHeld = {
+	projectId: string,
+	title: string | null,
+	versionNumber: string,
+	/**  The mod it does not work with. */
+	because: string,
+};
+
 export type AddonInstallReport = {
 	/**  New files, the requested versions first, then dependencies. */
 	installed: AddonInstalled[],
@@ -2251,6 +2260,8 @@ export type AddonInstallReport = {
 	unresolved: ModrinthUnresolvedDependency[],
 	/**  Installed projects that a new version declares incompatible. */
 	conflicts: ModrinthDependencyConflict[],
+	/**  Updates left out ([`AddonInstallOptions::hold_breaking`]). */
+	held: AddonHeld[],
 };
 
 /**  A file [`Addons::install`] put in place (or found already there). */

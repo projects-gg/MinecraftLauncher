@@ -15,7 +15,10 @@ import java.util.function.Predicate;
 import net.minecraft.client.resources.server.PackLoadFeedback;
 import net.minecraft.client.resources.server.PackReloadConfig;
 import net.minecraft.client.resources.server.ServerPackManager;
-import net.minecraft.server.packs.DownloadQueue;
+
+// DownloadQueue moved from the second package to the first in 26.4.
+import net.minecraft.client.resources.server.*;
+import net.minecraft.server.packs.*;
 
 /**
  * The game's own server pack manager with what it does outside recorded instead of done: its downloads, its resource

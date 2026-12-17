@@ -1,6 +1,7 @@
 package gg.projects.overlay.keys;
 
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.ui.panel.OverlayScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
@@ -58,6 +59,6 @@ public final class TextFocus {
         if (element instanceof EditBox box) {
             return box.isVisible();
         }
-        return element instanceof MultiLineEditBox area && area.visible;
+        return element instanceof MultiLineEditBox area && GuiCompat.visible(area);
     }
 }

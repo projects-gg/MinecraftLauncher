@@ -1,6 +1,7 @@
 //! Instances: MultiMC-style isolated game directories with their own version, loader, Java,
 //! memory and launch settings.
 
+mod commit;
 pub mod defaults;
 pub mod ias;
 pub mod keys;
@@ -15,6 +16,7 @@ pub mod shaders;
 pub mod store;
 pub mod usage;
 
+pub use commit::fit_to_commit;
 pub use defaults::{
     DEFAULT_GUI_SCALE, DEFAULT_SERVER_ADDRESS, DEFAULT_SERVER_NAME, OptionsSeed, ServerSeed,
     add_servers, client_data_version, game_language, has_accessibility_onboarding,

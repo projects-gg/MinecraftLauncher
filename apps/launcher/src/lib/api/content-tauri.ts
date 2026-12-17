@@ -207,6 +207,11 @@ function report(r: AddonInstallReport): ContentInstallResult {
       fileName: u.fileName ?? undefined,
     })),
     conflicts: r.conflicts.map((c) => ({ title: c.title ?? undefined, projectId: c.projectId })),
+    held: r.held.map((h) => ({
+      title: h.title ?? undefined,
+      projectId: h.projectId,
+      because: h.because,
+    })),
   };
 }
 

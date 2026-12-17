@@ -1,5 +1,6 @@
 package gg.projects.overlay.ui.panel;
 
+import gg.projects.overlay.compat.CompatWidget;
 import gg.projects.overlay.motion.Ease;
 import gg.projects.overlay.motion.Tween;
 import gg.projects.overlay.ui.draw.Draw;
@@ -13,7 +14,7 @@ import net.minecraft.network.chat.Component;
  * own drawing. Hover and keyboard focus fade in and out (opacity only); the press darkens for a moment.
  * The panel is quiet: no click sounds (its cues are for messages and calls).
  */
-public abstract class PanelWidget extends AbstractWidget {
+public abstract class PanelWidget extends CompatWidget {
     static final long HOVER_MS = 120;
     static final long PRESS_MS = 140;
 
@@ -38,7 +39,7 @@ public abstract class PanelWidget extends AbstractWidget {
     }
 
     @Override
-    protected final void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected final void drawWidget(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         long now = now();
         boolean lit = active && isHovered();
         if (lit != wasLit) {

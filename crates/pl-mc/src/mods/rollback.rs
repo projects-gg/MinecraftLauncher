@@ -844,6 +844,7 @@ pub async fn roll_back_own(
             vec![plan.target.clone()],
             &job.target,
             AddonInstallOptions {
+                hold_breaking: None,
                 with_dependencies: false,
                 concurrency: 1,
                 cancel: job.cancel.clone(),

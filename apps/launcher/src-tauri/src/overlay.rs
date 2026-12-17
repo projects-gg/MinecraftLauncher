@@ -588,6 +588,7 @@ async fn install_fabric_api(
                 vec![version],
                 &target,
                 AddonInstallOptions {
+                    hold_breaking: None,
                     with_dependencies: true,
                     concurrency: 4,
                     cancel: stop,

@@ -5,7 +5,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.Protocol;
-import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Base64;
@@ -15,8 +15,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -74,9 +72,8 @@ public final class Avatars {
     private static final AvatarBook.Sink<Uploaded, CompletableFuture<Decoded>> SINK = new AvatarBook.Sink<>() {
         @Override
         public void release(Uploaded texture) {
-            TextureManager textures = Minecraft.getInstance().getTextureManager();
             for (Identifier level : texture.levels()) {
-                textures.release(level);
+                GuiCompat.releaseTexture(level);
             }
         }
 
@@ -169,14 +166,16 @@ public final class Avatars {
             e.png = null;
             return false;
         }
-        TextureManager textures = Minecraft.getInstance().getTextureManager();
         int n = ++serial;
         Identifier[] levels = new Identifier[decoded.levels().length];
         for (int i = 0; i < levels.length; i++) {
             levels[i] = Identifier.fromNamespaceAndPath(OverlayClient.MOD_ID, "avatars/" + n + "_" + (SIZE >> i));
             NativeImage pixels = decoded.levels()[i];
-            textures.register(levels[i], decoded.blocky() ? Compat.sharpTexture(() -> "Projects Overlay picture", pixels)
-                : Compat.smoothTexture(() -> "Projects Overlay picture", pixels));
+            if (decoded.blocky()) {
+                GuiCompat.addSharpTexture(levels[i], () -> "Projects Overlay picture", pixels);
+            } else {
+                GuiCompat.addSmoothTexture(levels[i], () -> "Projects Overlay picture", pixels);
+            }
         }
         e.texture = new Uploaded(levels, decoded.blocky());
         e.readyAt = now;

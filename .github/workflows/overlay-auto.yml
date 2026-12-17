@@ -6,9 +6,10 @@ name: Overlay for new Minecraft versions
 # its JUnit tests and the client game test against the built jar. Green: the jar and overlay-release.json are left as
 # an artifact for Studio, and an `overlay-ready` issue says so. Red: an `overlay-compat` issue asks for a new
 # compatibility class. It holds no keys and publishes nothing: Studio imports the artifact, checks the jar itself and
-# signs the index on the owner's computer.
+# signs the index on the owner's computer. (A version Gradle cannot even set up gets the same issue, with the tools to
+# raise instead of a class to write.)
 #
-# A run on demand (Actions, or `gh workflow run overlay-auto.yml --ref v2 -f minecraft=26.3`) tries one version; its
+# A run on demand (Actions, or `gh workflow run overlay-auto.yml --ref v2 -f minecraft=26.4`) tries one version; its
 # dry run (the default) opens no issue. A push that changes the mod, this workflow or its scripts tries the newest
 # target as a dry run: a target added for a new version (its compat class) leaves its tested jar for Studio without
 # waiting for a launcher release. Only runs on v2 upload an artifact: Studio fetches jars itself from this workflow's
