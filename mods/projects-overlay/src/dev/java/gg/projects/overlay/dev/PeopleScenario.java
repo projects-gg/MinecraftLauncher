@@ -9,6 +9,7 @@ import gg.projects.overlay.Perf;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.Protocol;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.people.FriendMenu;
 import gg.projects.overlay.people.WorldInvites;
 import gg.projects.overlay.state.OverlayState;
@@ -36,7 +37,6 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -618,14 +618,14 @@ public final class PeopleScenario implements ClientModInitializer {
             return o;
         }
         o.addProperty("screen", s.width + "x" + s.height);
-        o.addProperty("button", b.visible);
+        o.addProperty("button", b.isVisible());
         o.addProperty("at", b.getX() + "," + b.getY());
         o.addProperty("inside", b.getX() >= 0 && b.getY() >= 0 && b.getX() + b.getWidth() <= s.width
             && b.getY() + b.getHeight() <= s.height);
         JsonArray overlaps = new JsonArray();
         JsonArray widgets = new JsonArray();
         for (AbstractWidget w : Screens.getWidgets(s)) {
-            if (w == b || !w.visible) {
+            if (w == b || !GuiCompat.visible(w)) {
                 continue;
             }
             widgets.add(w.getMessage().getString() + " @" + w.getX() + "," + w.getY() + " " + w.getWidth() + "x"
@@ -646,7 +646,7 @@ public final class PeopleScenario implements ClientModInitializer {
         step(0.8, "shot pause", mc -> {
             shot(mc, "pause");
             PausePanelButton b = PausePanelButton.last();
-            results.addProperty("pauseButton", b != null && b.visible);
+            results.addProperty("pauseButton", b != null && b.isVisible());
             if (b != null) {
                 results.addProperty("pauseButtonAt", b.getX() + "," + b.getY());
             }
@@ -657,11 +657,9 @@ public final class PeopleScenario implements ClientModInitializer {
             if (b != null && Compat.screen(mc) instanceof PauseScreen p) {
                 // As after a real Tab: the focused button shows its tooltip.
                 mc.setLastInputType(InputType.KEYBOARD_TAB);
-                // 26.3's key events carry SDL's keycode as well, and the menus read Tab from it (SDLK_TAB, 9).
-                int tabCode = Compat.VERSION.equals("26.3") ? 9 : 0;
                 int tabs = 0;
                 while (p.getFocused() != b && tabs < 24) {
-                    p.keyPressed(new KeyEvent(InputConstants.KEY_TAB, tabCode, 0));
+                    p.keyPressed(DevCompat.tab());
                     tabs++;
                 }
                 results.addProperty("tabsToButton", p.getFocused() == b ? tabs : -1);
@@ -674,7 +672,7 @@ public final class PeopleScenario implements ClientModInitializer {
         // Enter on the focused button, through the menu's own key handling.
         step(0.1, "press it", mc -> {
             if (Compat.screen(mc) instanceof PauseScreen p) {
-                p.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                p.keyPressed(GuiCompat.key(InputConstants.KEY_RETURN, 0, 0));
             }
             results.addProperty("enterOpened", panel(mc) != null);
             mc.setLastInputType(InputType.NONE);
@@ -717,9 +715,7 @@ public final class PeopleScenario implements ClientModInitializer {
 
     /** A key as the game would send it ({@code shift}: 1 with Shift held), through the panel's own handling. */
     private static void key(OverlayScreen panel, int key, int shift) {
-        // GLFW's and SDL's Shift modifier bits: 1 (GLFW) and 3 (SDL's both Shift keys) both read as Shift held.
-        int modifiers = shift == 0 ? 0 : Compat.VERSION.equals("26.3") ? 0x0003 : 0x0001;
-        panel.keyPressed(new KeyEvent(key, 0, modifiers));
+        panel.keyPressed(GuiCompat.key(key, 0, shift == 0 ? 0 : DevCompat.SHIFT));
     }
 
     private void dev(String cmd, String... pairs) {

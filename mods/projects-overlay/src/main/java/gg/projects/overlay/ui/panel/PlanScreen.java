@@ -2,6 +2,8 @@ package gg.projects.overlay.ui.panel;
 
 import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.CompatScreen;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.motion.Ease;
 import gg.projects.overlay.state.OverlayState;
 import gg.projects.overlay.ui.Fonts;
@@ -16,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -33,7 +34,7 @@ import net.minecraft.util.FormattedCharSequence;
  * then the player's own from the launcher), each putting its day, time and note in the form; the one the form holds
  * sits on the quiet plate.
  */
-public final class PlanScreen extends Screen {
+public final class PlanScreen extends CompatScreen {
     /** Wider than the other dialogs: seven day chips keep "Bugün" and "Yarın" whole. */
     private static final int WIDTH = 264;
     private static final int PAD = 12;
@@ -512,10 +513,10 @@ public final class PlanScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (minecraft != null && minecraft.level == null) {
             // OVL-RPC: over the panel opened from the game's menus, no world behind: the menus' background first.
-            super.extractBackground(g, mouseX, mouseY, partialTick);
+            super.drawBackground(g, mouseX, mouseY, partialTick);
         }
         long now = System.nanoTime() / 1_000_000L;
         panel.drawStill(g, now);
@@ -524,7 +525,7 @@ public final class PlanScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (PanelInput.pointerSet()) {
             mouseX = PanelInput.pointerX();
             mouseY = PanelInput.pointerY();
@@ -557,7 +558,7 @@ public final class PlanScreen extends Screen {
                 Draw.frame(g, focused ? Frames.FIELD_FOCUS : lit ? Frames.FIELD_HOVER : Frames.FIELD, fx, fy,
                     WIDTH - 2 * PAD, FIELD_H);
             }
-            ref.widget().extractRenderState(g, mouseX, my, partialTick);
+            GuiCompat.draw(g, ref.widget(), mouseX, my, partialTick);
         }
         g.pose().popMatrix();
         Draw.popAlpha();

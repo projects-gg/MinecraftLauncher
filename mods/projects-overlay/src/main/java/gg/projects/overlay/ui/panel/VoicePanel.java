@@ -1,6 +1,7 @@
 package gg.projects.overlay.ui.panel;
 
 import gg.projects.overlay.OverlayClient;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.ui.Face;
 import gg.projects.overlay.ui.Fonts;
 import gg.projects.overlay.ui.LabelFit;
@@ -163,7 +164,7 @@ final class VoicePanel {
     /** Nothing of voice chat on the panel until the next layout places it (no card or page draws where it stood). */
     void hideAll() {
         for (AbstractWidget w : widgets()) {
-            w.visible = false;
+            GuiCompat.setVisible(w, false);
         }
         ringY = -1;
         ringRoom = null;
@@ -211,7 +212,7 @@ final class VoicePanel {
 
     /** Where someone's row on the room page opens their menu (the scenario driver), or null. */
     PersonMenu.Anchor anchorFor(String id) {
-        return list.visible ? list.anchorFor(id) : null;
+        return list.isVisible() ? list.anchorFor(id) : null;
     }
 
     /** Whether voice chat changed since the panel was last laid out (the screen asks before each frame). */
@@ -319,10 +320,10 @@ final class VoicePanel {
                 ringFace = Face.of(name, ring.from());
             }
             int jw = ringJoin.preferredWidth();
-            ringJoin.visible = true;
+            ringJoin.setVisible(true);
             PanelWidget.place(ringJoin, x + width - 6 - jw, y + (RING_H - ActionButton.HEIGHT) / 2, jw,
                 ActionButton.HEIGHT);
-            ringDecline.visible = true;
+            ringDecline.setVisible(true);
             PanelWidget.place(ringDecline, ringJoin.getX() - 2 - IconButton.SIZE, y + (RING_H - IconButton.SIZE) / 2,
                 IconButton.SIZE, IconButton.SIZE);
             int textW = Math.max(30, ringDecline.getX() - 6 - (x + 8 + FACE + 7));
@@ -346,15 +347,15 @@ final class VoicePanel {
             stripY = y;
             dressButtons(room.me());
             int by = y + 19;
-            leave.visible = true;
+            leave.setVisible(true);
             PanelWidget.place(leave, x + width - 6 - IconButton.SIZE, by, IconButton.SIZE, IconButton.SIZE);
-            deaf.visible = true;
+            deaf.setVisible(true);
             PanelWidget.place(deaf, leave.getX() - 2 - IconButton.SIZE, by, IconButton.SIZE, IconButton.SIZE);
-            mic.visible = true;
+            mic.setVisible(true);
             PanelWidget.place(mic, deaf.getX() - 2 - IconButton.SIZE, by, IconButton.SIZE, IconButton.SIZE);
             boolean calling = room.people().isEmpty() && v.calling() != null;
             leave.setMessage(Texts.tr(calling ? "voice.cancel_call" : "voice.room.leave"));
-            strip.visible = true;
+            strip.setVisible(true);
             int sx = x + 8;
             PanelWidget.place(strip, sx, y + 7, Math.max(40, mic.getX() - 6 - sx), STRIP_H - 14);
             String title = calling ? Texts.str("voice.ringing_name", VoiceState.shown(v.calling().name(), WORDS))
@@ -437,11 +438,11 @@ final class VoicePanel {
         // LABEL-FIT: thirds while every label fits one, else by what each needs ("Microphone" keeps its icon longer).
         int[] bw = LabelFit.row(width - 8, new int[] {pageMic.preferredWidth(), pageDeaf.preferredWidth(),
             pageLeave.preferredWidth()});
-        pageMic.visible = true;
+        pageMic.setVisible(true);
         PanelWidget.place(pageMic, x, by, bw[0], ActionButton.HEIGHT);
-        pageDeaf.visible = true;
+        pageDeaf.setVisible(true);
         PanelWidget.place(pageDeaf, x + bw[0] + 4, by, bw[1], ActionButton.HEIGHT);
-        pageLeave.visible = true;
+        pageLeave.setVisible(true);
         PanelWidget.place(pageLeave, x + bw[0] + bw[1] + 8, by, bw[2], ActionButton.HEIGHT);
         // One size for the bar: a button that needed smaller words gives the same size to its neighbours.
         ActionButton[] bar = {pageMic, pageDeaf, pageLeave};
@@ -453,7 +454,7 @@ final class VoicePanel {
             b.setLargestFace(face);
         }
         int listBottom = layoutShare(x, width, by - 8);
-        list.visible = true;
+        list.setVisible(true);
         PanelWidget.place(list, x, y, width, Math.max(VoiceList.ROW_H, listBottom - y));
         list.show(room, overlay.state().me(), WORDS, v, now);
         seenSpeaking = v.speakingRevision();
@@ -510,7 +511,7 @@ final class VoicePanel {
             shareN[i] = share.n();
             ActionButton stop = shareStops[i];
             int sw = stop.preferredWidth();
-            stop.visible = true;
+            stop.setVisible(true);
             stop.active = online;
             boolean holdable = holdable(v, share);
             int textW;
@@ -520,7 +521,7 @@ final class VoicePanel {
                 boolean pause = !share.paused();
                 holdOn[i] = pause;
                 hold.setMessage(Texts.tr(pause ? "share.pause" : "share.resume"));
-                hold.visible = true;
+                hold.setVisible(true);
                 // A press holds it until the panel is laid out again (the next state, or a note, says how it went).
                 hold.active = online;
                 int hw = hold.preferredWidth();
@@ -554,7 +555,7 @@ final class VoicePanel {
         if (!game.isEmpty()) {
             y += 2;
             int gw = Math.min(width, shareGame.preferredWidth());
-            shareGame.visible = true;
+            shareGame.setVisible(true);
             shareGame.active = !dim && overlay.state().online();
             PanelWidget.place(shareGame, x, y, gw, ActionButton.HEIGHT);
             y += ActionButton.HEIGHT + 2;
@@ -605,8 +606,8 @@ final class VoicePanel {
     }
 
     private static void render(GuiGraphicsExtractor g, AbstractWidget w, int mouseX, int mouseY) {
-        if (w.visible) {
-            w.extractRenderState(g, mouseX, mouseY, 0f);
+        if (GuiCompat.visible(w)) {
+            GuiCompat.draw(g, w, mouseX, mouseY, 0f);
         }
     }
 }

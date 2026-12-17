@@ -2,15 +2,13 @@ package gg.projects.overlay.stickers;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import gg.projects.overlay.OverlayClient;
-import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.ui.draw.Draw;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.SoftReference;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -176,8 +174,7 @@ public final class StickerArt {
         Identifier id = Identifier.fromNamespaceAndPath(OverlayClient.MOD_ID, "stickers/" + baked.sheet().px()
             + "_" + (++serial));
         int px = baked.sheet().px();
-        DynamicTexture texture = Compat.smoothTexture(() -> "Projects Overlay stickers " + px, baked.image());
-        Minecraft.getInstance().getTextureManager().register(id, texture);
+        GuiCompat.addSmoothTexture(id, () -> "Projects Overlay stickers " + px, baked.image());
         slot.texture = id;
         slot.width = baked.sheet().width();
         slot.height = baked.sheet().height();
@@ -186,7 +183,7 @@ public final class StickerArt {
 
     private static void free(Slot slot) {
         if (slot.texture != null) {
-            Minecraft.getInstance().getTextureManager().release(slot.texture);
+            GuiCompat.releaseTexture(slot.texture);
             slot.texture = null;
         }
     }

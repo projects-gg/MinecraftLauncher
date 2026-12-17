@@ -38,11 +38,6 @@ abstract class ServerLoginPacketListenerImplMixin {
     private String requestedUsername;
 
     @Shadow
-    private void startClientVerification(GameProfile profile) {
-        throw new AssertionError();
-    }
-
-    @Shadow
     public abstract void disconnect(Component reason);
 
     /** After the game's own checks of the hello, before it looks at the host's name. */
@@ -57,7 +52,7 @@ abstract class ServerLoginPacketListenerImplMixin {
             case VANILLA -> {
             }
             case OFFLINE -> {
-                startClientVerification(UUIDUtil.createOfflineProfile(requestedUsername));
+                ((LoginVerification) this).projects$verify(UUIDUtil.createOfflineProfile(requestedUsername));
                 ci.cancel();
             }
             case REFUSE -> {

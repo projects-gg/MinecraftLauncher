@@ -22,7 +22,8 @@
 //         text, no test code), counts the JUnit results and the game test's screenshots, and writes
 //         `overlay-release.json` with the jar beside it into `--out`. Fails unless both ran green.
 // issue   The title and body of the run's issue (`--kind ready`: the jar is ready for Studio;
-//         `compat`: the version needs a new compatibility class), facts only: the repository is public.
+//         `compat`: the version needs a new compatibility class, or newer build tools when nothing of
+//         the mod compiled yet), facts only: the repository is public.
 
 import { createHash } from "node:crypto";
 import {
@@ -250,16 +251,16 @@ const sha = (algorithm, bytes) => createHash(algorithm).update(bytes).digest("he
  * The report's entry for a tested jar, from the jar itself: what Studio checks again on import
  * (docs/content-format.md, "overlay-release.json").
  */
-export function describeTested(
-  file,
-  bytes,
-  { minecraft, range, fabricApi, loader, compat, tests },
-) {
+export function describeTested(file, bytes, { minecraft, range, fabricApi, compat, tests }) {
   const meta = modJson(bytes);
   if (meta.id !== MOD_ID) throw new Error(`${file}: mod id ${meta.id}, not ${MOD_ID}`);
   if (meta.depends?.minecraft !== range) {
     throw new Error(`${file}: Minecraft range ${meta.depends?.minecraft}, the try says ${range}`);
   }
+  // The Fabric Loader it was built and tested with is the one it asks for (build.gradle).
+  const loader = /^>=(\S+)$/.exec(meta.depends?.fabricloader ?? "")?.[1];
+  if (!loader)
+    throw new Error(`${file}: asks for no Fabric Loader (${meta.depends?.fabricloader})`);
   if (
     !readZipEntry(bytes, LICENSE_ENTRY)?.toString("utf8").includes("GNU GENERAL PUBLIC LICENSE")
   ) {
@@ -298,6 +299,17 @@ export function buildReport({ commit, run, testedAt, jars }) {
 
 // --- issues ---------------------------------------------------------------------------------
 
+/**
+ * Whether a build log ends before any of the mod's code compiled: Gradle, Loom or a dependency could not take the new
+ * version (the 26.4 run of 8 Dec: Loom 1.18 read "3.4.3-mojang" as a number). A compatibility class cannot help there.
+ */
+export function setupFailed(log) {
+  return (
+    /Failed to setup Minecraft|A problem occurred (configuring|evaluating)/.test(log) &&
+    !/: error: /.test(log)
+  );
+}
+
 /** The title and body of a run's issue: facts only (the repository is public). */
 export function issueText(kind, data) {
   const { minecraft } = data;
@@ -330,7 +342,9 @@ export function issueText(kind, data) {
   }
   if (kind === "compat") {
     const lines = [
-      `Building or testing the in-game overlay for Minecraft ${minecraft} failed with the last compatibility class.`,
+      data.setup
+        ? `Gradle could not set up Minecraft ${minecraft} for the in-game overlay: none of its code compiled yet.`
+        : `Building or testing the in-game overlay for Minecraft ${minecraft} failed with the last compatibility class.`,
       "",
       `- Tried with: Fabric API ${data.fabricApi ?? "?"}${data.compat ? `, compatibility class \`${data.compat}\`` : ""}`,
     ];
@@ -341,10 +355,12 @@ export function issueText(kind, data) {
     }
     lines.push(
       "",
-      `Next: add \`src/mc${minecraft.replaceAll(".", "_")}/java/gg/projects/overlay/compat/\` and a row in \`mods/projects-overlay/build.gradle\`, then run the workflow for ${minecraft}.`,
+      data.setup
+        ? `Next: raise \`loom_version\` in \`mods/projects-overlay/gradle.properties\` (and the Gradle wrapper it asks for), then run the workflow for ${minecraft} again: only then is it known whether it needs a compatibility class.`
+        : `Next: add \`src/mc${minecraft.replaceAll(".", "_")}/java/gg/projects/overlay/compat/\` and a row in \`mods/projects-overlay/build.gradle\` (with a newer \`loader\` if its Fabric API asks for one), then run the workflow for ${minecraft}.`,
     );
     return {
-      title: `Overlay: Minecraft ${minecraft}: needs a compat class`,
+      title: `Overlay: Minecraft ${minecraft}: needs ${data.setup ? "newer build tools" : "a compat class"}`,
       labels: [LABEL, LABEL_COMPAT],
       body: lines.join("\n"),
     };
@@ -439,15 +455,11 @@ function report(flags) {
     junit: junitTotals(xml),
     gametest: { passed: ranThrough ? 1 : 0, failed: ranThrough ? 0 : 1, skipped: 0 },
   };
-  const loader = /^loader_version\s*=\s*(\S+)/m.exec(
-    readFileSync(join(MOD_DIR, "gradle.properties"), "utf8"),
-  )?.[1];
   const file = basename(flags.jar);
   const entry = describeTested(file, bytes, {
     minecraft: flags.minecraft,
     range: flags.range ?? `~${flags.minecraft}`,
     fabricApi: flags["fabric-api"],
-    loader,
     compat: flags.compat,
     tests,
   });
@@ -471,6 +483,7 @@ function report(flags) {
 
 function issue(flags) {
   if (!flags.kind || !flags.minecraft) throw new UsageError("--kind and --minecraft are needed");
+  const log = flags.log && existsSync(flags.log) ? readFileSync(flags.log, "utf8") : undefined;
   const text = issueText(flags.kind, {
     minecraft: flags.minecraft,
     report: flags.report ? readJson(flags.report) : undefined,
@@ -479,8 +492,8 @@ function issue(flags) {
     step: flags.step,
     run: flags.run,
     artifact: flags.artifact,
-    log:
-      flags.log && existsSync(flags.log) ? errorLines(readFileSync(flags.log, "utf8")) : undefined,
+    log: log === undefined ? undefined : errorLines(log),
+    setup: log !== undefined && setupFailed(log),
   });
   output("title", text.title);
   output("labels", text.labels.join(","));

@@ -1,6 +1,7 @@
 package gg.projects.overlay.ui.panel;
 
 import gg.projects.overlay.OverlayClient;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.host.HostController;
 import gg.projects.overlay.state.OverlayState;
 import gg.projects.overlay.ui.Fonts;
@@ -129,7 +130,7 @@ final class HostPanel {
 
     void hideAll() {
         for (AbstractWidget w : widgets()) {
-            w.visible = false;
+            GuiCompat.setVisible(w, false);
         }
     }
 
@@ -290,12 +291,12 @@ final class HostPanel {
         modeLabelY = -1;
         switch (mode) {
             case OPEN -> {
-                stop.visible = true;
+                stop.setVisible(true);
                 stop.active = online;
                 int sw = stop.preferredWidth();
                 PanelWidget.place(stop, x, by, sw, ActionButton.HEIGHT);
                 boolean more = online && !invitable(view).isEmpty();
-                primary.visible = more;
+                primary.setVisible(more);
                 if (more) {
                     primary.setStyle(ActionButton.Style.PRIMARY);
                     primary.setLabel(Texts.tr("host.invite"));
@@ -318,7 +319,7 @@ final class HostPanel {
                 above = noteY - GAP;
             }
             case MORE -> {
-                primary.visible = true;
+                primary.setVisible(true);
                 primary.setStyle(ActionButton.Style.PRIMARY);
                 primary.setLabel(Texts.tr("host.invite"));
                 primary.setIcon(null);
@@ -328,7 +329,7 @@ final class HostPanel {
             }
             default -> {
                 // Picking, opening, failed.
-                primary.visible = !(mode == Mode.FAILED && "limit".equals(failure));
+                primary.setVisible(!(mode == Mode.FAILED && "limit".equals(failure)));
                 primary.setStyle(ActionButton.Style.PRIMARY);
                 primary.setIcon(null);
                 // "Tekrar Deneyin" only with friends to try again for; with none it is "Davet Edin" waiting for a pick.
@@ -337,10 +338,10 @@ final class HostPanel {
                 primary.active = online && !busy && !list.picked().isEmpty() && host().canInvite();
                 int pw = primary.preferredWidth();
                 PanelWidget.place(primary, x + width - pw, by, pw, ActionButton.HEIGHT);
-                meet.visible = mode != Mode.OPENING;
+                meet.setVisible(mode != Mode.OPENING);
                 meet.active = online && !list.picked().isEmpty();
-                int mw = Math.min(meet.preferredWidth(), width - (primary.visible ? pw + GAP : 0));
-                PanelWidget.place(meet, primary.visible ? x + width - pw - GAP - mw : x + width - mw, by, mw,
+                int mw = Math.min(meet.preferredWidth(), width - (primary.isVisible() ? pw + GAP : 0));
+                PanelWidget.place(meet, primary.isVisible() ? x + width - pw - GAP - mw : x + width - mw, by, mw,
                     ActionButton.HEIGHT);
                 if (mode == Mode.FAILED) {
                     noticeLines = Texts.wrap(Fonts.ui(), HostController.failureLine(failure),
@@ -354,7 +355,7 @@ final class HostPanel {
                     noteY = above - noteLines.size() * 9;
                     above = noteY - GAP;
                 }
-                commands.visible = true;
+                commands.setVisible(true);
                 commands.active = !busy;
                 PanelWidget.place(commands, x, above - ToggleRow.HEIGHT, width, ToggleRow.HEIGHT);
                 above -= ToggleRow.HEIGHT + 4;
@@ -363,7 +364,7 @@ final class HostPanel {
                         // The world's own mode, until the player picks another.
                         modes.select(modeIndex(host().worldMode()));
                     }
-                    modes.visible = true;
+                    modes.setVisible(true);
                     modes.active = !busy;
                     PanelWidget.place(modes, x, above - ChoiceWell.HEIGHT, width, ChoiceWell.HEIGHT);
                     above -= ChoiceWell.HEIGHT + 3;
@@ -375,7 +376,7 @@ final class HostPanel {
         // The section line and the list over what is left.
         sectionY = top;
         int listTop = top + SECTION_H;
-        list.visible = true;
+        list.setVisible(true);
         list.active = !busy;
         PanelWidget.place(list, x, listTop, width, Math.max(24, above - listTop));
         if (mode == Mode.OPEN) {
@@ -497,7 +498,7 @@ final class HostPanel {
             cardTitle = Texts.visual(Texts.fit(strong, Texts.str(open ? "host.open" : "host.opening"), textW));
             // Who is in it ("Dünyanızda: Ayşe"); while it opens the title stands alone.
             cardSub = open ? Texts.visual(Texts.fit(small, inWorldLine(view), textW)) : null;
-            cardManage.visible = true;
+            cardManage.setVisible(true);
             PanelWidget.place(cardManage, x + width - 6 - mw, y + (CARD_H - ActionButton.HEIGHT) / 2, mw,
                 ActionButton.HEIGHT);
             return y + CARD_H + 8;
@@ -524,7 +525,7 @@ final class HostPanel {
                 cardTitle = Texts.visual(Texts.fit(strong, f.name().isEmpty() ? Texts.str("toast.someone") : f.name(),
                     textW));
                 cardSub = Texts.visual(Texts.fit(small, Texts.str("host.invite.line"), textW));
-                cardJoin.visible = true;
+                cardJoin.setVisible(true);
                 PanelWidget.place(cardJoin, x + width - 6 - jw, y + (CARD_H - ActionButton.HEIGHT) / 2, jw,
                     ActionButton.HEIGHT);
                 return y + CARD_H + 8;
@@ -533,7 +534,7 @@ final class HostPanel {
         if (h.canInvite()) {
             card = Card.INVITE;
             cardY = y;
-            cardOpen.visible = true;
+            cardOpen.setVisible(true);
             PanelWidget.place(cardOpen, x, y, width, ActionButton.HEIGHT);
             return y + ActionButton.HEIGHT + 8;
         }
@@ -593,8 +594,8 @@ final class HostPanel {
     }
 
     private static void render(GuiGraphicsExtractor g, AbstractWidget w, int mouseX, int mouseY) {
-        if (w.visible) {
-            w.extractRenderState(g, mouseX, mouseY, 0f);
+        if (GuiCompat.visible(w)) {
+            GuiCompat.draw(g, w, mouseX, mouseY, 0f);
         }
     }
 

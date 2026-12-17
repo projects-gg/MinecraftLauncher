@@ -9,6 +9,7 @@ import gg.projects.overlay.Perf;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.Protocol;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.toast.ToastLayer;
 import gg.projects.overlay.ui.TagChip;
 import gg.projects.overlay.ui.panel.OverlayScreen;
@@ -24,7 +25,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -466,7 +466,7 @@ public final class Team6Scenario implements ClientModInitializer {
     }
 
     private static void key(OverlayScreen panel, int key) {
-        panel.keyPressed(new KeyEvent(key, 0, 0));
+        panel.keyPressed(GuiCompat.key(key, 0, 0));
     }
 
     private void openWorld(Minecraft mc) {

@@ -19,8 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -34,7 +32,7 @@ import net.minecraft.util.FormattedCharSequence;
  * on, with F1, under the debug screen or with the panel open (it shows the same itself); the speakers alone go with
  * the overlay's "Konuşanlar Gösterilsin". Out of a room it costs one check a frame.
  */
-public final class VoiceHud implements HudElement {
+public final class VoiceHud {
     static final int MARGIN = 6;
     static final int ROW_H = 14;
     static final int GAP = 3;
@@ -97,8 +95,8 @@ public final class VoiceHud implements HudElement {
         names.clear();
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
+    /** Draws the corner for one frame, in the mod's own layer of the HUD. */
+    public void drawHud(GuiGraphicsExtractor g) {
         VoiceState voice = state.get();
         if (voice == null || voice.room() == null) {
             return;

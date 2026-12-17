@@ -1,6 +1,7 @@
 package gg.projects.overlay.ui.panel;
 
 import gg.projects.overlay.OverlayClient;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.compat.HostCompat;
 import gg.projects.overlay.host.HostController;
 import gg.projects.overlay.ui.Texts;
@@ -64,7 +65,7 @@ public final class HostPauseButton {
     /** Another widget already stands in that box. */
     private static boolean taken(List<AbstractWidget> widgets, int x, int y, int w, int h) {
         for (AbstractWidget o : widgets) {
-            if (o.visible && o.getX() < x + w + 2 && o.getX() + o.getWidth() > x - 2 && o.getY() < y + h + 2
+            if (GuiCompat.visible(o) && o.getX() < x + w + 2 && o.getX() + o.getWidth() > x - 2 && o.getY() < y + h + 2
                 && o.getY() + o.getHeight() > y - 2) {
                 return true;
             }

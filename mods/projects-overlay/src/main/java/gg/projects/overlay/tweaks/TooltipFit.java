@@ -1,6 +1,6 @@
 package gg.projects.overlay.tweaks;
 
-import gg.projects.overlay.tweaks.mixin.TooltipText;
+import gg.projects.overlay.compat.GuiCompat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,8 +96,8 @@ public final class TooltipFit implements ClientTweak {
 
     /**
      * The lines of a widget's tooltip for this frame: the game's own ({@code lines}) while they fit beside the widget,
-     * else the tooltip's text wrapped wider ({@link TooltipPlace#wrap}). A tooltip with a picture keeps the game's
-     * lines.
+     * else the tooltip's text wrapped wider ({@link TooltipPlace#wrap}). A tooltip that is more than a text (a picture,
+     * an item's) keeps the game's lines.
      */
     public static List<FormattedCharSequence> lines(Tooltip tooltip, List<FormattedCharSequence> lines, Font font,
                                                     int screenW, int screenH, ScreenRectangle widget) {
@@ -117,7 +117,10 @@ public final class TooltipFit implements ClientTweak {
             if (wrapped != null && wrapped.fits(screenW, screenH, widget, language, lines)) {
                 return wrapped.lines();
             }
-            Component message = ((TooltipText) tooltip).projects$message();
+            Component message = GuiCompat.tooltipText(tooltip);
+            if (message == null) {
+                return lines;
+            }
             Map<Integer, List<FormattedCharSequence>> split = new HashMap<>();
             split.put(TooltipPlace.GAME_WRAP, lines);
             int width = TooltipPlace.wrap(

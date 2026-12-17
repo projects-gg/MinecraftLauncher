@@ -2,14 +2,13 @@ package gg.projects.overlay.ui;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import gg.projects.overlay.OverlayClient;
-import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.voice.VoiceState;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.stb.STBImage;
 import org.lwjgl.system.MemoryStack;
@@ -62,8 +61,7 @@ final class SharePicture {
                 Identifier id = Identifier.fromNamespaceAndPath(OverlayClient.MOD_ID, "share-preview/" + (++serial));
                 width = image.getWidth();
                 height = image.getHeight();
-                Minecraft.getInstance().getTextureManager()
-                    .register(id, Compat.smoothTexture(() -> "Projects Overlay stream preview", image));
+                GuiCompat.addSmoothTexture(id, () -> "Projects Overlay stream preview", image);
                 shown = id;
                 shownAt = at;
             }
@@ -82,7 +80,7 @@ final class SharePicture {
     /** The card closed: nothing is kept. */
     void release() {
         if (shown != null) {
-            Minecraft.getInstance().getTextureManager().release(shown);
+            GuiCompat.releaseTexture(shown);
             shown = null;
             shownAt = -1;
         }

@@ -8,6 +8,7 @@ import gg.projects.overlay.bridge.BridgeConfig;
 import gg.projects.overlay.bridge.Protocol;
 import gg.projects.overlay.chat.ChatEmojiBar;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.connect.Connector;
 import gg.projects.overlay.connect.MinecraftGame;
 import gg.projects.overlay.connect.Route;
@@ -61,8 +62,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
@@ -179,6 +178,8 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
 
     @Override
     public void onInitializeClient() {
+        // FREEZE: first, so that a freeze while the game loads is seen too; like the tweaks it needs nothing of the mod.
+        gg.projects.overlay.freeze.FreezeWatch.start();
         // DIALOG-FOCUS: the client tweaks need nothing else of the mod (no bridge, no panel) and never stop it.
         gg.projects.overlay.tweaks.ClientTweaks.start();
         BridgeConfig config = BridgeConfig.fromSystemProperties();
@@ -209,13 +210,13 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         key = new OverlayKey(category);
         KeyMappingHelper.registerKeyMapping(key);
         toasts = new ToastLayer();
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "toasts"), toasts);
+        GuiCompat.hudLast(Identifier.fromNamespaceAndPath(MOD_ID, "toasts"), toasts::drawHud);
         // Voice chat's corner (VOICE-O): who speaks in the player's room, top left; nothing out of a room.
         voiceHud = new VoiceHud(() -> voice, () -> settings.get().showSpeakers());
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "voice"), voiceHud);
+        GuiCompat.hudLast(Identifier.fromNamespaceAndPath(MOD_ID, "voice"), voiceHud::drawHud);
         // While the panel is open the game's HUD draws only beside it: the aim mark and the hotbar showed through the
         // panel at a high GUI scale (CHAT2-O2 follow-up). Everything else of the HUD stays where it is.
-        HudElementRegistry.addFirst(Identifier.fromNamespaceAndPath(MOD_ID, "panel_clip"), (g, delta) -> {
+        GuiCompat.hudFirst(Identifier.fromNamespaceAndPath(MOD_ID, "panel_clip"), g -> {
             Minecraft mc = Minecraft.getInstance();
             int right = OverlayScreen.hudRightOf(Compat.screen(mc));
             if (right > 0) {
@@ -223,7 +224,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
                 hudClipped = true;
             }
         });
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "panel_clip_end"), (g, delta) -> {
+        GuiCompat.hudLast(Identifier.fromNamespaceAndPath(MOD_ID, "panel_clip_end"), g -> {
             if (hudClipped) {
                 g.disableScissor();
                 hudClipped = false;
@@ -231,22 +232,20 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         });
         // The aim mark means nothing while the pointer is out, and a tag's bubble opens beside the panel, often right
         // over the middle of the screen where the mark sits (TEAM6-O).
-        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, crosshair -> (g, delta) -> {
+        GuiCompat.crosshairWhile(() -> {
             // Nor under the codeless link question (SKIN1-O), whose card sits on the middle of the screen.
             Screen on = Compat.screen(Minecraft.getInstance());
-            if (OverlayScreen.hudRightOf(on) == 0 && !(on instanceof DiscordLinkScreen)) {
-                crosshair.extractRenderState(g, delta);
-            }
+            return OverlayScreen.hudRightOf(on) == 0 && !(on instanceof DiscordLinkScreen);
         });
         // The travel toast stays above the saving, connecting and loading screens (and the pause menu).
         ScreenEvents.AFTER_INIT.register((mc, screen, width, height) -> {
-            ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> toasts.extractOverScreen(g));
+            GuiCompat.afterDraw(screen, (g, mouseX, mouseY) -> toasts.extractOverScreen(g));
             // "Devam et" (OVL-FIX): the world waits for the title screen and a frame after it, when every mod has had
             // its first frame.
             WorldResume waiting = resume;
             if (waiting != null && screen instanceof TitleScreen) {
                 waiting.titleScreen(WorldResume.frames(), monotonicMs());
-                ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> waiting.titleFrame());
+                GuiCompat.afterDraw(screen, (g, mouseX, mouseY) -> waiting.titleFrame());
             }
             // "Arkadaşlarınızı Çağırın" in the pause menu of a singleplayer world (HOST1, host1.md §4.8).
             if (screen instanceof PauseScreen pause && pause.showsPauseMenu()) {
@@ -343,13 +342,13 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
      */
     private void startPickerOnly(BridgeConfig config) {
         toasts = new ToastLayer();
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "toasts"), toasts);
+        GuiCompat.hudLast(Identifier.fromNamespaceAndPath(MOD_ID, "toasts"), toasts::drawHud);
         ScreenEvents.AFTER_INIT.register((mc, screen, width, height) -> {
-            ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> toasts.extractOverScreen(g));
+            GuiCompat.afterDraw(screen, (g, mouseX, mouseY) -> toasts.extractOverScreen(g));
             WorldResume waiting = resume;
             if (waiting != null && screen instanceof TitleScreen) {
                 waiting.titleScreen(WorldResume.frames(), monotonicMs());
-                ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> waiting.titleFrame());
+                GuiCompat.afterDraw(screen, (g, mouseX, mouseY) -> waiting.titleFrame());
             }
             ChatEmojiBar.attach(this, screen);
         });
@@ -883,7 +882,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         }
         if (screen instanceof ChatScreen) {
             ScreenMouseEvents.allowMouseClick(screen).register((s, event) -> !toastPressed(event));
-            ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> {
+            GuiCompat.afterDraw(screen, (g, mouseX, mouseY) -> {
                 if (toasts.pointing(mouseX, mouseY)) {
                     g.requestCursor(CursorTypes.POINTING_HAND);
                 }

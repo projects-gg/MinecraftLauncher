@@ -1,6 +1,8 @@
 package gg.projects.overlay.ui.panel;
 
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.CompatScreen;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.motion.Ease;
 import gg.projects.overlay.ui.Fonts;
 import gg.projects.overlay.ui.Texts;
@@ -10,7 +12,6 @@ import gg.projects.overlay.ui.draw.Frames;
 import gg.projects.overlay.ui.draw.Icon;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -20,7 +21,7 @@ import net.minecraft.util.FormattedCharSequence;
  * The panel stays where it was behind; Esc and "Vazgeçin" go back to it. An action that ends something (sending a
  * friend off, closing the world to friends) is in the danger style and the keyboard starts on "Vazgeçin".
  */
-public final class ConfirmScreen extends Screen {
+public final class ConfirmScreen extends CompatScreen {
     /** What is asked: {@code icon} beside the title, {@code note} quieter under the body, both optional. */
     public record Question(Component title, String body, String note, Component action, Icon icon,
         boolean destructive) {
@@ -103,10 +104,10 @@ public final class ConfirmScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (minecraft != null && minecraft.level == null) {
             // OVL-RPC: over the panel opened from the game's menus, no world behind: the menus' background first.
-            super.extractBackground(g, mouseX, mouseY, partialTick);
+            super.drawBackground(g, mouseX, mouseY, partialTick);
         }
         long now = System.nanoTime() / 1_000_000L;
         panel.drawStill(g, now);
@@ -115,7 +116,7 @@ public final class ConfirmScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         long now = System.nanoTime() / 1_000_000L;
         float t = Math.min(1f, (now - openedAt) / 240f);
         float rise = panel.reducedMotion() ? 0f : (1f - Ease.OUT_EXPO.at(t)) * 8f;
@@ -146,8 +147,8 @@ public final class ConfirmScreen extends Screen {
                 y += 9;
             }
         }
-        cancel.extractRenderState(g, mouseX, mouseY - (int) rise, partialTick);
-        confirm.extractRenderState(g, mouseX, mouseY - (int) rise, partialTick);
+        GuiCompat.draw(g, cancel, mouseX, mouseY - (int) rise, partialTick);
+        GuiCompat.draw(g, confirm, mouseX, mouseY - (int) rise, partialTick);
         g.pose().popMatrix();
         Draw.popAlpha();
     }

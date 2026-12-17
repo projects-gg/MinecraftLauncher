@@ -2,11 +2,11 @@ package gg.projects.overlay.ui.draw;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import gg.projects.overlay.OverlayClient;
+import gg.projects.overlay.compat.GuiCompat;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,7 +44,7 @@ public final class Shapes {
             bakingScale = -1;
             AtlasPacker.Atlas baked = done.getNow(null);
             if (baked != null) {
-                upload(mc, baked, doneScale);
+                upload(baked, doneScale);
             }
         }
         if (k != scale && baking == null) {
@@ -116,7 +116,7 @@ public final class Shapes {
         t.start();
     }
 
-    private static void upload(Minecraft mc, AtlasPacker.Atlas baked, int k) {
+    private static void upload(AtlasPacker.Atlas baked, int k) {
         NativeImage image = new NativeImage(baked.width(), baked.height(), false);
         int[] px = baked.argb();
         for (int y = 0; y < baked.height(); y++) {
@@ -126,14 +126,13 @@ public final class Shapes {
             }
         }
         Identifier id = Identifier.fromNamespaceAndPath(OverlayClient.MOD_ID, "shapes/" + k);
-        DynamicTexture tex = new DynamicTexture(() -> "Projects Overlay shapes x" + k, image);
-        mc.getTextureManager().register(id, tex);
+        GuiCompat.addTexture(id, () -> "Projects Overlay shapes x" + k, image);
         Identifier previous = texture;
         texture = id;
         atlas = baked;
         scale = k;
         if (previous != null && !previous.equals(id)) {
-            mc.getTextureManager().release(previous);
+            GuiCompat.releaseTexture(previous);
         }
     }
 }

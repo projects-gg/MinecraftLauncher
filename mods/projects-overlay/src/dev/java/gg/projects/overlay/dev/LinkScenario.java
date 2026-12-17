@@ -8,6 +8,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.link.LinkPayload;
 import gg.projects.overlay.toast.ToastLayer;
 import gg.projects.overlay.ui.panel.DiscordLinkScreen;
@@ -378,7 +379,7 @@ public final class LinkScenario implements ClientModInitializer {
         int keycode = key == InputConstants.KEY_TAB ? 9
             : key == InputConstants.KEY_RETURN ? 13
             : key == InputConstants.KEY_ESCAPE ? 27 : 0;
-        return new KeyEvent(key, keycode, 0);
+        return GuiCompat.key(key, keycode, 0);
     }
 
     private void openWorld(Minecraft mc) {

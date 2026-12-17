@@ -2,10 +2,9 @@ package gg.projects.overlay.ui.draw;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import gg.projects.overlay.OverlayClient;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.ui.Theme;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -76,8 +75,7 @@ public final class PixelSprites {
         }
         Identifier id = Identifier.fromNamespaceAndPath(OverlayClient.MOD_ID,
             "sprites/" + sprite.name().toLowerCase(java.util.Locale.ROOT));
-        Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(
-            () -> "Projects Overlay sprite " + sprite.name(), image));
+        GuiCompat.addTexture(id, () -> "Projects Overlay sprite " + sprite.name(), image);
         sprite.texture = id;
         return id;
     }

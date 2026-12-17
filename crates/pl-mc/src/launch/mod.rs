@@ -1,9 +1,10 @@
 //! Launching: who plays ([`identity`]), the command line ([`command`]), the running process
 //! ([`process`]) and when its window is on screen ([`window`]), output parsing ([`log`]), crash
-//! analysis ([`crash`]), where "Devam et" joins ([`resume`]) and how it enters a world
-//! ([`world_entry`]), whether a world is open in another game ([`world_lock`]), how long a game
-//! played next to others ([`sessions`]), and the games the launcher left running when it quit
-//! ([`detached`]), and Java's AOT cache for faster Fabric starts ([`aot`]).
+//! analysis ([`crash`]), what a frozen game was doing ([`freeze`]), where "Devam et" joins
+//! ([`resume`]) and how it enters a world ([`world_entry`]), whether a world is open in another game
+//! ([`world_lock`]), how long a game played next to others ([`sessions`]), and the games the launcher
+//! left running when it quit ([`detached`]), and Java's AOT cache for faster Fabric starts
+//! ([`aot`]).
 //!
 //! Typical flow: `install::install_version` → [`build_launch_command`] → [`GameProcess::spawn`].
 
@@ -13,6 +14,7 @@ pub mod command;
 pub mod crash;
 pub mod crash_file;
 pub mod detached;
+pub mod freeze;
 pub mod identity;
 pub mod log;
 pub mod process;
@@ -33,6 +35,7 @@ pub use crash::{
     reported_crash_file,
 };
 pub use detached::{DETACHED_FILE, DetachedGame};
+pub use freeze::{Freeze, read_freeze};
 pub use identity::{GameAccount, LaunchIdentity, UserType, is_valid_offline_name, offline_uuid};
 pub use log::{Log4jParser, LogLevel, LogLine, guess_level, parse_event, parse_plain_line};
 pub use process::{

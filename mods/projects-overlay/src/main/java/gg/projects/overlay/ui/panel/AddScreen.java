@@ -2,6 +2,8 @@ package gg.projects.overlay.ui.panel;
 
 import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.CompatScreen;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.motion.Ease;
 import gg.projects.overlay.state.OverlayState;
 import gg.projects.overlay.ui.Face;
@@ -14,7 +16,6 @@ import gg.projects.overlay.ui.draw.Icon;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -27,7 +28,7 @@ import net.minecraft.util.FormattedCharSequence;
  * reaches someone. Under it the player's own code with "Kopyalayın" (the game's clipboard). The action closes the dialog;
  * how it went is said under the friend list. Esc and "Kapatın" go back to the panel.
  */
-public final class AddScreen extends Screen {
+public final class AddScreen extends CompatScreen {
     private static final int WIDTH = 236;
     private static final int PAD = 12;
     private static final int FIELD_H = 18;
@@ -302,10 +303,10 @@ public final class AddScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (minecraft != null && minecraft.level == null) {
             // OVL-RPC: over the panel opened from the game's menus, no world behind: the menus' background first.
-            super.extractBackground(g, mouseX, mouseY, partialTick);
+            super.drawBackground(g, mouseX, mouseY, partialTick);
         }
         long now = System.nanoTime() / 1_000_000L;
         panel.drawStill(g, now);
@@ -314,7 +315,7 @@ public final class AddScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (PanelInput.pointerSet()) {
             // The scenario driver points somewhere (never the player's own pointer, never the OS's).
             mouseX = PanelInput.pointerX();
@@ -338,11 +339,11 @@ public final class AddScreen extends Screen {
         boolean lit = mouseX >= x && mouseX < x + fieldW && my >= fieldY && my < fieldY + FIELD_H;
         Draw.frame(g, focused ? Frames.FIELD_FOCUS : lit ? Frames.FIELD_HOVER : Frames.FIELD, x, fieldY, fieldW,
             FIELD_H);
-        field.extractRenderState(g, mouseX, my, partialTick);
-        find.extractRenderState(g, mouseX, my, partialTick);
+        GuiCompat.draw(g, field, mouseX, my, partialTick);
+        GuiCompat.draw(g, find, mouseX, my, partialTick);
         drawResult(g, x);
         if (act != null) {
-            act.extractRenderState(g, mouseX, my, partialTick);
+            GuiCompat.draw(g, act, mouseX, my, partialTick);
         }
         if (showsCode()) {
             Font small = Fonts.small();
@@ -355,9 +356,9 @@ public final class AddScreen extends Screen {
                 Draw.text(g, small, copied, copy.getX() - 6 - small.width(copied), Fonts.centeredY(Fonts.Face.SMALL,
                     cy), Theme.JADE_400);
             }
-            copy.extractRenderState(g, mouseX, my, partialTick);
+            GuiCompat.draw(g, copy, mouseX, my, partialTick);
         }
-        close.extractRenderState(g, mouseX, my, partialTick);
+        GuiCompat.draw(g, close, mouseX, my, partialTick);
         g.pose().popMatrix();
         Draw.popAlpha();
     }
