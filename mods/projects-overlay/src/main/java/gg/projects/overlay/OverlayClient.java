@@ -178,6 +178,8 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
 
     @Override
     public void onInitializeClient() {
+        // FREEZE: first, so that a freeze while the game loads is seen too; like the tweaks it needs nothing of the mod.
+        gg.projects.overlay.freeze.FreezeWatch.start();
         // DIALOG-FOCUS: the client tweaks need nothing else of the mod (no bridge, no panel) and never stop it.
         gg.projects.overlay.tweaks.ClientTweaks.start();
         BridgeConfig config = BridgeConfig.fromSystemProperties();

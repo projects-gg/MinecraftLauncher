@@ -91,9 +91,9 @@ dependencies {
 }
 
 // The client game test (OVL-AUTO): one smoke test (src/gametest) that Fabric's client game test API runs in a real
-// game: the mod loads, the pause menu, its panel key and the chat's emoji picker work; then the client tweaks' test
-// (DIALOG-FOCUS: where a server window's focus goes). Its own small mod, never in the jar players get. CI runs it
-// against that jar (runProductionClientGameTest below) before Studio may publish the jar.
+// game: the mod loads, the pause menu, its panel key and the chat's emoji picker work; then the client tweaks' tests
+// (DIALOG-FOCUS: where a server window's focus goes) and the freeze watch's (FREEZE). Its own small mod, never in the
+// jar players get. CI runs it against that jar (runProductionClientGameTest below) before Studio may publish the jar.
 fabricApi {
     configureTests {
         createSourceSet = true
