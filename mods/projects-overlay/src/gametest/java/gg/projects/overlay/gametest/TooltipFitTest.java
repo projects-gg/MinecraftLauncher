@@ -49,7 +49,7 @@ public final class TooltipFitTest implements FabricClientGameTest {
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
             context.waitFor(mc -> mc.player != null && mc.level != null);
             context.waitTicks(20);
-            context.getInput().resizeWindow(WINDOW_W, WINDOW_H);
+            TestWindow.resize(context, WINDOW_W, WINDOW_H);
             context.waitTicks(SETTLE_TICKS);
 
             show(context, world, menu(PAGE));
@@ -74,7 +74,7 @@ public final class TooltipFitTest implements FabricClientGameTest {
             context.takeScreenshot("overlay-tooltip-scaled");
 
             context.getInput().setCursorPos(0, 0);
-            context.getInput().resizeWindow(size[0], size[1]);
+            TestWindow.resize(context, size[0], size[1]);
             context.waitTicks(SETTLE_TICKS);
             context.setScreen(() -> null);
         }
