@@ -13,12 +13,14 @@ const OVERHEAD_MB: u64 = 2048;
 /// "Otomatik" never goes below this for that reason: less heap only moves the failure.
 const FLOOR_MB: u32 = 3072;
 /// Left free on the page file's drive.
+#[cfg(any(windows, test))]
 const DRIVE_MARGIN_MB: u64 = 1024;
 
 /// How far the page files can still grow, in MB. `files`: the registry's `PagingFiles`
 /// (`?:\pagefile.sys`: Windows looks after it; `C:\pagefile.sys 0 0`: the same on that drive;
 /// `C:\pagefile.sys 1024 4096`: its smallest and largest size; none: no page file), `size_mb`:
 /// their size now, `free_mb`: the free space of a drive (`None`: the system's).
+#[cfg(any(windows, test))]
 fn growth_mb(
     files: &[String],
     size_mb: u64,
