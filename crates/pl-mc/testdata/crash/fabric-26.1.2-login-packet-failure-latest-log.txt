@@ -1,0 +1,39 @@
+# source: own run of Minecraft 26.1.2 with a mixin that throws in LevelRenderer.setLevel (trimmed)
+# loader: Fabric, Minecraft 26.1.2, Java 25
+# note: the game logs the failure of its login packet, then dies on the player it never made
+[19:51:14] [Server thread/INFO]: KorAtesi[local:E:512285ec] logged in with entity id 1 at (0.5, -60.0, 0.5)
+[19:51:14] [Server thread/INFO]: KorAtesi joined the game
+[19:51:14] [Render thread/ERROR]: Failed to handle packet ClientboundLoginPacket[playerId=1, hardcore=false, ...], disconnecting
+java.lang.IllegalStateException: Renderer is not ready
+	at knot//net.minecraft.client.renderer.LevelRenderer.handler$bcd000$examplemod$onSetLevel(LevelRenderer.java:3043)
+	at knot//net.minecraft.client.renderer.LevelRenderer.setLevel(LevelRenderer.java)
+	at knot//net.minecraft.client.Minecraft.updateLevelInEngines(Minecraft.java:2409)
+	at knot//net.minecraft.client.Minecraft.updateLevelInEngines(Minecraft.java:2399)
+	at knot//net.minecraft.client.Minecraft.setLevel(Minecraft.java:2257)
+	at knot//net.minecraft.client.multiplayer.ClientPacketListener.handleLogin(ClientPacketListener.java:545)
+	at knot//net.minecraft.network.protocol.game.ClientboundLoginPacket.handle(ClientboundLoginPacket.java:69)
+	at knot//net.minecraft.network.protocol.game.ClientboundLoginPacket.handle(ClientboundLoginPacket.java:17)
+	at knot//net.minecraft.network.PacketProcessor$ListenerAndPacket.handle(PacketProcessor.java:55)
+	at knot//net.minecraft.network.PacketProcessor.processQueuedPackets(PacketProcessor.java:38)
+	at knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1343)
+	at knot//net.minecraft.client.Minecraft.run(Minecraft.java:991)
+	at knot//net.minecraft.client.main.Main.main(Main.java:248)
+	at net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider.launch(MinecraftGameProvider.java:517)
+	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:72)
+	at net.fabricmc.loader.impl.launch.knot.KnotClient.main(KnotClient.java:23)
+[19:51:14] [Server thread/INFO]: Changing view distance to 16, from 10
+[19:51:14] [Render thread/ERROR]: Unreported exception thrown!
+java.lang.NullPointerException: Cannot invoke "net.minecraft.client.player.LocalPlayer.isSpectator()" because "this.minecraft.player" is null
+	at knot//net.minecraft.client.renderer.LevelRenderer.update(LevelRenderer.java:477)
+	at knot//net.minecraft.client.renderer.GameRenderer.update(GameRenderer.java:394)
+	at knot//net.minecraft.client.Minecraft.renderFrame(Minecraft.java:1418)
+	at knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1378)
+	at knot//net.minecraft.client.Minecraft.run(Minecraft.java:991)
+	at knot//net.minecraft.client.main.Main.main(Main.java:248)
+	at net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider.launch(MinecraftGameProvider.java:517)
+	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:72)
+	at net.fabricmc.loader.impl.launch.knot.KnotClient.main(KnotClient.java:23)
+[19:51:14] [Server thread/INFO]: Changing simulation distance to 12, from 0
+[19:51:14] [Server thread/INFO]: KorAtesi lost connection: Internal Exception: java.nio.channels.ClosedChannelException
+[19:51:14] [Server thread/INFO]: KorAtesi left the game
+[19:51:14] [Server thread/INFO]: Stopping singleplayer server as player logged out

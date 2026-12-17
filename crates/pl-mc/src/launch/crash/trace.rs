@@ -33,6 +33,9 @@ pub struct CrashTrace {
     pub phase: Option<&'static str>,
     /// The game's window had not shown yet: it failed while it opened.
     pub opening: bool,
+    /// Where in the game's own code it failed, when no mod is named (`java/…/none`):
+    /// `LevelRenderer::update`, never a class outside the game's packages.
+    pub at: Option<String>,
     /// What a JVM fatal error log says about the failure (`native/…` traces only).
     pub fault: Option<NativeFault>,
     /// Java could not load a native library by a path of ours that reached it with a letter
@@ -106,6 +109,10 @@ pub const FAULT_THREADS: &[&str] = &[
 /// Windows ends a program that stopped responding with this code (`0xCFFFFFFF`): the player
 /// closed the frozen window ("Close the program") or the system did.
 pub const NOT_RESPONDING_EXIT: i32 = -805_306_369;
+
+/// Windows ends the programs still open when the player signs out or shuts down with this code
+/// (`0x40010004`, `DBG_TERMINATE_PROCESS`).
+pub const SESSION_END_EXIT: i32 = 0x4001_0004;
 
 /// The first line of the game's own crash report.
 pub(super) const REPORT_HEADER: &str = "---- Minecraft Crash Report ----";
@@ -231,7 +238,23 @@ const NATIVE_FAMILIES: &[(&str, &str)] = &[
     ("igc64", "gpu-intel"),
     ("iris_dri", "gpu-intel"),
     ("i965_dri", "gpu-intel"),
+    // macOS: drivers are bundles and frameworks, named without an ending.
+    ("appleintel", "gpu-intel"),
+    ("amdradeon", "gpu-amd"),
+    ("amdmtl", "gpu-amd"),
+    ("geforce", "gpu-nvidia"),
+    ("applemetal", "gpu-apple"),
+    ("agxmetal", "gpu-apple"),
     ("opengl32", "opengl"),
+    ("opengl", "opengl"),
+    ("glengine", "opengl"),
+    ("libgpusupport", "opengl"),
+    ("libgfxshared", "opengl"),
+    ("libgl", "opengl"),
+    ("sdl3", "sdl"),
+    ("libsdl3", "sdl"),
+    ("jna", "jna"),
+    ("libjnidispatch", "jna"),
     ("jvm.", "jvm"),
     ("libjvm", "jvm"),
     ("lwjgl", "lwjgl"),
@@ -258,6 +281,17 @@ const NATIVE_FAMILIES: &[(&str, &str)] = &[
     ("libc-", "system"),
     ("libpthread", "system"),
     ("libsystem_", "system"),
+    ("libobjc", "system"),
+    ("libdispatch", "system"),
+    ("libc++", "system"),
+    ("corefoundation", "system"),
+    ("foundation", "system"),
+    ("appkit", "system"),
+    ("hitoolbox", "system"),
+    ("skylight", "system"),
+    ("quartzcore", "system"),
+    ("coreaudio", "system"),
+    ("audiotoolbox", "system"),
 ];
 
 /// Packages whose exception classes may be named: Java's, the game's, the loaders' and the
@@ -568,8 +602,9 @@ fn problematic_frame(text: &str) -> Option<(char, Option<&str>)> {
 /// The family of the module a native crash happened in (see [`NATIVE_FAMILIES`]).
 fn native_family(frame: char, module: Option<&str>) -> &'static str {
     let Some(module) = module else {
-        // `J 1234 c2 net.minecraft...`, `j  ...`: compiled or interpreted Java code.
-        return if matches!(frame, 'J' | 'j' | 'A') {
+        // `J 1234 c2 net.minecraft...`, `j  ...`: compiled or interpreted Java code; `v  ~…`: a stub
+        // the JVM made for it.
+        return if matches!(frame, 'J' | 'j' | 'A' | 'v') {
             "java-code"
         } else {
             "other"
@@ -670,14 +705,7 @@ fn exit_name(code: Option<i32>) -> &'static str {
     match code {
         None => "none",
         Some(NOT_RESPONDING_EXIT) => "hung",
-        // 0xC0000005, 0xC00000FD, 0xC0000374, 0xC0000409, 0xC000001D, 0xC0000135, 0xC000013A
-        Some(-1_073_741_819) => "access-violation",
-        Some(-1_073_741_571) => "stack-overflow",
-        Some(-1_073_740_940) => "heap-corruption",
-        Some(-1_073_740_791) => "buffer-overrun",
-        Some(-1_073_741_795) => "illegal-instruction",
-        Some(-1_073_741_515) => "dll-missing",
-        Some(-1_073_741_510) => "console-closed",
+        Some(SESSION_END_EXIT) => "session-end",
         Some(-1) => "-1",
         Some(0) => "0",
         Some(1) => "1",
@@ -688,7 +716,28 @@ fn exit_name(code: Option<i32>) -> &'static str {
         Some(139) => "139",
         Some(143) => "143",
         Some(255) => "255",
-        Some(_) => "other",
+        // Windows' own codes are written in hex everywhere.
+        Some(code) => match code.cast_unsigned() {
+            0xC000_0005 => "access-violation",
+            0xC000_0006 => "in-page-error",
+            0xC000_0017 => "no-memory",
+            0xC000_001D | 0xC000_0096 => "illegal-instruction",
+            0xC000_007B => "bad-image",
+            0xC000_00FD => "stack-overflow",
+            0xC000_012D => "commit-limit",
+            0xC000_0135 | 0xC06D_007E => "dll-missing",
+            0xC000_0139 | 0xC06D_007F => "dll-mismatch",
+            0xC000_013A => "console-closed",
+            0xC000_0142 => "dll-init-failed",
+            0xC000_0374 => "heap-corruption",
+            0xC000_0409 | 0xC000_0602 => "buffer-overrun",
+            0xC000_041D => "callback-exception",
+            0xC000_0420 => "assertion",
+            0xE06D_7363 => "cpp-exception",
+            0x8000_0003 => "breakpoint",
+            0x4000_0015 => "aborted",
+            _ => "other",
+        },
     }
 }
 
@@ -928,7 +977,7 @@ static FRAME_JAR: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// The crash report's stack: from its description to its detailed walkthrough.
-fn report_stack(report: &str) -> &str {
+pub(super) fn report_stack(report: &str) -> &str {
     let start = report.find("\nDescription: ").map_or(0, |at| at + 1);
     let head = &report[start..];
     let end = head
@@ -1047,6 +1096,44 @@ fn culprit(suspects: &[CrashSuspect], frames: &[StackMod]) -> &'static str {
         .map_or("none", |key| key.unwrap_or("mod"))
 }
 
+/// The game's own code the failure began in: the first frame of Minecraft's (or of Mojang's
+/// libraries) under the exception that caused the others, as `Class::method`. These are the names
+/// every copy of the game has; a frame with anything else in its name is passed over.
+fn game_frame(report: &str) -> Option<String> {
+    let stack = report_stack(report);
+    let root = stack
+        .rfind("\nCaused by: ")
+        .map_or(stack, |at| &stack[at..]);
+    let plain = |name: &str| {
+        (1..=40).contains(&name.len())
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    };
+    let frame_of = |part: &str| {
+        part.lines().find_map(|line| {
+            let frame = FRAME_CLASS.captures(line)?;
+            let (class, method) = (&frame[1], &frame[2]);
+            if !["net.minecraft.", "com.mojang."]
+                .iter()
+                .any(|package| class.starts_with(package))
+            {
+                return None;
+            }
+            let class = class.rsplit('.').next()?.split('$').next()?;
+            // `lambda$addMainPass$0` is `addMainPass`'s code; `<init>` a constructor.
+            let method = match method {
+                "<init>" | "<clinit>" => "new",
+                _ => method
+                    .strip_prefix("lambda$")
+                    .unwrap_or(method)
+                    .split('$')
+                    .next()?,
+            };
+            (plain(class) && plain(method)).then(|| format!("{class}::{method}"))
+        })
+    };
+    frame_of(root).or_else(|| frame_of(stack))
+}
+
 /// Where the game was: the crash report's description, when it is one the game writes.
 fn phase(report: &str) -> Option<&'static str> {
     let said = DESCRIPTION.captures(report)?;
@@ -1076,6 +1163,7 @@ pub(super) fn trace(
         return CrashTrace {
             sig: format!("native/{family}"),
             phase: None,
+            at: None,
             opening,
             fault: Some(NativeFault::new(fault_error(log), fault_thread(log))),
             path_letters: false,
@@ -1095,9 +1183,11 @@ pub(super) fn trace(
             .filter(|suspect| suspect.reason != SuspectReason::Missing)
             .cloned()
             .collect();
+        let culprit = culprit(&named, &frames);
         return CrashTrace {
-            sig: format!("java/{exception}/{}", culprit(&named, &frames)),
+            sig: format!("java/{exception}/{culprit}"),
             phase: phase(report),
+            at: (culprit == "none").then(|| game_frame(report)).flatten(),
             opening,
             fault: None,
             path_letters: false,
@@ -1106,6 +1196,7 @@ pub(super) fn trace(
     CrashTrace {
         sig: format!("exit/{}", exit_name(exit_code)),
         phase: None,
+        at: None,
         opening,
         fault: None,
         path_letters: false,
@@ -1169,6 +1260,26 @@ mod tests {
             ("C  [DiscordHook64.dll+0x3c4d]", "native/overlay-discord"),
             ("C  [KorAtesi_tools.dll+0x10]", "native/other"),
             ("C  0x00007ffe1b2c3d4e", "native/other"),
+            // A stub the JVM made itself: no module, the JVM's code all the same.
+            ("v  ~VtableBlob 0x00000201f3a6cd20", "native/java-code"),
+            (
+                "v  ~StubRoutines::jbyte_disjoint_arraycopy_avx3 0x1",
+                "native/java-code",
+            ),
+            // macOS names its drivers and frameworks without an ending.
+            (
+                "C  [AppleIntelKBLGraphicsGLDriver+0x1b8a0f]",
+                "native/gpu-intel",
+            ),
+            ("C  [AMDRadeonX6000GLDriver+0x12ab]", "native/gpu-amd"),
+            ("C  [GeForceGLDriver+0x12ab]", "native/gpu-nvidia"),
+            ("C  [AppleMetalOpenGLRenderer+0x12ab]", "native/gpu-apple"),
+            ("C  [GLEngine+0x9a1c]", "native/opengl"),
+            ("C  [libGPUSupportMercury.dylib+0x9a1c]", "native/opengl"),
+            ("C  [libobjc.A.dylib+0x1f2e3]", "native/system"),
+            ("C  [AppKit+0x1f2e3]", "native/system"),
+            ("C  [SDL3.dll+0x1f2e3]", "native/sdl"),
+            ("C  [jna8093123456789.dll+0x1f2e3]", "native/jna"),
         ] {
             let d = shown(PLAYING, Some(&hs_err(frame)), Some(1));
             assert_eq!(d.trace.sig, sig, "{frame}");
@@ -1233,6 +1344,14 @@ mod tests {
             (Some(-1_073_740_791), "exit/buffer-overrun"),
             (Some(1), "exit/1"),
             (Some(-1), "exit/-1"),
+            (Some(-1_073_741_818), "exit/in-page-error"),
+            (Some(-1_073_740_771), "exit/callback-exception"),
+            (Some(-529_697_949), "exit/cpp-exception"),
+            (Some(-1_066_598_274), "exit/dll-missing"),
+            (Some(-1_073_741_502), "exit/dll-init-failed"),
+            (Some(-1_073_741_523), "exit/commit-limit"),
+            (Some(-2_147_483_645), "exit/breakpoint"),
+            (Some(1_073_807_364), "exit/session-end"),
             (Some(31_337), "exit/other"),
             (None, "exit/none"),
         ] {
