@@ -115,12 +115,14 @@ mod tests {
 
     #[tokio::test]
     async fn a_moving_job_outlives_the_stall_limit() {
+        // The job runs three times past the stall limit; its steps stay well under it even
+        // on a busy CI machine, whose timers can be late by tens of milliseconds.
         let out = watch(
             &CancellationToken::new(),
-            limits(60, 2000),
+            limits(100, 5000),
             |_, bytes| async move {
-                for _ in 0..15 {
-                    tokio::time::sleep(Duration::from_millis(20)).await;
+                for _ in 0..30 {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
                     bytes.fetch_add(1, Ordering::Relaxed);
                 }
                 "ok"
