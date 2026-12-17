@@ -7,7 +7,7 @@ export const trFastPack = {
   /** The switch: on by default, shown while Studio's `features.fastPacks` is on. */
   setting: "Hızlı Kaynak Paketi Yükleme",
   /** What it does, under the switch while it works for the install Play opens. */
-  help: "Sunucuya girerken gelen kaynak paketini daha çabuk yükler.",
+  help: "Sunucuya girerken çıkan kaynak paketi yükleme ekranını kısaltır.",
   /** In place of `help` while the launcher's pack has no fast-pack mod for the version Play opens. */
   missing: "Minecraft {{version}} için henüz yok.",
   /** In place of `help` while Play opens an install the launcher does not manage (the player's own). */

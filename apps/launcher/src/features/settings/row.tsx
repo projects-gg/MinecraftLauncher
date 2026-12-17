@@ -58,12 +58,18 @@ export function Row({
   // the title and described by the help (POLISH3: a screen reader read the title only).
   const toggle =
     isValidElement<ComponentProps<typeof Switch>>(children) && children.type === Switch;
+  // A switch that does nothing here is dimmed, and its title with it; the help says why.
+  const held = toggle && children.props.disabled;
   const control = toggle
     ? cloneElement(children, { id, describedBy: help ? helpId : undefined })
     : children;
   const words = (
     <>
-      <span className="block text-[13.5px] font-medium text-bone-50">{title}</span>
+      <span
+        className={cn("block text-[13.5px] font-medium", held ? "text-ash-300" : "text-bone-50")}
+      >
+        {title}
+      </span>
       {help ? (
         <span id={helpId} className="mt-0.5 block max-w-[56ch] text-[12.5px] text-ash-300">
           {help}
@@ -84,10 +90,7 @@ export function Row({
     >
       {setting && arrival?.id === setting ? <ArrivalPlate key={arrival.at} /> : null}
       {toggle ? (
-        <label
-          htmlFor={id}
-          className={cn("min-w-0", children.props.disabled ? "cursor-default" : "cursor-pointer")}
-        >
+        <label htmlFor={id} className={cn("min-w-0", held ? "cursor-default" : "cursor-pointer")}>
           {words}
         </label>
       ) : (
