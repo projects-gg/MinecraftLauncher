@@ -55,6 +55,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_Globalization",
     "Win32_Storage_FileSystem",
     "Win32_System_Pipes",
+    # How much memory Windows can still promise (instance::commit).
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
 ] }
 
 [dev-dependencies]
