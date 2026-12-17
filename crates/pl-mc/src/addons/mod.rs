@@ -446,10 +446,23 @@ impl Addons {
             }
         }
 
+        let held = self.load_index().await.held;
+        let enabled: HashSet<String> = scan
+            .entries
+            .iter()
+            .filter(|entry| entry.enabled)
+            .map(|entry| entry.sha1.clone())
+            .collect();
         for entry in &mut scan.entries {
             let (Some(source), Some(newest)) = (&entry.source, latest.get(&entry.sha1)) else {
                 continue;
             };
+            // It was tried and does not work with a mod that is still here (UPD-PAIR).
+            if held.get(&source.project_id).is_some_and(|held| {
+                held.version_id == newest.id && enabled.contains(&held.with_sha1)
+            }) {
+                continue;
+            }
             if newest.id == source.version_id || newest.project_id != source.project_id {
                 continue;
             }

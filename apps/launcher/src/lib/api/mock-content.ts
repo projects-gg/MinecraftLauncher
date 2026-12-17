@@ -940,6 +940,7 @@ export function createMockContent(deps: {
         replaced: [],
         unresolved: [],
         conflicts: [],
+        held: [],
       };
       for (const dep of deps) result.installed.push(addEntry(job.instanceId, "mod", dep, true));
       return result;
@@ -955,6 +956,7 @@ export function createMockContent(deps: {
         replaced: [],
         unresolved: [],
         conflicts: [],
+        held: [],
       };
       for (const entry of list) {
         if (!entry.update) continue;

@@ -1,6 +1,7 @@
 //! Installing Modrinth versions into a game directory.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,16 +11,19 @@ use pl_net::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::index::{AddonRecord, AddonSource, DISABLED_SUFFIX, index_key};
+use super::index::{AddonRecord, AddonSource, DISABLED_SUFFIX, HeldUpdate, index_key};
 use super::{AddonEntry, Addons, SeenFile, now_ms};
 use crate::error::{Error, Result};
 use crate::gamefiles::ImportKind;
-use crate::gamefiles::fsops::modified_ms;
+use crate::gamefiles::fsops::{blocking, modified_ms};
 use crate::modpack::safe_path::validate_file_name;
 use crate::modrinth::{
     ModrinthClient, ModrinthDependencyConflict, ModrinthDependencyResolution, ModrinthInstalled,
     ModrinthResolveTarget, ModrinthUnresolvedDependency, ModrinthVersion,
 };
+use crate::mods::check::CheckEnvironment;
+use crate::mods::guard::{Held, IncomingJar, updates_to_hold};
+use crate::mods::scan::{ModScanner, ScannedJar, scan_jar_file};
 
 /// Progress of [`Addons::install`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -49,6 +53,9 @@ pub struct AddonInstallOptions {
     pub concurrency: usize,
     pub cancel: CancellationToken,
     pub progress: Option<AddonProgressFn>,
+    /// The game the mods are for: new jars are read before they replace the old ones, and an
+    /// update that would stop a mod that works stays out ([`AddonInstallReport::held`], UPD-PAIR).
+    pub hold_breaking: Option<CheckEnvironment>,
 }
 
 impl Default for AddonInstallOptions {
@@ -58,6 +65,7 @@ impl Default for AddonInstallOptions {
             concurrency: 6,
             cancel: CancellationToken::new(),
             progress: None,
+            hold_breaking: None,
         }
     }
 }
@@ -67,6 +75,7 @@ impl std::fmt::Debug for AddonInstallOptions {
         f.debug_struct("AddonInstallOptions")
             .field("with_dependencies", &self.with_dependencies)
             .field("concurrency", &self.concurrency)
+            .field("hold_breaking", &self.hold_breaking)
             .finish()
     }
 }
@@ -85,6 +94,17 @@ pub struct AddonInstalled {
     pub dependency: bool,
 }
 
+/// An update left out because it does not work with another installed mod (UPD-PAIR).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AddonHeld {
+    pub project_id: String,
+    pub title: Option<String>,
+    pub version_number: String,
+    /// The mod it does not work with.
+    pub because: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AddonInstallReport {
@@ -98,6 +118,8 @@ pub struct AddonInstallReport {
     pub unresolved: Vec<ModrinthUnresolvedDependency>,
     /// Installed projects that a new version declares incompatible.
     pub conflicts: Vec<ModrinthDependencyConflict>,
+    /// Updates left out ([`AddonInstallOptions::hold_breaking`]).
+    pub held: Vec<AddonHeld>,
 }
 
 struct Planned {
@@ -132,7 +154,71 @@ fn checksum_of(file: &crate::modrinth::ModrinthFile) -> Option<Checksum> {
     }
 }
 
+/// Moves a file into its place, over an older one of the same name.
+async fn move_into_place(from: &Path, to: &Path) -> Result<()> {
+    if let Some(folder) = to.parent() {
+        tokio::fs::create_dir_all(folder)
+            .await
+            .map_err(|e| Error::io(folder, e))?;
+    }
+    tokio::fs::rename(from, to)
+        .await
+        .map_err(|e| Error::io(to, e))
+}
+
 impl Addons {
+    /// Which of the downloaded jars in `waiting` would stop a mod that works now, by their place
+    /// in `todo`, in ascending order.
+    async fn held_updates(
+        &self,
+        env: &CheckEnvironment,
+        waiting: &Path,
+        files: &[SeenFile],
+        todo: &[(Planned, String, Option<String>)],
+        owner: impl Fn(&SeenFile) -> Option<String>,
+    ) -> Result<Vec<(usize, Held)>> {
+        let coming: Vec<(String, Vec<String>, bool)> = todo
+            .iter()
+            .map(|(planned, file_name, _)| {
+                let key = index_key(planned.kind.folder(), file_name);
+                let old: Vec<&SeenFile> = files
+                    .iter()
+                    .filter(|f| f.kind == planned.kind)
+                    .filter(|f| {
+                        f.key == key || owner(f).is_some_and(|id| id == planned.version.project_id)
+                    })
+                    .collect();
+                let enabled = old.iter().all(|f| f.enabled);
+                let replaces = old.iter().map(|f| f.file_name.clone()).collect();
+                (file_name.clone(), replaces, enabled)
+            })
+            .collect();
+        let mods = self.game_dir().join(ImportKind::Mod.folder());
+        let (env, waiting) = (env.clone(), waiting.to_path_buf());
+        let mut held = blocking(move || {
+            let before = ModScanner::shared().scan_dir(&mods);
+            let incoming: Vec<IncomingJar> = coming
+                .into_iter()
+                .map(|(file_name, replaces, enabled)| {
+                    let path = waiting.join(&file_name);
+                    let jar = ScannedJar {
+                        contents: Arc::new(scan_jar_file(&path)),
+                        size: 0,
+                        modified_ms: None,
+                        enabled,
+                        path,
+                        file_name,
+                    };
+                    IncomingJar { jar, replaces }
+                })
+                .collect();
+            Ok(updates_to_hold(&before, &incoming, &env))
+        })
+        .await?;
+        held.sort_by_key(|held| held.index);
+        Ok(held.into_iter().map(|held| (held.index, held)).collect())
+    }
+
     /// Install `roots` (Modrinth versions of projects of `kind`) and, for mods, their required
     /// dependencies compatible with `target`. Files are verified against Modrinth's hashes.
     /// Older files of the same projects are removed afterwards; a project the player had
@@ -228,6 +314,9 @@ impl Addons {
             conflicts: resolution.conflicts,
             ..AddonInstallReport::default()
         };
+        // With [`AddonInstallOptions::hold_breaking`] the new jars wait here until they are read.
+        let waiting = (options.hold_breaking.is_some() && kind == ImportKind::Mod)
+            .then(|| self.game_dir().join(".launcher").join("updates"));
         let mut items = Vec::new();
         let mut todo: Vec<(Planned, String, Option<String>)> = Vec::new();
         for planned in plan {
@@ -252,7 +341,10 @@ impl Addons {
                 }
                 continue;
             }
-            let dest = self.game_dir().join(folder).join(&file.filename);
+            let dest = match &waiting {
+                Some(waiting) => waiting.join(&file.filename),
+                None => self.game_dir().join(folder).join(&file.filename),
+            };
             items.push(
                 DownloadItem::new(file.url.clone(), dest)
                     .checksum(checksum_of(file))
@@ -293,6 +385,56 @@ impl Addons {
                 .await?;
         }
         progress(AddonProgress::Finishing);
+
+        if let (Some(env), Some(waiting)) = (&options.hold_breaking, &waiting)
+            && !todo.is_empty()
+        {
+            let owner = |f: &SeenFile| source_of(f).map(|s| s.project_id.clone());
+            let held = self
+                .held_updates(env, waiting, &files, &todo, owner)
+                .await?;
+            for (place, held) in held.into_iter().rev() {
+                let (planned, file_name, _) = todo.remove(place);
+                tracing::info!(
+                    file = file_name,
+                    with = held.with,
+                    "the update does not work with another mod and stays out"
+                );
+                let _ = tokio::fs::remove_file(waiting.join(&file_name)).await;
+                // The other side: a mod that was here, or another update of this run.
+                let with_sha1 = todo
+                    .iter()
+                    .find(|(_, name, _)| *name == held.with)
+                    .and_then(|(_, _, sha1)| sha1.clone())
+                    .or_else(|| {
+                        let file = files.iter().find(|f| f.file_name == held.with)?;
+                        Some(file.sha1.clone())
+                    });
+                if let Some(with_sha1) = with_sha1 {
+                    index.held.insert(
+                        planned.version.project_id.clone(),
+                        HeldUpdate {
+                            version_id: planned.version.id.clone(),
+                            with_sha1,
+                        },
+                    );
+                }
+                report.held.insert(
+                    0,
+                    AddonHeld {
+                        project_id: planned.version.project_id.clone(),
+                        title: planned.title.clone(),
+                        version_number: planned.version.version_number.clone(),
+                        because: held.because,
+                    },
+                );
+            }
+            for (planned, file_name, _) in &todo {
+                let dest = self.game_dir().join(planned.kind.folder()).join(file_name);
+                move_into_place(&waiting.join(file_name), &dest).await?;
+            }
+            let _ = tokio::fs::remove_dir(waiting).await;
+        }
 
         for (planned, file_name, sha1) in todo {
             let folder = planned.kind.folder();
@@ -339,6 +481,7 @@ impl Addons {
                 Some(sha1) if sha1.len() == 40 => sha1,
                 _ => pl_net::hash_file(&path, HashAlgo::Sha1).await?,
             };
+            index.held.remove(&planned.version.project_id);
             index.files.insert(
                 key,
                 AddonRecord {

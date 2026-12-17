@@ -393,6 +393,143 @@ async fn updates_only_offer_newer_versions_of_the_same_type() {
 }
 
 #[tokio::test]
+async fn an_update_that_stops_another_mod_stays_out_and_is_not_offered_again() {
+    use crate::loaders::LoaderKind;
+    use crate::mods::check::CheckEnvironment;
+    use crate::mods::scan::test_jars::fabric_jar;
+
+    let dir = tempfile::tempdir().unwrap();
+    let addons = setup(dir.path());
+    let mods = dir.path().join("game").join("mods");
+    std::fs::create_dir_all(&mods).unwrap();
+    let iris = fabric_jar("iris", "1.11.4", r#""depends":{"sodium":"0.9.x"}"#);
+    let sodium = fabric_jar("sodium", "0.9.2", "");
+    let newer = fabric_jar("sodium", "0.9.4", r#""breaks":{"iris":"<=1.11.4"}"#);
+    let zoom = fabric_jar("zoomify", "1.0.0", "");
+    let zoom_newer = fabric_jar("zoomify", "1.1.0", "");
+    std::fs::write(mods.join("iris.jar"), &iris).unwrap();
+    std::fs::write(mods.join("sodium.jar"), &sodium).unwrap();
+    std::fs::write(mods.join("zoom.jar"), &zoom).unwrap();
+    // The new jars are there already (the mock server sends text only); their hashes match, so
+    // nothing is downloaded again.
+    let waiting = dir.path().join("game").join(".launcher").join("updates");
+    let put = || {
+        std::fs::create_dir_all(&waiting).unwrap();
+        std::fs::write(waiting.join("sodium-new.jar"), &newer).unwrap();
+        std::fs::write(waiting.join("zoom.jar"), &zoom_newer).unwrap();
+    };
+    put();
+
+    let v = |id: &str, project: &str, name: &str, content: &[u8], date: &str| {
+        let h = "http://unused";
+        version(h, id, project, name, content, json!([]), date, "release")
+    };
+    let (old, new) = ("2024-01-01T00:00:00Z", "2024-05-01T00:00:00Z");
+    let i1 = v("i1", "IRIS", "iris.jar", &iris, old);
+    let s1 = v("s1", "SODIUM", "sodium.jar", &sodium, old);
+    let s2 = v("s2", "SODIUM", "sodium-new.jar", &newer, new);
+    let z1 = v("z1", "ZOOM", "zoom.jar", &zoom, old);
+    let z2 = v("z2", "ZOOM", "zoom.jar", &zoom_newer, new);
+    let known = json!({ sha1(&iris): i1, sha1(&sodium): s1, sha1(&zoom): z1 });
+    let latest = json!({ sha1(&iris): i1, sha1(&sodium): s2, sha1(&zoom): z2 });
+    let all = json!([i1, s1, z1]);
+    let handler: Handler = Arc::new(move |method, url| {
+        let ok = |body: Value| (200, Vec::new(), body.to_string());
+        match (method, url.path()) {
+            ("POST", "/v2/version_files") => ok(known.clone()),
+            ("POST", "/v2/version_files/update") => ok(latest.clone()),
+            ("GET", "/v2/versions") => ok(all.clone()),
+            ("GET", "/v2/projects") => ok(json!([
+                project("IRIS", "Iris"),
+                project("SODIUM", "Sodium"),
+                project("ZOOM", "Zoomify")
+            ])),
+            _ => (404, Vec::new(), "{}".into()),
+        }
+    });
+    let client = client_for(&mock_api(handler).await);
+    let offered = |scan: AddonScan| -> Vec<String> {
+        let with_update = scan.entries.into_iter().filter(|e| e.update.is_some());
+        with_update.map(|e| e.file_name).collect()
+    };
+    let scan = addons
+        .check_updates(&client, ImportKind::Mod, &target())
+        .await
+        .unwrap();
+    assert_eq!(offered(scan), ["sodium.jar", "zoom.jar"]);
+
+    let roots = || -> Vec<ModrinthVersion> {
+        [&s2, &z2]
+            .into_iter()
+            .map(|value| {
+                let mut value = value.clone();
+                crate::modrinth::camelize_keys(&mut value);
+                serde_json::from_value(value).unwrap()
+            })
+            .collect()
+    };
+    let env = CheckEnvironment {
+        minecraft: "1.21.1".into(),
+        loader: LoaderKind::Fabric,
+        loader_version: None,
+        java_major: None,
+    };
+    let options = || AddonInstallOptions {
+        hold_breaking: Some(env.clone()),
+        ..AddonInstallOptions::default()
+    };
+    let report = addons
+        .install(
+            &client,
+            &downloader(),
+            ImportKind::Mod,
+            roots(),
+            &target(),
+            options(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.held.len(), 1, "{report:?}");
+    assert_eq!(report.held[0].title.as_deref(), Some("Sodium"));
+    assert_eq!(report.held[0].because, "iris name");
+    assert_eq!(report.installed.len(), 1);
+    // Sodium stayed as it was; the other one went in over its old file; nothing is left behind.
+    assert_eq!(std::fs::read(mods.join("sodium.jar")).unwrap(), sodium);
+    assert!(!mods.join("sodium-new.jar").exists());
+    assert_eq!(std::fs::read(mods.join("zoom.jar")).unwrap(), zoom_newer);
+    assert!(!waiting.exists());
+
+    // Not offered again while Iris is as it was; once it is turned off, it is.
+    let scan = addons
+        .check_updates(&client, ImportKind::Mod, &target())
+        .await
+        .unwrap();
+    assert!(!offered(scan).contains(&"sodium.jar".to_owned()));
+    std::fs::rename(mods.join("iris.jar"), mods.join("iris.jar.disabled")).unwrap();
+    let scan = addons
+        .check_updates(&client, ImportKind::Mod, &target())
+        .await
+        .unwrap();
+    assert!(offered(scan).contains(&"sodium.jar".to_owned()));
+    put();
+    let report = addons
+        .install(
+            &client,
+            &downloader(),
+            ImportKind::Mod,
+            roots().into_iter().take(1).collect(),
+            &target(),
+            options(),
+        )
+        .await
+        .unwrap();
+    assert!(report.held.is_empty());
+    assert!(mods.join("sodium-new.jar").exists());
+    assert!(!mods.join("sodium.jar").exists());
+    assert!(addons.load_index().await.held.is_empty());
+}
+
+#[tokio::test]
 async fn offline_lookups_keep_local_knowledge() {
     let dir = tempfile::tempdir().unwrap();
     let addons = setup(dir.path());

@@ -1186,6 +1186,7 @@ impl<H: RepairHost> Run<'_, '_, H> {
                 roots,
                 &target,
                 AddonInstallOptions {
+                    hold_breaking: None,
                     with_dependencies,
                     concurrency: 6,
                     cancel: self.job.cancel.clone(),
@@ -1562,6 +1563,7 @@ pub async fn run_reinstall<H: RepairHost>(job: &ReinstallJob<'_, H>) -> Result<R
                     roots,
                     &target,
                     AddonInstallOptions {
+                        hold_breaking: None,
                         with_dependencies: true,
                         concurrency: 6,
                         cancel: cancel.clone(),

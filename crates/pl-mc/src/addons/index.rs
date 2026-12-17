@@ -64,6 +64,19 @@ pub struct AddonIndex {
     pub files: BTreeMap<String, AddonRecord>,
     /// The Modrinth modpack the instance was created from.
     pub modpack: Option<AddonSource>,
+    /// Modrinth project → its update that stayed out because it does not work with another mod
+    /// (UPD-PAIR): not offered again while that mod is there as it was.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub held: BTreeMap<String, HeldUpdate>,
+}
+
+/// An update that was left out (UPD-PAIR).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldUpdate {
+    pub version_id: String,
+    /// SHA-1 of the mod it does not work with.
+    pub with_sha1: String,
 }
 
 impl Default for AddonIndex {
@@ -72,6 +85,7 @@ impl Default for AddonIndex {
             schema_version: SCHEMA_VERSION,
             files: BTreeMap::new(),
             modpack: None,
+            held: BTreeMap::new(),
         }
     }
 }

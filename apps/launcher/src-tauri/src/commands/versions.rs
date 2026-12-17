@@ -1523,6 +1523,7 @@ pub async fn mods_migrate(
             versions,
             &ModrinthResolveTarget::for_loader(loader, to.clone()),
             AddonInstallOptions {
+                hold_breaking: None,
                 with_dependencies: true,
                 concurrency: 6,
                 cancel: job.token.clone(),

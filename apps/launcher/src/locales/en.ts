@@ -2003,6 +2003,7 @@ export const en: DeepPartial<Strings> = {
       skipped_one:
         "{{count}} file wasn't added: a file with that name exists or the type doesn't fit here.",
       noUpdates: "Everything is up to date.",
+      held: "{{name}} was not updated. Its new version does not work with {{because}}.",
       updatesOffline: "Couldn't reach Modrinth to check for updates.",
     },
     updates: {
