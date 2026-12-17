@@ -20,6 +20,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::launch::freeze::Freeze;
+
 use super::{
     CrashKind, CrashSuspect, PLATFORM_CLASSES, PLATFORM_IDS, SuspectReason, config_mod_name,
 };
@@ -34,7 +36,8 @@ pub struct CrashTrace {
     /// The game's window had not shown yet: it failed while it opened.
     pub opening: bool,
     /// Where in the game's own code it failed, when no mod is named (`java/…/none`):
-    /// `LevelRenderer::update`, never a class outside the game's packages.
+    /// `LevelRenderer::update`, never a class outside the game's packages. Of a freeze the
+    /// overlay mod watched, what the game was doing then ([`frozen`]).
     pub at: Option<String>,
     /// What a JVM fatal error log says about the failure (`native/…` traces only).
     pub fault: Option<NativeFault>,
@@ -1104,34 +1107,83 @@ fn game_frame(report: &str) -> Option<String> {
     let root = stack
         .rfind("\nCaused by: ")
         .map_or(stack, |at| &stack[at..]);
+    first_frame(root, GAME_CODE).or_else(|| first_frame(stack, GAME_CODE))
+}
+
+/// Minecraft's code and Mojang's libraries.
+const GAME_CODE: &[&str] = &["net.minecraft.", "com.mojang."];
+/// ... and what a thread stands in under them: Java itself and the window and graphics library.
+const GAME_AND_BELOW: &[&str] = &[
+    "net.minecraft.",
+    "com.mojang.",
+    "org.lwjgl.",
+    "java.",
+    "jdk.",
+    "sun.",
+];
+
+/// The first frame of `stack` in `packages`, as `Class::method`.
+fn first_frame(stack: &str, packages: &[&str]) -> Option<String> {
     let plain = |name: &str| {
         (1..=40).contains(&name.len())
             && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
     };
-    let frame_of = |part: &str| {
-        part.lines().find_map(|line| {
-            let frame = FRAME_CLASS.captures(line)?;
-            let (class, method) = (&frame[1], &frame[2]);
-            if !["net.minecraft.", "com.mojang."]
-                .iter()
-                .any(|package| class.starts_with(package))
-            {
-                return None;
-            }
-            let class = class.rsplit('.').next()?.split('$').next()?;
-            // `lambda$addMainPass$0` is `addMainPass`'s code; `<init>` a constructor.
-            let method = match method {
-                "<init>" | "<clinit>" => "new",
-                _ => method
-                    .strip_prefix("lambda$")
-                    .unwrap_or(method)
-                    .split('$')
-                    .next()?,
-            };
-            (plain(class) && plain(method)).then(|| format!("{class}::{method}"))
-        })
+    stack.lines().find_map(|line| {
+        let frame = FRAME_CLASS.captures(line)?;
+        let (class, method) = (&frame[1], &frame[2]);
+        if !packages.iter().any(|package| class.starts_with(package)) {
+            return None;
+        }
+        let class = class.rsplit('.').next()?.split('$').next()?;
+        // `lambda$addMainPass$0` is `addMainPass`'s code; `<init>` a constructor.
+        let method = match method {
+            "<init>" | "<clinit>" => "new",
+            _ => method
+                .strip_prefix("lambda$")
+                .unwrap_or(method)
+                .split('$')
+                .next()?,
+        };
+        (plain(class) && plain(method)).then(|| format!("{class}::{method}"))
+    })
+}
+
+/// What a frozen game was doing, from closed lists as everything here: why it stood (`frozen`
+/// while it worked or sat in a driver, `waiting` for another thread, `collecting` memory), the
+/// innermost frame of Java, the graphics library or the game, the game's own under it, and the
+/// known mod among the top frames: `frozen at GLFW::glfwSwapBuffers in Window::updateDisplay`,
+/// `waiting at Unsafe::park in ChunkMap::tick by sodium`. A lock's owner says more than the thread
+/// that waits for it, so its frames are the ones named then.
+pub(super) fn frozen(freeze: &Freeze) -> String {
+    let why = if freeze.out_of_memory() {
+        "collecting"
+    } else if freeze.state == "RUNNABLE" {
+        "frozen"
+    } else {
+        "waiting"
     };
-    frame_of(root).or_else(|| frame_of(stack))
+    let stack = if freeze.owner.is_empty() {
+        &freeze.stack
+    } else {
+        &freeze.owner
+    };
+    let mut said = why.to_owned();
+    let top = first_frame(stack, GAME_AND_BELOW);
+    let game = first_frame(stack, GAME_CODE);
+    if let Some(top) = top.filter(|top| Some(top) != game.as_ref()) {
+        said.push_str(" at ");
+        said.push_str(&top);
+    }
+    if let Some(game) = game {
+        said.push_str(" in ");
+        said.push_str(&game);
+    }
+    let culprit = culprit(&[], &stack_mods(stack));
+    if culprit != "none" {
+        said.push_str(" by ");
+        said.push_str(culprit);
+    }
+    said
 }
 
 /// Where the game was: the crash report's description, when it is one the game writes.

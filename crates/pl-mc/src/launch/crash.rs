@@ -19,6 +19,7 @@ use std::time::{Duration, SystemTime};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::launch::freeze::Freeze;
 use crate::loaders::LoaderKind;
 use crate::mods::check::{CheckEnvironment, DisableReason, ModFix, older_copies};
 use crate::mods::scan::{DeclaredMod, ModSnapshot, ScannedJar};
@@ -274,6 +275,8 @@ pub struct CrashInput<'a> {
     /// crash with no graphics driver frame is a graphics driver failure only before that: once
     /// the window is up the driver works, and the crash is the game's or a mod's (CRASH-EXIT).
     pub window_shown: bool,
+    /// What the overlay mod saw of the freeze this run never came back from (FREEZE).
+    pub freeze: Option<&'a Freeze>,
 }
 
 /// The game gave up opening its window and ended itself with no error code: Minecraft logs "Failed
@@ -974,6 +977,16 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     } else {
         (CrashKind::Unknown, Vec::new(), None)
     };
+    // The overlay mod watched the freeze: with the heap full and the collector at work it was
+    // memory that held the game, not what it drew.
+    let freeze = input
+        .freeze
+        .filter(|_| input.exit_code == Some(NOT_RESPONDING_EXIT));
+    let kind = if kind == CrashKind::NotResponding && freeze.is_some_and(Freeze::out_of_memory) {
+        CrashKind::OutOfMemory
+    } else {
+        kind
+    };
 
     let mut suspects = collect_suspects(&text, kind);
     // The JVM died in native code: Java stack traces in the output are of earlier errors the game
@@ -1016,6 +1029,9 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         !input.window_shown,
     );
     trace.path_letters = path_letters;
+    if let Some(freeze) = freeze {
+        trace.at = Some(trace::frozen(freeze));
+    }
     let (mut title_tr, mut hint_tr, mut suggested_actions) = describe(kind, &mods, required, input);
     if path_letters {
         title_tr = "Java klasör yolunu okuyamadı".to_owned();
@@ -4804,6 +4820,69 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
         let d = analyze_shown(&output, Some(&other), Some(-1));
         assert_eq!(d.trace.sig, "java/NullPointerException/none");
         assert_eq!(d.trace.at.as_deref(), Some("LevelRenderer::update"));
+    }
+
+    #[test]
+    fn a_watched_freeze_says_what_the_game_was_doing() {
+        let frozen = |freeze: &Freeze| {
+            analyze_crash(&CrashInput {
+                output: "[18:02:11] [Render thread/INFO]: Connecting to mc.example, 25565\n",
+                exit_code: Some(trace::NOT_RESPONDING_EXIT),
+                runtime: Duration::from_secs(900),
+                max_memory_mb: Some(4096),
+                window_shown: true,
+                freeze: Some(freeze),
+                ..CrashInput::default()
+            })
+        };
+        let driver = Freeze {
+            pid: 1,
+            time_ms: 1,
+            blocked_ms: 20_000,
+            in_world: true,
+            heap_used_mb: 1800,
+            heap_max_mb: 4096,
+            gc_ms: 40,
+            sample_ms: 20_000,
+            state: "RUNNABLE".into(),
+            stack: "\tat knot//org.lwjgl.glfw.GLFW.glfwSwapBuffers(Native Method)\n\tat knot//com.mojang.blaze3d.platform.Window.updateDisplay(Window.java:300)\n\tat knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1226)".into(),
+            owner: String::new(),
+        };
+        let d = frozen(&driver);
+        assert_eq!(d.kind, CrashKind::NotResponding);
+        assert_eq!(d.trace.sig, "exit/hung");
+        assert_eq!(
+            d.trace.at.as_deref(),
+            Some("frozen at GLFW::glfwSwapBuffers in Window::updateDisplay")
+        );
+        // It waits for another thread: what that one did.
+        let lock = Freeze {
+            state: "BLOCKED".into(),
+            owner: "\tat knot//me.jellysquid.mods.sodium.client.Chunks.build(Chunks.java:41)\n\tat knot//net.minecraft.client.renderer.LevelRenderer.update(LevelRenderer.java:9)".into(),
+            ..driver.clone()
+        };
+        assert_eq!(
+            frozen(&lock).trace.at.as_deref(),
+            Some("waiting in LevelRenderer::update by sodium")
+        );
+        // The heap is full and the collector runs: memory is what the player can change.
+        let full = Freeze {
+            heap_used_mb: 4000,
+            gc_ms: 17_000,
+            ..driver.clone()
+        };
+        let d = frozen(&full);
+        assert_eq!(d.kind, CrashKind::OutOfMemory);
+        assert!(d.trace.at.as_deref().unwrap().starts_with("collecting at "));
+        // A mod nobody knows stays unnamed, and so does its class.
+        let unknown = Freeze {
+            stack: "\tat knot//com.example.secret.Loop.spin(Loop.java:4)\n\tat knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1226)".into(),
+            ..driver
+        };
+        assert_eq!(
+            frozen(&unknown).trace.at.as_deref(),
+            Some("frozen in Minecraft::runTick by mod")
+        );
     }
 
     #[test]

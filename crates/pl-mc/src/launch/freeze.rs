@@ -45,6 +45,17 @@ pub struct Freeze {
     pub owner: String,
 }
 
+impl Freeze {
+    /// The heap was nearly full and the collectors held the game for most of the freeze: it ran
+    /// out of memory without ever saying so.
+    pub fn out_of_memory(&self) -> bool {
+        self.heap_max_mb > 0
+            && self.heap_used_mb * 10 >= self.heap_max_mb * 9
+            && self.gc_ms * 2 >= self.blocked_ms
+            && self.gc_ms > 0
+    }
+}
+
 /// The freeze that the game `pid` in `game_dir`, started at `since`, never came back from.
 /// `None` when the mod left no report, when the report is another process's (a `pid` of `None`
 /// takes any), is older than the run, or says that the game moved again.

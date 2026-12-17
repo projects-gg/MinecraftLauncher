@@ -28,6 +28,7 @@ use crate::launch::crash::{
     CrashDiagnosis, CrashInput, SHORT_RUN, analyze_crash, crash_report_for, failed_after_quit,
     is_failure, jvm_error_log_for, window_refused,
 };
+use crate::launch::freeze::read_freeze;
 use crate::launch::log::{Log4jParser, LogLine};
 use crate::launch::window::{GIVE_UP_AFTER, ShownBy, WindowProbe, log_marker, probe_interval};
 use crate::mask::mask_secrets;
@@ -931,6 +932,7 @@ async fn supervise(mut s: Supervision) {
     } else if failed {
         let report_path = crash_report.or(jvm_log);
         let report_text = report_path.as_deref().and_then(read_report);
+        let freeze = read_freeze(&s.game_dir, pid, s.started_at);
         let mut diagnosis = analyze_crash(&CrashInput {
             output: &output,
             crash_report: report_text.as_deref(),
@@ -941,6 +943,7 @@ async fn supervise(mut s: Supervision) {
             max_memory_mb: s.options.max_memory_mb,
             player_jvm_args: &s.player_jvm_args,
             window_shown: on_screen.is_some(),
+            freeze: freeze.as_ref(),
         });
         diagnosis.crash_report = report_path;
         diagnosis.log_file = log_file.clone();
@@ -1406,6 +1409,7 @@ mod tests {
             max_memory_mb: None,
             player_jvm_args: &[],
             window_shown: false,
+            freeze: None,
         });
         let run = |runtime_secs, on_screen_secs, crashed: bool, killed| GameExit {
             code: Some(i32::from(crashed)),
