@@ -142,7 +142,7 @@ jobs:
           node-version: 24
 
       # A stuck mirror fails fast and gets one more try. Mesa's software OpenGL (GLX and EGL), its software Vulkan
-      # (lavapipe, the game's second backend), and glxinfo/eglinfo for the check below.
+      # (lavapipe, 26.3's second backend; 26.4 skips a software device), and glxinfo/eglinfo for the check below.
       - name: Virtual display for the game test
         run: >-
           bash "$GITHUB_WORKSPACE/.github/scripts/apt-install.sh"
@@ -177,7 +177,8 @@ jobs:
       - id: gametest
         name: Client game test against the jar
         # A game that starts no graphics backend waits on its error dialog: the watch below fails the step as soon as the
-        # log says so (both backends tried), and the step's own limit catches any other hang.
+        # log says so for both backends, and the step's own limit catches any other hang. One of them alone is no failure:
+        # 26.4 tries Vulkan first, finds no device but the software one, which it skips, and goes on with OpenGL.
         timeout-minutes: 20
         env:
           # The game's window asks SDL3 for a core 3.3, forward-compatible, sRGB-capable context; SDL's GLX path finds no
@@ -191,7 +192,8 @@ jobs:
             -Povl.xvfb=false 2>&1 | tee "$log") &
           game=$!
           while kill -0 "$game" 2>/dev/null; do
-            if grep -q 'Failed to create backend Vulkan' "$log" 2>/dev/null; then
+            if grep -q 'Failed to create backend OpenGL' "$log" 2>/dev/null &&
+              grep -q 'Failed to create backend Vulkan' "$log" 2>/dev/null; then
               echo "::error::The game started no graphics backend: OpenGL and Vulkan both failed (see the log above)"
               pkill -f KnotClient || true
               exit 1

@@ -97,11 +97,11 @@ public final class DialogFocusTest implements FabricClientGameTest {
             expect(focused(context) == again.get(1), "Tab moved the focus to the second text box");
             int[] size = context.computeOnClient(mc -> new int[] {
                 mc.getWindow().getScreenWidth(), mc.getWindow().getScreenHeight()});
-            context.getInput().resizeWindow(size[0] + 146, size[1] + 160);
+            TestWindow.resize(context, size[0] + 146, size[1] + 160);
             context.waitTicks(SETTLE_TICKS);
             expect(focused(context) == again.get(1), "a resize keeps the player's focus on the second text box");
             expect("Ada_42".equals(((EditBox) again.get(0)).getValue()), "a resize keeps the first box's text");
-            context.getInput().resizeWindow(size[0], size[1]);
+            TestWindow.resize(context, size[0], size[1]);
             context.waitTicks(SETTLE_TICKS);
             expect(focused(context) == again.get(1), "the focus stays where the player put it");
             context.setScreen(() -> null);
