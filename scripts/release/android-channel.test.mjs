@@ -21,6 +21,8 @@ import {
   launcherPublicKey,
   minisignPublicKey,
   minisignVerify,
+  missingPush,
+  PUSH_RESOURCES,
   parseBadging,
   parseSigners,
   planPrune,
@@ -591,6 +593,24 @@ function emptyZip(names) {
   eocd.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, cd, eocd]);
 }
+
+test("an APK built without Firebase's file misses its notifications", () => {
+  const dump = (names) =>
+    [
+      "Binary APK",
+      "Package name=gg.projects.mobile id=7f",
+      "  type string id=12 entryCount=4",
+      ...names.map((name, n) => `    resource 0x7f12000${n} ${name}`),
+    ].join("\n");
+  const all = PUSH_RESOURCES.map((name) => `string/${name}`);
+  assert.deepEqual(missingPush(dump(all)), []);
+  assert.deepEqual(missingPush(dump(["string/app_name"])), PUSH_RESOURCES);
+  assert.deepEqual(missingPush(dump(all.slice(1))), [PUSH_RESOURCES[0]]);
+  assert.deepEqual(
+    missingPush(dump(["string/project_id_hint", "id/project_id", ...all.slice(0, 3)])),
+    ["project_id"],
+  );
+});
 
 test("an APK with the JRE 8 component is stray", () => {
   const names = [
