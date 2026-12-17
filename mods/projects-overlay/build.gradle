@@ -2,13 +2,16 @@ plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
-// One source tree, one jar per Minecraft version: -Pmc=26.1.2 (the default), 26.2 or 26.3. Each version adds
+// One source tree, one jar per Minecraft version: -Pmc=26.1.2 (the default), 26.2, 26.3 or 26.4. Each version adds
 // its small compatibility source set (src/<compat>/java) and pins its own range in fabric.mod.json.
-// Adding a version: a row here, src/<compat>/java/gg/projects/overlay/compat/Compat.java, the CI matrix.
+// Adding a version: a row here, src/<compat>/java/gg/projects/overlay/compat/Compat.java, the CI matrix. A row names
+// the Fabric Loader it needs when its Fabric API asks for a newer one than gradle.properties' loader_version: the jar
+// asks for the same, so the launcher keeps the overlay out of a game whose loader would refuse it.
 def targets = [
     '26.1.2': [minecraft: '26.1.2', fabricApi: '0.152.1+26.1.2', range: '~26.1.2', compat: 'mc26_1'],
     '26.2'  : [minecraft: '26.2', fabricApi: '0.161.0+26.2', range: '~26.2', compat: 'mc26_2'],
     '26.3'  : [minecraft: '26.3', fabricApi: '0.164.0+26.3', range: '~26.3', compat: 'mc26_3'],
+    '26.4'  : [minecraft: '26.4', fabricApi: '0.169.5+26.4.1', range: '~26.4', compat: 'mc26_4', loader: '0.20.1'],
 ]
 // Minecraft 26.4 changed how everything is drawn (and a few names): what the versions before it share there is one more
 // source set, beside each one's own.
@@ -16,8 +19,9 @@ def sharedSets = [mc26_1: 'before26_4', mc26_2: 'before26_4', mc26_3: 'before26_
 def mc = providers.gradleProperty('mc').getOrElse(project.default_mc)
 def target = targets[mc]
 // CI's try of a Minecraft version without a row here (OVL-AUTO, .github/workflows/overlay-auto.yml): an existing
-// compatibility source set and the Fabric API to build against, -Pmc=26.4 -Povl.compat=mc26_3
-// -Povl.fabricApi=0.170.0+26.4 (the range defaults to ~<version>, else -Povl.range=).
+// compatibility source set and the Fabric API to build against, -Pmc=26.5 -Povl.compat=mc26_4
+// -Povl.fabricApi=0.180.0+26.5 (the range defaults to ~<version>, else -Povl.range=; the loader to the newest row's, else
+// -Povl.loader=).
 if (target == null && providers.gradleProperty('ovl.compat').isPresent()) {
     def fabricApi = providers.gradleProperty('ovl.fabricApi').getOrNull()
     if (fabricApi == null) {
@@ -28,12 +32,15 @@ if (target == null && providers.gradleProperty('ovl.compat').isPresent()) {
         fabricApi: fabricApi,
         range    : providers.gradleProperty('ovl.range').getOrElse('~' + mc),
         compat   : providers.gradleProperty('ovl.compat').get(),
+        loader   : providers.gradleProperty('ovl.loader').getOrElse(targets.values().last().loader),
     ]
 }
 if (target == null) {
     throw new GradleException(
         "Unknown Minecraft version '${mc}' (-Pmc=): one of ${targets.keySet()}, or a try with -Povl.compat= and -Povl.fabricApi=")
 }
+
+def loader = target.loader ?: project.loader_version
 
 version = "${project.mod_version}+${target.minecraft}"
 group = project.maven_group
@@ -73,7 +80,7 @@ repositories {
 
 dependencies {
     minecraft "com.mojang:minecraft:${target.minecraft}"
-    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc:fabric-loader:${loader}"
     implementation "net.fabricmc.fabric-api:fabric-api:${target.fabricApi}"
     // The client game test's game (OVL-AUTO): Fabric API beside the built jar, as players have it.
     productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${target.fabricApi}"
@@ -190,7 +197,7 @@ loom {
 }
 
 processResources {
-    def props = [version: project.version, minecraft_range: target.range]
+    def props = [version: project.version, minecraft_range: target.range, loader_version: loader]
     inputs.properties props
 
     filesMatching('fabric.mod.json') {

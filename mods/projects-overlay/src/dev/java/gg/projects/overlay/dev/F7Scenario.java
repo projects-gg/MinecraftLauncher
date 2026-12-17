@@ -9,6 +9,7 @@ import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.Protocol;
 import gg.projects.overlay.chat.ChatEmojiBar;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.toast.ToastCard;
 import gg.projects.overlay.toast.ToastLayer;
 import gg.projects.overlay.toast.ToastStack;
@@ -351,7 +352,7 @@ public final class F7Scenario implements ClientModInitializer {
     }
 
     private static KeyEvent f7() {
-        return new KeyEvent(InputConstants.KEY_F7, 0, 0);
+        return GuiCompat.key(InputConstants.KEY_F7, 0, 0);
     }
 
     /** The card's hint width in the current letters, and whether it stays inside the card's text column. */

@@ -14,6 +14,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
@@ -133,6 +134,16 @@ public final class GuiCompat {
 
     private static TextureManager textures() {
         return Minecraft.getInstance().getTextureManager();
+    }
+
+    // ---- Keys -------------------------------------------------------------------------------------------------
+
+    /**
+     * A key pressed once, as the game hands it to a screen ({@code keycode}: the layout's own code, which the versions
+     * on SDL read shortcuts from). The mod only receives keys; its test drivers press them.
+     */
+    public static KeyEvent key(int key, int keycode, int modifiers) {
+        return new KeyEvent(key, keycode, modifiers);
     }
 
     // ---- Styled text ------------------------------------------------------------------------------------------

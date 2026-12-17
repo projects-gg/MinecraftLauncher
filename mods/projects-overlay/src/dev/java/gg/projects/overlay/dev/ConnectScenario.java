@@ -8,6 +8,7 @@ import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.Protocol;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.connect.ServerTarget;
 import gg.projects.overlay.toast.ToastLayer;
 import gg.projects.overlay.ui.panel.OverlayScreen;
@@ -24,7 +25,6 @@ import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.server.IntegratedServer;
@@ -168,7 +168,7 @@ public final class ConnectScenario implements ClientModInitializer {
                 if (screen instanceof OverlayScreen panel && secs() > 0.8) {
                     shot(mc, "smoke-panel");
                     results.addProperty("f7Opens", true);
-                    panel.keyPressed(new KeyEvent(InputConstants.KEY_F7, 0, 0));
+                    panel.keyPressed(GuiCompat.key(InputConstants.KEY_F7, 0, 0));
                     go(Step.KEY_CLOSE);
                 } else if (secs() > 5) {
                     fail(mc, "F7 did not open the panel");

@@ -37,7 +37,6 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -673,7 +672,7 @@ public final class PeopleScenario implements ClientModInitializer {
         // Enter on the focused button, through the menu's own key handling.
         step(0.1, "press it", mc -> {
             if (Compat.screen(mc) instanceof PauseScreen p) {
-                p.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                p.keyPressed(GuiCompat.key(InputConstants.KEY_RETURN, 0, 0));
             }
             results.addProperty("enterOpened", panel(mc) != null);
             mc.setLastInputType(InputType.NONE);
@@ -716,7 +715,7 @@ public final class PeopleScenario implements ClientModInitializer {
 
     /** A key as the game would send it ({@code shift}: 1 with Shift held), through the panel's own handling. */
     private static void key(OverlayScreen panel, int key, int shift) {
-        panel.keyPressed(new KeyEvent(key, 0, shift == 0 ? 0 : DevCompat.SHIFT));
+        panel.keyPressed(GuiCompat.key(key, 0, shift == 0 ? 0 : DevCompat.SHIFT));
     }
 
     private void dev(String cmd, String... pairs) {

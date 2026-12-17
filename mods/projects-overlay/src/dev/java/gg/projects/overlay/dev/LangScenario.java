@@ -8,6 +8,7 @@ import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.Protocol;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.toast.ToastLayer;
 import gg.projects.overlay.ui.Texts;
 import gg.projects.overlay.ui.panel.OverlayScreen;
@@ -25,7 +26,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.world.Difficulty;
@@ -303,7 +303,7 @@ public final class LangScenario implements ClientModInitializer {
 
     /** A key as the game would send it, through the panel's own handling. */
     private static void key(OverlayScreen panel, int key) {
-        panel.keyPressed(new KeyEvent(key, 0, 0));
+        panel.keyPressed(GuiCompat.key(key, 0, 0));
     }
 
     /** A left click at {@code at} through the screen's own handling (never the OS pointer). */

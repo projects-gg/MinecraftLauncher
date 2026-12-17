@@ -9,6 +9,7 @@ import gg.projects.overlay.Perf;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.Protocol;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.toast.ToastLayer;
 import gg.projects.overlay.ui.panel.LinkScreen;
 import gg.projects.overlay.ui.panel.OverlayScreen;
@@ -25,7 +26,6 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.input.CharacterEvent;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -278,7 +278,7 @@ public final class Chat2Scenario implements ClientModInitializer {
                     shot(mc, "replying");
                     // Writing the reply: the picked message (and its toolbar) let go.
                     results.addProperty("pickKeptWhileReplying", panel.messagePicked());
-                    panel.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                    panel.keyPressed(GuiCompat.key(InputConstants.KEY_RETURN, 0, 0));
                 }
                 if (at(3, 4.25)) {
                     shot(mc, "reply-sending");
@@ -299,12 +299,12 @@ public final class Chat2Scenario implements ClientModInitializer {
                 if (at(1, 1.0)) {
                     shot(mc, "sticker-picker");
                     for (int i = 0; i < 3; i++) {
-                        panel.keyPressed(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
+                        panel.keyPressed(GuiCompat.key(InputConstants.KEY_RIGHT, 0, 0));
                     }
                 }
                 if (at(2, 1.3)) {
                     shot(mc, "sticker-picker-keys");
-                    panel.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                    panel.keyPressed(GuiCompat.key(InputConstants.KEY_RETURN, 0, 0));
                 }
                 if (at(3, 1.62)) {
                     shot(mc, "sticker-sent-arriving");
@@ -448,7 +448,7 @@ public final class Chat2Scenario implements ClientModInitializer {
     }
 
     private static void key(OverlayScreen panel, int key) {
-        panel.keyPressed(new KeyEvent(key, 0, 0));
+        panel.keyPressed(GuiCompat.key(key, 0, 0));
     }
 
     private void beginSlices() {

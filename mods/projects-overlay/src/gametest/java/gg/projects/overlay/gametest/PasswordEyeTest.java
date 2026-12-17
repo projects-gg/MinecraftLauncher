@@ -2,6 +2,7 @@ package gg.projects.overlay.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import gg.projects.overlay.compat.Compat;
+import gg.projects.overlay.compat.GuiCompat;
 import gg.projects.overlay.tweaks.PasswordEye;
 import gg.projects.overlay.tweaks.SecretBox;
 import java.util.ArrayList;
@@ -15,7 +16,6 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.dialog.DialogScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 
@@ -130,7 +130,7 @@ public final class PasswordEyeTest implements FabricClientGameTest {
             box.moveCursorToEnd(false);
             box.setHighlightPos(0);
             // The key, and the layout's key code a version reads shortcuts from (SDL's 'c'; GLFW reads the key).
-            box.keyPressed(new KeyEvent(InputConstants.KEY_C, 'c', InputConstants.MOD_CONTROL));
+            box.keyPressed(GuiCompat.key(InputConstants.KEY_C, 'c', InputConstants.MOD_CONTROL));
             return mc.keyboardHandler.getClipboard();
         });
     }
