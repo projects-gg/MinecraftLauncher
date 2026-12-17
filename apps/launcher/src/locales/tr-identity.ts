@@ -16,7 +16,7 @@ export const trIdentity = {
     waitingMicrosoft: "Tarayıcıda Microsoft'a giriş yapın",
     waitingMicrosoftNote: "Giriş yapınca burada devam edersiniz.",
     waitingMicrosoftHint:
-      'Giriş yaptıysanız tarayıcıdaki "Projects Launcher\'a Dön" düğmesine basın.',
+      'Giriş yaptıysanız tarayıcıdaki "Projects Launcher\'a Dönün" düğmesine basın.',
     password: "Şifrenizi yalnız Microsoft'un kendi sayfasında girin.",
     notLinked:
       "Bu Microsoft hesabı henüz bağlı değil. Önce Discord ile giriş yapın, sonra Arkadaş ayarları'ndan bağlayın.",

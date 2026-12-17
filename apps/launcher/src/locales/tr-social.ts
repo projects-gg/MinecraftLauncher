@@ -16,7 +16,7 @@ export const trSocial = {
     waiting: "Tarayıcıda Discord'u onaylayın",
     waitingNote: "Onaylayınca burada devam edersiniz.",
     /** After a while: the sign-in page's button (its label as the page says it). */
-    waitingHint: 'Onayladıysanız tarayıcıdaki "Projects Launcher\'a Dön" düğmesine basın.',
+    waitingHint: 'Onayladıysanız tarayıcıdaki "Projects Launcher\'a Dönün" düğmesine basın.',
     reopen: "Tarayıcıyı Yeniden Açın",
     cancel: "Vazgeçin",
     expired: "Giriş tamamlanamadı. Tekrar deneyin.",
