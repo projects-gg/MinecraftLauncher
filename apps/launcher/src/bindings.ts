@@ -782,6 +782,11 @@ export const commands = {
 	/**  "Sorunlu Modu Bul" is offered (`crash_search_start`). */
 	search: boolean,
 	/**
+	 *  CRASH-JAVA: a change to the game's options that answers this crash (the player's resource
+	 *  packs off, the mipmaps down): `instance_crash_options_fix`.
+	 */
+	optionsFix: OptionsFixOffer | null,
+	/**
 	 *  Advice the crash itself points at (CRASH-NATIVE): the dialog says it in place of the
 	 *  kind's hint, and of its title where it has its own.
 	 */
@@ -1518,6 +1523,23 @@ export const commands = {
 	 *  empty text, its "Geri al" the previous one). Returns the arguments it replaced.
 	 */
 	instanceSetJvmArgs: (instanceId: string, jvmArgs: string) => typedError<string, CmdError>(__TAURI_INVOKE("instance_set_jvm_args", { instanceId, jvmArgs })),
+	/**
+	 *  CRASH-JAVA: makes the change to the game's options the crash dialog offered (the player's
+	 *  resource packs off, the mipmaps down), keeping a copy for "Geri Al". `None` when there was
+	 *  nothing left to change. The game is closed: the dialog shows after it.
+	 */
+	instanceCrashOptionsFix: (instanceId: string, fix: OptionsFix) => typedError<{
+	fix: OptionsFix,
+	/**  The copy of `options.txt` from before, for [`undo_options_fix`]. */
+	backup: string,
+	/**  The packs turned off, or the mipmap levels there were. */
+	count: number,
+} | null, CmdError>(__TAURI_INVOKE("instance_crash_options_fix", { instanceId, fix })),
+	/**
+	 *  CRASH-JAVA: "Geri Al" of [`instance_crash_options_fix`]: the options it changed come back from
+	 *  its copy. `false` when the copy is gone.
+	 */
+	instanceCrashOptionsUndo: (instanceId: string, backup: string) => typedError<boolean, CmdError>(__TAURI_INVOKE("instance_crash_options_undo", { instanceId, backup })),
 	/**
 	 *  "Düzelt" for the key clash of an official pack instance (or one with ready-made sets): backs
 	 *  up `options.txt` and moves only the clashing bindings to the pack's table, giving an unbound
@@ -5307,7 +5329,12 @@ export type CrashKind =
 /**  A program drawing over games (an FPS counter, a recorder, a chat overlay) crashed it. */
 "otherProgram" | 
 /**  A mod's code failed while the game was on screen. */
-"modCrash" | "unknown";
+"modCrash" | "unknown" | 
+/**
+ *  The textures of the resource packs and mods did not fit the graphics card's texture size
+ *  (CRASH-JAVA).
+ */
+"texturesTooLarge";
 
 /**  What the last start said, for the dialog. */
 export type CrashSearchLast = 
@@ -5403,6 +5430,11 @@ export type CrashView = {
 	transient: boolean,
 	/**  "Sorunlu Modu Bul" is offered (`crash_search_start`). */
 	search: boolean,
+	/**
+	 *  CRASH-JAVA: a change to the game's options that answers this crash (the player's resource
+	 *  packs off, the mipmaps down): `instance_crash_options_fix`.
+	 */
+	optionsFix: OptionsFixOffer | null,
 	/**
 	 *  Advice the crash itself points at (CRASH-NATIVE): the dialog says it in place of the
 	 *  kind's hint, and of its title where it has its own.
@@ -8567,6 +8599,29 @@ export type OldSetsView = {
 	sets: OldSetView[],
 	totalBytes: number,
 	olderThanDays: number,
+};
+
+/**  A change to `options.txt` the crash dialog offers. */
+export type OptionsFix = 
+/**  Turn the player's resource packs off. */
+"packs" | 
+/**  Set the mipmap levels to 0. */
+"mipmaps";
+
+/**  What [`apply_options_fix`] did. */
+export type OptionsFixDone = {
+	fix: OptionsFix,
+	/**  The copy of `options.txt` from before, for [`undo_options_fix`]. */
+	backup: string,
+	/**  The packs turned off, or the mipmap levels there were. */
+	count: number,
+};
+
+/**  The change the crash dialog offers, and how much it changes. */
+export type OptionsFixOffer = {
+	fix: OptionsFix,
+	/**  The player's packs that go off, or the mipmap levels there are. */
+	count: number,
 };
 
 export type OutcomeReason = 
@@ -12714,7 +12769,9 @@ export type SuspectReason =
  */
 "inStackTrace" | 
 /**  A jar the loader could not open. */
-"corruptFile";
+"corruptFile" | 
+/**  Hides the loading screen, so the game drew before its resources were loaded (CRASH-JAVA). */
+"skipsLoading";
 
 export type SwitchPreviewView = {
 	from: string,

@@ -22,6 +22,7 @@ import { trCloudAfkFeat } from "./tr-cloud-afk-feat";
 import { trCloudAfkMove } from "./tr-cloud-afk-move";
 import { trCloudStale } from "./tr-cloud-stale";
 import { trCrashHeal } from "./tr-crash-heal";
+import { trCrashJava } from "./tr-crash-java";
 import { trCrashNative } from "./tr-crash-native";
 import { trCrewPlus } from "./tr-crew-plus";
 import { trCrewUi } from "./tr-crew-ui";
@@ -153,6 +154,7 @@ export const tr = {
   instAdd: trInstAdd,
   customVer: trCustomVer,
   crashHeal: trCrashHeal,
+  crashJava: trCrashJava,
   crashNative: trCrashNative,
   lib1: trLib1,
   fix2: trFix2,

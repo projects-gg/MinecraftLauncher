@@ -78,6 +78,9 @@ export const tauriModHealth: ModHealthApi = {
   },
   setMaxMemory: (instanceId, maxMb) => ok(commands.instanceSetMaxMemory(instanceId, maxMb)),
   setJvmArgs: (instanceId, jvmArgs) => ok(commands.instanceSetJvmArgs(instanceId, jvmArgs)),
+  crashOptionsFix: (instanceId, fix) => ok(commands.instanceCrashOptionsFix(instanceId, fix)),
+  crashOptionsUndo: (instanceId, backup) =>
+    ok(commands.instanceCrashOptionsUndo(instanceId, backup)),
   async cancel(jobId) {
     await commands.contentCancel(jobId);
   },

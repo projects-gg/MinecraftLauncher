@@ -454,6 +454,14 @@ export const mockModHealth: ModHealthApi = {
     await delay(120);
     return "-XX:+UseFancyThing";
   },
+  async crashOptionsFix(_instanceId, fix) {
+    await delay(120);
+    return { fix, backup: "options-mock.txt", count: fix === "packs" ? 2 : 4 };
+  },
+  async crashOptionsUndo() {
+    await delay(120);
+    return true;
+  },
   async cancel(jobId) {
     cancelled.add(jobId);
   },

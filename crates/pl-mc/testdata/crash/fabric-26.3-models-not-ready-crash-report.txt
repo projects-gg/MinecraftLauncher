@@ -1,0 +1,51 @@
+# source: https://github.com/dima-dencep/rrls/issues/279 (stack trace; report frame trimmed)
+# loader: Fabric, Minecraft 26.3, Java 25
+# note: rrls hid the loading screen and HD Skins drew items before the block models were made
+---- Minecraft Crash Report ----
+// Who set us up the TNT?
+
+Time: 2026-12-14 21:04:51
+Description: Unexpected error
+
+java.lang.NullPointerException: Block models not yet initialized
+	at java.base/java.util.Objects.requireNonNull(Objects.java:246)
+	at knot//net.minecraft.client.resources.model.ModelManager.getBlockStateModelSet(ModelManager.java:88)
+	at knot//net.minecraft.client.renderer.feature.FeatureRenderDispatcher.prepareFrame(FeatureRenderDispatcher.java:64)
+	at knot//net.minecraft.client.gui.render.GuiItemAtlas.drawToSlot(GuiItemAtlas.java:133)
+	at knot//net.minecraft.client.gui.render.GuiItemAtlas.getOrUpdate(GuiItemAtlas.java:92)
+	at knot//net.minecraft.client.gui.render.GuiRenderer.lambda$prepareItemElements$0(GuiRenderer.java:285)
+	at knot//net.minecraft.client.renderer.state.gui.GuiRenderState.lambda$forEachItem$0(GuiRenderState.java:198)
+	at knot//net.minecraft.client.renderer.state.gui.GuiRenderState.traverse(GuiRenderState.java:259)
+	at knot//net.minecraft.client.renderer.state.gui.GuiRenderState.traverse(GuiRenderState.java:261)
+	at knot//net.minecraft.client.renderer.state.gui.GuiRenderState.traverse(GuiRenderState.java:261)
+	at knot//net.minecraft.client.renderer.state.gui.GuiRenderState.traverse(GuiRenderState.java:254)
+	at knot//net.minecraft.client.renderer.state.gui.GuiRenderState.forEachItem(GuiRenderState.java:194)
+	at knot//net.minecraft.client.gui.render.GuiRenderer.prepareItemElements(GuiRenderer.java:280)
+	at knot//net.minecraft.client.gui.render.GuiRenderer.prepare(GuiRenderer.java:180)
+	at knot//net.minecraft.client.gui.render.GuiRenderer.render(GuiRenderer.java:140)
+	at knot//net.minecraft.client.renderer.GameRenderer.render(GameRenderer.java:515)
+	at knot//net.minecraft.client.Minecraft.renderFrame(Minecraft.java:1376)
+	at knot//net.minecraft.client.Minecraft.<init>(Minecraft.java:783)
+	at knot//net.minecraft.client.main.Main.main(Main.java:278)
+	at net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider.launch(MinecraftGameProvider.java:517)
+	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:72)
+	at net.fabricmc.loader.impl.launch.knot.KnotClient.main(KnotClient.java:23)
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- System Details --
+Details:
+	Minecraft Version: 26.3
+	Minecraft Version ID: 26.3
+	Java Version: 25.0.1, Eclipse Adoptium
+	Launched Version: fabric-loader-0.18.4-26.3
+	Fabric Mods: 
+		fabric-api: Fabric API 0.141.0+26.3
+		fabricloader: Fabric Loader 0.18.4
+		hdskins: HD Skins 7.4.0+26.3
+		java: Java HotSpot(TM) 64-Bit Server VM 25
+		minecraft: Minecraft 26.3
+		rrls: Remove Reloading Screen 5.2.8+mc.26.3
+	Is Modded: Definitely; Client brand changed to 'fabric'

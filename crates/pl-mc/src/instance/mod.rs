@@ -2,6 +2,7 @@
 //! memory and launch settings.
 
 mod commit;
+pub mod crash_options;
 pub mod defaults;
 pub mod ias;
 pub mod keys;
@@ -17,6 +18,10 @@ pub mod store;
 pub mod usage;
 
 pub use commit::fit_to_commit;
+pub use crash_options::{
+    CrashOptions, OptionsFix, OptionsFixDone, OptionsFixOffer, apply_options_fix, crash_options,
+    options_fix_for, undo_options_fix,
+};
 pub use defaults::{
     DEFAULT_GUI_SCALE, DEFAULT_SERVER_ADDRESS, DEFAULT_SERVER_NAME, OptionsSeed, ServerSeed,
     add_servers, client_data_version, game_language, has_accessibility_onboarding,
@@ -29,8 +34,8 @@ pub use keys::{
 };
 pub use memory::{
     AUTO_MAX_MB, GAME_OVERHEAD_MB, MIN_HEAP_FLOOR_MB, MemoryIssue, MemoryLimits, MemoryValidation,
-    auto_memory, auto_memory_at_least, available_memory_mb, clamp_memory, fits_another_game,
-    memory_limits, recommended_memory, system_memory_mb, validate_memory,
+    auto_ceiling_mb, auto_memory, auto_memory_at_least, available_memory_mb, clamp_memory,
+    fits_another_game, memory_limits, recommended_memory, system_memory_mb, validate_memory,
 };
 pub use mod_configs::{
     ModConfig, configs_for, fix_mod_settings_once, mod_configs, seed_mod_configs,
