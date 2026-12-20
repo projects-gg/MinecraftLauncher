@@ -9,7 +9,11 @@ vi.mock("@/stores/launch", () => ({
 }));
 vi.mock("@/stores/update", () => ({ useUpdate: { getState: vi.fn(), setState: vi.fn() } }));
 
-const { installDecision, isAfkOpen, isGameBusy, pillView } = await import("./install");
+const { canRetry, checkNow, installDecision, isAfkOpen, isGameBusy, pillView } = await import(
+  "./install"
+);
+const { toast } = await import("@pl/ui");
+const { useUpdate } = await import("@/stores/update");
 type PillInput = Parameters<typeof pillView>[0];
 
 const base: PillInput = {
@@ -94,5 +98,59 @@ describe("helpers", () => {
     expect(isAfkOpen(afk("stopped"))).toBe(false);
     expect(isAfkOpen(afk("stopping"))).toBe(false);
     expect(isAfkOpen(afk("error"))).toBe(false);
+  });
+});
+
+describe("a failed update (UPD-RETRY)", () => {
+  const lastToast = () => vi.mocked(toast.error).mock.calls.at(-1) ?? [];
+
+  it("offers Tekrar Deneyin only where trying again can help", () => {
+    for (const code of [
+      "GUNCELLEME",
+      "GUNCELLEME-YOK",
+      "GUNCELLEME-INDIR",
+      "GUNCELLEME-DOGRULAMA",
+      "GUNCELLEME-KURULUM",
+    ]) {
+      expect(canRetry(code)).toBe(true);
+    }
+    // A game is open: the update waits for it. A lost download is offered again by the pill.
+    expect(canRetry("GUNCELLEME-OYUN")).toBe(false);
+    expect(canRetry("GUNCELLEME-HAZIR-DEGIL")).toBe(false);
+    expect(canRetry(null)).toBe(false);
+  });
+
+  it("says why in one line and tries again from the toast", async () => {
+    const check = vi.fn(async () => "unavailable");
+    vi.mocked(useUpdate.getState).mockReturnValue({
+      check,
+      error: "Güncelleme indirilirken bağlantı koptu.",
+      errorCode: "GUNCELLEME-INDIR",
+    } as never);
+    await checkNow("settings");
+    const [message, options] = lastToast();
+    expect(message).toBe("Güncelleme indirilirken bağlantı koptu.");
+    expect(options).toMatchObject({ id: "update-failed", action: { label: "common.retry" } });
+    (options as unknown as { action: { onClick: () => void } }).action.onClick();
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+
+  it("only says it when trying again cannot help", async () => {
+    vi.mocked(useUpdate.getState).mockReturnValue({
+      check: async () => "unavailable",
+      error: "Oyun açıkken güncelleme kurulamaz. Oyundan çıkınca tekrar deneyin.",
+      errorCode: "GUNCELLEME-OYUN",
+    } as never);
+    await checkNow("pill");
+    expect(lastToast()[1]).toEqual({ id: "update-failed" });
+    // The channel did not answer: the general line, and trying again can help.
+    vi.mocked(useUpdate.getState).mockReturnValue({
+      check: async () => "unavailable",
+      error: null,
+      errorCode: null,
+    } as never);
+    await checkNow("settings");
+    expect(lastToast()[0]).toBe("settings.updates.unavailable");
+    expect(lastToast()[1]).toMatchObject({ action: { label: "common.retry" } });
   });
 });

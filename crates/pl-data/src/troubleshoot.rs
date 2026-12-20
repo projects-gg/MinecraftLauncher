@@ -34,6 +34,9 @@ pub enum Check {
     Server,
     /// The signed content (packs, news, the launcher's settings from Studio).
     Content,
+    /// The game's download servers: Mojang's, and the mod loader's and Modrinth for a modded
+    /// instance (UPD-RETRY: "Sorunu Bulun" names the one that is out).
+    Downloads,
     /// The friends service, while the feature is on.
     Friends,
     /// Microsoft's sign-in and Minecraft services, when a Microsoft account is added.
@@ -111,6 +114,10 @@ pub enum Code {
     /// Out of reach with nothing saved yet.
     ContentMissing,
     ContentNeedsInternet,
+    DownloadsOk,
+    /// One of them (or more) is out: [`Facts::servers`] says whose.
+    DownloadsUnreachable,
+    DownloadsNeedsInternet,
     FriendsOk,
     /// The service answered with an error.
     FriendsDown,
@@ -198,6 +205,24 @@ pub struct Facts {
     pub crash: Option<CrashKind>,
     /// The mod a crash points at (its display name).
     pub name: Option<String>,
+    /// The download servers that are out (empty for the other rows).
+    pub servers: Vec<DownloadServer>,
+}
+
+/// Whose download servers the game needs.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, specta::Type,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadServer {
+    /// The version list, the game, its libraries and its sounds and textures.
+    Mojang,
+    Fabric,
+    Quilt,
+    Forge,
+    NeoForge,
+    /// Mods and their updates.
+    Modrinth,
 }
 
 /// What one check found.
@@ -379,6 +404,62 @@ pub fn content(probe: &ContentProbe, uplink: Uplink) -> Option<Finding> {
         Finding::new(Check::Content, Level::Problem, Code::ContentMissing)
     };
     dependent(own, Code::ContentNeedsInternet, uplink)
+}
+
+/// How one owner's download servers answered: for each part they serve (the version list, the
+/// game, its libraries, …) the addresses that serve it, twins of which one answering is enough.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadReach {
+    pub server: DownloadServer,
+    pub parts: Vec<Vec<Reach>>,
+}
+
+/// The game's download servers: every part has to answer from one of its addresses without an
+/// error of its own (a 404 or a 403 for a bare address is still an answer). Mojang's or the mod
+/// loader's out is a problem (a game missing a file cannot start); only Modrinth out, a warning
+/// (the game starts with the mods it has). A server that answered with an error is out whatever
+/// the internet does; one that did not answer at all waits for the internet's check.
+pub fn downloads(probes: &[DownloadReach], uplink: Uplink) -> Option<Finding> {
+    if probes.is_empty() {
+        return Some(Finding::new(
+            Check::Downloads,
+            Level::Skipped,
+            Code::CheckFailed,
+        ));
+    }
+    let out: Vec<&DownloadReach> = probes
+        .iter()
+        .filter(|probe| {
+            probe
+                .parts
+                .iter()
+                .any(|twins| !twins.iter().any(|reach| reach.healthy()))
+        })
+        .collect();
+    if out.is_empty() {
+        return Some(Finding::new(Check::Downloads, Level::Ok, Code::DownloadsOk));
+    }
+    let level = if out
+        .iter()
+        .any(|probe| probe.server != DownloadServer::Modrinth)
+    {
+        Level::Problem
+    } else {
+        Level::Warning
+    };
+    let mut servers: Vec<DownloadServer> = out.iter().map(|probe| probe.server).collect();
+    servers.sort_unstable();
+    servers.dedup();
+    let answered = out
+        .iter()
+        .all(|probe| probe.parts.iter().flatten().any(|reach| reach.answered()));
+    let finding = Finding::new(Check::Downloads, level, Code::DownloadsUnreachable)
+        .facts(|f| f.servers = servers);
+    if answered {
+        Some(finding)
+    } else {
+        dependent(finding, Code::DownloadsNeedsInternet, uplink)
+    }
 }
 
 /// The friends service's health check: it answers 2xx without touching its database.
@@ -650,6 +731,7 @@ pub enum Observation {
     },
     Server(ServerProbe),
     Content(ContentProbe),
+    Downloads(Vec<DownloadReach>),
     Friends(Vec<Reach>),
     Microsoft(Vec<Reach>),
     Discord(Vec<Reach>),
@@ -680,6 +762,7 @@ pub struct Assembler {
     clock: Option<Finding>,
     server: Option<ServerProbe>,
     content: Option<ContentProbe>,
+    downloads: Option<Vec<DownloadReach>>,
     friends: Option<Vec<Reach>>,
     microsoft: Option<Vec<Reach>>,
     discord: Option<Vec<Reach>>,
@@ -701,6 +784,7 @@ impl Assembler {
             clock: None,
             server: None,
             content: None,
+            downloads: None,
             friends: None,
             microsoft: None,
             discord: None,
@@ -733,6 +817,7 @@ impl Assembler {
             }
             Observation::Server(probe) => self.server = Some(probe),
             Observation::Content(probe) => self.content = Some(probe),
+            Observation::Downloads(probes) => self.downloads = Some(probes),
             Observation::Friends(probes) => self.friends = Some(probes),
             Observation::Microsoft(probes) => self.microsoft = Some(probes),
             Observation::Discord(probes) => self.discord = Some(probes),
@@ -798,6 +883,7 @@ impl Assembler {
         };
         put(self.server.as_ref().and_then(|p| server(p, uplink)));
         put(self.content.as_ref().and_then(|p| content(p, uplink)));
+        put(self.downloads.as_deref().and_then(|p| downloads(p, uplink)));
         put(self.friends.as_deref().and_then(|p| friends(p, uplink)));
         put(self.microsoft.as_deref().and_then(|p| microsoft(p, uplink)));
         put(self.discord.as_deref().and_then(|p| discord(p, uplink)));
@@ -1050,6 +1136,81 @@ mod tests {
     }
 
     #[test]
+    fn names_the_download_server_that_is_out() {
+        let not_found = Reach::Answered { status: 404 };
+        let mojang = |parts: Vec<Vec<Reach>>| DownloadReach {
+            server: DownloadServer::Mojang,
+            parts,
+        };
+        let fabric = |parts: Vec<Vec<Reach>>| DownloadReach {
+            server: DownloadServer::Fabric,
+            parts,
+        };
+        let modrinth = |parts: Vec<Vec<Reach>>| DownloadReach {
+            server: DownloadServer::Modrinth,
+            parts,
+        };
+        // One twin answering is enough; a bare address's 404 is an answer.
+        let fine = [
+            mojang(vec![vec![Reach::TimedOut, OK], vec![not_found]]),
+            fabric(vec![vec![OK]]),
+        ];
+        assert_eq!(
+            downloads(&fine, Uplink::Pending).unwrap().code,
+            Code::DownloadsOk
+        );
+        // The loader's server does not answer: it waits for the internet, then names it.
+        let loader_out = [
+            mojang(vec![vec![OK], vec![not_found]]),
+            fabric(vec![vec![Reach::TimedOut], vec![Reach::Refused]]),
+        ];
+        assert_eq!(downloads(&loader_out, Uplink::Pending), None);
+        let found = downloads(&loader_out, Uplink::Up).unwrap();
+        assert_eq!(
+            (found.level, found.code, found.facts.servers.clone()),
+            (
+                Level::Problem,
+                Code::DownloadsUnreachable,
+                vec![DownloadServer::Fabric]
+            )
+        );
+        assert_eq!(
+            downloads(&loader_out, Uplink::Down).unwrap().code,
+            Code::DownloadsNeedsInternet
+        );
+        // A server that answered with an error of its own is out at once.
+        let busy = [mojang(vec![
+            vec![
+                Reach::Answered { status: 503 },
+                Reach::Answered { status: 502 },
+            ],
+            vec![OK],
+        ])];
+        let found = downloads(&busy, Uplink::Pending).unwrap();
+        assert_eq!(found.facts.servers, vec![DownloadServer::Mojang]);
+        // Only Modrinth out: the game still starts with the mods it has.
+        let mods_out = [
+            mojang(vec![vec![OK]]),
+            modrinth(vec![vec![Reach::UnknownHost], vec![OK]]),
+        ];
+        let found = downloads(&mods_out, Uplink::Up).unwrap();
+        assert_eq!(
+            (found.level, found.facts.servers.clone()),
+            (Level::Warning, vec![DownloadServer::Modrinth])
+        );
+        // Several out, in a fixed order.
+        let all_out = [
+            modrinth(vec![vec![Reach::TimedOut]]),
+            mojang(vec![vec![Reach::TimedOut]]),
+        ];
+        assert_eq!(
+            downloads(&all_out, Uplink::Up).unwrap().facts.servers,
+            vec![DownloadServer::Mojang, DownloadServer::Modrinth]
+        );
+        assert_eq!(downloads(&[], Uplink::Up).unwrap().code, Code::CheckFailed);
+    }
+
+    #[test]
     fn judges_free_space() {
         let unknown = disk(None);
         assert_eq!(
@@ -1263,6 +1424,16 @@ mod tests {
                 mirrors: vec![OK],
                 cached: true,
             }),
+            Observation::Downloads(vec![
+                DownloadReach {
+                    server: DownloadServer::Mojang,
+                    parts: vec![vec![OK], vec![Reach::Answered { status: 404 }]],
+                },
+                DownloadReach {
+                    server: DownloadServer::Fabric,
+                    parts: vec![vec![Reach::TimedOut]],
+                },
+            ]),
             Observation::Friends(vec![Reach::TimedOut]),
             Observation::Disk(Some(800 * 1024 * 1024)),
             Observation::Java {
@@ -1285,10 +1456,11 @@ mod tests {
         ]
     }
 
-    const PLAN: [Check; 7] = [
+    const PLAN: [Check; 8] = [
         Check::Internet,
         Check::Server,
         Check::Content,
+        Check::Downloads,
         Check::Friends,
         Check::Disk,
         Check::Java,
@@ -1320,6 +1492,7 @@ mod tests {
                 (Check::Internet, Code::InternetOk),
                 (Check::Server, Code::ServerUnreachable),
                 (Check::Content, Code::ContentOk),
+                (Check::Downloads, Code::DownloadsUnreachable),
                 (Check::Friends, Code::FriendsUnreachable),
                 (Check::Disk, Code::DiskFull),
                 (Check::Java, Code::JavaReady),
@@ -1384,6 +1557,7 @@ mod tests {
             Check::Internet,
             Check::Server,
             Check::Content,
+            Check::Downloads,
             Check::Disk,
             Check::Mods,
         ] {
@@ -1487,6 +1661,7 @@ mod tests {
             assert!(!json.contains(needle), "{needle} in {json}");
         }
         assert!(json.contains("\"code\":\"crashRecent\""));
+        assert!(json.contains("\"servers\":[\"fabric\"]"), "{json}");
     }
 
     #[test]
@@ -1528,6 +1703,10 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&Fix::MakeSpace).unwrap(),
             "\"makeSpace\""
+        );
+        assert_eq!(
+            serde_json::to_string(&DownloadServer::NeoForge).unwrap(),
+            "\"neoForge\""
         );
     }
 }

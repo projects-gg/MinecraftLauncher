@@ -6,7 +6,14 @@
 //!    them; without one it has no updater (`pl_content::release_channel_urls`).
 //! 2. `ReleaseChannel::decide` applies staged rollout (stable per-install bucket) and the
 //!    minimum version.
-//! 3. The Tauri updater downloads the signed bundle from the mirror that answered and installs it.
+//! 3. The update is taken from the channel file just read (`Updater::restore_update`: no second
+//!    request, and the version that downloads is the one decided on). Our own client downloads it
+//!    from the address the channel names, then from the same file on the release's GitHub page
+//!    (`pl_content::release_bundle_urls`), asking again and going on where a broken transfer
+//!    stopped while it fails the passing way (`pl_net::Http::fetch_whole`, UPD-RETRY). What an
+//!    address gives is checked against the release's signature before it is kept (a mismatch is
+//!    thrown away, never installed, and the next address is asked), and the Tauri updater installs
+//!    it (checking it once more).
 //! 4. Installing never leaves the player stuck (docs/tasks/q2.md, proposal 9): a running game
 //!    blocks it (the UI offers the update for after the game); open AFK accounts are stopped
 //!    first and come back by themselves after the restart. A one-shot note (`pl_data::restart`)
@@ -14,14 +21,21 @@
 //!    version's notes. A failed install keeps the update and brings the accounts back at once.
 //! 5. The notes are in the language the player reads the launcher in (`localizedNotes`, else the
 //!    other language's, else the channel's one `notes` text: `pl_content::release_notes`).
+//! 6. A failed step counts with a closed-word cause (`update.download.timeout`,
+//!    `pl_content::update_failure`) and says in one line what happened; the page offers "Tekrar
+//!    Deneyin". Nothing of a failed update stays behind: the next look (the next start's, or six
+//!    hours on) tries again.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
-use pl_content::{ReleaseChannel, UpdateDecision, rollout_bucket};
+use pl_content::{
+    DownloadTrouble, InstallFault, InstallTrouble, ReleaseChannel, UpdateDecision, UpdateStage,
+    download_trouble, install_trouble, rollout_bucket, update_failure, update_net_cause,
+};
 use pl_data::restart::RestartNote;
+use pl_net::{NetError, WholePolicy};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -122,25 +136,110 @@ fn channel_urls(channel: &str) -> Vec<String> {
     )
 }
 
-async fn fetch_channel(state: &AppState, channel: &str) -> Option<(ReleaseChannel, String)> {
+/// A channel file as read: its release, the document whole (the update is taken from it, so the
+/// version that downloads is the one decided on) and the address that gave it.
+struct ChannelFile {
+    release: ReleaseChannel,
+    document: serde_json::Value,
+    url: String,
+}
+
+/// The channel file from the first mirror that gives it. `Ok(None)`: a test launcher without a
+/// test mirror, which never sees a real release ("unavailable", so no update pill).
+async fn fetch_channel(state: &AppState, channel: &str) -> Result<Option<ChannelFile>, NetError> {
     let urls = channel_urls(channel);
     if urls.is_empty() {
-        // A test launcher without a test mirror: it never sees a real release ("unavailable",
-        // so no update pill).
         tracing::info!("launcher updates are off in this test build (no PROJECTS_CONTENT_MIRRORS)");
-        return None;
+        return Ok(None);
     }
-    match state
+    let (document, index) = state
         .http
-        .get_json_from_mirrors::<ReleaseChannel>(&urls)
+        .get_json_from_mirrors::<serde_json::Value>(&urls)
         .await
-    {
-        Ok((release, index)) => Some((release, urls[index].clone())),
-        Err(error) => {
-            tracing::info!(%error, "update channel unavailable");
-            None
+        .inspect_err(|error| tracing::info!(%error, "update channel unavailable"))?;
+    let url = urls[index].clone();
+    let release = serde_json::from_value::<ReleaseChannel>(document.clone()).map_err(|source| {
+        tracing::warn!(%source, "the update channel does not read");
+        NetError::Json {
+            url: url.clone(),
+            source,
         }
+    })?;
+    Ok(Some(ChannelFile {
+        release,
+        document,
+        url,
+    }))
+}
+
+/// How patient the update's download is ([`WholePolicy::default`]: three asks of each address, a
+/// few seconds apart, a broken transfer going on where it stopped). No bundle is near 512 MB.
+fn bundle_policy() -> WholePolicy {
+    WholePolicy {
+        max_bytes: 512 << 20,
+        ..WholePolicy::default()
     }
+}
+
+/// Counts a failed update step for usage data (`update.download.timeout`).
+fn failed(stage: UpdateStage, cause: &str) {
+    crate::telemetry::failed(&update_failure(stage, cause));
+}
+
+/// Whether the internet works now (NET-OFFLINE: a server answered just now, else one of ours does).
+async fn internet_up(state: &AppState) -> bool {
+    crate::commands::launch::internet_up(&state.http).await
+}
+
+/// A channel read or a download that failed: one line on what happened (the page offers "Tekrar
+/// Deneyin" beside it).
+fn download_error(code: &str, cause: &str, details: String) -> CmdError {
+    let message = match download_trouble(cause) {
+        DownloadTrouble::Offline => pick(
+            "Güncelleme indirilemedi. İnternet bağlantınızı kontrol edin.",
+            "The update couldn't be downloaded. Check your internet connection.",
+        ),
+        DownloadTrouble::ServerOut => pick(
+            "Güncelleme sunucusuna şu an ulaşılamıyor, internetiniz çalışıyor.",
+            "The update server can't be reached right now, though your internet works.",
+        ),
+        DownloadTrouble::Dropped => pick(
+            "Güncelleme indirilirken bağlantı koptu.",
+            "The connection dropped while the update was downloading.",
+        ),
+        DownloadTrouble::Unverified => pick(
+            "İndirilen güncelleme doğrulanamadı, kurulmadı.",
+            "The downloaded update couldn't be verified, so it wasn't installed.",
+        ),
+        DownloadTrouble::Unavailable => pick(
+            "Güncelleme şu an indirilemiyor.",
+            "The update can't be downloaded right now.",
+        ),
+    };
+    CmdError::new(code, message, details)
+}
+
+/// An install that failed: one line on what happened (the page offers "Tekrar Deneyin").
+fn install_error(cause: &str, details: String) -> CmdError {
+    let message = match install_trouble(cause) {
+        InstallTrouble::DiskFull => pick(
+            "Güncelleme kurulamadı, diskte yer kalmadı.",
+            "The update couldn't be installed because the disk is full.",
+        ),
+        InstallTrouble::Blocked => pick(
+            "Güncelleme kurulamadı. Bir antivirüs programı engellemiş olabilir.",
+            "The update couldn't be installed. An antivirus program may have blocked it.",
+        ),
+        InstallTrouble::Unverified => pick(
+            "Güncelleme doğrulanamadı, kurulmadı.",
+            "The update couldn't be verified, so it wasn't installed.",
+        ),
+        InstallTrouble::Failed => pick(
+            "Güncelleme kurulamadı.",
+            "The update couldn't be installed.",
+        ),
+    };
+    CmdError::new("GUNCELLEME-KURULUM", message, details)
 }
 
 #[tauri::command]
@@ -153,7 +252,22 @@ pub async fn update_check(
     let current_text = app.package_info().version.to_string();
     let current = semver::Version::parse(&current_text).map_err(CmdError::internal)?;
     *LOOKED_CHANNEL.lock() = Some(channel.clone());
-    let Some((release, _)) = fetch_channel(&state, &channel).await else {
+    let release = match fetch_channel(&state, &channel).await {
+        Ok(file) => file.map(|file| file.release),
+        Err(error) => {
+            // A channel out of reach while the internet works is the update's trouble (a filter,
+            // the CDN); a launcher without internet is not counted. Looked at aside: the answer
+            // (and an install that waits for it) does not wait for the look.
+            let (http, cause) = (state.http.clone(), error.cause());
+            tauri::async_runtime::spawn(async move {
+                if crate::commands::launch::internet_up(&http).await {
+                    failed(UpdateStage::Check, cause);
+                }
+            });
+            None
+        }
+    };
+    let Some(release) = release else {
         return Ok(UpdateStatus {
             state: "unavailable".into(),
             current: current_text,
@@ -226,8 +340,9 @@ pub async fn update_beta_keep(state: State<'_, AppState>) -> CmdResult<pl_social
     Ok(state.social.beta_keep(&beta_record(&state)).await)
 }
 
-/// Download the update of `channel` in the background (signature verified by the updater) and
-/// keep it ready; `update_apply` installs it. Progress streams over `on_progress`.
+/// Download the update of `channel` in the background (asked again and resumed while it fails the
+/// passing way, its signature checked) and keep it ready; `update_apply` installs it. Progress
+/// streams over `on_progress`.
 #[tauri::command]
 #[specta::specta]
 pub async fn update_download(
@@ -236,17 +351,16 @@ pub async fn update_download(
     channel: String,
     on_progress: Channel<UpdateProgress>,
 ) -> CmdResult<bool> {
-    let Some((_, url)) = fetch_channel(&state, &channel).await else {
-        return Err(CmdError::new(
-            "GUNCELLEME-YOK",
-            pick(
-                "Güncelleme sunucusuna ulaşılamadı. Daha sonra tekrar deneyin.",
-                "Couldn't reach the update server. Try again later.",
-            ),
-            "no channel mirror answered",
-        ));
+    let file = match fetch_channel(&state, &channel).await {
+        Ok(Some(file)) => file,
+        Ok(None) => return Ok(false),
+        Err(error) => {
+            let cause = update_net_cause(&error, internet_up(&state).await);
+            failed(UpdateStage::Check, cause);
+            return Err(download_error("GUNCELLEME-YOK", cause, error.to_string()));
+        }
     };
-    let endpoint = url.parse().map_err(CmdError::internal)?;
+    let endpoint = file.url.parse().map_err(CmdError::internal)?;
     #[allow(unused_mut)]
     let mut builder = app.updater_builder();
     // Debug builds reading test mirrors also take a throwaway key's test bundle
@@ -263,16 +377,26 @@ pub async fn update_download(
         .map_err(CmdError::internal)?
         .build()
         .map_err(CmdError::internal)?;
-    let Some(update) = updater.check().await.map_err(|e| {
-        crate::telemetry::failed("update.check");
-        CmdError::new(
-            "GUNCELLEME",
-            pick("Güncelleme denetlenemedi.", "Couldn't check for updates."),
-            e.to_string(),
-        )
-    })?
-    else {
-        return Ok(false);
+    // From the channel file just read, not from a second request through the updater's own client
+    // (UPD-RETRY: that one was never asked again): the version that downloads is the one decided
+    // on, and its signature has to name that version.
+    let update = match updater.restore_update(file.document) {
+        Ok(Some(update)) => update,
+        Ok(None) => return Ok(false),
+        Err(error) => {
+            let cause = match &error {
+                tauri_plugin_updater::Error::Serialization(_) => "json",
+                tauri_plugin_updater::Error::TargetNotFound(_)
+                | tauri_plugin_updater::Error::TargetsNotFound(_) => "target",
+                _ => "other",
+            };
+            failed(UpdateStage::Check, cause);
+            return Err(CmdError::new(
+                "GUNCELLEME",
+                pick("Güncelleme denetlenemedi.", "Couldn't check for updates."),
+                error.to_string(),
+            ));
+        }
     };
     // A test launcher downloads only from its test mirrors, never a real installer.
     if !pl_content::release_bundle_allowed(
@@ -286,40 +410,68 @@ pub async fn update_download(
         );
         return Ok(false);
     }
-    let downloaded = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let progress = on_progress.clone();
-    let counter = Arc::clone(&downloaded);
-    let bytes = update
-        .download(
-            move |chunk, total| {
-                let done = counter.fetch_add(chunk as u64, std::sync::atomic::Ordering::Relaxed)
-                    + chunk as u64;
-                let _ = progress.send(UpdateProgress {
-                    downloaded: done,
-                    total,
-                    done: false,
-                });
-            },
-            move || {
-                let _ = on_progress.send(UpdateProgress {
-                    downloaded: downloaded.load(std::sync::atomic::Ordering::Relaxed),
-                    total: None,
-                    done: true,
-                });
-            },
-        )
-        .await
-        .map_err(|e| {
-            crate::telemetry::failed("update.download");
-            CmdError::new(
-                "GUNCELLEME-INDIR",
-                pick(
-                    "Güncelleme indirilemedi.",
-                    "The update couldn't be downloaded.",
-                ),
-                e.to_string(),
+    let urls = pl_content::release_bundle_urls(
+        crate::identity::current().is_isolated(),
+        update.download_url.as_str(),
+        &update.version,
+    );
+    // Address by address, each one's bytes checked against the release's signature before the
+    // next is asked. Bytes that do not match are thrown away, never installed: a file changed on
+    // the way or a broken copy, while the same file elsewhere may be whole. The error told is the
+    // first address's (or the mismatch, which matters more).
+    let mut first: Option<NetError> = None;
+    let mut unverified: Option<String> = None;
+    let mut verified = None;
+    for url in &urls {
+        let progress = on_progress.clone();
+        let fetched = state
+            .http
+            .fetch_whole(
+                std::slice::from_ref(url),
+                &bundle_policy(),
+                move |downloaded, total| {
+                    let _ = progress.send(UpdateProgress {
+                        downloaded,
+                        total,
+                        done: false,
+                    });
+                },
             )
-        })?;
+            .await;
+        match fetched {
+            Ok(bytes) => match update.verify(&bytes) {
+                Ok(()) => {
+                    verified = Some(bytes);
+                    break;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "the downloaded update does not match its signature; thrown away");
+                    unverified.get_or_insert(error.to_string());
+                }
+            },
+            Err(error) => {
+                first.get_or_insert(error);
+            }
+        }
+    }
+    let Some(bytes) = verified else {
+        if let Some(details) = unverified {
+            failed(UpdateStage::Download, "signature");
+            return Err(download_error("GUNCELLEME-DOGRULAMA", "signature", details));
+        }
+        let error = first.unwrap_or_else(|| NetError::AllMirrorsFailed {
+            what: String::new(),
+            last: "no address for the update".to_owned(),
+        });
+        let cause = update_net_cause(&error, internet_up(&state).await);
+        failed(UpdateStage::Download, cause);
+        return Err(download_error("GUNCELLEME-INDIR", cause, error.to_string()));
+    };
+    let _ = on_progress.send(UpdateProgress {
+        downloaded: bytes.len() as u64,
+        total: None,
+        done: true,
+    });
     *state.pending_update.lock() = Some((update, bytes));
     *PENDING_CHANNEL.lock() = Some(channel);
     Ok(true)
@@ -409,10 +561,33 @@ fn resume_afk_now(app: &AppHandle, accounts: Vec<String>) {
     });
 }
 
-/// Why installing failed, with the update when it is still there to try again.
+/// Why installing failed (a closed word of `pl_content::UPDATE_CAUSES`), with the update when it is
+/// still there to try again.
 struct InstallFailed {
     kept: Option<(Update, Vec<u8>)>,
+    cause: &'static str,
     details: String,
+}
+
+/// The closed word of an installer failure, as the updater said it.
+fn install_fault(error: &tauri_plugin_updater::Error) -> InstallFault {
+    use tauri_plugin_updater::Error as E;
+    match error {
+        E::Minisign(_)
+        | E::Base64(_)
+        | E::SignatureUtf8(_)
+        | E::SignedVersionMismatch { .. }
+        | E::MissingSignedVersion => InstallFault::Signature,
+        E::Io(error) => InstallFault::io(error),
+        E::InvalidUpdaterFormat | E::BinaryNotFoundInArchive => InstallFault::Format,
+        E::TempDirNotOnSameMountPoint
+        | E::PreviousAppNotRestored(_)
+        | E::TempDirNotFound
+        | E::FailedToDetermineExtractPath => InstallFault::Replace,
+        E::DebInstallFailed | E::PackageInstallFailed => InstallFault::Package,
+        E::AuthenticationFailed => InstallFault::Auth,
+        _ => InstallFault::Other,
+    }
 }
 
 /// Runs the installer on the main thread, as the plugin expects there: on Windows it starts the
@@ -425,28 +600,35 @@ async fn install(app: &AppHandle, update: Update, bytes: Vec<u8>) -> InstallFail
     let dispatched = app.run_on_main_thread(move || match update.install(&bytes) {
         Ok(()) => handle.restart(),
         Err(error) => {
+            let fault = install_fault(&error);
+            // Bytes that do not match the signature are never offered again: the next try
+            // downloads anew.
+            let kept = (fault != InstallFault::Signature).then_some((update, bytes));
             let _ = sender.send(InstallFailed {
+                cause: fault.cause(),
                 details: error.to_string(),
-                kept: Some((update, bytes)),
+                kept,
             });
         }
     });
     if let Err(error) = dispatched {
         return InstallFailed {
             kept: None,
+            cause: InstallFault::Dispatch.cause(),
             details: error.to_string(),
         };
     }
     receiver.await.unwrap_or_else(|_| InstallFailed {
         kept: None,
+        cause: InstallFault::Dispatch.cause(),
         details: "the install was dropped before it ran".into(),
     })
 }
 
 /// Install the downloaded update and restart into it. Never under a running game; open AFK accounts
 /// are stopped first (`on_step` says so) and connect again after the restart, as does the window
-/// and `route`, the page the player is on. When installing fails the update is kept ("Tekrar dene"
-/// works) and the AFK accounts connect again at once.
+/// and `route`, the page the player is on. When installing fails the update is kept ("Tekrar
+/// Deneyin" works) and the AFK accounts connect again at once.
 #[tauri::command]
 #[specta::specta]
 pub async fn update_apply(
@@ -491,24 +673,17 @@ pub async fn update_apply(
     let _ = on_step.send(UpdateStep::Installing);
     save_window_state(&app);
 
-    let failed = install(&app, update, bytes).await;
-    tracing::warn!(error = %failed.details, "the update could not be installed");
-    crate::telemetry::failed("update.install");
+    let refused = install(&app, update, bytes).await;
+    tracing::warn!(error = %refused.details, cause = refused.cause, "the update could not be installed");
+    failed(UpdateStage::Install, refused.cause);
     pl_data::restart::discard(&path);
     resume_afk_now(&app, note.afk_accounts);
-    match failed.kept {
+    match refused.kept {
         Some(pending) => {
             *state.pending_update.lock() = Some(pending);
-            Err(CmdError::new(
-                "GUNCELLEME-KURULUM",
-                pick(
-                    "Güncelleme kurulamadı. Tekrar deneyin.",
-                    "The update couldn't be installed. Try again.",
-                ),
-                failed.details,
-            ))
+            Err(install_error(refused.cause, refused.details))
         }
-        None => Err(not_ready(&failed.details)),
+        None => Err(not_ready(&refused.details)),
     }
 }
 
@@ -547,7 +722,7 @@ pub(crate) async fn install_on_quit(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         crate::shell::hide_main_window(&window);
     }
-    if let Ok(Some((release, _))) =
+    if let Ok(Ok(Some(ChannelFile { release, .. }))) =
         tokio::time::timeout(QUIT_LOOK, fetch_channel(&state, &channel)).await
         && !release.still_offers(&current, rollout_bucket(&install_id(&state)), &version)
     {
@@ -585,9 +760,9 @@ pub(crate) async fn install_on_quit(app: &AppHandle) {
     save_window_state(app);
     crate::telemetry::flush();
     tracing::info!(%version, reopened, "installing the held update on the way out");
-    let failed = install(app, update.restart_after_install(reopened), bytes).await;
-    tracing::warn!(error = %failed.details, "the update could not be installed on the way out");
-    crate::telemetry::failed("update.install");
+    let refused = install(app, update.restart_after_install(reopened), bytes).await;
+    tracing::warn!(error = %refused.details, cause = refused.cause, "the update could not be installed on the way out");
+    failed(UpdateStage::Install, refused.cause);
     pl_data::restart::discard(&path);
 }
 

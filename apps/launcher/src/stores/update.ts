@@ -37,6 +37,8 @@ interface UpdateState {
   mandatory: boolean;
   percent: number;
   error: string | null;
+  /** The backend's code of `error` ("GUNCELLEME-INDIR"): whether "Tekrar Deneyin" can help. */
+  errorCode: string | null;
   /** The player asked for this check: its download shows in the title bar. */
   manual: boolean;
   /** While installing: open AFK accounts stop first, then the installer starts. */
@@ -87,6 +89,17 @@ async function lookAgain(pending: string | null): Promise<"same" | "moved" | "go
   }
 }
 
+/** A command's error as thrown here, its code kept for "Tekrar Deneyin". */
+function commandError(error: { code: string; message: string }): Error & { code: string } {
+  return Object.assign(new Error(error.message), { code: error.code });
+}
+
+function codeOf(error: unknown): string | null {
+  return error instanceof Error && "code" in error && typeof error.code === "string"
+    ? error.code
+    : null;
+}
+
 /** Nothing is on offer (any more). */
 const NOTHING = { manual: false, version: null, notes: null, mandatory: false } as const;
 
@@ -98,6 +111,7 @@ export const useUpdate = create<UpdateState>()((set, get) => ({
   mandatory: false,
   percent: 0,
   error: null,
+  errorCode: null,
   manual: false,
   step: null,
   asking: null,
@@ -122,12 +136,12 @@ export const useUpdate = create<UpdateState>()((set, get) => ({
     const { autoDownloadUpdates } = usePrefs.getState();
     // A background look at an update the title bar already offers keeps the offer in place.
     const quiet = !manual && current === "available";
-    if (!quiet) set({ phase: "checking", error: null, manual });
+    if (!quiet) set({ phase: "checking", error: null, errorCode: null, manual });
     try {
       // BETA-GATE: the beta channel asks first whether this launcher may stay on it.
       const updateChannel = await followedChannel();
       const status = await commands.updateCheck(updateChannel);
-      if (status.status === "error") throw new Error(status.error.message);
+      if (status.status === "error") throw commandError(status.error);
       const s = status.data;
       if (s.state === "unavailable") {
         set({ phase: "idle", manual: false });
@@ -153,11 +167,15 @@ export const useUpdate = create<UpdateState>()((set, get) => ({
         if (Math.floor(percent) !== Math.floor(get().percent)) set({ percent });
       };
       const result = await commands.updateDownload(updateChannel, progress);
-      if (result.status === "error") throw new Error(result.error.message);
+      if (result.status === "error") throw commandError(result.error);
       set({ phase: result.data ? "ready" : "idle", percent: 100 });
       return result.data ? "ready" : "upToDate";
     } catch (error) {
-      set({ phase: "error", error: error instanceof Error ? error.message : String(error) });
+      set({
+        phase: "error",
+        error: error instanceof Error ? error.message : String(error),
+        errorCode: codeOf(error),
+      });
       return "unavailable";
     }
   },
@@ -168,6 +186,7 @@ export const useUpdate = create<UpdateState>()((set, get) => ({
       phase: "applying",
       step: options?.afkOpen ? "stoppingAfk" : null,
       error: null,
+      errorCode: null,
       asking: null,
     });
     // One last look before installing: the background look comes only every six hours.
@@ -196,7 +215,12 @@ export const useUpdate = create<UpdateState>()((set, get) => ({
     // On Windows the installer takes over and the launcher quits: only a failure comes back.
     if (result.status === "error") {
       const lost = result.error.code === NOT_READY;
-      set({ phase: lost ? "error" : "ready", step: null, error: result.error.message });
+      set({
+        phase: lost ? "error" : "ready",
+        step: null,
+        error: result.error.message,
+        errorCode: result.error.code,
+      });
     }
   },
 }));

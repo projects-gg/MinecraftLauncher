@@ -119,6 +119,12 @@ describe("layout", () => {
     ]);
   });
 
+  it("puts the download servers right after the content (UPD-RETRY)", () => {
+    expect(layout(["downloads", "content", "internet", "friends"], new Set())).toEqual([
+      { group: "connection", checks: ["internet", "content", "downloads", "friends"] },
+    ]);
+  });
+
   it("drops a group with nothing in it", () => {
     expect(layout(["internet"], new Set())).toEqual([
       { group: "connection", checks: ["internet"] },
@@ -244,6 +250,25 @@ describe("reasonOf", () => {
         }),
       ),
     ).toBe("Dün: Sodium oyunu çökertmiş olabilir.");
+  });
+
+  it("names the download servers that are out (UPD-RETRY)", () => {
+    const out = (servers: NonNullable<Row["facts"]["servers"]>) =>
+      row("downloads", "problem", "downloadsUnreachable", { facts: { servers } });
+    expect(say(out(["fabric"]))).toBe("Fabric'in sunucusu şu an yanıt vermiyor.");
+    expect(say(out(["mojang", "fabric"]))).toBe(
+      "Minecraft'ın sunucuları ve Fabric'in sunucusu şu an yanıt vermiyor.",
+    );
+    expect(say(out(["mojang", "neoForge", "modrinth"]))).toBe(
+      "Minecraft'ın sunucuları, NeoForge'un sunucusu ve Modrinth şu an yanıt vermiyor.",
+    );
+    expect(reasonOf(tEn, out(["mojang", "forge"]), "en", now)).toBe(
+      "Minecraft's servers and Forge's server can't be reached right now.",
+    );
+    expect(say(row("downloads", "ok", "downloadsOk"))).toBe("Ulaşılıyor.");
+    expect(say(row("downloads", "skipped", "downloadsNeedsInternet"))).toBe(
+      "İnternet olmadan denenemedi.",
+    );
   });
 
   it("shows an announcement in the team's own words", () => {

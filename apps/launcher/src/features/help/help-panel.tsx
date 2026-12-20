@@ -477,7 +477,7 @@ function LaunchNote({ failure }: { failure: LaunchFailure }) {
 
 /** Before the run's plan comes (a few milliseconds), the rows every run has. */
 function defaultPlan(instance: InstanceSummary | undefined): RowCheck[] {
-  const base: RowCheck[] = ["internet", "server", "content", "disk"];
+  const base: RowCheck[] = ["internet", "server", "content", "downloads", "disk"];
   if (!instance) return base;
   return [...base, "java", ...(instance.loader !== "vanilla" ? (["mods"] as const) : []), "crash"];
 }

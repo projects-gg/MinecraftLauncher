@@ -86,14 +86,30 @@ pub(crate) fn pack_error(error: pl_content::Error) -> CmdError {
             ));
             return out;
         }
-        CmdError::new(
-            "PAKET-AG",
+        // Usage data keeps the request's closed words (`PAKET-AG.timeout.projects`); a launch or
+        // [`official_instance_ensure`] that finds the internet working turns it into AG-SUNUCU,
+        // naming the server that was out of reach (UPD-RETRY).
+        let usage = match &error {
+            pl_content::Error::Net(net) => {
+                format!(
+                    "{}.{}.{}",
+                    CmdError::PACK_OFFLINE,
+                    net.cause(),
+                    net.origin()
+                )
+            }
+            _ => format!("{}.offline.pack", CmdError::PACK_OFFLINE),
+        };
+        let mut out = CmdError::new(
+            CmdError::PACK_OFFLINE,
             pick(
                 "Projects paketi indirilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.",
                 "Couldn't download the Projects pack. Check your internet connection and try again.",
             ),
             error.to_string(),
-        )
+        );
+        out.usage = Some(usage);
+        out
     } else {
         CmdError::new(
             "PAKET",
@@ -497,7 +513,18 @@ pub async fn official_instance_ensure(
     install: bool,
     minecraft: Option<String>,
 ) -> CmdResult<Option<InstanceView>> {
-    let instance = ensure_official_at(&state, install, minecraft.as_deref()).await?;
+    let instance = match ensure_official_at(&state, install, minecraft.as_deref()).await {
+        // The pack's server out of reach while the internet works (NET-OFFLINE): the line names
+        // it instead of sending the player to check the connection.
+        Err(error)
+            if error.code == CmdError::PACK_OFFLINE
+                && crate::commands::launch::internet_up(&state.http).await =>
+        {
+            tracing::warn!(kind = %error.usage_category(), "the pack's server is out of reach while the internet works");
+            return Err(error.service_unreachable(LoaderKind::Vanilla));
+        }
+        other => other?,
+    };
     Ok(instance.map(|instance| view(&state, &instance)))
 }
 

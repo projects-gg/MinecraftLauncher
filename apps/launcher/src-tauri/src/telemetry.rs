@@ -241,7 +241,7 @@ pub fn game_failed(code: &str) {
 }
 
 /// A failure outside a launch, counted under its category only (the launcher's own update:
-/// `update.check`, `update.download`, `update.install`; UPD-QUIT).
+/// `update.<stage>.<cause>`, `pl_content::update_failure`; UPD-QUIT, UPD-RETRY).
 pub fn failed(category: &str) {
     if let Some(recorder) = recorder() {
         recorder.failed(category, now_ms());

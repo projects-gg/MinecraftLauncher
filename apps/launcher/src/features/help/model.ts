@@ -9,6 +9,7 @@ import type {
   HelpFix,
   HelpInstance,
   HelpLevel,
+  HelpServer,
   HelpSystem,
   HomeStatus,
   LoaderKind,
@@ -49,6 +50,7 @@ export const GROUPS: Record<Group, readonly RowCheck[]> = {
     "server",
     "notice",
     "content",
+    "downloads",
     "friends",
     "microsoft",
     "discord",
@@ -233,6 +235,10 @@ export function reasonOf(t: TFunction, row: Row, language: string, now = Date.no
         : t("help.reasons.serverOkQuiet", { ms: f.latencyMs ?? 0 });
     case "serverSlow":
       return t("help.reasons.serverSlow", { ms: f.latencyMs ?? 0 });
+    case "downloadsUnreachable":
+      return t("help.reasons.downloadsUnreachable", {
+        names: serversLine(t, f.servers ?? [], language),
+      });
     case "clockWrong": {
       const minutes = f.minutes ?? 0;
       return t(minutes > 0 ? "help.reasons.clockAhead" : "help.reasons.clockBehind", {
@@ -295,9 +301,8 @@ export function fixLabel(t: TFunction, fix: HelpFix): string {
   }
 }
 
-/** The rows the headline names: "Disk alanı ve Modlar" / "Disk space and Mods". */
-export function verdictLine(t: TFunction, checks: readonly RowCheck[], language: string): string {
-  const names = checks.map((check) => titleOf(t, check));
+/** "A, B ve C" / "A, B and C". */
+function listLine(names: readonly string[], language: string): string {
   try {
     return new Intl.ListFormat(language === "en" ? "en-GB" : "tr-TR", {
       type: "conjunction",
@@ -305,6 +310,26 @@ export function verdictLine(t: TFunction, checks: readonly RowCheck[], language:
   } catch {
     return names.join(", ");
   }
+}
+
+/** The rows the headline names: "Disk alanı ve Modlar" / "Disk space and Mods". */
+export function verdictLine(t: TFunction, checks: readonly RowCheck[], language: string): string {
+  return listLine(
+    checks.map((check) => titleOf(t, check)),
+    language,
+  );
+}
+
+/** "Minecraft'ın sunucuları ve Fabric'in sunucusu": the download servers that are out. */
+export function serversLine(
+  t: TFunction,
+  servers: readonly HelpServer[],
+  language: string,
+): string {
+  return listLine(
+    servers.map((server) => t(`help.servers.${server}`)),
+    language,
+  );
 }
 
 const LOADERS: Record<LoaderKind, string> = {

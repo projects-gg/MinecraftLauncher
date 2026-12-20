@@ -622,15 +622,17 @@ const INTERNET_PROBES: [&str; 2] = [
 
 /// Whether the internet works now: a server answered just now, else one of ours answers within a
 /// few seconds.
-async fn internet_up(http: &pl_net::Http) -> bool {
+pub(crate) async fn internet_up(http: &pl_net::Http) -> bool {
     http.internet_up(&INTERNET_PROBES, Duration::from_secs(4))
         .await
 }
 
-/// AG-YOK while the internet works (NET-OFFLINE): one server was out of reach, not the internet,
-/// and the error names whose (AG-SUNUCU) instead of sending the player to check the connection.
+/// AG-YOK (or the pack's PAKET-AG) while the internet works (NET-OFFLINE): one server was out of
+/// reach, not the internet, and the error names whose (AG-SUNUCU) instead of sending the player to
+/// check the connection.
 async fn service_or_offline(error: CmdError, state: &AppState, instance_id: &str) -> CmdError {
-    if error.code != "AG-YOK" || !internet_up(&state.mc.http).await {
+    let offline = error.code == "AG-YOK" || error.code == CmdError::PACK_OFFLINE;
+    if !offline || !internet_up(&state.mc.http).await {
         return error;
     }
     let loader = state
