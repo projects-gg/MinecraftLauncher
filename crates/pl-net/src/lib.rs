@@ -10,7 +10,8 @@
 //! - [`probe`]: one short request that tells how an address answered (or why it did not), for the
 //!   troubleshooter.
 //! - [`url_answered_within`]: whether a server answered a moment ago (a failure with it then is a
-//!   connection that broke, not a computer without internet or a server it cannot reach).
+//!   connection that broke, not a computer without internet or a server it cannot reach);
+//!   [`any_answered_within`]: whether any did (the internet is there).
 
 pub mod answered;
 pub mod background;
@@ -20,7 +21,7 @@ mod error;
 mod hash;
 pub mod probe;
 
-pub use answered::url_answered_within;
+pub use answered::{any_answered_within, url_answered_within};
 pub use client::{Http, HttpConfig};
 pub use download::{
     DownloadItem, DownloadOptions, DownloadProgress, DownloadSummary, Downloader, ProgressFn,

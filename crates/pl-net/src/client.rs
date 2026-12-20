@@ -163,6 +163,45 @@ impl Http {
         })
     }
 
+    /// The body of the first of `urls` that gives it: the same file on official twin hosts
+    /// (NET-OFFLINE). Only a failure another host could do better on moves on: no connection, no
+    /// answer in time, a transfer that broke, a server error (5xx, 429). Any other answer (a 404)
+    /// is the file's own and ends it. The error is the last host's own, whole, so its cause and
+    /// origin stay readable (unlike [`Self::get_bytes_from_mirrors`]'s text). One address keeps the
+    /// client's retries; with more, each gets one retry, so a host out of reach gives way quickly.
+    pub async fn get_bytes_any(&self, urls: &[String]) -> Result<Bytes> {
+        let retries = if urls.len() > 1 {
+            self.retries.min(1)
+        } else {
+            self.retries
+        };
+        let mut last = None;
+        for url in urls {
+            let outcome = match self.get_with_retries(url, retries).await {
+                Ok(response) => response.bytes().await.map_err(|source| NetError::Request {
+                    url: url.clone(),
+                    source,
+                }),
+                Err(error) => Err(error),
+            };
+            let error = match outcome {
+                Ok(bytes) => return Ok(bytes),
+                Err(error) => error,
+            };
+            let elsewhere = error.is_network()
+                || matches!(error, NetError::Status { status, .. } if status >= 500 || status == 429);
+            tracing::debug!(%url, %error, elsewhere, "request failed");
+            last = Some(error);
+            if !elsewhere {
+                break;
+            }
+        }
+        Err(last.unwrap_or_else(|| NetError::AllMirrorsFailed {
+            what: String::new(),
+            last: "no URLs given".to_owned(),
+        }))
+    }
+
     /// Try each URL in order and return the first successful body plus its index.
     /// Each mirror gets a single retry so a dead primary fails over quickly.
     pub async fn get_bytes_from_mirrors(&self, urls: &[String]) -> Result<(Bytes, usize)> {
@@ -480,6 +519,97 @@ mod tests {
             }
         });
         format!("http://{addr}/moved")
+    }
+
+    /// A local server that answers every request with `reply` (or, empty, closes the connection
+    /// without a word) and counts the requests it saw.
+    async fn replying(
+        reply: &'static str,
+    ) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&seen);
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                counter.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 2048];
+                    let _ = socket.read(&mut buf).await;
+                    if !reply.is_empty() {
+                        let _ = socket.write_all(reply.as_bytes()).await;
+                    }
+                });
+            }
+        });
+        (format!("http://{addr}/file.json"), seen)
+    }
+
+    fn quick() -> Http {
+        let mut config = HttpConfig::new("test");
+        config.retries = 0;
+        Http::new(config).unwrap()
+    }
+
+    /// NET-OFFLINE: a host that is out of reach gives way to its twin; a host's own answer (a 404)
+    /// ends it there; when every host fails, the last one's error is whole.
+    #[tokio::test]
+    async fn a_twin_host_stands_in_for_one_out_of_reach() {
+        use std::sync::atomic::Ordering;
+        let closed = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!(
+                "http://127.0.0.1:{}/file.json",
+                listener.local_addr().unwrap().port()
+            )
+        };
+        let (silent, _) = replying("").await;
+        let (serving, _) =
+            replying("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok").await;
+        let (missing, _) =
+            replying("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await;
+        let (busy, _) = replying(
+            "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        let http = quick();
+        for first in [&closed, &silent, &busy] {
+            let urls = [first.clone(), serving.clone()];
+            assert_eq!(
+                &http.get_bytes_any(&urls).await.unwrap()[..],
+                b"ok",
+                "{first}"
+            );
+        }
+        let (after_missing, asked) =
+            replying("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok").await;
+        let error = http
+            .get_bytes_any(&[missing.clone(), after_missing])
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, NetError::Status { status: 404, .. }),
+            "{error}"
+        );
+        assert_eq!(
+            asked.load(Ordering::SeqCst),
+            0,
+            "a 404 is the file's own answer"
+        );
+        let error = http
+            .get_bytes_any(&[silent.clone(), closed.clone()])
+            .await
+            .unwrap_err();
+        assert!(error.is_network(), "{error}");
+        assert_eq!(error.cause(), "refused", "the last host's own cause");
+        assert!(matches!(
+            http.get_bytes_any(&[]).await,
+            Err(NetError::AllMirrorsFailed { .. })
+        ));
     }
 
     #[tokio::test]

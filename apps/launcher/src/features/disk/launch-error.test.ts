@@ -8,7 +8,10 @@ import {
   launchErrorAction,
   launchErrorCode,
   NO_ACCOUNT,
+  NO_INTERNET,
+  outOfReachAgain,
   PATH_LETTERS,
+  SERVICE_UNREACHABLE,
   VERSION_MISSING,
 } from "./launch-error";
 
@@ -63,6 +66,27 @@ describe("launchErrorAction", () => {
     expect(launchErrorAction(CONNECTION_DROPPED)).toBe("continue");
     // No internet at all still gets the troubleshooter's way (its toast's own button).
     expect(launchErrorAction("AG-YOK")).toBe("copyDetails");
+  });
+
+  it("tries again when a server is out of reach while the internet works (NET-OFFLINE)", () => {
+    expect(launchErrorCode(`${SERVICE_UNREACHABLE}\nversion manifest fetch failed`)).toBe(
+      SERVICE_UNREACHABLE,
+    );
+    expect(launchErrorAction(SERVICE_UNREACHABLE)).toBe("retry");
+  });
+
+  it("says more when the same server is still out of reach soon after (NET-OFFLINE)", () => {
+    const now = 5_000_000;
+    const told = (code: string, ago: number) => ({ code, at: now - ago });
+    expect(outOfReachAgain(SERVICE_UNREACHABLE, now, null)).toBe(false);
+    expect(outOfReachAgain(SERVICE_UNREACHABLE, now, told(SERVICE_UNREACHABLE, 30_000))).toBe(true);
+    expect(outOfReachAgain(NO_INTERNET, now, told(NO_INTERNET, 30_000))).toBe(true);
+    // Another trouble, or the same one long ago, starts over.
+    expect(outOfReachAgain(NO_INTERNET, now, told(SERVICE_UNREACHABLE, 30_000))).toBe(false);
+    expect(
+      outOfReachAgain(SERVICE_UNREACHABLE, now, told(SERVICE_UNREACHABLE, DROP_AGAIN_MS)),
+    ).toBe(false);
+    expect(outOfReachAgain(CONNECTION_DROPPED, now, told(CONNECTION_DROPPED, 30_000))).toBe(false);
   });
 
   it("offers the troubleshooter when the connection drops again soon (NET-HEAL)", () => {

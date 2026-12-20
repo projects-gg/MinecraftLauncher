@@ -78,6 +78,10 @@ pub enum ProbeMethod {
     Get,
 }
 
+/// How long ago an answer still says the internet works now ([`Http::internet_up`]): shorter than
+/// [`crate::answered::RECENT`], since the line may have gone since.
+const JUST_NOW: Duration = Duration::from_secs(10);
+
 impl Http {
     /// One request to `url`, at most `timeout` long, without the client's retries. Redirects are
     /// followed, as every request of the launcher follows them.
@@ -87,6 +91,30 @@ impl Http {
             ProbeMethod::Get => self.client().get(url),
         };
         send(request, timeout).await
+    }
+
+    /// Whether this computer reaches the internet now (NET-OFFLINE): a server answered this
+    /// process just now ([`JUST_NOW`]), else one of `urls` answers a `HEAD` within `timeout` (any
+    /// status counts). Tells a computer without internet from a service that is out of reach on
+    /// its own (a server that is down, a name a filter keeps away).
+    pub async fn internet_up(&self, urls: &[&str], timeout: Duration) -> bool {
+        crate::answered::any_answered_within(JUST_NOW) || self.any_answers(urls, timeout).await
+    }
+
+    /// Whether one of `urls` answers a `HEAD` within `timeout`: all asked at once, the first
+    /// answer ends the wait.
+    pub(crate) async fn any_answers(&self, urls: &[&str], timeout: Duration) -> bool {
+        use futures::StreamExt;
+        let mut asks: futures::stream::FuturesUnordered<_> = urls
+            .iter()
+            .map(|url| self.probe(ProbeMethod::Head, url, timeout))
+            .collect();
+        while let Some(probe) = asks.next().await {
+            if probe.reach.answered() {
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -560,5 +588,27 @@ mod tests {
             .await;
         assert_eq!(probe.reach, Reach::TimedOut);
         assert!(probe.elapsed < Duration::from_secs(5));
+    }
+
+    /// NET-OFFLINE: one address that answers (any status) tells the internet is there, though
+    /// the others are out of reach; none answering tells it is not.
+    #[tokio::test]
+    async fn any_answer_tells_the_internet_is_there() {
+        let closed = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!(
+                "http://127.0.0.1:{}/",
+                listener.local_addr().unwrap().port()
+            )
+        };
+        let answering =
+            answering("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await;
+        let timeout = Duration::from_secs(5);
+        assert!(http().any_answers(&[&closed, &answering], timeout).await);
+        assert!(!http().any_answers(&[&closed], timeout).await);
+        assert!(!http().any_answers(&[], timeout).await);
+        // Asked through the front door, an answer a moment ago is enough on its own.
+        assert!(http().internet_up(&[&closed], timeout).await);
     }
 }
