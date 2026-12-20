@@ -79,6 +79,15 @@ pub mod pages {
         )
     }
 
+    /// Under a "Tekrar Deneyin" button: that first, the restart if it does not help.
+    #[cfg(windows)]
+    fn again_then_restart() -> &'static str {
+        pick(
+            "Tekrar deneyin, olmazsa bilgisayarınızı yeniden başlatın.",
+            "Try again. If that doesn't work, restart your computer.",
+        )
+    }
+
     fn disk_full(action: Option<&'static str>) -> Page {
         Page {
             heading: pick("Diskte Yer Kalmadı", "The Disk Is Full"),
@@ -95,12 +104,12 @@ pub mod pages {
     #[cfg(windows)]
     pub fn install() -> Page {
         Page {
-            heading: pick("Launcher Açılamıyor", "The Launcher Can't Open"),
+            heading: pick("Launcher Açılamıyor", "The Launcher Can't Start"),
             text: pick(
-                "Açılması için Microsoft Edge WebView2 gerekiyor. Şimdi kurabilirsiniz.",
-                "It needs Microsoft Edge WebView2. You can install it now.",
+                "Açılması için Microsoft Edge WebView2 gerekiyor.",
+                "It needs Microsoft Edge WebView2.",
             ),
-            action: Some(pick("Kurun", "Install")),
+            action: Some(pick("WebView2'yi Kurun", "Install WebView2")),
             icon: Icon::Warning,
         }
     }
@@ -133,9 +142,19 @@ pub mod pages {
                 icon: Icon::Error,
             },
             Failure::DiskFull => disk_full(try_again()),
-            Failure::Untrusted | Failure::Failed => Page {
+            // Something other than Microsoft's file came back: mostly a network's sign-in page.
+            Failure::Untrusted => Page {
                 heading: pick("WebView2 Kurulamadı", "WebView2 Couldn't Be Installed"),
-                text: restart(),
+                text: pick(
+                    "İnternet bağlantınızı kontrol edip tekrar deneyin.",
+                    "Check your internet connection and try again.",
+                ),
+                action: try_again(),
+                icon: Icon::Error,
+            },
+            Failure::Failed => Page {
+                heading: pick("WebView2 Kurulamadı", "WebView2 Couldn't Be Installed"),
+                text: again_then_restart(),
                 action: try_again(),
                 icon: Icon::Error,
             },
@@ -148,17 +167,17 @@ pub mod pages {
         match trouble {
             Trouble::DiskFull => disk_full(try_again()),
             Trouble::Memory => Page {
-                heading: pick("Launcher Açılamadı", "The Launcher Couldn't Open"),
+                heading: pick("Launcher Açılamadı", "The Launcher Couldn't Start"),
                 text: pick(
-                    "Bilgisayarın belleği yetmedi. Açık programları kapatıp tekrar deneyin.",
+                    "Bilgisayarınızın belleği yetmedi. Açık programları kapatıp tekrar deneyin.",
                     "Your computer ran out of memory. Close some programs and try again.",
                 ),
                 action: try_again(),
                 icon: Icon::Error,
             },
             Trouble::Missing | Trouble::Refused => Page {
-                heading: pick("Launcher Açılamadı", "The Launcher Couldn't Open"),
-                text: restart(),
+                heading: pick("Launcher Açılamadı", "The Launcher Couldn't Start"),
+                text: again_then_restart(),
                 action: try_again(),
                 icon: Icon::Error,
             },
@@ -171,7 +190,7 @@ pub mod pages {
             return disk_full(None);
         }
         Page {
-            heading: pick("Launcher Açılamadı", "The Launcher Couldn't Open"),
+            heading: pick("Launcher Açılamadı", "The Launcher Couldn't Start"),
             text: restart(),
             action: None,
             icon: Icon::Error,
@@ -253,7 +272,7 @@ mod win {
         let title = HSTRING::from("Projects Launcher");
         let heading = HSTRING::from(page.heading);
         let text = HSTRING::from(page.text);
-        let close = HSTRING::from(pl_lang::pick("Kapat", "Close"));
+        let close = HSTRING::from(pl_lang::pick("Kapatın", "Close"));
         let action = page.action.map(HSTRING::from);
         let mut buttons = Vec::with_capacity(2);
         if let Some(action) = &action {

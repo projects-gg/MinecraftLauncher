@@ -33,20 +33,14 @@ static REFUSED: OnceLock<String> = OnceLock::new();
 pub fn create(app: &tauri::App) -> tauri::Result<()> {
     let configs = app.config().app.windows.clone();
     for config in &configs {
-        loop {
-            let Err(error) = make(app, config) else {
-                break;
-            };
-            #[cfg(windows)]
-            {
-                if crate::webview_repair::after_refusal(&error.to_string()) {
-                    continue;
-                }
+        #[cfg(windows)]
+        while let Err(error) = make(app, config) {
+            if !crate::webview_repair::after_refusal(&error.to_string()) {
                 std::process::exit(1);
             }
-            #[cfg(not(windows))]
-            return Err(error);
         }
+        #[cfg(not(windows))]
+        make(app, config)?;
     }
     Ok(())
 }
@@ -107,17 +101,26 @@ pub fn report() {
 }
 
 /// Test runs (debug builds only): `PROJECTS_WINDOW_REFUSALS=<n>` refuses the first n tries with
-/// the code WebView2 gives while an old process holds the profile.
+/// the code WebView2 gives while an old process holds the profile; `=decided` refuses the first
+/// start's windows the way Tauri does when it found no WebView2 at build time (a start the
+/// launcher made itself, `PROJECTS_RESTARTED_FROM`, gets its window).
 fn refused_for_a_test() -> Option<tauri::Error> {
     use std::sync::atomic::{AtomicU32, Ordering};
     static DONE: AtomicU32 = AtomicU32::new(0);
     if !cfg!(debug_assertions) {
         return None;
     }
-    let wanted: u32 = std::env::var("PROJECTS_WINDOW_REFUSALS")
-        .ok()?
-        .parse()
-        .ok()?;
+    let wanted = std::env::var("PROJECTS_WINDOW_REFUSALS").ok()?;
+    if wanted.trim() == "decided" {
+        return std::env::var_os("PROJECTS_RESTARTED_FROM")
+            .is_none()
+            .then(|| {
+                tauri::Error::Io(std::io::Error::other(
+                    "Could not find the webview runtime, make sure it is installed",
+                ))
+            });
+    }
+    let wanted: u32 = wanted.trim().parse().ok()?;
     (DONE.fetch_add(1, Ordering::Relaxed) < wanted).then(|| {
         tauri::Error::Io(std::io::Error::other(
             "failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x8007139F), message: \"test\" })",

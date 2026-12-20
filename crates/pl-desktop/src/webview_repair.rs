@@ -66,32 +66,55 @@ pub enum Ran {
 }
 
 /// One repair, step by step: download the bootstrapper into `file`, check its signature, run it,
-/// then look whether WebView2 is there. The bootstrapper's exit code is not the last word: another
-/// installer can put WebView2 in place while it fails, and an install can end after its own exit.
-pub fn repair(
+/// then look whether WebView2 is there. `trusted` hands back what keeps the checked file as it is
+/// until the run is over ([`open_if_microsofts`]). `present` judges by WebView2 itself, with the
+/// run's end at hand ([`repaired`]): the exit code alone is not the last word, as another
+/// installer can put WebView2 in place while this one fails, and an install can end after its own
+/// exit.
+pub fn repair<Held>(
     file: &Path,
     fetch: impl FnOnce(&Path) -> Result<(), Failure>,
-    trusted: impl FnOnce(&Path) -> bool,
+    trusted: impl FnOnce(&Path) -> Option<Held>,
     install: impl FnOnce(&Path) -> Ran,
-    present: impl FnOnce() -> bool,
+    present: impl FnOnce(Ran) -> bool,
 ) -> Result<(), Failure> {
     fetch(file)?;
-    if !trusted(file) {
+    let Some(held) = trusted(file) else {
         return Err(Failure::Untrusted);
-    }
-    install(file);
-    if present() {
+    };
+    let ran = install(file);
+    drop(held);
+    if present(ran) {
         Ok(())
     } else {
         Err(Failure::Failed)
     }
 }
 
+/// Whether a repair worked, from WebView2's version before and after it. Missing before: it
+/// answering now is enough. Answering before too (its files damaged): the run ended well or the
+/// version changed, since it answering proves nothing then.
+pub fn repaired(before: Option<&str>, now: Option<&str>, ran: Ran) -> bool {
+    match (before, now) {
+        (_, None) => false,
+        (None, Some(_)) => true,
+        (Some(before), Some(now)) => ran == Ran::Exited(0) || now != before,
+    }
+}
+
+/// The start of the download folders' names.
+const WORK_DIR_PREFIX: &str = "projects-webview2-";
+
+/// Download folders of earlier repairs older than this go when a new one starts: a player who
+/// closed the launcher during an install leaves one behind.
+const OLD_WORK_DIR: Duration = Duration::from_secs(60 * 60);
+
 /// A new, empty folder inside `base` for the download: nothing else lies next to the program that
 /// runs (a program started in a shared folder can load a library planted beside it).
 pub fn work_dir(base: &Path) -> std::io::Result<PathBuf> {
+    sweep(base, OLD_WORK_DIR);
     for n in 0..100u32 {
-        let dir = base.join(format!("projects-webview2-{}-{n}", std::process::id()));
+        let dir = base.join(format!("{WORK_DIR_PREFIX}{}-{n}", std::process::id()));
         match std::fs::create_dir(&dir) {
             Ok(()) => return Ok(dir),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -99,6 +122,30 @@ pub fn work_dir(base: &Path) -> std::io::Result<PathBuf> {
         }
     }
     Err(std::io::Error::other("no free folder name"))
+}
+
+/// Removes the download folders of earlier repairs in `base` last changed at least `age` ago.
+/// One whose program still runs keeps that file (Windows does not delete a running program).
+fn sweep(base: &Path, age: Duration) {
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let ours = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(WORK_DIR_PREFIX));
+        let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        let old = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|elapsed| elapsed >= age);
+        if ours && folder && old {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 /// Downloads the bootstrapper from `url` into `file`. An answer of the wrong size is not kept.
@@ -186,25 +233,43 @@ pub fn microsoft_names(signer_organization: &str, root: &str) -> bool {
         && root.contains(" Root ")
 }
 
-/// Whether `file` carries a valid Authenticode signature by Microsoft: the signature matches the
-/// file, its chain ends in a root Windows trusts, and the names are Microsoft's
-/// ([`microsoft_names`]). Revocation is not asked for (no further download). Never true
-/// elsewhere than Windows.
-pub fn signed_by_microsoft(file: &Path) -> bool {
+/// `file` opened for reading so that, until it is dropped, nobody can write to it, move it or
+/// delete it, when it carries a valid Authenticode signature by Microsoft: the signature matches
+/// the file (checked through this very handle, so what runs is what was checked), its chain ends
+/// in a root Windows trusts, and the names are Microsoft's ([`microsoft_names`]). Revocation is
+/// not asked for (no further download). Never anything elsewhere than Windows.
+pub fn open_if_microsofts(file: &Path) -> Option<std::fs::File> {
     #[cfg(windows)]
     {
-        win::signer_and_root(file).is_some_and(|(signer, root)| microsoft_names(&signer, &root))
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::os::windows::io::AsRawHandle;
+
+        /// `FILE_SHARE_READ` alone: others may read the file (Windows starting it does), no more.
+        const SHARE_READ: u32 = 0x0000_0001;
+        let opened = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ)
+            .open(file)
+            .ok()?;
+        let (signer, root) = win::signer_and_root(file, opened.as_raw_handle())?;
+        microsoft_names(&signer, &root).then_some(opened)
     }
     #[cfg(not(windows))]
     {
         let _ = file;
-        false
+        None
     }
+}
+
+/// Whether `file` carries a valid Authenticode signature by Microsoft ([`open_if_microsofts`]).
+pub fn signed_by_microsoft(file: &Path) -> bool {
+    open_if_microsofts(file).is_some()
 }
 
 #[cfg(windows)]
 mod win {
     use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::io::RawHandle;
     use std::path::Path;
 
     use windows::Win32::Foundation::{HANDLE, HWND};
@@ -220,12 +285,14 @@ mod win {
     };
     use windows::core::{PCSTR, PCWSTR};
 
-    /// The signer's organization and the root's name of a file whose signature Windows accepts.
-    pub fn signer_and_root(file: &Path) -> Option<(String, String)> {
+    /// The signer's organization and the root's name of a file whose signature Windows accepts,
+    /// read through `handle` (the file opened for reading).
+    pub fn signer_and_root(file: &Path, handle: RawHandle) -> Option<(String, String)> {
         let path: Vec<u16> = file.as_os_str().encode_wide().chain([0]).collect();
         let mut info = WINTRUST_FILE_INFO {
             cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32,
             pcwszFilePath: PCWSTR(path.as_ptr()),
+            hFile: HANDLE(handle),
             ..Default::default()
         };
         let mut data = WINTRUST_DATA {
@@ -241,8 +308,8 @@ mod win {
             ..Default::default()
         };
         let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
-        // SAFETY: `data` and the file info and path it points to live through both calls; the
-        // second one frees what the first one kept (its state handle).
+        // SAFETY: `data` and the file info, path and open file it points to live through both
+        // calls; the second one frees what the first one kept (its state handle).
         unsafe {
             let status = WinVerifyTrust(HWND::default(), &raw mut action, (&raw mut data).cast());
             let names = if status == 0 {
@@ -325,13 +392,13 @@ mod tests {
             },
             |_| {
                 ran.borrow_mut().push("trust");
-                trusted
+                trusted.then_some(())
             },
             |_| {
                 ran.borrow_mut().push("install");
                 Ran::Exited(0)
             },
-            || {
+            |_| {
                 ran.borrow_mut().push("look");
                 present
             },
@@ -360,21 +427,21 @@ mod tests {
         let failed_run_but_there = repair(
             Path::new("setup.exe"),
             |_| Ok(()),
-            |_| true,
+            |_| Some(()),
             |_| Ran::Exited(-2_147_219_455),
-            || true,
+            |ran| repaired(None, Some("143.0.3650.96"), ran),
         );
         assert_eq!(failed_run_but_there, Ok(()));
         let timed_out = Cell::new(false);
         let result = repair(
             Path::new("setup.exe"),
             |_| Ok(()),
-            |_| true,
+            |_| Some(()),
             |_| {
                 timed_out.set(true);
                 Ran::TimedOut
             },
-            || false,
+            |_| false,
         );
         assert!(timed_out.get());
         assert_eq!(result, Err(Failure::Failed));
@@ -382,12 +449,41 @@ mod tests {
     }
 
     #[test]
-    fn the_download_folder_is_new_each_time() {
+    fn a_repair_of_a_damaged_webview2_needs_the_run_to_tell() {
+        let version = "143.0.3650.96";
+        // Missing before: it answering is the repair, whatever the run said.
+        assert!(repaired(None, Some(version), Ran::TimedOut));
+        assert!(!repaired(None, None, Ran::Exited(0)));
+        // Answering before (damaged): a run that ended well, or a new version.
+        assert!(repaired(Some(version), Some(version), Ran::Exited(0)));
+        assert!(repaired(
+            Some(version),
+            Some("144.0.3719.82"),
+            Ran::Exited(1)
+        ));
+        assert!(!repaired(Some(version), Some(version), Ran::Exited(1)));
+        assert!(!repaired(Some(version), Some(version), Ran::NotStarted));
+        assert!(!repaired(Some(version), None, Ran::Exited(0)));
+    }
+
+    #[test]
+    fn the_download_folder_is_new_each_time_and_old_ones_go() {
         let base = tempfile::tempdir().unwrap();
         let first = work_dir(base.path()).unwrap();
         let second = work_dir(base.path()).unwrap();
         assert_ne!(first, second);
         assert!(std::fs::read_dir(&first).unwrap().next().is_none());
+        std::fs::write(first.join(BOOTSTRAPPER_FILE), b"left behind").unwrap();
+        let other = base.path().join("someone-else");
+        std::fs::create_dir(&other).unwrap();
+        // Fresh ones stay.
+        sweep(base.path(), OLD_WORK_DIR);
+        assert!(first.is_dir() && second.is_dir());
+        // Old enough: the repairs' own folders go, nothing else.
+        std::thread::sleep(Duration::from_millis(50));
+        sweep(base.path(), Duration::ZERO);
+        assert!(!first.exists() && !second.exists());
+        assert!(other.is_dir());
     }
 
     #[test]
@@ -496,6 +592,33 @@ mod tests {
         if let Some(git) = git.filter(|path| path.is_file()) {
             assert!(!signed_by_microsoft(&git), "signed, but not by Microsoft");
         }
+    }
+
+    /// While the checked file is held, it cannot be changed, moved or deleted, and it still
+    /// starts (the .NET host, copied: it starts and ends with an error away from its install).
+    #[cfg(windows)]
+    #[test]
+    fn a_checked_file_stays_as_it_was_until_it_is_let_go() {
+        let Some(host) = std::env::var_os("ProgramFiles")
+            .map(|base| PathBuf::from(base).join("dotnet/dotnet.exe"))
+            .filter(|path| path.is_file())
+        else {
+            eprintln!("no .NET host here: skipped");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join("dotnet.exe");
+        std::fs::copy(&host, &copy).unwrap();
+        let held = open_if_microsofts(&copy).expect("Microsoft's signature");
+        assert!(std::fs::OpenOptions::new().write(true).open(&copy).is_err());
+        assert!(std::fs::rename(&copy, dir.path().join("moved.exe")).is_err());
+        assert!(std::fs::remove_file(&copy).is_err());
+        assert_ne!(
+            run(&copy, &["--version"], Duration::from_secs(60)),
+            Ran::NotStarted
+        );
+        drop(held);
+        std::fs::remove_file(&copy).unwrap();
     }
 
     /// A server on this computer answers each path once the way a network can.

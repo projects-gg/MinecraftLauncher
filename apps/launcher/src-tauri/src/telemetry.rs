@@ -126,9 +126,10 @@ pub fn panicked(info: &std::panic::PanicHookInfo<'_>) {
 }
 
 /// The main window could not be made, or WebView2 was missing and not installed, and the player
-/// closed the dialog: the launcher ends (main_window, webview_repair). Left beside the file for
-/// the next start, in a form the scrubber keeps: WebView2's code (`webview2::hresult_8007139f`) or
-/// the repair's outcome (`webview2::offline`).
+/// closed the dialog: the launcher ends (main_window, webview_repair; Windows). Left beside the
+/// file for the next start, in a form the scrubber keeps: WebView2's code
+/// (`webview2::hresult_8007139f`) or the repair's outcome (`webview2::offline`).
+#[cfg(windows)]
 pub fn start_refused(outcome: &str) {
     early_note(
         &format!("window refused webview2::{outcome}"),
@@ -137,10 +138,13 @@ pub fn start_refused(outcome: &str) {
 }
 
 /// A step the launcher cannot start without failed (lib.rs: `launcher::build`, `launcher::state`
-/// and so on), with its error, scrubbed.
+/// and so on), with what it failed with from a closed list
+/// (`pl_desktop::webview_error::start_failure`), never the error's own text: it can name folders,
+/// and so the player.
 pub fn start_failed(step: &str, error: &str) {
+    let failure = pl_desktop::webview_error::start_failure(error);
     early_note(
-        &format!("start failed launcher::{step}: {error}"),
+        &format!("start failed launcher::{step}::{failure}"),
         pl_telemetry::scrub::location(file!(), line!()),
     );
 }

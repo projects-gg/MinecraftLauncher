@@ -52,7 +52,7 @@ const MEMORY: [u32; 4] = [0x8007_000E, 0x8007_0008, 0x8007_05AF, 0x8007_05AA];
 
 /// What an error of making the window means for the player.
 pub fn trouble(text: &str) -> Trouble {
-    if text.to_ascii_lowercase().contains(RUNTIME_NOT_INSTALLED) {
+    if found_none_at_build(text) {
         return Trouble::Missing;
     }
     let code = hresult(text);
@@ -69,6 +69,38 @@ impl Trouble {
     /// Trying again by itself, a moment later, can help (the others need the player or a repair).
     pub fn passes(self) -> bool {
         matches!(self, Self::Refused | Self::Memory)
+    }
+}
+
+/// Tauri found no WebView2 when the app was built (its own sentence, no code). It does not look
+/// again: a WebView2 there now, or installed since, serves only a new start of the launcher.
+pub fn found_none_at_build(text: &str) -> bool {
+    text.to_ascii_lowercase().contains(RUNTIME_NOT_INSTALLED)
+}
+
+/// What a step the launcher cannot start without failed with, from a closed list for usage data
+/// (the error's own text can name folders, and so the player): `access_denied`, `disk_full`,
+/// `memory`, `runtime_missing` or `other`.
+pub fn start_failure(text: &str) -> &'static str {
+    let os_error = |codes: &[u32]| {
+        codes
+            .iter()
+            .any(|code| text.contains(&format!("(os error {code})")))
+    };
+    if os_error(&[5]) || hresult(text) == Some(0x8007_0005) {
+        return "access_denied";
+    }
+    if os_error(&[39, 112]) || pl_net::mentions_disk_full(text) {
+        return "disk_full";
+    }
+    if os_error(&[8, 14, 1455]) {
+        return "memory";
+    }
+    match trouble(text) {
+        Trouble::Missing => "runtime_missing",
+        Trouble::DiskFull => "disk_full",
+        Trouble::Memory => "memory",
+        Trouble::Refused => "other",
     }
 }
 
@@ -153,5 +185,60 @@ mod tests {
         );
         assert!(Trouble::Refused.passes() && Trouble::Memory.passes());
         assert!(!Trouble::Missing.passes() && !Trouble::DiskFull.passes());
+    }
+
+    /// Only Tauri's own sentence means it decided at build time; a code means WebView2 answered.
+    #[test]
+    fn tauris_own_check_is_told_from_webview2s_answers() {
+        assert!(found_none_at_build(
+            "runtime error: Could not find the webview runtime, make sure it is installed"
+        ));
+        assert!(!found_none_at_build(
+            "failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x80070002), message: \"…\" })"
+        ));
+    }
+
+    /// The texts of start steps' errors as `to_string()` and `{:#}` give them; only the name
+    /// from the closed list leaves the computer.
+    #[test]
+    fn a_failed_start_is_named_from_a_closed_list() {
+        assert_eq!(
+            start_failure(
+                r"the data folder C:\Users\John Smith\AppData\Roaming\x: Erişim engellendi. (os error 5)"
+            ),
+            "access_denied"
+        );
+        assert_eq!(
+            start_failure("There is not enough space on the disk. (os error 112)"),
+            "disk_full"
+        );
+        assert_eq!(
+            start_failure(
+                "Not enough memory resources are available to process this command. (os error 8)"
+            ),
+            "memory"
+        );
+        assert_eq!(
+            start_failure(
+                "runtime error: Could not find the webview runtime, make sure it is installed"
+            ),
+            "runtime_missing"
+        );
+        assert_eq!(
+            start_failure(
+                "failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x80070070), message: \"…\" })"
+            ),
+            "disk_full"
+        );
+        assert_eq!(
+            start_failure(
+                "failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x8007139F), message: \"…\" })"
+            ),
+            "other"
+        );
+        assert_eq!(
+            start_failure("the system cannot find the path specified. (os error 50)"),
+            "other"
+        );
     }
 }
