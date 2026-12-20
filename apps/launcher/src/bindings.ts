@@ -1166,15 +1166,16 @@ export const commands = {
 	importUndoSettings: (instanceId: string, backup: string) => typedError<boolean, CmdError>(__TAURI_INVOKE("import_undo_settings", { instanceId, backup })),
 	updateCheck: (channel: string) => typedError<UpdateStatus, CmdError>(__TAURI_INVOKE("update_check", { channel })),
 	/**
-	 *  Download the update of `channel` in the background (signature verified by the updater) and
-	 *  keep it ready; `update_apply` installs it. Progress streams over `on_progress`.
+	 *  Download the update of `channel` in the background (asked again and resumed while it fails the
+	 *  passing way, its signature checked) and keep it ready; `update_apply` installs it. Progress
+	 *  streams over `on_progress`.
 	 */
 	updateDownload: (channel: string, onProgress: Channel<UpdateProgress>) => typedError<boolean, CmdError>(__TAURI_INVOKE("update_download", { channel, onProgress })),
 	/**
 	 *  Install the downloaded update and restart into it. Never under a running game; open AFK accounts
 	 *  are stopped first (`on_step` says so) and connect again after the restart, as does the window
-	 *  and `route`, the page the player is on. When installing fails the update is kept ("Tekrar dene"
-	 *  works) and the AFK accounts connect again at once.
+	 *  and `route`, the page the player is on. When installing fails the update is kept ("Tekrar
+	 *  Deneyin" works) and the AFK accounts connect again at once.
 	 */
 	updateApply: (route: string | null, onStep: Channel<UpdateStep>) => typedError<null, CmdError>(__TAURI_INVOKE("update_apply", { route, onStep })),
 	appRestart: () => __TAURI_INVOKE<void>("app_restart"),
@@ -3066,6 +3067,11 @@ export type Check = "internet" |
 "server" | 
 /**  The signed content (packs, news, the launcher's settings from Studio). */
 "content" | 
+/**
+ *  The game's download servers: Mojang's, and the mod loader's and Modrinth for a modded
+ *  instance (UPD-RETRY: "Sorunu Bulun" names the one that is out).
+ */
+"downloads" | 
 /**  The friends service, while the feature is on. */
 "friends" | 
 /**  Microsoft's sign-in and Minecraft services, when a Microsoft account is added. */
@@ -5089,7 +5095,9 @@ export type Code = "internetOk" | "internetSlow" |
 /**  Out of reach; the launcher goes on with what it saved. */
 "contentUnreachable" | 
 /**  Out of reach with nothing saved yet. */
-"contentMissing" | "contentNeedsInternet" | "friendsOk" | 
+"contentMissing" | "contentNeedsInternet" | "downloadsOk" | 
+/**  One of them (or more) is out: [`Facts::servers`] says whose. */
+"downloadsUnreachable" | "downloadsNeedsInternet" | "friendsOk" | 
 /**  The service answered with an error. */
 "friendsDown" | "friendsUnreachable" | "friendsNeedsInternet" | "microsoftOk" | "microsoftDown" | "microsoftUnreachable" | "microsoftNeedsInternet" | "discordOk" | "discordUnreachable" | "discordNeedsInternet" | "clockWrong" | "diskOk" | "diskLow" | "diskFull" | "diskUnknown" | 
 /**  "Otomatik": the launcher's runtime is installed. */
@@ -5838,6 +5846,13 @@ export type DiscoverText = {
 	tags?: string[],
 };
 
+/**  Whose download servers the game needs. */
+export type DownloadServer = 
+/**  The version list, the game, its libraries and its sounds and textures. */
+"mojang" | "fabric" | "quilt" | "forge" | "neoForge" | 
+/**  Mods and their updates. */
+"modrinth";
+
 /**  What happened to the files of a drop. */
 export type DropResultView = {
 	/**  Copied into the instance. */
@@ -6051,6 +6066,8 @@ export type Facts = {
 	crash: CrashKind | null,
 	/**  The mod a crash points at (its display name). */
 	name: string | null,
+	/**  The download servers that are out (empty for the other rows). */
+	servers: DownloadServer[],
 };
 
 /**

@@ -5,8 +5,9 @@
 //! - the internet: the system's view of the network and short requests to well-known secure
 //!   addresses (the content mirror, the website, Mojang), plus one plain HTTP request whose `Date`
 //!   tells the clock even while secure connections fail;
-//! - the Projects server (server list ping), the content mirrors, the friends service's health
-//!   check and Discord (while friends are on), Microsoft's sign-in chain (with a Microsoft
+//! - the Projects server (server list ping), the content mirrors, the game's download servers
+//!   (Mojang's, and for a modded instance its mod loader's and Modrinth), the friends service's
+//!   health check and Discord (while friends are on), Microsoft's sign-in chain (with a Microsoft
 //!   account);
 //! - free space on the data folder's disk, and for the instance Play starts: its Java, its
 //!   memory, its mod check and its last crash. A crash is remembered here when it happens
@@ -23,8 +24,8 @@ use std::time::Duration;
 use jiff::Timestamp;
 use parking_lot::Mutex;
 use pl_data::troubleshoot::{
-    Assembler, CRASH_WINDOW, Check, ContentProbe, Finding, LastCrash, ModsSummary, Observation,
-    ServerProbe,
+    Assembler, CRASH_WINDOW, Check, ContentProbe, DownloadReach, DownloadServer, Finding,
+    LastCrash, ModsSummary, Observation, ServerProbe,
 };
 use pl_mc::instance::Instance;
 use pl_mc::launch::CrashDiagnosis;
@@ -57,6 +58,42 @@ const INTERNET: [&str; 3] = [
 const PLAIN: &str = "http://cdn.projects.gg/";
 /// Discord's public gateway address (no account, no token).
 const DISCORD: &str = "https://discord.com/api/v10/gateway";
+
+/// Mojang's download servers, per part of the game they serve; twins (the same files under an
+/// older name) of which one answering is enough: the version list, the game, its libraries, its
+/// sounds and textures. A bare address's 404 is an answer.
+const MOJANG: &[&[&str]] = &[
+    &[
+        "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json",
+        "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json",
+    ],
+    &[
+        "https://piston-data.mojang.com/",
+        "https://launcher.mojang.com/",
+    ],
+    &["https://libraries.minecraft.net/"],
+    &["https://resources.download.minecraft.net/"],
+];
+/// Each mod loader's: its version list and its files.
+const FABRIC: &[&[&str]] = &[
+    &["https://meta.fabricmc.net/v2/versions/loader"],
+    &["https://maven.fabricmc.net/net/fabricmc/fabric-loader/maven-metadata.xml"],
+];
+const QUILT: &[&[&str]] = &[
+    &["https://meta.quiltmc.org/v3/versions/loader"],
+    &["https://maven.quiltmc.org/repository/release/org/quiltmc/quilt-loader/maven-metadata.xml"],
+];
+const FORGE: &[&[&str]] = &[
+    &["https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml"],
+    &["https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"],
+];
+const NEOFORGE: &[&[&str]] =
+    &[&["https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"]];
+/// Modrinth's API and the files it serves.
+const MODRINTH: &[&[&str]] = &[
+    &["https://api.modrinth.com/"],
+    &["https://cdn.modrinth.com/"],
+];
 
 /// Where the last crash of each instance is kept, under the data folder's `meta`.
 const CRASH_FILE: &str = "last-crashes.json";
@@ -134,7 +171,13 @@ pub async fn troubleshoot_run(
         .iter()
         .any(|account| account.is_microsoft());
 
-    let mut planned = vec![Check::Internet, Check::Server, Check::Content, Check::Disk];
+    let mut planned = vec![
+        Check::Internet,
+        Check::Server,
+        Check::Content,
+        Check::Downloads,
+        Check::Disk,
+    ];
     if friends {
         planned.extend([Check::Friends, Check::Discord]);
     }
@@ -156,6 +199,10 @@ pub async fn troubleshoot_run(
     tasks.spawn(internet(app.clone()));
     tasks.spawn(server(app.clone()));
     tasks.spawn(content(app.clone()));
+    tasks.spawn(downloads(
+        app.clone(),
+        instance.as_ref().map(|instance| instance.loader.kind),
+    ));
     tasks.spawn(disk(app.clone()));
     if friends {
         tasks.spawn(friends_service(app.clone()));
@@ -354,6 +401,48 @@ async fn content(app: AppHandle) -> Observation {
         .collect();
     let cached = state.content.load_cached().await.is_ok();
     Observation::Content(ContentProbe { mirrors, cached })
+}
+
+/// The download servers a game of `loader` needs (none given: Mojang's only), every address asked
+/// at once.
+async fn downloads(app: AppHandle, loader: Option<LoaderKind>) -> Observation {
+    let mut owners: Vec<(DownloadServer, &[&[&str]])> = vec![(DownloadServer::Mojang, MOJANG)];
+    let own = match loader {
+        Some(LoaderKind::Fabric) => Some((DownloadServer::Fabric, FABRIC)),
+        Some(LoaderKind::Quilt) => Some((DownloadServer::Quilt, QUILT)),
+        Some(LoaderKind::Forge) => Some((DownloadServer::Forge, FORGE)),
+        Some(LoaderKind::NeoForge) => Some((DownloadServer::NeoForge, NEOFORGE)),
+        Some(LoaderKind::Vanilla) | None => None,
+    };
+    if let Some(own) = own {
+        owners.push(own);
+        owners.push((DownloadServer::Modrinth, MODRINTH));
+    }
+    let urls: Vec<String> = owners
+        .iter()
+        .flat_map(|(_, parts)| parts.iter().copied().flatten())
+        .map(|url| (*url).to_owned())
+        .collect();
+    let mut reaches = head_all(&app, &urls)
+        .await
+        .into_iter()
+        .map(|probe| probe.reach);
+    let probes = owners
+        .into_iter()
+        .map(|(server, parts)| DownloadReach {
+            server,
+            parts: parts
+                .iter()
+                .map(|twins| {
+                    twins
+                        .iter()
+                        .map(|_| reaches.next().unwrap_or(Reach::Failed))
+                        .collect()
+                })
+                .collect(),
+        })
+        .collect();
+    Observation::Downloads(probes)
 }
 
 /// The friends service's health check while the feature is on (a debug build's local service,

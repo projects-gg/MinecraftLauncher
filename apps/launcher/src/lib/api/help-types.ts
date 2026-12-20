@@ -9,6 +9,7 @@ export type HelpCheck =
   | "internet"
   | "server"
   | "content"
+  | "downloads"
   | "friends"
   | "microsoft"
   | "discord"
@@ -42,6 +43,9 @@ export type HelpCode =
   | "contentUnreachable"
   | "contentMissing"
   | "contentNeedsInternet"
+  | "downloadsOk"
+  | "downloadsUnreachable"
+  | "downloadsNeedsInternet"
   | "friendsOk"
   | "friendsDown"
   | "friendsUnreachable"
@@ -90,6 +94,9 @@ export type HelpFix =
   | "clockSettings"
   | "statusPage";
 
+/** Whose download servers the game needs: Mojang's, the mod loader's, Modrinth. */
+export type HelpServer = "mojang" | "fabric" | "quilt" | "forge" | "neoForge" | "modrinth";
+
 /** Numbers and names a row's words use. */
 export interface HelpFacts {
   latencyMs?: number;
@@ -108,6 +115,8 @@ export interface HelpFacts {
   crash?: CrashKind;
   /** The mod a crash points at. */
   name?: string;
+  /** The download servers that are out. */
+  servers?: HelpServer[];
 }
 
 export interface HelpFinding {
