@@ -7,7 +7,8 @@ import { needsSignIn } from "@/features/accounts/sign-in";
  * version or a mod loader that is not to be had (its toast offers "Sürümü Değiştir"; VER-MISS:
  * "Sorunu bul" checked nothing about it and the player tried the same launch again), and a
  * connection that dropped on the way (its toast offers "Devam Et", NET-HEAL; one that drops again
- * soon after gets "Sorunu bul" after all, `droppedAgain`).
+ * soon after gets "Sorunu bul" after all, `droppedAgain`), and a server out of reach while the
+ * internet works (its toast offers "Tekrar Deneyin", NET-OFFLINE; again soon, `outOfReachAgain`).
  */
 const OWN_FIX: ReadonlySet<string> = new Set([
   "OYUN-ACIK",
@@ -18,6 +19,7 @@ const OWN_FIX: ReadonlySet<string> = new Set([
   "SURUM-YOK",
   "YUKLEYICI-YOK",
   "AG-KOPTU",
+  "AG-SUNUCU",
 ]);
 
 /**
@@ -35,4 +37,18 @@ export function helpsWithLaunchError(code: string): boolean {
 export function helpToastLine(message: string): string {
   const line = message.replace(/\s*(?:Tekrar deneyin|Try again)\.$/u, "").trim();
   return line || message;
+}
+
+/**
+ * The line of a toast told again soon for the same out-of-reach failure (NET-OFFLINE,
+ * `outOfReachAgain`): something new, not the same words. A server still out of reach keeps its
+ * line (whose server, the internet works) and adds what may be in the way; no internet again says
+ * what may keep the launcher alone off it.
+ */
+export function againLine(
+  code: string,
+  message: string,
+  lines: { serverAgain: string; offlineAgain: string },
+): string {
+  return code === "AG-YOK" ? lines.offlineAgain : `${helpToastLine(message)} ${lines.serverAgain}`;
 }

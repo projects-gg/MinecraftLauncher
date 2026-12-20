@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 use crate::paths::{DataDirs, safe_join};
 use crate::version::ResolvedVersion;
+use crate::version::reach::mojang_urls;
 
 pub const RESOURCES_URL: &str = "https://resources.download.minecraft.net";
 
@@ -79,8 +80,9 @@ pub fn index_download(
     let path = dirs.asset_index_file(id)?;
     let item = resolved.asset_index.as_ref().and_then(|info| {
         let url = info.url.as_deref().filter(|u| !u.trim().is_empty())?;
+        // From Mojang's official twin host when its own is out of reach (NET-OFFLINE).
         Some(
-            DownloadItem::new(url, &path)
+            DownloadItem::with_urls(mojang_urls(url), &path)
                 .checksum(info.sha1.as_deref().map(Checksum::sha1))
                 .size(info.size),
         )

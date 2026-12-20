@@ -443,7 +443,9 @@ mod tests {
         assert!(!is_missing_loader_version(&Error::Invalid(
             "Fabric profile has no mainClass".into()
         )));
-        assert!(!is_missing_loader_version(&Error::Offline));
+        assert!(!is_missing_loader_version(&Error::Offline(
+            crate::Need::Loader
+        )));
     }
 
     #[test]
@@ -644,7 +646,7 @@ mod tests {
         // Fabric: only the profile and its libraries are needed.
         assert!(matches!(
             install_loader(&ctx, "1.12.2", LoaderKind::Fabric, "0.16.10", offline()).await,
-            Err(Error::Offline)
+            Err(Error::Offline(_))
         ));
         let fabric_id = loader_profile_id(LoaderKind::Fabric, "1.12.2", "0.16.10").unwrap();
         write(
@@ -688,7 +690,7 @@ mod tests {
         );
         assert!(matches!(
             install_loader(&ctx, "1.12.2", LoaderKind::Forge, "14.23.5.2859", offline()).await,
-            Err(Error::Offline)
+            Err(Error::Offline(_))
         ));
         write(
             &dirs
@@ -721,7 +723,7 @@ mod tests {
         std::fs::remove_file(&forge_jar).unwrap();
         assert!(matches!(
             install_loader(&ctx, "1.12.2", LoaderKind::Forge, "14.23.5.2859", offline()).await,
-            Err(Error::Offline)
+            Err(Error::Offline(_))
         ));
     }
 
@@ -748,7 +750,7 @@ mod tests {
         // No profile yet: nothing to launch offline.
         assert!(matches!(
             install_loader_profile(&ctx, "26.1.2", LoaderKind::Fabric, "0.19.5", offline()).await,
-            Err(Error::Offline)
+            Err(Error::Offline(_))
         ));
 
         // The profile alone, none of the game's files (no vanilla JSON, no loader library).
@@ -764,7 +766,7 @@ mod tests {
         );
         assert!(matches!(
             install_loader(&ctx, "26.1.2", LoaderKind::Fabric, "0.19.5", offline()).await,
-            Err(Error::Offline)
+            Err(Error::Offline(_))
         ));
         assert_eq!(
             install_loader_profile(&ctx, "26.1.2", LoaderKind::Fabric, "0.19.5", offline())
@@ -784,7 +786,7 @@ mod tests {
         assert!(matches!(
             install_loader_profile(&ctx, "1.12.2", LoaderKind::Forge, "14.23.5.2859", offline())
                 .await,
-            Err(Error::Offline)
+            Err(Error::Offline(_))
         ));
     }
 }

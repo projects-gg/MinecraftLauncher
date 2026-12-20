@@ -114,14 +114,15 @@ impl NetError {
 
     /// What went wrong, in closed words for usage data (DL-CAUSE): never a URL, a path or a text
     /// from the server. `http5xx`, `http404`, `timeout`, `dropped` (the connection broke during
-    /// the body), `checksum`, `size` and so on.
+    /// the body), `dns`, `refused`, `tls` (a connection that did not come about, NET-OFFLINE),
+    /// `checksum`, `size` and so on.
     pub fn cause(&self) -> &'static str {
         match self {
             Self::Request { source, .. } => {
                 if source.is_timeout() {
                     "timeout"
                 } else if source.is_connect() {
-                    "connect"
+                    connect_cause(source)
                 } else if source.is_body() || source.is_decode() {
                     "dropped"
                 } else {
@@ -200,6 +201,20 @@ pub fn mentions_disk_full(text: &str) -> bool {
     DISK_FULL_CODES
         .iter()
         .any(|code| text.contains(&format!("(os error {code})")))
+}
+
+/// A connection that did not come about, in closed words (NET-OFFLINE): `dns` (the name did not
+/// resolve), `refused`, `tls` (the secure connection failed), `timeout`, else `connect`. A name
+/// that a filter, a hosts file or a resolver keeps away reads apart from a server that is down.
+fn connect_cause(source: &reqwest::Error) -> &'static str {
+    use crate::probe::Reach;
+    match crate::probe::classify(source) {
+        Reach::UnknownHost => "dns",
+        Reach::Refused => "refused",
+        Reach::Insecure => "tls",
+        Reach::TimedOut => "timeout",
+        Reach::Answered { .. } | Reach::Failed => "connect",
+    }
 }
 
 /// An HTTP status in closed words: the few that mean something on their own, else its class.
@@ -346,6 +361,32 @@ mod tests {
             "I/O error at /x: Access is denied. (os error 5)"
         ));
         assert!(!NetError::Cancelled.is_disk_full());
+    }
+
+    /// NET-OFFLINE: a connection that did not come about says how: a closed port refuses, a name
+    /// that does not exist does not resolve.
+    #[tokio::test]
+    async fn connections_that_did_not_come_about_say_how() {
+        let mut config = crate::HttpConfig::new("pl-net tests");
+        config.retries = 0;
+        let http = crate::Http::new(config).unwrap();
+        let closed = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!(
+                "http://127.0.0.1:{}/",
+                listener.local_addr().unwrap().port()
+            )
+        };
+        let refused = http.get_bytes(&closed).await.unwrap_err();
+        assert!(refused.is_network(), "{refused}");
+        assert_eq!(refused.cause(), "refused", "{refused}");
+        // `.invalid` never resolves (RFC 2606).
+        let unknown = http
+            .get_bytes("http://pl-net-test.invalid/")
+            .await
+            .unwrap_err();
+        assert!(unknown.is_network(), "{unknown}");
+        assert_eq!(unknown.cause(), "dns", "{unknown}");
     }
 
     #[test]

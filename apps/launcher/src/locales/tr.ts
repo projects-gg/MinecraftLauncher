@@ -52,6 +52,7 @@ import { trMinecraft } from "./tr-minecraft";
 import { trModSets } from "./tr-modsets";
 import { trMotion } from "./tr-motion";
 import { trNetHeal } from "./tr-net-heal";
+import { trNetOffline } from "./tr-net-offline";
 import { trNewsColumn } from "./tr-news-column";
 import { trOverlay } from "./tr-overlay";
 import { trOverview } from "./tr-overview";
@@ -111,6 +112,7 @@ export const tr = {
   shortcuts: trShortcuts,
   prepare: trPrepare,
   netHeal: trNetHeal,
+  netOffline: trNetOffline,
   social: trSocial,
   friendGroups: trFriendGroups,
   friendMenus: trFriendMenus,

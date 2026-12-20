@@ -18,6 +18,7 @@ export const LAUNCH_ERROR_TOASTS = [
   "launch-no-account",
   "launch-disk",
   "launch-dropped",
+  "launch-retry",
   "launch-path-letters",
   "launch-version",
   "launch-help",
