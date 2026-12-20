@@ -20,6 +20,7 @@ import { enCloudAfkFeat } from "./en-cloud-afk-feat";
 import { enCloudAfkMove } from "./en-cloud-afk-move";
 import { enCloudStale } from "./en-cloud-stale";
 import { enCrashHeal } from "./en-crash-heal";
+import { enCrashNative } from "./en-crash-native";
 import { enCrewPlus } from "./en-crew-plus";
 import { enCrewUi } from "./en-crew-ui";
 import { enCrewWave2 } from "./en-crew-wave2";
@@ -358,6 +359,7 @@ export const en: DeepPartial<Strings> = {
   instAdd: enInstAdd,
   customVer: enCustomVer,
   crashHeal: enCrashHeal,
+  crashNative: enCrashNative,
   lib1: enLib1,
   fix2: enFix2,
   chat2: enChat2,
