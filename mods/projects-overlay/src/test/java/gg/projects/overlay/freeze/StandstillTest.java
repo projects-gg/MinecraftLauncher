@@ -36,40 +36,59 @@ class StandstillTest {
     }
 
     @Test
-    void aFrozenGameIsSampledAtEightTwelveAndTwentySeconds() {
-        assertEquals(List.of(8_000L, 12_000L, 20_000L), standing(0, 300_000, 7));
+    void aFrozenGameIsSampledAtFiveTenAndTwentySeconds() {
+        assertEquals(List.of(5_000L, 10_000L, 20_000L), standing(0, 300_000, 7));
         assertEquals(300_000, standstill.blockedMs());
+        assertEquals(0, standstill.heldMs());
     }
 
     @Test
     void aShortStandstillIsNothing() {
-        assertEquals(List.of(), standing(0, 7_000, 7));
-        assertEquals(Step.NONE, standstill.look(T0 + 7_900, 8, 0));
-        assertEquals(List.of(), standing(8_000, 15_000, 8));
+        assertEquals(List.of(), standing(0, 4_000, 7));
+        assertEquals(Step.NONE, standstill.look(T0 + 4_900, 8, 0));
+        assertEquals(List.of(), standing(5_000, 9_000, 8));
     }
 
     @Test
     void aGameThatMovesAgainSaysSoOnceAndTheNextFreezeStartsAnew() {
-        assertEquals(List.of(8_000L), standing(0, 10_000, 7));
+        assertEquals(List.of(5_000L, 10_000L), standing(0, 10_000, 7));
         assertEquals(Step.MOVED, standstill.look(T0 + 11_000, 8, 0));
         assertEquals(11_000, standstill.blockedMs());
         assertEquals(Step.NONE, standstill.look(T0 + 12_000, 9, 0));
         // The next one counts from the last look that saw the game move.
-        assertEquals(List.of(20_000L, 24_000L, 32_000L), standing(13_000, 60_000, 9));
+        assertEquals(List.of(17_000L, 22_000L, 32_000L), standing(13_000, 60_000, 9));
     }
 
     @Test
     void theTimeAComputerSleptIsLeftOut() {
-        assertEquals(List.of(), standing(0, 6_000, 7));
+        assertEquals(List.of(), standing(0, 4_000, 7));
         // An hour with the lid down: the watch did not look either.
-        long awake = 6_000 + 3_600_000;
+        long awake = 4_000 + 3_600_000;
         assertEquals(Step.NONE, standstill.look(T0 + awake, 7, 0));
-        assertEquals(6_000, standstill.blockedMs());
-        assertEquals(List.of(awake + 2_000), standing(awake + 1_000, awake + 5_000, 7));
+        assertEquals(4_000, standstill.blockedMs());
+        assertEquals(0, standstill.heldMs());
+        assertEquals(List.of(awake + 1_000), standing(awake + 1_000, awake + 5_000, 7));
         // Asleep again in the middle of the freeze, and moving afterwards.
         long later = awake + 5_000 + 3_600_000;
         assertEquals(Step.MOVED, standstill.look(T0 + later, 8, 0));
-        assertEquals(11_000, standstill.blockedMs());
+        assertEquals(9_000, standstill.blockedMs());
+    }
+
+    @Test
+    void aWatchHeldWithTheGameCountsAndSaysSo() {
+        assertEquals(Step.NONE, standstill.look(T0, 7, 0));
+        // The computer moved memory to the disk: the watch looked seven seconds late, the collectors took nothing.
+        assertEquals(Step.SAMPLE, standstill.look(T0 + 7_000, 7, 0));
+        assertEquals(7_000, standstill.blockedMs());
+        assertEquals(7_000, standstill.heldMs());
+        assertEquals(List.of(10_000L, 20_000L), standing(8_000, 25_000, 7));
+        assertEquals(7_000, standstill.heldMs());
+        assertEquals(Step.MOVED, standstill.look(T0 + 26_000, 8, 0));
+        assertEquals(26_000, standstill.blockedMs());
+        assertEquals(7_000, standstill.heldMs());
+        // The next freeze starts with nothing held.
+        assertEquals(Step.NONE, standstill.look(T0 + 27_000, 8, 0));
+        assertEquals(0, standstill.heldMs());
     }
 
     @Test

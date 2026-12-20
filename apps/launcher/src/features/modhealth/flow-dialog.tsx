@@ -41,6 +41,7 @@ import { setName, setToUpdate } from "@/features/modsets/model";
 import {
   api,
   type HealthIssue,
+  type OptionsFixDone,
   type ReinstallPhase,
   type RepairScope,
   type RepairStep,
@@ -49,6 +50,7 @@ import {
 import { copyDetails as copySupportText } from "@/lib/clipboard";
 import { type CrashInfo, useLaunch } from "@/stores/launch";
 import { Checklist, type ChecklistRow } from "./checklist";
+import { adviceHint, adviceKey, adviceTitle } from "./crash-advice";
 import { type FlowStep, retryOptions, useModFlow } from "./flow";
 import { IssueList } from "./issue-list";
 import { useKeysStep } from "./key-clash";
@@ -163,11 +165,13 @@ export function ModFlowDialog() {
   const [direction, setDirection] = useState<Direction>(1);
   const [warningsOpen, setWarningsOpen] = useState(false);
   const [turnedOff, setTurnedOff] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"turnOff" | "memory" | "args" | "rollback" | "undo" | null>(
-    null,
-  );
+  const [busy, setBusy] = useState<
+    "turnOff" | "memory" | "args" | "rollback" | "undo" | "options" | null
+  >(null);
   // "Önceki Sürüme Dön" went through (REPAIR-RB): the dialog says so and offers "Geri Al".
   const [rolledBack, setRolledBack] = useState<RollbackDone | null>(null);
+  // CRASH-JAVA: the game's options changed (resource packs off, mipmaps down): "Geri Alın" stays.
+  const [optionsDone, setOptionsDone] = useState<OptionsFixDone | null>(null);
   // "Onar" pressed, waiting for the repair's plan (`startRepair`).
   const [holding, setHolding] = useState<{ scope: RepairScope; until: number } | null>(null);
 
@@ -189,6 +193,7 @@ export function ModFlowDialog() {
     reinstall.reset();
     setTurnedOff(null);
     setRolledBack(null);
+    setOptionsDone(null);
     setWarningsOpen(false);
     setBusy(null);
     setHolding(null);
@@ -253,6 +258,7 @@ export function ModFlowDialog() {
     reinstall.reset();
     setTurnedOff(null);
     setRolledBack(null);
+    setOptionsDone(null);
     setWarningsOpen(false);
     setBusy(null);
   };
@@ -332,6 +338,8 @@ export function ModFlowDialog() {
     dismissible = !holding && busy !== "rollback" && busy !== "undo";
     const strong = crash.suspects.slice(0, 5);
     const kind = crash.kind;
+    // CRASH-NATIVE: what the crash itself points at, in place of its kind's words.
+    const advice = adviceKey(kind, crash.advice, crash.repeated);
     const turnOffLabel = crash.turnOff
       ? strong.length > 1
         ? t("modHealth.crash.turnOffNamed", { name: shorten(crash.turnOff.name) })
@@ -437,12 +445,39 @@ export function ModFlowDialog() {
         setBusy(null);
       }
     };
+    // CRASH-JAVA: the change to the game's options that answers this crash; the dialog then says
+    // so and offers "Geri Alın" beside "Oyna".
+    const applyOptionsFix = async () => {
+      if (!crash.optionsFix || !instanceId) return;
+      setBusy("options");
+      try {
+        const done = await api.modHealth.crashOptionsFix(instanceId, crash.optionsFix.fix);
+        if (done) setOptionsDone(done);
+        else playNow();
+      } catch (error) {
+        showError(error);
+      } finally {
+        setBusy(null);
+      }
+    };
+    const undoOptionsFix = async () => {
+      if (!optionsDone || !instanceId) return;
+      setBusy("undo");
+      try {
+        await api.modHealth.crashOptionsUndo(instanceId, optionsDone.backup);
+        toast.success(t("crashJava.undone"));
+        close();
+      } catch (error) {
+        showError(error);
+        setBusy(null);
+      }
+    };
     const shift = (px: number) => (prefs.reduce ? "none" : `translateY(${px}px)`);
     titleKey = `crash:${kind}`;
     title = (
       <span className="flex items-center gap-2.5">
         <WarningCircle size={22} weight="fill" className="shrink-0 text-flare-400" />
-        {crashTitle(t, kind, crash.title)}
+        {adviceTitle(t, advice, crashTitle(t, kind, crash.title))}
       </span>
     );
     body = (
@@ -458,9 +493,25 @@ export function ModFlowDialog() {
               {t("modHealth.crash.turnedOff", { name: turnedOff })}
             </motion.p>
           ) : null}
+          {optionsDone ? (
+            <motion.p
+              key="options"
+              {...rise(prefs.reduce, 4, 0.24)}
+              className="flex items-center gap-2.5 text-[14px] font-medium text-bone-50"
+            >
+              <CheckCircle size={19} weight="fill" className="shrink-0 text-jade-400" />
+              {optionsDone.fix === "packs"
+                ? t("crashJava.packsDone", { count: optionsDone.count })
+                : t("crashJava.mipmapsDone")}
+            </motion.p>
+          ) : null}
         </AnimatePresence>
         <p className="text-[14.5px] leading-relaxed text-bone-100">
-          {crash.transient ? t("crashHeal.transient") : crashHint(t, kind, crash.hint)}
+          {crash.transient
+            ? t("crashHeal.transient")
+            : kind === "outOfMemory" && !crash.memory
+              ? t("crashJava.hints.outOfMemoryFull")
+              : adviceHint(t, advice, crashHint(t, kind, crash.hint))}
           {memoryLine ? <span className="mt-1 block text-ash-300">{memoryLine}</span> : null}
           {/* CRASH-HEAL: the same crash again, said once (the search block says it too). */}
           {(crash.repeated ?? 1) >= 2 && !crash.search ? (
@@ -599,7 +650,8 @@ export function ModFlowDialog() {
               crash.repairable ||
               rollback ||
               crash.resetJvmArgs ||
-              crash.memory ? (
+              crash.memory ||
+              crash.optionsFix ? (
                 <Button
                   size="sm"
                   variant="secondary"
@@ -626,6 +678,7 @@ export function ModFlowDialog() {
         !rollback &&
         !crash.resetJvmArgs &&
         !crash.memory &&
+        !crash.optionsFix &&
         !javaFix,
     );
     const openSearch = () => go({ kind: "search", fresh: true });
@@ -671,6 +724,21 @@ export function ModFlowDialog() {
                   {t("common.close")}
                 </Button>
                 <Button variant="primary" onClick={() => playNow()}>
+                  {t("modHealth.crash.play")}
+                </Button>
+              </motion.div>
+            ) : optionsDone ? (
+              <motion.div key="optionsDone" {...swap(0.2)} className="flex items-center gap-2.5">
+                <Button
+                  variant="ghost"
+                  icon={<ArrowCounterClockwise size={15} />}
+                  disabled={busy !== null}
+                  className={busy === "undo" ? "scale-[0.97]" : undefined}
+                  onClick={() => void undoOptionsFix()}
+                >
+                  {t("crashJava.undo")}
+                </Button>
+                <Button variant="primary" disabled={busy !== null} onClick={() => playNow()}>
                   {t("modHealth.crash.play")}
                 </Button>
               </motion.div>
@@ -773,6 +841,16 @@ export function ModFlowDialog() {
                     {crash.memory.increase
                       ? t("modHealth.crash.increase")
                       : t("modHealth.crash.decrease")}
+                  </Button>
+                ) : crash.optionsFix ? (
+                  <Button
+                    variant="primary"
+                    disabled={busy !== null}
+                    onClick={() => void applyOptionsFix()}
+                  >
+                    {crash.optionsFix.fix === "packs"
+                      ? t("crashJava.packsOff", { count: crash.optionsFix.count })
+                      : t("crashJava.mipmapsOff")}
                   </Button>
                 ) : searchInFooter ? (
                   <Button variant="primary" disabled={busy !== null} onClick={openSearch}>

@@ -1,9 +1,10 @@
 //! What the overlay mod saw while a game stood still (FREEZE; the mod's `freeze` package in
 //! `mods/projects-overlay`). A game Windows closes because it no longer answers leaves no crash
 //! report and no last line in its log. The mod's watch leaves `.launcher/freeze.txt` in the game's
-//! folder instead: what the render thread was doing 8, 12 and 20 seconds into the standstill. A long
+//! folder instead: what the render thread was doing 5, 10 and 20 seconds into the standstill. A long
 //! load writes one too, so a report counts only when it is of this very run and the game never moved
-//! again, and it says something only about a run that ended as a hung one.
+//! again (or only just before it ended: the player closed it as it came back), and it says something
+//! only about a run that ended as a hung one.
 
 use std::fs::File;
 use std::io::Read;
@@ -17,6 +18,9 @@ const FILE: &str = "freeze.txt";
 const FIRST_LINE: &str = "Projects freeze report 1";
 /// The mod keeps its report below this; nothing past it is read.
 const MAX_BYTES: u64 = 64 * 1024;
+/// A report of a game that moved again still counts when it was written this shortly before the
+/// game ended: the player closed the frozen window as the game came back.
+const RECENT_MS: u128 = 30_000;
 
 /// A freeze the game never came back from, as of its last sample.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +36,11 @@ pub struct Freeze {
     pub heap_max_mb: u64,
     /// How long the garbage collectors held the game during the freeze.
     pub gc_ms: u64,
+    /// How much of the freeze the watch itself was held with the game, beside the collectors: the
+    /// whole game stood, not its render thread alone.
+    pub held_ms: u64,
+    /// The game moved again, only just before it ended ([`RECENT_MS`]).
+    pub recovered: bool,
     /// How far into the freeze the stack was taken.
     pub sample_ms: u64,
     /// The render thread's Java state: `RUNNABLE` when it was working or inside a native call,
@@ -54,12 +63,29 @@ impl Freeze {
             && self.gc_ms * 2 >= self.blocked_ms
             && self.gc_ms > 0
     }
+
+    /// The whole game stood with its render thread for most of the freeze: the computer, not the
+    /// game, was stuck (out of memory, it was moving memory to the disk).
+    pub fn stalled(&self) -> bool {
+        self.held_ms > 0 && self.held_ms * 2 >= self.blocked_ms
+    }
 }
 
-/// The freeze that the game `pid` in `game_dir`, started at `since`, never came back from.
-/// `None` when the mod left no report, when the report is another process's (a `pid` of `None`
-/// takes any), is older than the run, or says that the game moved again.
+/// The freeze that the game `pid` in `game_dir`, started at `since`, never came back from (read
+/// as it ends). `None` when the mod left no report, when the report is another process's (a `pid`
+/// of `None` takes any), is older than the run, or says that the game moved again before
+/// [`RECENT_MS`].
 pub fn read_freeze(game_dir: &Path, pid: Option<u32>, since: SystemTime) -> Option<Freeze> {
+    read_freeze_at(game_dir, pid, since, SystemTime::now())
+}
+
+/// [`read_freeze`] for a game that ended at `ended`.
+fn read_freeze_at(
+    game_dir: &Path,
+    pid: Option<u32>,
+    since: SystemTime,
+    ended: SystemTime,
+) -> Option<Freeze> {
     let mut bytes = Vec::new();
     File::open(game_dir.join(FOLDER).join(FILE))
         .ok()?
@@ -67,11 +93,11 @@ pub fn read_freeze(game_dir: &Path, pid: Option<u32>, since: SystemTime) -> Opti
         .read_to_end(&mut bytes)
         .ok()?;
     let freeze = parse(&String::from_utf8_lossy(&bytes))?;
-    let started = since
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis());
-    (pid.is_none_or(|pid| pid == freeze.pid) && u128::from(freeze.time_ms) >= started)
-        .then_some(freeze)
+    let ms = |time: SystemTime| time.duration_since(UNIX_EPOCH).map_or(0, |t| t.as_millis());
+    let written = u128::from(freeze.time_ms);
+    let this_run = pid.is_none_or(|pid| pid == freeze.pid) && written >= ms(since);
+    let unanswered = !freeze.recovered || written + RECENT_MS >= ms(ended);
+    (this_run && unanswered).then_some(freeze)
 }
 
 /// One look at the render thread.
@@ -88,8 +114,9 @@ fn sample_at(line: &str) -> Option<u64> {
     at.trim_end().strip_suffix(" ms:")?.parse().ok()
 }
 
-/// Reads a report; `None` for another format, a game that moved again, and a report without its
-/// process, its time or a single stack. Lines and keys it does not know are passed over.
+/// Reads a report; `None` for another format and a report without its process, its time or a
+/// single stack. One that does not say the game stood still is of a game that moved again. Lines
+/// and keys it does not know are passed over.
 fn parse(text: &str) -> Option<Freeze> {
     let mut lines = text.lines();
     if lines.next()?.trim_end() != FIRST_LINE {
@@ -99,7 +126,8 @@ fn parse(text: &str) -> Option<Freeze> {
     let mut time_ms = None;
     let mut recovered = true;
     let mut in_world = false;
-    let (mut blocked_ms, mut heap_used_mb, mut heap_max_mb, mut gc_ms) = (0, 0, 0, 0);
+    let (mut blocked_ms, mut heap_used_mb, mut heap_max_mb, mut gc_ms, mut held_ms) =
+        (0, 0, 0, 0, 0);
     let mut samples: Vec<Sample> = Vec::new();
     let mut in_owner = false;
     for line in lines {
@@ -128,6 +156,7 @@ fn parse(text: &str) -> Option<Freeze> {
                 "heapUsedMb" => heap_used_mb = number(),
                 "heapMaxMb" => heap_max_mb = number(),
                 "gcMs" => gc_ms = number(),
+                "heldMs" => held_ms = number(),
                 _ => {}
             }
             continue;
@@ -145,9 +174,6 @@ fn parse(text: &str) -> Option<Freeze> {
             sample.state = state.trim().to_owned();
         }
     }
-    if recovered {
-        return None;
-    }
     let last = samples
         .into_iter()
         .rev()
@@ -160,6 +186,8 @@ fn parse(text: &str) -> Option<Freeze> {
         heap_used_mb,
         heap_max_mb,
         gc_ms,
+        held_ms,
+        recovered,
         sample_ms: last.at_ms,
         state: last.state,
         stack: last.stack.join("\n"),
@@ -184,7 +212,8 @@ inWorld: true
 heapUsedMb: 1800
 heapMaxMb: 4096
 gcMs: 35
-Sample 1 at 8003 ms:
+heldMs: 0
+Sample 1 at 5003 ms:
 \tat knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1226)
 \tat knot//net.minecraft.client.main.Main.main(Main.java:281)
 Sample 2 at 12004 ms:
@@ -208,14 +237,18 @@ Owner:
         dir
     }
 
+    /// When the report was written.
+    const WRITTEN: u64 = 1_797_530_000_000;
+
     fn read(report: impl AsRef<[u8]>) -> Option<Freeze> {
-        read_freeze(game(report).path(), None, UNIX_EPOCH)
+        read_freeze_at(game(report).path(), None, UNIX_EPOCH, at(WRITTEN + 60_000))
     }
 
     #[test]
     fn a_freeze_is_read_as_of_its_last_sample() {
         let dir = game(REPORT);
-        let freeze = read_freeze(dir.path(), Some(4711), at(1_797_529_900_000)).unwrap();
+        let freeze =
+            read_freeze_at(dir.path(), Some(4711), at(1_797_529_900_000), at(WRITTEN)).unwrap();
         assert_eq!(
             freeze,
             Freeze {
@@ -226,6 +259,8 @@ Owner:
                 heap_used_mb: 1_800,
                 heap_max_mb: 4_096,
                 gc_ms: 35,
+                held_ms: 0,
+                recovered: false,
                 sample_ms: 12_004,
                 state: "BLOCKED".into(),
                 stack: "\tat knot//com.example.slowmod.Sync.take(Sync.java:41)\n\
@@ -241,15 +276,35 @@ Owner:
     #[test]
     fn only_this_run_and_a_game_that_never_moved_again_count() {
         let dir = game(REPORT);
-        let written = at(1_797_530_000_000);
-        assert!(read_freeze(dir.path(), None, written).is_some());
-        assert_eq!(read_freeze(dir.path(), Some(4712), written), None);
+        let written = at(WRITTEN);
+        let ended = at(WRITTEN + 60_000);
+        assert!(read_freeze_at(dir.path(), None, written, ended).is_some());
+        assert_eq!(read_freeze_at(dir.path(), Some(4712), written, ended), None);
         let later = written + Duration::from_millis(1);
-        assert_eq!(read_freeze(dir.path(), Some(4711), later), None);
+        assert_eq!(read_freeze_at(dir.path(), Some(4711), later, ended), None);
         assert_eq!(
             read(REPORT.replace("recovered: false", "recovered: true")),
             None
         );
+    }
+
+    #[test]
+    fn a_game_closed_as_it_came_back_was_frozen_all_the_same() {
+        let moved = game(REPORT.replace("recovered: false", "recovered: true"));
+        let read_at = |ended: u64| read_freeze_at(moved.path(), Some(4711), UNIX_EPOCH, at(ended));
+        let freeze = read_at(WRITTEN + 20_000).expect("moved just before it ended");
+        assert!(freeze.recovered);
+        assert_eq!(read_at(WRITTEN + 31_000), None);
+    }
+
+    #[test]
+    fn a_freeze_the_watch_stood_through_is_the_computers() {
+        let held = read(REPORT.replace("heldMs: 0", "heldMs: 7000")).unwrap();
+        assert_eq!(held.held_ms, 7_000);
+        assert!(held.stalled());
+        assert!(!read(REPORT).unwrap().stalled());
+        let short = read(REPORT.replace("heldMs: 0", "heldMs: 5000")).unwrap();
+        assert!(!short.stalled(), "less than half of the freeze");
     }
 
     #[test]

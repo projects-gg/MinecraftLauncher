@@ -4,12 +4,13 @@
 //! lists below becomes `other` (`mod` for a mod).
 //!
 //! - `native/<family>`: the JVM died in native code (its `hs_err_pid*.log`): the family of the
-//!   module of its problematic frame (`gpu-amd`, `jvm`, `overlay-rtss`, `java-code`).
+//!   module of its problematic frame (`gpu-amd`, `jvm`, `overlay-rtss`, `security-avast`,
+//!   `java-code`, `no-module`), and where the game's Java code called it from.
 //! - `java/<Exception>/<culprit>`: the game's own crash report: the root exception's simple name
 //!   (only the classes of Java, the game, the mod loaders and their libraries), and the known mod
 //!   its trace names (`sodium`), `mod` for another mod, `none` for none.
-//! - `exit/<name>`: neither: Windows' name for the exit code (`hung`), a few common numbers, else
-//!   `other`.
+//! - `exit/<name>`: neither: Windows' name for the exit code (`hung`), the number of a small one,
+//!   the hex of another of Windows' error statuses, else `other`.
 //!
 //! [`CrashTrace::phase`] is the crash report's description when the game itself writes it
 //! (`Rendering overlay`). [`CrashTrace::opening`] says whether the game's window had shown, and a
@@ -37,7 +38,8 @@ pub struct CrashTrace {
     pub opening: bool,
     /// Where in the game's own code it failed, when no mod is named (`java/…/none`):
     /// `LevelRenderer::update`, never a class outside the game's packages. Of a freeze the
-    /// overlay mod watched, what the game was doing then ([`frozen`]).
+    /// overlay mod watched, what the game was doing then ([`frozen`]); of one it did not,
+    /// `unwatched`. Of a native crash, the Java code that called it ([`native_caller`]).
     pub at: Option<String>,
     /// What a JVM fatal error log says about the failure (`native/…` traces only).
     pub fault: Option<NativeFault>,
@@ -123,7 +125,7 @@ pub(super) const REPORT_HEADER: &str = "---- Minecraft Crash Report ----";
 /// `# Problematic frame:` and the frame below it: its type (`C` native, `V` the JVM, `J`/`j`
 /// Java code) and, for a native one, its module (`[atio6axx.dll+0x1b8a0f]`).
 static PROBLEMATIC_FRAME: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^#\s*Problematic frame:[ \t]*\r?\n#[ \t]+([A-Za-z])[ \t]+(?:\[([^\]\s+]+)\+0x[0-9a-fA-F]+\])?")
+    Regex::new(r"(?m)^#\s*Problematic frame:[ \t]*\r?\n#[ \t]+([A-Za-z])[ \t]+(?:\[([^\]\s]+?)\+0x[0-9a-fA-F]+\])?")
         .expect("valid regex")
 });
 /// A thrown class at the start of a line of the crash report's stack (`java.lang.Foo: text`,
@@ -199,79 +201,194 @@ static CURRENT_THREAD: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid regex")
 });
 
-/// Module file name prefixes (lower case) and their family. Programs that draw over games come
-/// first: their hooks sit in the graphics calls, above the driver.
+/// A Java frame of the thread a JVM fatal error hit, in its log (`j  org.lwjgl.opengl.GL11C.f()V+0`,
+/// `J 41234 c2 net.minecraft.client.X.render(I)V (812 bytes) @ 0x…`): its class and method.
+static FATAL_JAVA_FRAME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[jJA][ \t].*?((?:[A-Za-z_$][\w$]*\.)+[\w$<>]+)\(").expect("valid regex")
+});
+
+/// Module file name prefixes (lower case) and their family, the first that matches. Programs that
+/// draw over games come first: their hooks sit in the graphics calls, above the driver; then
+/// security programs, whose hooks sit in every call. A prefix comes before a shorter one that
+/// would take it for another family (`nahimicosd` before `nahimic`, `libglfw` before `libgl`).
 const NATIVE_FAMILIES: &[(&str, &str)] = &[
+    // Programs that draw over games.
     ("rtsshooks", "overlay-rtss"),
     ("discordhook", "overlay-discord"),
     ("gameoverlayrenderer", "overlay-steam"),
     ("nvspcap", "overlay-nvidia"),
+    ("nvcamera", "overlay-nvidia"),
     ("graphics-hook", "overlay-obs"),
     ("obs-vulkan", "overlay-obs"),
     ("ow-graphics", "overlay-overwolf"),
     ("owclient", "overlay-overwolf"),
     ("eosovh", "overlay-epic"),
     ("fraps", "overlay-fraps"),
+    ("nahimicosd", "overlay-nahimic"),
+    ("nahimicmsiosd", "overlay-nahimic"),
+    ("bdcam", "overlay-bandicam"),
+    ("dxtory", "overlay-dxtory"),
+    ("action_x", "overlay-action"),
+    ("medal", "overlay-medal"),
+    ("ts3overlay", "overlay-teamspeak"),
+    ("mumble_ol", "overlay-mumble"),
+    ("specialk", "overlay-specialk"),
+    ("reshade", "overlay-reshade"),
+    // Security programs: their hooks watch the game's every call.
+    ("aswhook", "security-avast"),
+    ("avghook", "security-avg"),
+    ("atcuf", "security-bitdefender"),
+    ("bdhkm", "security-bitdefender"),
+    ("mbae", "security-malwarebytes"),
+    ("hmpalert", "security-sophos"),
+    ("sophos", "security-sophos"),
+    ("sysfer", "security-symantec"),
+    ("guard32", "security-comodo"),
+    ("guard64", "security-comodo"),
+    ("tmumevt", "security-trend"),
+    ("tmmon", "security-trend"),
+    ("a2hooks", "security-emsisoft"),
+    ("wrusr", "security-webroot"),
+    ("cymemdef", "security-cylance"),
+    ("umppc", "security-crowdstrike"),
+    ("payloadrestrictions", "security-windows"),
+    // Graphics drivers.
     ("nvoglv", "gpu-nvidia"),
     ("nvwgf2um", "gpu-nvidia"),
     ("nvd3dum", "gpu-nvidia"),
     ("nvgpucomp", "gpu-nvidia"),
+    ("nvapi", "gpu-nvidia"),
     ("libnvidia-", "gpu-nvidia"),
+    ("nouveau_dri", "gpu-nvidia"),
     ("atio6axx", "gpu-amd"),
     ("atioglxx", "gpu-amd"),
     ("atig6txx", "gpu-amd"),
     ("atig6pxx", "gpu-amd"),
     ("atiumd", "gpu-amd"),
     ("atidxx", "gpu-amd"),
+    ("aticfx", "gpu-amd"),
+    ("atiadlxx", "gpu-amd"),
     ("amdxx", "gpu-amd"),
     ("amdxc", "gpu-amd"),
     ("amdvlk", "gpu-amd"),
+    ("amdihk", "gpu-amd"),
     ("radeonsi", "gpu-amd"),
     ("libdrm_amdgpu", "gpu-amd"),
+    ("libvulkan_radeon", "gpu-amd"),
     ("ig9icd", "gpu-intel"),
     ("ig8icd", "gpu-intel"),
     ("ig75icd", "gpu-intel"),
     ("ig7icd", "gpu-intel"),
     ("ig4icd", "gpu-intel"),
     ("igxelpicd", "gpu-intel"),
-    ("igdumdim", "gpu-intel"),
-    ("igd10iumd", "gpu-intel"),
-    ("igd12umd", "gpu-intel"),
+    ("igd", "gpu-intel"),
     ("igvk", "gpu-intel"),
     ("igc64", "gpu-intel"),
     ("iris_dri", "gpu-intel"),
     ("i965_dri", "gpu-intel"),
+    ("crocus_dri", "gpu-intel"),
+    ("libvulkan_intel", "gpu-intel"),
     // macOS: drivers are bundles and frameworks, named without an ending.
     ("appleintel", "gpu-intel"),
     ("amdradeon", "gpu-amd"),
     ("amdmtl", "gpu-amd"),
     ("geforce", "gpu-nvidia"),
     ("applemetal", "gpu-apple"),
-    ("agxmetal", "gpu-apple"),
-    ("opengl32", "opengl"),
-    ("opengl", "opengl"),
-    ("glengine", "opengl"),
-    ("libgpusupport", "opengl"),
-    ("libgfxshared", "opengl"),
-    ("libgl", "opengl"),
-    ("sdl3", "sdl"),
-    ("libsdl3", "sdl"),
-    ("jna", "jna"),
-    ("libjnidispatch", "jna"),
-    ("jvm.", "jvm"),
-    ("libjvm", "jvm"),
+    ("agx", "gpu-apple"),
+    // The window and graphics library, its allocator, and the game's sound library (before `libgl`,
+    // which would take `libglfw`).
     ("lwjgl", "lwjgl"),
     ("liblwjgl", "lwjgl"),
     ("glfw", "lwjgl"),
     ("libglfw", "lwjgl"),
+    ("jemalloc", "lwjgl"),
+    ("libjemalloc", "lwjgl"),
     ("openal", "openal"),
     ("soft_oal", "openal"),
     ("libopenal", "openal"),
+    // The graphics interfaces over the drivers: OpenGL, Vulkan's loader, Metal and Direct3D (Windows'
+    // OpenGL on Direct3D 12). `libglib` is the system's, not OpenGL's.
+    ("libglib", "system"),
+    ("opengl32", "opengl"),
+    ("opengl", "opengl"),
+    ("glu32", "opengl"),
+    ("glengine", "opengl"),
+    ("libgpusupport", "opengl"),
+    ("libgfxshared", "opengl"),
+    ("libcvmsplugin", "opengl"),
+    ("libllvmcontainer", "opengl"),
+    ("libcorefscache", "opengl"),
+    ("ioaccelerator", "opengl"),
+    ("libgallium", "opengl"),
+    ("swrast_dri", "opengl"),
+    ("libgl", "opengl"),
+    ("vulkan-1", "vulkan"),
+    ("libvulkan", "vulkan"),
+    ("libmoltenvk", "vulkan"),
+    ("metal", "metal"),
+    ("mtlcompiler", "metal"),
+    ("d3d", "directx"),
+    ("dxgi", "directx"),
+    ("dxil", "directx"),
+    // Libraries.
+    ("sdl3", "sdl"),
+    ("libsdl3", "sdl"),
+    ("jna", "jna"),
+    ("libjnidispatch", "jna"),
     ("freetype", "freetype"),
     ("libfreetype", "freetype"),
+    // The JVM, and Java's own libraries beside it.
+    ("jvm.", "jvm"),
+    ("libjvm", "jvm"),
+    ("java.", "java-lib"),
+    ("javaw.", "java-lib"),
+    ("zip.", "java-lib"),
+    ("nio.", "java-lib"),
+    ("net.", "java-lib"),
+    ("jimage.", "java-lib"),
+    ("verify.", "java-lib"),
+    ("jli.", "java-lib"),
+    ("management", "java-lib"),
+    ("awt.", "java-lib"),
+    ("fontmanager", "java-lib"),
+    ("jsound", "java-lib"),
+    ("prefs.", "java-lib"),
+    ("extnet.", "java-lib"),
+    ("libjava.", "java-lib"),
+    ("libzip.", "java-lib"),
+    ("libnio.", "java-lib"),
+    ("libnet.", "java-lib"),
+    ("libjimage.", "java-lib"),
+    ("libverify.", "java-lib"),
+    ("libjli.", "java-lib"),
+    ("libmanagement", "java-lib"),
+    ("libawt", "java-lib"),
+    ("libfontmanager", "java-lib"),
+    ("libjsound", "java-lib"),
+    ("libprefs.", "java-lib"),
+    ("libextnet.", "java-lib"),
+    // The system's sound: Windows' audio stack and the sound card's effects (Realtek's, Nahimic's,
+    // Waves'), Core Audio, ALSA, PulseAudio and PipeWire.
+    ("audioses", "audio"),
+    ("mmdevapi", "audio"),
+    ("dsound", "audio"),
+    ("xaudio2", "audio"),
+    ("wdmaud", "audio"),
+    ("winmm", "audio"),
+    ("rltkapo", "audio"),
+    ("rtkapo", "audio"),
+    ("nahimic", "audio"),
+    ("maxxaudio", "audio"),
+    ("coreaudio", "audio"),
+    ("audiotoolbox", "audio"),
+    ("libasound", "audio"),
+    ("libpulse", "audio"),
+    ("libpipewire", "audio"),
+    // The system's own libraries.
     ("ntdll", "system"),
     ("kernelbase", "system"),
     ("kernel32", "system"),
+    ("kernel.appcore", "system"),
     ("ucrtbase", "system"),
     ("msvcrt", "system"),
     ("msvcp", "system"),
@@ -279,22 +396,81 @@ const NATIVE_FAMILIES: &[(&str, &str)] = &[
     ("user32", "system"),
     ("win32u", "system"),
     ("gdi32", "system"),
+    ("gdiplus", "system"),
     ("combase", "system"),
+    ("ole32", "system"),
+    ("oleaut32", "system"),
+    ("rpcrt4", "system"),
+    ("sechost", "system"),
+    ("advapi32", "system"),
+    ("bcrypt", "system"),
+    ("crypt32", "system"),
+    ("cryptbase", "system"),
+    ("sspicli", "system"),
+    ("dbghelp", "system"),
+    ("dbgcore", "system"),
+    ("shell32", "system"),
+    ("shcore", "system"),
+    ("windows.", "system"),
+    ("coremessaging", "system"),
+    ("imm32", "system"),
+    ("msctf", "system"),
+    ("textinputframework", "system"),
+    ("uxtheme", "system"),
+    ("dwmapi", "system"),
+    ("comctl32", "system"),
+    ("dwrite", "system"),
+    ("ws2_32", "system"),
+    ("mswsock", "system"),
+    ("cfgmgr32", "system"),
+    ("setupapi", "system"),
+    ("hid.", "system"),
+    ("xinput", "system"),
+    ("dinput", "system"),
+    ("powrprof", "system"),
+    ("apphelp", "system"),
     ("libc.", "system"),
     ("libc-", "system"),
+    ("libc++", "system"),
     ("libpthread", "system"),
     ("libsystem_", "system"),
+    ("libsystem.", "system"),
+    ("libdyld", "system"),
     ("libobjc", "system"),
     ("libdispatch", "system"),
-    ("libc++", "system"),
+    ("libxpc", "system"),
+    ("libz.", "system"),
     ("corefoundation", "system"),
     ("foundation", "system"),
     ("appkit", "system"),
     ("hitoolbox", "system"),
     ("skylight", "system"),
     ("quartzcore", "system"),
-    ("coreaudio", "system"),
-    ("audiotoolbox", "system"),
+    ("coregraphics", "system"),
+    ("corevideo", "system"),
+    ("coredisplay", "system"),
+    ("coretext", "system"),
+    ("coreservices", "system"),
+    ("launchservices", "system"),
+    ("carbon", "system"),
+    ("iokit", "system"),
+    ("iosurface", "system"),
+    ("ld-linux", "system"),
+    ("libm.", "system"),
+    ("libm-", "system"),
+    ("libdl.", "system"),
+    ("libdl-", "system"),
+    ("libstdc++", "system"),
+    ("libgcc_s", "system"),
+    ("libx11", "system"),
+    ("libxcb", "system"),
+    ("libxext", "system"),
+    ("libxrandr", "system"),
+    ("libxi.", "system"),
+    ("libwayland", "system"),
+    ("libdbus", "system"),
+    ("libgobject", "system"),
+    ("libgio", "system"),
 ];
 
 /// Packages whose exception classes may be named: Java's, the game's, the loaders' and the
@@ -606,11 +782,12 @@ fn problematic_frame(text: &str) -> Option<(char, Option<&str>)> {
 fn native_family(frame: char, module: Option<&str>) -> &'static str {
     let Some(module) = module else {
         // `J 1234 c2 net.minecraft...`, `j  ...`: compiled or interpreted Java code; `v  ~…`: a stub
-        // the JVM made for it.
-        return if matches!(frame, 'J' | 'j' | 'A' | 'v') {
-            "java-code"
-        } else {
-            "other"
+        // the JVM made for it. `C  0x…`: native code outside every module the system knows: a hook
+        // whose library was unloaded under it, or code a program wrote into the game.
+        return match frame {
+            'J' | 'j' | 'A' | 'v' => "java-code",
+            'C' => "no-module",
+            _ => "other",
         };
     };
     let lower = module.to_ascii_lowercase();
@@ -635,11 +812,33 @@ fn fatal_family(text: &str) -> Option<&'static str> {
     }
 }
 
+/// The family of the module of a JVM fatal error's problematic frame (`gpu-amd`, `overlay-rtss`).
+pub(super) fn frame_family(text: &str) -> Option<&'static str> {
+    let (frame, module) = problematic_frame(text)?;
+    Some(native_family(frame, module))
+}
+
 /// The program drawing over the game whose hook crashed it (`overlay-rtss`), from the JVM's
 /// fatal error log.
 pub(super) fn overlay_crash(text: &str) -> Option<&'static str> {
-    let (frame, module) = problematic_frame(text)?;
-    Some(native_family(frame, module)).filter(|family| family.starts_with("overlay-"))
+    frame_family(text).filter(|family| family.starts_with("overlay-"))
+}
+
+/// The security program whose hook crashed the game (`security-avast`), from the JVM's fatal
+/// error log.
+pub(super) fn security_crash(text: &str) -> Option<&'static str> {
+    frame_family(text).filter(|family| family.starts_with("security-"))
+}
+
+/// A family of the graphics stack: a driver, or the interface over it (OpenGL, Vulkan's loader,
+/// Metal, Direct3D).
+pub(super) fn graphics_family(family: &str) -> bool {
+    family.starts_with("gpu-") || matches!(family, "opengl" | "vulkan" | "metal" | "directx")
+}
+
+/// The sound: the game's sound library or the system's audio stack.
+pub(super) fn sound_family(family: &str) -> bool {
+    matches!(family, "openal" | "audio")
 }
 
 /// What a JVM fatal error log reports, as one of [`FAULT_ERRORS`].
@@ -703,44 +902,81 @@ fn fault_thread(log: &str) -> &'static str {
     }
 }
 
-/// Windows' name for an exit code, a few common numbers, else `other`.
-fn exit_name(code: Option<i32>) -> &'static str {
-    match code {
+/// Windows' name for an exit code (its status), the number of a small one (what a program passed
+/// to `exit`; `128 + n` for signal `n` on macOS and Linux), the hex of another of Windows' error
+/// statuses (`0xc0000194`: from the system's own list, never a player's), else `other`.
+fn exit_name(code: Option<i32>) -> String {
+    let name = match code {
         None => "none",
         Some(NOT_RESPONDING_EXIT) => "hung",
         Some(SESSION_END_EXIT) => "session-end",
-        Some(-1) => "-1",
-        Some(0) => "0",
-        Some(1) => "1",
-        Some(2) => "2",
-        Some(130) => "130",
-        Some(134) => "134",
-        Some(137) => "137",
-        Some(139) => "139",
-        Some(143) => "143",
-        Some(255) => "255",
+        Some(code @ -1..=255) => return code.to_string(),
         // Windows' own codes are written in hex everywhere.
         Some(code) => match code.cast_unsigned() {
+            0xC000_0001 => "unsuccessful",
             0xC000_0005 => "access-violation",
             0xC000_0006 => "in-page-error",
+            0xC000_0008 => "invalid-handle",
             0xC000_0017 => "no-memory",
             0xC000_001D | 0xC000_0096 => "illegal-instruction",
+            0xC000_0022 => "access-denied",
+            0xC000_0025 | 0xC000_0026 => "bad-exception",
+            0xC000_0028 => "bad-stack",
             0xC000_007B => "bad-image",
+            0xC000_008C => "array-bounds",
+            0xC000_008D..=0xC000_0093 => "float-error",
+            0xC000_0094 => "divide-by-zero",
+            0xC000_0095 => "int-overflow",
+            0xC000_009A => "no-resources",
             0xC000_00FD => "stack-overflow",
             0xC000_012D => "commit-limit",
             0xC000_0135 | 0xC06D_007E => "dll-missing",
             0xC000_0139 | 0xC06D_007F => "dll-mismatch",
             0xC000_013A => "console-closed",
             0xC000_0142 => "dll-init-failed",
+            0xC000_0194 => "deadlock",
+            0xC000_026B => "logoff",
             0xC000_0374 => "heap-corruption",
             0xC000_0409 | 0xC000_0602 => "buffer-overrun",
+            0xC000_0417 => "invalid-parameter",
             0xC000_041D => "callback-exception",
             0xC000_0420 => "assertion",
+            0xC000_0428 => "bad-signature",
             0xE06D_7363 => "cpp-exception",
+            0x8000_0001 => "guard-page",
+            0x8000_0002 => "misalignment",
             0x8000_0003 => "breakpoint",
+            0x8000_0004 => "single-step",
             0x4000_0015 => "aborted",
+            status if status >> 28 == 0xC => return format!("0x{status:08x}"),
             _ => "other",
         },
+    };
+    name.to_owned()
+}
+
+/// Windows ended the game in native code (an access violation, a buffer overrun or another fail
+/// fast, a damaged heap): what Java would have logged, had it seen it.
+pub(super) fn native_exit(code: Option<i32>) -> bool {
+    code.is_some_and(|code| {
+        matches!(
+            code.cast_unsigned(),
+            0xC000_0005 | 0xC000_0409 | 0xC000_0602 | 0xC000_0374
+        )
+    })
+}
+
+/// A game ended from outside that did not fail: Windows closed it as the player signed out or shut
+/// down (`0x40010004`; `0xC000026B` when that came as it started; `0xC000013A` when it closed its
+/// console), the JVM ended itself when asked to (`143`: `SIGTERM`, which Java also gets from
+/// Windows' shutdown, sign out and closed console; macOS' and Linux's "Quit"), Ctrl+C (`130`) or a
+/// closed terminal (`129`), and on macOS "Force Quit" (`137`, `SIGKILL`; on Linux the system's
+/// out-of-memory killer sends it, which is a failure).
+pub(super) fn ended_from_outside(code: i32) -> bool {
+    match code {
+        SESSION_END_EXIT | 129 | 130 | 143 => true,
+        137 => cfg!(target_os = "macos"),
+        code => matches!(code.cast_unsigned(), 0xC000_013A | 0xC000_026B),
     }
 }
 
@@ -1149,14 +1385,16 @@ fn first_frame(stack: &str, packages: &[&str]) -> Option<String> {
 }
 
 /// What a frozen game was doing, from closed lists as everything here: why it stood (`frozen`
-/// while it worked or sat in a driver, `waiting` for another thread, `collecting` memory), the
-/// innermost frame of Java, the graphics library or the game, the game's own under it, and the
-/// known mod among the top frames: `frozen at GLFW::glfwSwapBuffers in Window::updateDisplay`,
+/// while it worked or sat in a driver, `waiting` for another thread, `collecting` memory,
+/// `stalled` when the whole game stood with it: the computer was out of memory and moving it to
+/// the disk), and where ([`place`]): `frozen at GLFW::glfwSwapBuffers in Window::updateDisplay`,
 /// `waiting at Unsafe::park in ChunkMap::tick by sodium`. A lock's owner says more than the thread
 /// that waits for it, so its frames are the ones named then.
 pub(super) fn frozen(freeze: &Freeze) -> String {
     let why = if freeze.out_of_memory() {
         "collecting"
+    } else if freeze.stalled() {
+        "stalled"
     } else if freeze.state == "RUNNABLE" {
         "frozen"
     } else {
@@ -1167,11 +1405,21 @@ pub(super) fn frozen(freeze: &Freeze) -> String {
     } else {
         &freeze.owner
     };
-    let mut said = why.to_owned();
+    format!("{why}{}", place("at", stack))
+}
+
+/// Where a stack was: the innermost frame of Java, the graphics library or the game, after `word`
+/// (unless it is the game's own), the game's own under it, and the known mod among the top frames
+/// (` at Unsafe::park in ChunkMap::tick by sodium`). Each part starts with a space; empty when the
+/// stack names none of them.
+fn place(word: &str, stack: &str) -> String {
+    let mut said = String::new();
     let top = first_frame(stack, GAME_AND_BELOW);
     let game = first_frame(stack, GAME_CODE);
     if let Some(top) = top.filter(|top| Some(top) != game.as_ref()) {
-        said.push_str(" at ");
+        said.push(' ');
+        said.push_str(word);
+        said.push(' ');
         said.push_str(&top);
     }
     if let Some(game) = game {
@@ -1184,6 +1432,26 @@ pub(super) fn frozen(freeze: &Freeze) -> String {
         said.push_str(culprit);
     }
     said
+}
+
+/// The Java code that called into the native code a JVM fatal error hit, from its log's `Java
+/// frames:` (else its `Native frames:`, where they stand among the native ones), told as
+/// [`place`] tells a freeze: `from GL11C::nglDrawElements in LevelRenderer::renderLevel by sodium`.
+/// `None` when the thread ran no Java (a driver's own thread) or names nothing on the lists.
+fn native_caller(log: &str) -> Option<String> {
+    let section = ["\nJava frames:", "\nNative frames:"]
+        .iter()
+        .find_map(|header| log.find(header).map(|at| &log[at + 1..]))?;
+    let stack: String = section
+        .lines()
+        .skip(1)
+        .take_while(|line| !line.trim().is_empty())
+        .filter_map(|line| FATAL_JAVA_FRAME.captures(line))
+        .map(|frame| format!("\tat {}(x)\n", &frame[1]))
+        .collect();
+    let said = place("from", &stack);
+    let said = said.trim_start();
+    (!said.is_empty()).then(|| said.to_owned())
 }
 
 /// Where the game was: the crash report's description, when it is one the game writes.
@@ -1215,7 +1483,7 @@ pub(super) fn trace(
         return CrashTrace {
             sig: format!("native/{family}"),
             phase: None,
-            at: None,
+            at: native_caller(log),
             opening,
             fault: Some(NativeFault::new(fault_error(log), fault_thread(log))),
             path_letters: false,
@@ -1259,7 +1527,7 @@ pub(super) fn trace(
 mod tests {
     use std::time::Duration;
 
-    use super::super::{CrashInput, SuggestedAction, analyze_crash};
+    use super::super::{CrashAdvice, CrashInput, SuggestedAction, analyze_crash};
     use super::*;
 
     fn shown(
@@ -1311,7 +1579,7 @@ mod tests {
             ("C  [RTSSHooks64.dll+0x1b8a0f]", "native/overlay-rtss"),
             ("C  [DiscordHook64.dll+0x3c4d]", "native/overlay-discord"),
             ("C  [KorAtesi_tools.dll+0x10]", "native/other"),
-            ("C  0x00007ffe1b2c3d4e", "native/other"),
+            ("C  0x00007ffe1b2c3d4e", "native/no-module"),
             // A stub the JVM made itself: no module, the JVM's code all the same.
             ("v  ~VtableBlob 0x00000201f3a6cd20", "native/java-code"),
             (
@@ -1372,6 +1640,15 @@ mod tests {
         let d = shown(PLAYING, None, Some(NOT_RESPONDING_EXIT));
         assert_eq!(d.kind, CrashKind::NotResponding);
         assert_eq!(d.trace.sig, "exit/hung");
+        // No overlay mod watched it: only that it was in a world.
+        assert_eq!(d.trace.at.as_deref(), Some("unwatched in world"));
+        let menu = shown(
+            "[18:01:02] [Render thread/INFO]: Sound engine started
+",
+            None,
+            Some(NOT_RESPONDING_EXIT),
+        );
+        assert_eq!(menu.trace.at.as_deref(), Some("unwatched"));
         assert!(d.suspects.is_empty());
         for text in [&d.title_tr, &d.hint_tr] {
             assert!(
@@ -1753,6 +2030,391 @@ mod tests {
         }
         for &(_, family) in NATIVE_FAMILIES {
             assert!(ok(family), "{family}");
+        }
+    }
+
+    /// The JVM's fatal error log of a crash in `frame`, with the thread it hit and its Java frames.
+    fn hs_err_in(frame: &str, thread: &str, java_frames: &str) -> String {
+        format!(
+            "{}\n---------------  T H R E A D  ---------------\n\n{thread}\n\nStack: [0x0000003a29800000,0x0000003a29900000]\nNative frames: (J=compiled Java code, j=interpreted, Vv=VM code, C=native code)\n{frame}\n{java_frames}\n\nJava frames: (J=compiled Java code, j=interpreted, Vv=VM code)\n{java_frames}\n\nsiginfo: EXCEPTION_ACCESS_VIOLATION (0xc0000005), reading address 0x00000473000007d4\n\n---------------  P R O C E S S  ---------------\n\nDynamic libraries:\n0x00007ff6 C:\\Users\\KorAtesi\\AppData\\Roaming\\x\\javaw.exe\n",
+            hs_err(frame)
+        )
+    }
+
+    const RENDER: &str = "Current thread (0x000001b8d0638980):  JavaThread \"Render thread\" [_thread_in_native, id=1717]";
+
+    #[test]
+    fn more_modules_are_named_on_both_systems() {
+        for (frame, sig) in [
+            ("C  [aswhook.dll+0x1f2e3]", "native/security-avast"),
+            ("C  [atcuf64.dll+0x1f2e3]", "native/security-bitdefender"),
+            ("C  [NahimicOSD.dll+0x1f2e3]", "native/overlay-nahimic"),
+            ("C  [NahimicAPO4.dll+0x1f2e3]", "native/audio"),
+            ("C  [bdcamvk64.dll+0x1f2e3]", "native/overlay-bandicam"),
+            ("C  [vulkan-1.dll+0x1f2e3]", "native/vulkan"),
+            ("C  [d3d12core.dll+0x1f2e3]", "native/directx"),
+            ("C  [igdgmm64.dll+0x1f2e3]", "native/gpu-intel"),
+            ("C  [nvapi64.dll+0x1f2e3]", "native/gpu-nvidia"),
+            ("C  [jemalloc.dll+0x1f2e3]", "native/lwjgl"),
+            ("C  [AudioSes.dll+0x1f2e3]", "native/audio"),
+            ("C  [RltkAPO64.dll+0x1f2e3]", "native/audio"),
+            ("C  [java.dll+0x1f2e3]", "native/java-lib"),
+            ("C  [zip.dll+0x1f2e3]", "native/java-lib"),
+            ("C  [dbghelp.dll+0x1f2e3]", "native/system"),
+            ("C  0x00007ffe1b2c3d4e", "native/no-module"),
+            // macOS and Linux: GLFW is the window library's, not OpenGL's.
+            ("C  [libglfw.dylib+0x1f2e3]", "native/lwjgl"),
+            ("C  [libGL.so.1+0x1f2e3]", "native/opengl"),
+            ("C  [libglib-2.0.so.0+0x1f2e3]", "native/system"),
+            ("C  [Metal+0x1f2e3]", "native/metal"),
+            ("C  [AGXMetalG13X+0x1f2e3]", "native/gpu-apple"),
+            ("C  [CoreAudio+0x1f2e3]", "native/audio"),
+            ("C  [libnio.dylib+0x1f2e3]", "native/java-lib"),
+            ("C  [libsystem_kernel.dylib+0x1f2e3]", "native/system"),
+            ("C  [libdyld.dylib+0x1f2e3]", "native/system"),
+            ("C  [libc++.1.dylib+0x1f2e3]", "native/system"),
+            ("C  [libc++abi.dylib+0x1f2e3]", "native/system"),
+        ] {
+            let d = shown(PLAYING, Some(&hs_err(frame)), Some(1));
+            assert_eq!(d.trace.sig, sig, "{frame}");
+        }
+    }
+
+    #[test]
+    fn a_security_programs_hook_is_another_program() {
+        for window in [false, true] {
+            let d = analyze_crash(&CrashInput {
+                output: PLAYING,
+                crash_report: Some(&hs_err("C  [aswhook.dll+0x1b8a0f]")),
+                exit_code: Some(1),
+                window_shown: window,
+                ..CrashInput::default()
+            });
+            assert_eq!(d.kind, CrashKind::OtherProgram, "window={window}");
+            assert_eq!(d.advice, Some(CrashAdvice::SecurityProgram));
+        }
+        // An overlay's hook has the kind's own advice.
+        let d = shown(
+            PLAYING,
+            Some(&hs_err("C  [RTSSHooks64.dll+0x1b8a0f]")),
+            Some(1),
+        );
+        assert_eq!(d.advice, None);
+    }
+
+    #[test]
+    fn the_graphics_stack_is_the_driver_on_every_system() {
+        let mac = |frame: &str, window: bool| {
+            analyze_crash(&CrashInput {
+                output: PLAYING,
+                crash_report: Some(&hs_err(frame)),
+                exit_code: Some(134),
+                window_shown: window,
+                macos: true,
+                ..CrashInput::default()
+            })
+        };
+        for frame in [
+            "C  [AppleIntelKBLGraphicsGLDriver+0x1b8a0f]",
+            "C  [GLEngine+0x9a1c]",
+            "C  [libGPUSupportMercury.dylib+0x9a1c]",
+            "C  [Metal+0x9a1c]",
+            "C  [libMoltenVK.dylib+0x9a1c]",
+        ] {
+            let d = mac(frame, true);
+            assert_eq!(d.kind, CrashKind::GraphicsDriver, "{frame}");
+            assert_eq!(d.advice, Some(CrashAdvice::MacDriverCrash), "{frame}");
+            assert_eq!(mac(frame, false).advice, Some(CrashAdvice::MacGraphics));
+        }
+        // Windows: a driver on screen says so; Direct3D and Vulkan's loader are the driver's too.
+        for frame in [
+            "C  [nvoglv64.dll+0xd5c3a]",
+            "C  [d3d12core.dll+0x10]",
+            "C  [vulkan-1.dll+0x10]",
+            "C  [opengl32.dll+0x10]",
+        ] {
+            let d = shown(PLAYING, Some(&hs_err(frame)), Some(1));
+            assert_eq!(d.kind, CrashKind::GraphicsDriver, "{frame}");
+            assert_eq!(d.advice, Some(CrashAdvice::DriverCrash), "{frame}");
+        }
+        // The game's own libraries are not the driver.
+        for frame in ["C  [libsystem_kernel.dylib+0x10]", "C  [lwjgl.dll+0x10]"] {
+            assert_eq!(mac(frame, true).kind, CrashKind::Unknown, "{frame}");
+        }
+    }
+
+    #[test]
+    fn a_frame_the_graphics_card_never_finished_is_the_driver() {
+        for message in [
+            "Failed to wait for frame completion",
+            "Failed to complete GPU fence: 1285",
+        ] {
+            let stack = format!(
+                "java.lang.IllegalStateException: {message}\n\
+                 \tat com.mojang.renderpearl.backend.opengl.GlCommandEncoder.submit(GlCommandEncoder.java:120)\n\
+                 \tat com.mojang.blaze3d.systems.RenderSystem.flipFrame(RenderSystem.java:100)\n\
+                 \tat net.minecraft.client.Minecraft.runTick(Minecraft.java:1300)"
+            );
+            let crash = report("Unexpected error", &stack);
+            let d = shown(PLAYING, Some(&crash), Some(-1));
+            assert_eq!(d.kind, CrashKind::GraphicsDriver, "{message}");
+            assert_eq!(d.advice, Some(CrashAdvice::DriverCrash));
+            assert_eq!(d.trace.sig, "java/IllegalStateException/none");
+            assert_eq!(d.trace.at.as_deref(), Some("GlCommandEncoder::submit"));
+        }
+        // Another failure of the renderer is not.
+        let stack = "java.lang.IllegalStateException: Cannot wait on a fence for the current submit\n\
+            \tat com.mojang.renderpearl.backend.opengl.GlCommandEncoder.awaitSubmit(GlCommandEncoder.java:130)";
+        let d = shown(PLAYING, Some(&report("Unexpected error", stack)), Some(-1));
+        assert_eq!(d.kind, CrashKind::Unknown);
+    }
+
+    #[test]
+    fn windows_ending_the_game_before_java_could_log_it_is_a_driver_or_an_overlay() {
+        for code in [0xC000_0005_u32, 0xC000_0409, 0xC000_0374] {
+            let code = code.cast_signed();
+            let d = shown(PLAYING, None, Some(code));
+            assert_eq!(d.kind, CrashKind::GraphicsDriver, "{code:x}");
+            assert_eq!(d.advice, Some(CrashAdvice::DriverOrOverlay), "{code:x}");
+            assert!(d.trace.sig.starts_with("exit/"));
+        }
+        // Java logged it: its log says where.
+        let d = shown(
+            PLAYING,
+            Some(&hs_err("V  [jvm.dll+0x3e1f20]")),
+            Some(-1_073_741_819),
+        );
+        assert_eq!(d.kind, CrashKind::Unknown);
+        assert_eq!(d.advice, None);
+        // While the window opened it is the driver's, as before.
+        let d = analyze_crash(&CrashInput {
+            output: PLAYING,
+            exit_code: Some(-1_073_741_819),
+            ..CrashInput::default()
+        });
+        assert_eq!(d.kind, CrashKind::GraphicsDriver);
+        assert_eq!(d.advice, None);
+        // Another exit on screen is no driver's.
+        assert_eq!(shown(PLAYING, None, Some(1)).kind, CrashKind::Unknown);
+    }
+
+    #[test]
+    fn a_mac_logs_window_errors_it_lives_through() {
+        // macOS' window library complains of the context it first asks for, then opens one.
+        let noise = "[18:02:01] [Render thread/ERROR]: GLFW error 65543: NSGL: The targeted version of macOS only supports forward-compatible core profile contexts for OpenGL 3.2 and above\n[18:02:01] [Render thread/WARN]: GLFW error 65542: Vulkan: Loader not found\n[18:02:11] [Render thread/INFO]: Loaded 1290 advancements\n";
+        let mac = |report: &str| {
+            analyze_crash(&CrashInput {
+                output: noise,
+                crash_report: Some(report),
+                exit_code: Some(255),
+                runtime: Duration::from_secs(1800),
+                window_shown: true,
+                macos: true,
+                ..CrashInput::default()
+            })
+        };
+        let tick = report(
+            "Exception in server tick loop",
+            "java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.Entity.getId()\" because \"entity\" is null\n\tat net.minecraft.server.level.ServerLevel.tickNonPassenger(ServerLevel.java:800)\n\tat net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:900)",
+        );
+        let d = mac(&tick);
+        assert_eq!(d.kind, CrashKind::Unknown);
+        assert_eq!(d.trace.phase, Some("Exception in server tick loop"));
+        assert_eq!(d.advice, None);
+        let overflow = report(
+            "Unexpected error",
+            "java.lang.StackOverflowError\n\tat java.base/java.util.HashMap.hash(HashMap.java:338)\n\tat net.minecraft.client.gui.Font.width(Font.java:90)",
+        );
+        assert_eq!(mac(&overflow).kind, CrashKind::Unknown);
+    }
+
+    #[test]
+    fn a_native_crash_says_which_java_code_called_it() {
+        let frames = "j  org.lwjgl.opengl.GL11C.nglDrawElements(IIIJ)V+0\nJ 41234 c2 net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer.drawChunkLayer(Lnet/minecraft/client/renderer/RenderType;)V (812 bytes) @ 0x00000201f3a6cd20 [0x00000201f3a6c000+0x0000000000000d20]\nJ 41235 c1 net.minecraft.client.renderer.LevelRenderer.renderLevel(Lnet/minecraft/client/DeltaTracker;)V java.base@25.0.1 (95 bytes) @ 0x00000201f3a6cd20 [0x00000201f3a6c000+0x0000000000000d20]\nj  net.minecraft.client.Minecraft.runTick(Z)V+120\nv  ~StubRoutines::call_stub 0x000001b8d0638980";
+        let log = hs_err_in("C  [atio6axx.dll+0x1b8a0f]", RENDER, frames);
+        let d = shown(PLAYING, Some(&log), Some(1));
+        assert_eq!(d.trace.sig, "native/gpu-amd");
+        assert_eq!(
+            d.trace.at.as_deref(),
+            Some("from GL11C::nglDrawElements in LevelRenderer::renderLevel by sodium")
+        );
+        // A mod nobody knows stays unnamed, and so does its class.
+        let secret = frames.replace(
+            "net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer",
+            "com.korates.secret.Renderer",
+        );
+        let d = shown(
+            PLAYING,
+            Some(&hs_err_in("C  [atio6axx.dll+0x1b8a0f]", RENDER, &secret)),
+            Some(1),
+        );
+        let at = d.trace.at.unwrap();
+        assert_eq!(
+            at,
+            "from GL11C::nglDrawElements in LevelRenderer::renderLevel by mod"
+        );
+        assert!(!at.contains("korates") && !at.contains("KorAtesi"));
+        // A driver's own thread ran no Java.
+        let log = hs_err_in(
+            "C  [atio6axx.dll+0x1b8a0f]",
+            "Current thread is native thread",
+            "",
+        );
+        assert_eq!(shown(PLAYING, Some(&log), Some(1)).trace.at, None);
+        // The short header the JVM prints has no frames.
+        assert_eq!(
+            shown(
+                PLAYING,
+                Some(&hs_err("C  [atio6axx.dll+0x1b8a0f]")),
+                Some(1)
+            )
+            .trace
+            .at,
+            None
+        );
+    }
+
+    #[test]
+    fn games_ended_from_outside_did_not_fail() {
+        use super::super::is_failure;
+        let long = Duration::from_secs(1800);
+        for code in [
+            SESSION_END_EXIT,
+            0xC000_013A_u32.cast_signed(),
+            0xC000_026B_u32.cast_signed(),
+            143,
+            130,
+            129,
+        ] {
+            assert!(!is_failure(Some(code), long, false), "{code}");
+            // A crash report it left says it failed first.
+            assert!(is_failure(Some(code), long, true), "{code}");
+        }
+        // macOS' "Force Quit"; on Linux the out-of-memory killer's.
+        assert_eq!(
+            is_failure(Some(137), long, false),
+            !cfg!(target_os = "macos")
+        );
+        for code in [NOT_RESPONDING_EXIT, -1_073_741_819, 1, -1, 134] {
+            assert!(is_failure(Some(code), long, false), "{code}");
+        }
+        assert!(is_failure(None, long, false));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_signal_reads_as_a_shells_exit_code() {
+        use std::os::unix::process::ExitStatusExt;
+        let killed = std::process::ExitStatus::from_raw(9);
+        assert_eq!(super::super::exit_code(&killed), Some(137));
+        let exited = std::process::ExitStatus::from_raw(3 << 8);
+        assert_eq!(super::super::exit_code(&exited), Some(3));
+    }
+
+    #[test]
+    fn more_exit_codes_are_named() {
+        for (code, sig) in [
+            (0xC000_0094_u32.cast_signed(), "exit/divide-by-zero"),
+            (0xC000_026B_u32.cast_signed(), "exit/logoff"),
+            (0xC000_0417_u32.cast_signed(), "exit/invalid-parameter"),
+            (0xC000_0194_u32.cast_signed(), "exit/deadlock"),
+            (0xC000_0428_u32.cast_signed(), "exit/bad-signature"),
+            (0xC000_1234_u32.cast_signed(), "exit/0xc0001234"),
+            (3, "exit/3"),
+            (6, "exit/6"),
+            (300, "exit/other"),
+            (-2, "exit/other"),
+        ] {
+            assert_eq!(shown(PLAYING, None, Some(code)).trace.sig, sig, "{code}");
+        }
+    }
+
+    #[test]
+    fn a_freeze_on_a_computer_short_of_memory_says_so() {
+        let hung = |total: Option<u64>, max: u32| {
+            analyze_crash(&CrashInput {
+                output: PLAYING,
+                exit_code: Some(NOT_RESPONDING_EXIT),
+                runtime: Duration::from_secs(900),
+                max_memory_mb: Some(max),
+                window_shown: true,
+                system_memory_mb: total,
+                ..CrashInput::default()
+            })
+        };
+        // A "4 GB" computer: whatever the heap, memory is short; a heap above half of it goes.
+        let d = hung(Some(3990), 3072);
+        assert_eq!(d.kind, CrashKind::NotResponding);
+        assert_eq!(d.advice, Some(CrashAdvice::FreezeMemory));
+        assert!(
+            d.suggested_actions
+                .contains(&SuggestedAction::LowerMaxMemory {
+                    suggested_mb: Some(2048)
+                })
+        );
+        let d = hung(Some(3990), 2048);
+        assert_eq!(d.advice, Some(CrashAdvice::FreezeMemory));
+        assert!(
+            !d.suggested_actions
+                .iter()
+                .any(|a| matches!(a, SuggestedAction::LowerMaxMemory { .. }))
+        );
+        // A large computer with a heap it can spare: the kind's own advice.
+        let d = hung(Some(16_000), 6144);
+        assert_eq!(d.advice, None);
+        assert_eq!(d.trace.at.as_deref(), Some("unwatched in world"));
+        // ... unless the heap is more than it can spare.
+        assert_eq!(
+            hung(Some(8000), 6144).advice,
+            Some(CrashAdvice::FreezeMemory)
+        );
+        assert_eq!(hung(None, 6144).advice, None);
+    }
+
+    #[test]
+    fn a_freeze_the_whole_game_stood_through_is_the_computers() {
+        let freeze = Freeze {
+            pid: 1,
+            time_ms: 1,
+            blocked_ms: 12_000,
+            in_world: true,
+            heap_used_mb: 1800,
+            heap_max_mb: 4096,
+            gc_ms: 40,
+            held_ms: 9_000,
+            recovered: false,
+            sample_ms: 10_000,
+            state: "RUNNABLE".into(),
+            stack: "\tat knot//net.minecraft.client.renderer.LevelRenderer.renderLevel(LevelRenderer.java:9)\n\tat knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1226)".into(),
+            owner: String::new(),
+        };
+        let d = analyze_crash(&CrashInput {
+            output: PLAYING,
+            exit_code: Some(NOT_RESPONDING_EXIT),
+            window_shown: true,
+            system_memory_mb: Some(16_000),
+            max_memory_mb: Some(4096),
+            freeze: Some(&freeze),
+            ..CrashInput::default()
+        });
+        assert_eq!(d.kind, CrashKind::NotResponding);
+        assert_eq!(
+            d.trace.at.as_deref(),
+            Some("stalled in LevelRenderer::renderLevel")
+        );
+        assert_eq!(d.advice, Some(CrashAdvice::FreezeMemory));
+    }
+
+    #[test]
+    fn the_sound_crashing_the_game_says_so() {
+        for frame in [
+            "C  [OpenAL.dll+0x9a1c]",
+            "C  [AudioSes.dll+0x9a1c]",
+            "C  [CoreAudio+0x9a1c]",
+        ] {
+            let d = shown(PLAYING, Some(&hs_err(frame)), Some(1));
+            assert_eq!(d.kind, CrashKind::Unknown, "{frame}");
+            assert_eq!(d.advice, Some(CrashAdvice::Sound), "{frame}");
         }
     }
 }

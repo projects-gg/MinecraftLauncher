@@ -26,6 +26,7 @@ use crate::mods::scan::{DeclaredMod, ModSnapshot, ScannedJar};
 use crate::mods::version::{Mismatch, VersionReq, minimum_java};
 
 mod echo;
+mod reload;
 mod trace;
 
 pub use trace::{CrashTrace, FAULT_ERRORS, FAULT_THREADS, NOT_RESPONDING_EXIT, NativeFault};
@@ -62,6 +63,9 @@ pub enum CrashKind {
     /// A mod's code failed while the game was on screen.
     ModCrash,
     Unknown,
+    /// The textures of the resource packs and mods did not fit the graphics card's texture size
+    /// (CRASH-JAVA).
+    TexturesTooLarge,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -98,6 +102,31 @@ pub enum SuggestedAction {
     OpenLogs,
 }
 
+/// Advice more precise than the kind's own words, from what the crash shows (CRASH-NATIVE): the
+/// crash dialog says it in place of the kind's hint, and of its title where it has its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CrashAdvice {
+    /// The graphics driver failed while the game was on screen: a native crash in it, or a frame
+    /// the graphics card never finished. Update it, then lighter graphics.
+    DriverCrash,
+    /// The same on macOS, whose graphics drivers come with its updates.
+    MacDriverCrash,
+    /// macOS could not set up the graphics: its updates bring the drivers.
+    MacGraphics,
+    /// Windows ended the game on screen in native code before Java could log it (an access
+    /// violation, a buffer overrun, a damaged heap): a program drawing over the game, or the
+    /// graphics driver.
+    DriverOrOverlay,
+    /// A security program's hook crashed the game: the launcher belongs in its exceptions.
+    SecurityProgram,
+    /// The game's sound library or the system's audio crashed it.
+    Sound,
+    /// A freeze on a computer short of memory: other programs closed, lighter settings, and a
+    /// lower heap when it was set above what the computer can spare.
+    FreezeMemory,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CrashDiagnosis {
@@ -121,6 +150,9 @@ pub struct CrashDiagnosis {
     /// Repairs in the pre-launch check's vocabulary; filled by [`attribute_crash`].
     #[serde(default)]
     pub mod_fixes: Vec<ModFix>,
+    /// Advice the crash itself points at, beyond its kind's (CRASH-NATIVE).
+    #[serde(default)]
+    pub advice: Option<CrashAdvice>,
     /// The crash's coarse trace for usage data (TELEM-FIX); never shown, never saved.
     #[serde(skip)]
     pub trace: CrashTrace,
@@ -161,6 +193,8 @@ pub enum SuspectReason {
     InStackTrace,
     /// A jar the loader could not open.
     CorruptFile,
+    /// Hides the loading screen, so the game drew before its resources were loaded (CRASH-JAVA).
+    SkipsLoading,
 }
 
 /// A mod the crash points at.
@@ -277,6 +311,10 @@ pub struct CrashInput<'a> {
     pub window_shown: bool,
     /// What the overlay mod saw of the freeze this run never came back from (FREEZE).
     pub freeze: Option<&'a Freeze>,
+    /// The computer's memory in all (MB): a freeze on one short of it is told so.
+    pub system_memory_mb: Option<u64>,
+    /// The game ran on macOS, whose graphics drivers come with its updates.
+    pub macos: bool,
 }
 
 /// The game gave up opening its window and ended itself with no error code: Minecraft logs "Failed
@@ -288,14 +326,29 @@ pub fn window_refused(output: &str) -> bool {
         .any(|line| line.contains("Failed to create window"))
 }
 
-/// The legacy rule: a non-zero exit, or a short run that left a crash report.
-/// A game Windows closed because the player signed out or shut down did not fail.
+/// The legacy rule: a non-zero exit, or a short run that left a crash report. A game ended from
+/// outside (the player signed out or shut down, the system asked it to quit, macOS' "Force Quit")
+/// did not fail, unless it left a crash report (CRASH-NATIVE).
 pub fn is_failure(exit_code: Option<i32>, runtime: Duration, has_crash_report: bool) -> bool {
     match exit_code {
         Some(0) => runtime < SHORT_RUN && has_crash_report,
-        Some(trace::SESSION_END_EXIT) => has_crash_report,
+        Some(code) if trace::ended_from_outside(code) => has_crash_report,
         _ => true,
     }
+}
+
+/// The exit code of an ended game as the analyzer reads it. On macOS and Linux a game a signal
+/// ended has none: it reads as a shell's `128 + signal` (`137` for `SIGKILL`, `134` for the
+/// `SIGABRT` a JVM ends with after its fatal error).
+pub fn exit_code(status: &std::process::ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return Some(128 + signal);
+        }
+    }
+    status.code()
 }
 
 /// Newest `crash-reports/crash-*.txt` written since `since` (minus a small margin).
@@ -741,10 +794,11 @@ fn reported_failure(report: Option<&str>) -> bool {
 
 /// Classify a failed run.
 pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
-    // A crash report that is only the echo of a failure the game swallowed is read as that one.
-    let behind = input
-        .crash_report
-        .and_then(|report| echo::behind(input.output, report));
+    // A crash report that is only the echo of a failure the game swallowed, or of a resource
+    // reload it gave up, is read as that one.
+    let behind = input.crash_report.and_then(|report| {
+        echo::behind(input.output, report).or_else(|| reload::behind(input.output, report))
+    });
     let report = behind
         .as_deref()
         .or_else(|| input.crash_report.map(fatal_error_head));
@@ -835,6 +889,9 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         ])
     {
         (CrashKind::MemoryReserve, Vec::new(), None)
+    } else if report.is_some_and(reload::textures_did_not_fit) {
+        // The game's own failure, not an earlier reload it lived through by dropping the packs.
+        (CrashKind::TexturesTooLarge, Vec::new(), None)
     } else if has("outofmemoryerror") {
         (CrashKind::OutOfMemory, Vec::new(), None)
     } else if any(&[
@@ -900,6 +957,9 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         // The JVM died in the hook of a program that draws over games (RivaTuner, Discord's,
         // Steam's or NVIDIA's overlay, OBS): above the driver, before or after the window showed.
         (CrashKind::OtherProgram, Vec::new(), None)
+    } else if trace::security_crash(&text).is_some() {
+        // ... or in a security program's hook (Avast's, Bitdefender's), which watches every call.
+        (CrashKind::OtherProgram, Vec::new(), None)
     } else if input.exit_code == Some(NOT_RESPONDING_EXIT)
         && input.window_shown
         && !reported
@@ -918,8 +978,23 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         "glfw error 65542",
         "glfw error 65543",
         "glfw error 65545",
+        // The graphics card never finished a frame the game waited for (Minecraft 26's renderer):
+        // the driver hung or reset (CRASH-NATIVE).
+        "failed to wait for frame completion",
+        "failed to complete gpu fence",
+        "timeout reached when waiting for vk semaphore",
+        "vk_error_device_lost",
     ]) || GPU_DRIVER_FRAME.is_match(&text)
+        // The JVM died in the graphics stack: a driver, or OpenGL, Vulkan, Metal or Direct3D over
+        // it (macOS and Linux name their drivers otherwise).
+        || trace::frame_family(&text).is_some_and(trace::graphics_family)
         || graphics_device_missing(told)
+        // Windows ended the game on screen in native code before Java could log it: a hook of a
+        // program drawing over the game, or the driver (CRASH-NATIVE).
+        || (input.window_shown
+            && !reported
+            && trace::native_exit(input.exit_code)
+            && !has("a fatal error has been detected by the java runtime environment"))
         // A native crash with no frame in a driver: while the window opens that is most often
         // the driver; after it showed, the game's own (freetype.dll, jvm.dll, a mod's library).
         || (!input.window_shown
@@ -940,6 +1015,7 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         "has failed to load correctly",
         "encountered an error during the",
         "could not execute entrypoint stage",
+        "mixininitialisationerror",
     ]) || MIXIN_FAILURE_LINE.is_match(&text)
     {
         // Named from the suspects below: the mods whose code failed.
@@ -1003,6 +1079,7 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     // On the loading screen ("Rendering overlay": the mods' resources and their loading work) the
     // game had not started yet: a mod stopped it from starting (CRASH-HEAL).
     let (kind, mut suspects) = match in_game_mod_suspects(kind, input, report)
+        .or_else(|| skipped_loading(kind, input, report, &text))
         .filter(|_| !path_letters)
     {
         Some(found) if report.is_some_and(on_loading_screen) && !entered_world(input.output) => {
@@ -1031,7 +1108,37 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     trace.path_letters = path_letters;
     if let Some(freeze) = freeze {
         trace.at = Some(trace::frozen(freeze));
+    } else if trace.sig == "exit/hung" {
+        // No watch told what the frozen game did (no overlay mod in this set, or it could not
+        // write): only whether it was in a world, as far as its log tells.
+        let at = if entered_world(input.output) {
+            "unwatched in world"
+        } else {
+            "unwatched"
+        };
+        trace.at = Some(at.to_owned());
     }
+    // Code that does not match what it was built against, and no mod named: mods made for
+    // another version of the game, the loader or a library mod (CRASH-JAVA).
+    let kind = if kind == CrashKind::Unknown
+        && suspects.is_empty()
+        && !path_letters
+        && links_broken(&trace.sig, &lower)
+    {
+        CrashKind::IncompatibleMods
+    } else {
+        kind
+    };
+    // A start that ended with an error code and nothing understood: which family of failure it
+    // printed, for usage data (a closed list, TELEM-219).
+    if kind == CrashKind::Unknown
+        && !input.window_shown
+        && trace.at.is_none()
+        && trace.sig.starts_with("exit/")
+    {
+        trace.at = Some(opening_hint(input.output));
+    }
+    let advice = advice(kind, &trace, input, freeze);
     let (mut title_tr, mut hint_tr, mut suggested_actions) = describe(kind, &mods, required, input);
     if path_letters {
         title_tr = "Java klasör yolunu okuyamadı".to_owned();
@@ -1055,8 +1162,64 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         log_file: None,
         suspects,
         mod_fixes: Vec::new(),
+        advice,
         trace,
     }
+}
+
+/// The advice a crash points at beyond its kind's (see [`CrashAdvice`]).
+fn advice(
+    kind: CrashKind,
+    trace: &CrashTrace,
+    input: &CrashInput<'_>,
+    freeze: Option<&Freeze>,
+) -> Option<CrashAdvice> {
+    let family = trace.sig.strip_prefix("native/");
+    match kind {
+        CrashKind::GraphicsDriver if input.macos && input.window_shown => {
+            Some(CrashAdvice::MacDriverCrash)
+        }
+        CrashKind::GraphicsDriver if input.macos => Some(CrashAdvice::MacGraphics),
+        CrashKind::GraphicsDriver
+            if input.window_shown
+                && trace.sig.starts_with("exit/")
+                && trace::native_exit(input.exit_code) =>
+        {
+            Some(CrashAdvice::DriverOrOverlay)
+        }
+        CrashKind::GraphicsDriver if input.window_shown => Some(CrashAdvice::DriverCrash),
+        CrashKind::OtherProgram if family.is_some_and(|f| f.starts_with("security-")) => {
+            Some(CrashAdvice::SecurityProgram)
+        }
+        CrashKind::Unknown if family.is_some_and(trace::sound_family) => Some(CrashAdvice::Sound),
+        CrashKind::NotResponding if short_of_memory(input, freeze) => {
+            Some(CrashAdvice::FreezeMemory)
+        }
+        _ => None,
+    }
+}
+
+/// At most this much memory in all, a computer is short of it for the game beside the system (a
+/// "4 GB" or "6 GB" one).
+const LOW_MEMORY_MB: u64 = 6 * 1024;
+
+/// The computer had too little memory for the game beside the system: little in all, a heap set
+/// above what it can spare, or a freeze that held the overlay's watch as well (the system was
+/// moving memory to the disk).
+fn short_of_memory(input: &CrashInput<'_>, freeze: Option<&Freeze>) -> bool {
+    input
+        .system_memory_mb
+        .is_some_and(|total| total <= LOW_MEMORY_MB)
+        || lower_heap(input).is_some()
+        || freeze.is_some_and(Freeze::stalled)
+}
+
+/// The heap to set when the game had more than the computer can spare beside the system (the most
+/// "Otomatik" gives it there), in 512 MB steps.
+fn lower_heap(input: &CrashInput<'_>) -> Option<u32> {
+    let spare = crate::instance::memory::auto_ceiling_mb(input.system_memory_mb?);
+    let max = input.max_memory_mb?;
+    (max > spare).then(|| (spare / 512 * 512).max(1024))
 }
 
 /// The mods an unexplained crash's own crash report names, when the game was on screen: Mixin
@@ -1075,6 +1238,95 @@ fn in_game_mod_suspects(
     // The loader's and the report's own words, else the mods of the report's stack.
     let found = collect_suspects(report, CrashKind::Unknown);
     (!found.is_empty()).then_some(found)
+}
+
+/// A mod that hides the loading screen let the game draw before its models were made
+/// ([`reload::loading_skipper`]): the crash report names nothing else (rrls#279).
+fn skipped_loading(
+    kind: CrashKind,
+    input: &CrashInput<'_>,
+    report: Option<&str>,
+    text: &str,
+) -> Option<Vec<CrashSuspect>> {
+    if kind != CrashKind::Unknown || !input.window_shown {
+        return None;
+    }
+    let id = reload::loading_skipper(report?, text)?;
+    Some(vec![CrashSuspect::new(SuspectReason::SkipsLoading).id(id)])
+}
+
+/// Java's errors for code that does not match the code it was built against.
+const LINK_ERRORS: [&str; 7] = [
+    "NoSuchMethodError",
+    "NoSuchFieldError",
+    "IncompatibleClassChangeError",
+    "AbstractMethodError",
+    "NoClassDefFoundError",
+    "ClassNotFoundException",
+    "VerifyError",
+];
+
+/// The crash's own exception ([`CrashTrace::sig`]) is a link error, in a modded game.
+fn links_broken(sig: &str, lower: &str) -> bool {
+    let exception = sig
+        .strip_prefix("java/")
+        .and_then(|rest| rest.split('/').next());
+    exception.is_some_and(|e| LINK_ERRORS.contains(&e))
+        && !lower.contains("is modded: probably not")
+}
+
+/// Exceptions an unexplained start's main thread may name in [`opening_hint`] (Java's own).
+const MAIN_THREAD_ERRORS: [&str; 14] = [
+    "IllegalStateException",
+    "IllegalArgumentException",
+    "NullPointerException",
+    "RuntimeException",
+    "InvocationTargetException",
+    "ExceptionInInitializerError",
+    "UnsupportedOperationException",
+    "ClassCastException",
+    "NoSuchFileException",
+    "FileNotFoundException",
+    "IOException",
+    "UncheckedIOException",
+    "UnsatisfiedLinkError",
+    "LinkageError",
+];
+
+static MAIN_THREAD_ERROR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"Exception in thread "main" (?:[a-z][\w$]*\.)*([A-Z][\w$]*)"#)
+        .expect("valid regex")
+});
+
+/// What a start that ended with an error code printed, when nothing in it was understood: a
+/// closed list (never a name or a path) that tells the next pattern to add.
+fn opening_hint(output: &str) -> String {
+    let lower = output.to_lowercase();
+    let has = |needle: &str| lower.contains(needle);
+    let family = if has("initialization of boot layer") {
+        "boot layer"
+    } else if has("incompatible architecture") || has("wrong elf class") {
+        "architecture"
+    } else if has("unsatisfiedlinkerror") || has("failed to locate library") {
+        "native library"
+    } else if has("glfw error") || has("failed to create the glfw window") {
+        "window"
+    } else if has("org.spongepowered.asm") {
+        "mixin"
+    } else if let Some(c) = MAIN_THREAD_ERROR.captures(output) {
+        let name = c.get(1).map_or("", |m| m.as_str());
+        return match MAIN_THREAD_ERRORS.iter().find(|known| **known == name) {
+            Some(known) => format!("main thread {known}"),
+            None => "main thread other".to_owned(),
+        };
+    } else if has("exception") || has("caused by:") {
+        "java error"
+    } else if output.trim().is_empty() {
+        "no output"
+    } else {
+        "log only"
+    };
+    family.to_owned()
 }
 
 /// The game's crash report was written on its loading screen (its description is "Rendering
@@ -1590,7 +1842,13 @@ fn describe(
                 "Oyun bir süre yanıt vermedi ve Windows onu kapattı. Görüş mesafesini düşürüp \
                shader'ı kapatmak çoğu zaman yardımcı olur.",
             ),
-            Vec::new(),
+            lower_heap(input)
+                .map(|mb| {
+                    vec![SuggestedAction::LowerMaxMemory {
+                        suggested_mb: Some(mb),
+                    }]
+                })
+                .unwrap_or_default(),
         ),
         CrashKind::OtherProgram => (
             s("Başka bir program oyunu kapattı"),
@@ -1629,6 +1887,14 @@ fn describe(
             s(
                 "Oyun bir hata yüzünden kapandı. Tekrar deneyin. Sorun sürerse Sorun Yardımcısı'nı \
                açın ya da oyun kaydını destek ekibiyle paylaşın.",
+            ),
+            Vec::new(),
+        ),
+        CrashKind::TexturesTooLarge => (
+            s("Dokular ekran kartına sığmadı"),
+            s(
+                "Kaynak paketlerinin ya da modların dokuları, ekran kartınızın yükleyebileceğinden \
+               büyük. Yüksek çözünürlüklü kaynak paketlerini kapatıp tekrar deneyin.",
             ),
             Vec::new(),
         ),
@@ -1691,6 +1957,7 @@ fn names_mods(kind: CrashKind) -> bool {
             | CrashKind::NoOutput
             | CrashKind::NotResponding
             | CrashKind::OtherProgram
+            | CrashKind::TexturesTooLarge
     )
 }
 
@@ -2715,6 +2982,7 @@ fn crash_fixes(d: &CrashDiagnosis, mods: &ModSnapshot, env: &CheckEnvironment) -
             SuspectReason::MixinFailed
             | SuspectReason::LoadingFailed
             | SuspectReason::NamedInReport
+            | SuspectReason::SkipsLoading
                 if !matches!(
                     d.kind,
                     CrashKind::MissingDependency
@@ -2736,6 +3004,7 @@ fn crash_fixes(d: &CrashDiagnosis, mods: &ModSnapshot, env: &CheckEnvironment) -
             | SuspectReason::MixinFailed
             | SuspectReason::LoadingFailed
             | SuspectReason::NamedInReport
+            | SuspectReason::SkipsLoading
             | SuspectReason::InStackTrace => {}
         }
     }
@@ -3999,8 +4268,11 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
             Some(1),
         );
         assert_eq!(d.kind, CrashKind::Unknown);
+        // Windows ended it on screen before Java could log it: a program drawing over the game or
+        // the driver (CRASH-NATIVE).
         let d = analyze_shown("some output", None, Some(-1073741819));
-        assert_eq!(d.kind, CrashKind::Unknown);
+        assert_eq!(d.kind, CrashKind::GraphicsDriver);
+        assert_eq!(d.advice, Some(CrashAdvice::DriverOrOverlay));
         for text in [&d.title_tr, &d.hint_tr] {
             assert!(
                 !text.contains("0x") && !text.contains("-1073741819"),
@@ -4552,7 +4824,7 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
             (
                 "Error: missing `server' JVM at `C:\\Users\\KorAtesi\\AppData\\Roaming\\x\\runtimes\\java-runtime-epsilon\\windows-x64\\bin\\server\\jvm.dll'.\nPlease install a JDK that contains these missing components.",
                 4,
-                "exit/other",
+                "exit/4",
             ),
         ] {
             let d = analyze_crash(&CrashInput {
@@ -4653,6 +4925,131 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
         format!(
             "---- Minecraft Crash Report ----\n// Oops.\n\nTime: 2026-11-25 07:57:28\nDescription: {description}\n\n{stack}\n\n\nA detailed walkthrough of the error, its code path and all known details is as follows:\n---------------------------------------------------------------------------------------\n\n-- System Details --\nDetails:\n\tMinecraft Version: 26.1.2\n"
         )
+    }
+
+    #[test]
+    fn textures_that_do_not_fit_are_their_own_kind() {
+        // Forge 1.20.1 does not recover from it: the report's own failure, no mod named.
+        let d = shown_report(&sample!("forge-1.20.1-stitcher-crash-report.txt"));
+        assert_eq!(d.kind, CrashKind::TexturesTooLarge);
+        assert!(d.suspects.is_empty(), "{:?}", d.suspects);
+        assert!(d.mods.is_empty(), "{:?}", d.mods);
+        assert!(
+            d.trace.sig.starts_with("java/StitcherException/"),
+            "{}",
+            d.trace.sig
+        );
+        // A reload the game lived through by dropping the packs is not this crash.
+        let output = "[12:46:12] [Render thread/INFO]: Caught error loading resourcepacks, removing all selected resourcepacks\njava.util.concurrent.CompletionException: net.minecraft.client.renderer.texture.StitcherException: Unable to fit: minecraft:block/stone - size: 4096x4096 - Maybe try a lower resolution resourcepack?\n\tat knot//net.minecraft.client.renderer.texture.Stitcher.stitch(Stitcher.java:67)\n[12:50:00] [Render thread/INFO]: Loaded 1290 advancements\n";
+        let report = game_report(
+            "Ticking entity",
+            "java.lang.NullPointerException: boom\n\tat knot//net.minecraft.world.entity.Entity.tick(Entity.java:1)\n\tat knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1345)",
+        );
+        let d = analyze_shown(output, Some(&report), Some(-1));
+        assert_eq!(d.kind, CrashKind::Unknown);
+    }
+
+    /// The vanilla stack of a frame drawn before the block models were made (rrls#279).
+    const MODELS_NOT_READY_STACK: &str = "java.lang.NullPointerException: Block models not yet initialized\n\tat java.base/java.util.Objects.requireNonNull(Objects.java:246)\n\tat knot//net.minecraft.client.resources.model.ModelManager.getBlockStateModelSet(ModelManager.java:88)\n\tat knot//net.minecraft.client.renderer.feature.FeatureRenderDispatcher.prepareFrame(FeatureRenderDispatcher.java:64)\n\tat knot//net.minecraft.client.renderer.GameRenderer.render(GameRenderer.java:515)\n\tat knot//net.minecraft.client.Minecraft.renderFrame(Minecraft.java:1376)\n\tat knot//net.minecraft.client.Minecraft.run(Minecraft.java:991)";
+
+    #[test]
+    fn a_crash_after_a_failed_reload_is_read_as_that_failure() {
+        // A mod's reload work failed, the game dropped the packs and went on without its models.
+        let output = sample!("fabric-1.21.11-reload-failure-latest-log.txt");
+        let report = game_report("Unexpected error", MODELS_NOT_READY_STACK);
+        let d = analyze_shown(&output, Some(&report), Some(-1));
+        assert_eq!(d.kind, CrashKind::ModCrash);
+        assert_eq!(
+            d.suspects[0].mod_id.as_deref(),
+            Some("spyglass_astronomy"),
+            "{:?}",
+            d.suspects
+        );
+        assert_eq!(d.trace.phase, Some("Unexpected error"));
+        // Without the failure the same report names nothing.
+        let d = analyze_shown(
+            "[12:46:05] [Render thread/INFO]: Reloading ResourceManager: vanilla\n",
+            Some(&report),
+            Some(-1),
+        );
+        assert_eq!(d.kind, CrashKind::Unknown);
+        assert!(d.suspects.is_empty(), "{:?}", d.suspects);
+    }
+
+    #[test]
+    fn a_mod_that_hides_the_loading_screen_is_named_when_the_models_were_not_ready() {
+        let report = sample!("fabric-26.3-models-not-ready-crash-report.txt");
+        let d = analyze_shown(
+            "[21:04:40] [Render thread/INFO]: Backend library: LWJGL version 3.3.3\n",
+            Some(&report),
+            Some(-1),
+        );
+        assert_eq!(d.kind, CrashKind::ModCrash);
+        assert_eq!(d.suspects.len(), 1, "{:?}", d.suspects);
+        assert_eq!(d.suspects[0].mod_id.as_deref(), Some("rrls"));
+        assert_eq!(d.suspects[0].reason, SuspectReason::SkipsLoading);
+        // Without such a mod the report names nothing, and says where the game failed.
+        let report = report.replace("\t\trrls: Remove Reloading Screen 5.2.8+mc.26.3\n", "");
+        let d = analyze_shown("", Some(&report), Some(-1));
+        assert_eq!(d.kind, CrashKind::Unknown);
+        assert!(d.suspects.is_empty(), "{:?}", d.suspects);
+        assert_eq!(
+            d.trace.at.as_deref(),
+            Some("ModelManager::getBlockStateModelSet")
+        );
+    }
+
+    #[test]
+    fn code_built_for_other_versions_is_incompatible_mods() {
+        // Forge 1.20.1, a mod built for another version (its call is in a class it changed).
+        let report = game_report(
+            "Initializing game",
+            "java.lang.NoSuchMethodError: 'void net.minecraft.client.gui.screens.Screen.m_280273_(net.minecraft.client.gui.GuiGraphics)'\n\tat net.minecraft.client.gui.screens.TitleScreen.m_88315_(TitleScreen.java:240)\n\tat net.minecraft.client.Minecraft.<init>(Minecraft.java:580)\n\tat net.minecraft.client.main.Main.main(Main.java:218)",
+        );
+        let d = shown_report(&report);
+        assert_eq!(d.kind, CrashKind::IncompatibleMods);
+        assert_eq!(d.trace.sig, "java/NoSuchMethodError/none");
+        // A game nothing changed is not.
+        let vanilla = report.replace(
+            "\tMinecraft Version: 26.1.2\n",
+            "\tMinecraft Version: 26.1.2\n\tIs Modded: Probably not. Client jar signature and brand is untouched\n",
+        );
+        assert_eq!(shown_report(&vanilla).kind, CrashKind::Unknown);
+        // Nor is any other error of the game's own code.
+        let other = report.replace(
+            "java.lang.NoSuchMethodError",
+            "java.lang.IllegalStateException",
+        );
+        assert_eq!(shown_report(&other).kind, CrashKind::Unknown);
+    }
+
+    #[test]
+    fn unexplained_starts_say_which_family_of_failure_they_printed() {
+        let hint = |output: &str| {
+            let d = analyze(output);
+            assert_eq!(d.kind, CrashKind::Unknown, "{output}");
+            d.trace.at
+        };
+        assert_eq!(
+            hint("Exception in thread \"main\" java.lang.IllegalStateException: no\n\tat a.b.C.main(C.java:1)\n").as_deref(),
+            Some("main thread IllegalStateException")
+        );
+        assert_eq!(
+            hint("Exception in thread \"main\" com.example.secret.MyCustomException: Steve\n")
+                .as_deref(),
+            Some("main thread other")
+        );
+        assert_eq!(
+            hint("[main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.9\n").as_deref(),
+            Some("log only")
+        );
+        assert_eq!(
+            hint("[main/WARN]: Error loading class: foo\njava.lang.UnsatisfiedLinkError: no lwjgl in java.library.path\n").as_deref(),
+            Some("native library")
+        );
+        // A crash the game's window showed keeps its own trace.
+        let d = analyze_shown("[main/INFO]: hello\n", None, Some(1));
+        assert_eq!(d.trace.at, None);
     }
 
     #[test]
@@ -4843,6 +5240,8 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
             heap_used_mb: 1800,
             heap_max_mb: 4096,
             gc_ms: 40,
+            held_ms: 0,
+            recovered: false,
             sample_ms: 20_000,
             state: "RUNNABLE".into(),
             stack: "\tat knot//org.lwjgl.glfw.GLFW.glfwSwapBuffers(Native Method)\n\tat knot//com.mojang.blaze3d.platform.Window.updateDisplay(Window.java:300)\n\tat knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1226)".into(),

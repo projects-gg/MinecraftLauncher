@@ -721,6 +721,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::modhealth::mods_reinstall,
             commands::modhealth::instance_set_max_memory,
             commands::modhealth::instance_set_jvm_args,
+            commands::modhealth::instance_crash_options_fix,
+            commands::modhealth::instance_crash_options_undo,
             commands::modhealth::mods_fix_keys,
             commands::modhealth::mods_undo_keys,
             commands::modhealth::mods_undo_duplicates,

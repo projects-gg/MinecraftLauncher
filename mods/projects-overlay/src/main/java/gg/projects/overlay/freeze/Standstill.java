@@ -6,15 +6,22 @@ package gg.projects.overlay.freeze;
  *
  * <p>{@link FreezeWatch} looks about once a second and says how far the game got: a number that grows while the render
  * thread works. A standstill counts from the last look that saw it grow. A look that comes {@link #HELD_MS} after the one
- * before means the watch was held as well: the computer slept, or a debugger stopped the whole game. That time is left
- * out, unless the garbage collectors account for it: their pauses hold the watch together with the game, and the player
- * sits in front of a frozen window all the same.
+ * before means the watch was held as well: the whole game stood, not its render thread alone. The player sits in front of
+ * a frozen window all the same, so that time counts, and is told apart ({@link #heldMs()}): the computer ran out of memory
+ * and moved it to the disk, or the garbage collectors held the game (their pauses are told by themselves). A look held
+ * longer than {@link #SLEPT_MS} is no freeze: the computer slept, or a debugger stopped the whole game; that time is left
+ * out.
  */
 final class Standstill {
-    /** How long the game stood still when its render thread is looked at; after the last one the watch only waits. */
-    static final long[] SAMPLES_AT_MS = {8_000, 12_000, 20_000};
+    /**
+     * How long the game stood still when its render thread is looked at; after the last one the watch only waits. Windows
+     * calls a window that does not answer for five seconds frozen, and players close it soon after.
+     */
+    static final long[] SAMPLES_AT_MS = {5_000, 10_000, 20_000};
     /** Looks are a second apart: one that comes this long after the last was held up, not late. */
     static final long HELD_MS = 5_000;
+    /** A look held this long: the computer slept, or a debugger stopped the game. */
+    static final long SLEPT_MS = 60_000;
 
     /** What a look asks for. */
     enum Step {
@@ -31,12 +38,15 @@ final class Standstill {
     private long progress;
     private long lookedAt;
     private long gcLooked;
-    /** The look that last saw the game move (later by the time the watch was held), and the collectors' time then. */
+    /** The look that last saw the game move (later by the time the computer slept), and the collectors' time then. */
     private long since;
     private long gcSince;
+    /** How long the watch was held with the game since then, beside the collectors. */
+    private long held;
     private int samples;
     private long blockedMs;
     private long gcMs;
+    private long heldMs;
 
     /**
      * One look at {@code now} (milliseconds, any origin), with the game {@code progress} far and the collectors at
@@ -50,10 +60,15 @@ final class Standstill {
         }
         long gap = now - lookedAt;
         if (gap >= HELD_MS && (gc - gcLooked) * 2 < gap) {
-            since += gap;
+            if (gap > SLEPT_MS) {
+                since += gap;
+            } else {
+                held += gap;
+            }
         }
         blockedMs = now - since;
         gcMs = gc - gcSince;
+        heldMs = held;
         if (progress != this.progress) {
             Step step = samples > 0 ? Step.MOVED : Step.NONE;
             move(now, progress, gc);
@@ -74,6 +89,7 @@ final class Standstill {
         gcLooked = gc;
         since = now;
         gcSince = gc;
+        held = 0;
         samples = 0;
     }
 
@@ -85,5 +101,10 @@ final class Standstill {
     /** What the collectors took of that. */
     long gcMs() {
         return gcMs;
+    }
+
+    /** How much of it the watch stood with the game, beside the collectors: the computer, not the game, was stuck. */
+    long heldMs() {
+        return heldMs;
     }
 }

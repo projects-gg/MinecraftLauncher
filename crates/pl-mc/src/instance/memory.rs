@@ -175,7 +175,7 @@ fn auto_wanted_mb(total_gb: u64, modded: bool, mods: usize) -> u32 {
 
 /// How much the machine can give the game and still run the system, a browser and Discord:
 /// half of the RAM up to 8 GB, the RAM minus 6 GB above that (never less than half).
-fn auto_ceiling_mb(total_mb: u64) -> u32 {
+pub fn auto_ceiling_mb(total_mb: u64) -> u32 {
     let gb = total_mb.div_ceil(1024).max(1);
     let ram = gb * 1024;
     let spare = if gb <= 8 {

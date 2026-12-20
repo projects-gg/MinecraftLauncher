@@ -61,6 +61,7 @@ const crash = (view: CrashView): HelpCrash => ({
   rollback: view.rollback,
   rollbackNote: view.rollbackNote,
   openFile: view.openFile,
+  optionsFix: view.optionsFix,
 });
 
 export const tauriHelp: HelpApi = {

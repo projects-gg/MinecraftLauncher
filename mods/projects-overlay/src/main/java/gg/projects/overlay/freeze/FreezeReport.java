@@ -23,7 +23,7 @@ final class FreezeReport {
 
     /** The numbers on top, as of {@code timeMs} (since 1970). */
     record Facts(long pid, long timeMs, long blockedMs, boolean recovered, boolean inWorld, long heapUsedMb,
-                 long heapMaxMb, long gcMs) {
+                 long heapMaxMb, long gcMs, long heldMs) {
     }
 
     private FreezeReport() {
@@ -40,6 +40,7 @@ final class FreezeReport {
         line(text, "heapUsedMb", facts.heapUsedMb());
         line(text, "heapMaxMb", facts.heapMaxMb());
         line(text, "gcMs", facts.gcMs());
+        line(text, "heldMs", facts.heldMs());
         for (int i = 0; i < samples.size(); i++) {
             Sample sample = samples.get(i);
             text.append("Sample ").append(i + 1).append(" at ").append(sample.atMs()).append(" ms:\n");
