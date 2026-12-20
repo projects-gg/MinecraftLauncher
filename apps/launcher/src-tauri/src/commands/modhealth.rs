@@ -1687,6 +1687,7 @@ pub(crate) async fn crash_view(
         repeated,
         transient,
         search,
+        advice: diagnosis.advice,
     }
 }
 

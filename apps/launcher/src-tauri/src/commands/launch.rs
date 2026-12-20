@@ -84,6 +84,9 @@ pub struct CrashView {
     pub transient: bool,
     /// "Sorunlu Modu Bul" is offered (`crash_search_start`).
     pub search: bool,
+    /// Advice the crash itself points at (CRASH-NATIVE): the dialog says it in place of the
+    /// kind's hint, and of its title where it has its own.
+    pub advice: Option<pl_mc::launch::crash::CrashAdvice>,
 }
 
 /// A mod the crash dialog can turn off.

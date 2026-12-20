@@ -781,6 +781,11 @@ export const commands = {
 	transient: boolean,
 	/**  "Sorunlu Modu Bul" is offered (`crash_search_start`). */
 	search: boolean,
+	/**
+	 *  Advice the crash itself points at (CRASH-NATIVE): the dialog says it in place of the
+	 *  kind's hint, and of its title where it has its own.
+	 */
+	advice: CrashAdvice | null,
 } | null, CmdError>(__TAURI_INVOKE("troubleshoot_crash", { instanceId })),
 	/**
 	 *  The system's date and time settings (the clock row's fix): Windows' Settings page, macOS's
@@ -5249,6 +5254,36 @@ export type ConversationView = {
 	peerRead: number | null,
 };
 
+/**
+ *  Advice more precise than the kind's own words, from what the crash shows (CRASH-NATIVE): the
+ *  crash dialog says it in place of the kind's hint, and of its title where it has its own.
+ */
+export type CrashAdvice = 
+/**
+ *  The graphics driver failed while the game was on screen: a native crash in it, or a frame
+ *  the graphics card never finished. Update it, then lighter graphics.
+ */
+"driverCrash" | 
+/**  The same on macOS, whose graphics drivers come with its updates. */
+"macDriverCrash" | 
+/**  macOS could not set up the graphics: its updates bring the drivers. */
+"macGraphics" | 
+/**
+ *  Windows ended the game on screen in native code before Java could log it (an access
+ *  violation, a buffer overrun, a damaged heap): a program drawing over the game, or the
+ *  graphics driver.
+ */
+"driverOrOverlay" | 
+/**  A security program's hook crashed the game: the launcher belongs in its exceptions. */
+"securityProgram" | 
+/**  The game's sound library or the system's audio crashed it. */
+"sound" | 
+/**
+ *  A freeze on a computer short of memory: other programs closed, lighter settings, and a
+ *  lower heap when it was set above what the computer can spare.
+ */
+"freezeMemory";
+
 /**  What [`crash_file`] found. */
 export type CrashFileKind = 
 /**  The game's crash report. */
@@ -5368,6 +5403,11 @@ export type CrashView = {
 	transient: boolean,
 	/**  "Sorunlu Modu Bul" is offered (`crash_search_start`). */
 	search: boolean,
+	/**
+	 *  Advice the crash itself points at (CRASH-NATIVE): the dialog says it in place of the
+	 *  kind's hint, and of its title where it has its own.
+	 */
+	advice: CrashAdvice | null,
 };
 
 export type CreatedInstance = {

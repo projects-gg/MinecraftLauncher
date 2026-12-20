@@ -49,6 +49,7 @@ import {
 import { copyDetails as copySupportText } from "@/lib/clipboard";
 import { type CrashInfo, useLaunch } from "@/stores/launch";
 import { Checklist, type ChecklistRow } from "./checklist";
+import { adviceHint, adviceKey, adviceTitle } from "./crash-advice";
 import { type FlowStep, retryOptions, useModFlow } from "./flow";
 import { IssueList } from "./issue-list";
 import { useKeysStep } from "./key-clash";
@@ -332,6 +333,8 @@ export function ModFlowDialog() {
     dismissible = !holding && busy !== "rollback" && busy !== "undo";
     const strong = crash.suspects.slice(0, 5);
     const kind = crash.kind;
+    // CRASH-NATIVE: what the crash itself points at, in place of its kind's words.
+    const advice = adviceKey(kind, crash.advice, crash.repeated);
     const turnOffLabel = crash.turnOff
       ? strong.length > 1
         ? t("modHealth.crash.turnOffNamed", { name: shorten(crash.turnOff.name) })
@@ -442,7 +445,7 @@ export function ModFlowDialog() {
     title = (
       <span className="flex items-center gap-2.5">
         <WarningCircle size={22} weight="fill" className="shrink-0 text-flare-400" />
-        {crashTitle(t, kind, crash.title)}
+        {adviceTitle(t, advice, crashTitle(t, kind, crash.title))}
       </span>
     );
     body = (
@@ -460,7 +463,9 @@ export function ModFlowDialog() {
           ) : null}
         </AnimatePresence>
         <p className="text-[14.5px] leading-relaxed text-bone-100">
-          {crash.transient ? t("crashHeal.transient") : crashHint(t, kind, crash.hint)}
+          {crash.transient
+            ? t("crashHeal.transient")
+            : adviceHint(t, advice, crashHint(t, kind, crash.hint))}
           {memoryLine ? <span className="mt-1 block text-ash-300">{memoryLine}</span> : null}
           {/* CRASH-HEAL: the same crash again, said once (the search block says it too). */}
           {(crash.repeated ?? 1) >= 2 && !crash.search ? (
