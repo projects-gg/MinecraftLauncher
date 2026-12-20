@@ -98,6 +98,31 @@ pub enum SuggestedAction {
     OpenLogs,
 }
 
+/// Advice more precise than the kind's own words, from what the crash shows (CRASH-NATIVE): the
+/// crash dialog says it in place of the kind's hint, and of its title where it has its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CrashAdvice {
+    /// The graphics driver failed while the game was on screen: a native crash in it, or a frame
+    /// the graphics card never finished. Update it, then lighter graphics.
+    DriverCrash,
+    /// The same on macOS, whose graphics drivers come with its updates.
+    MacDriverCrash,
+    /// macOS could not set up the graphics: its updates bring the drivers.
+    MacGraphics,
+    /// Windows ended the game on screen in native code before Java could log it (an access
+    /// violation, a buffer overrun, a damaged heap): a program drawing over the game, or the
+    /// graphics driver.
+    DriverOrOverlay,
+    /// A security program's hook crashed the game: the launcher belongs in its exceptions.
+    SecurityProgram,
+    /// The game's sound library or the system's audio crashed it.
+    Sound,
+    /// A freeze on a computer short of memory: other programs closed, lighter settings, and a
+    /// lower heap when it was set above what the computer can spare.
+    FreezeMemory,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CrashDiagnosis {
@@ -121,6 +146,9 @@ pub struct CrashDiagnosis {
     /// Repairs in the pre-launch check's vocabulary; filled by [`attribute_crash`].
     #[serde(default)]
     pub mod_fixes: Vec<ModFix>,
+    /// Advice the crash itself points at, beyond its kind's (CRASH-NATIVE).
+    #[serde(default)]
+    pub advice: Option<CrashAdvice>,
     /// The crash's coarse trace for usage data (TELEM-FIX); never shown, never saved.
     #[serde(skip)]
     pub trace: CrashTrace,
@@ -277,6 +305,10 @@ pub struct CrashInput<'a> {
     pub window_shown: bool,
     /// What the overlay mod saw of the freeze this run never came back from (FREEZE).
     pub freeze: Option<&'a Freeze>,
+    /// The computer's memory in all (MB): a freeze on one short of it is told so.
+    pub system_memory_mb: Option<u64>,
+    /// The game ran on macOS, whose graphics drivers come with its updates.
+    pub macos: bool,
 }
 
 /// The game gave up opening its window and ended itself with no error code: Minecraft logs "Failed
@@ -288,14 +320,29 @@ pub fn window_refused(output: &str) -> bool {
         .any(|line| line.contains("Failed to create window"))
 }
 
-/// The legacy rule: a non-zero exit, or a short run that left a crash report.
-/// A game Windows closed because the player signed out or shut down did not fail.
+/// The legacy rule: a non-zero exit, or a short run that left a crash report. A game ended from
+/// outside (the player signed out or shut down, the system asked it to quit, macOS' "Force Quit")
+/// did not fail, unless it left a crash report (CRASH-NATIVE).
 pub fn is_failure(exit_code: Option<i32>, runtime: Duration, has_crash_report: bool) -> bool {
     match exit_code {
         Some(0) => runtime < SHORT_RUN && has_crash_report,
-        Some(trace::SESSION_END_EXIT) => has_crash_report,
+        Some(code) if trace::ended_from_outside(code) => has_crash_report,
         _ => true,
     }
+}
+
+/// The exit code of an ended game as the analyzer reads it. On macOS and Linux a game a signal
+/// ended has none: it reads as a shell's `128 + signal` (`137` for `SIGKILL`, `134` for the
+/// `SIGABRT` a JVM ends with after its fatal error).
+pub fn exit_code(status: &std::process::ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return Some(128 + signal);
+        }
+    }
+    status.code()
 }
 
 /// Newest `crash-reports/crash-*.txt` written since `since` (minus a small margin).
@@ -900,6 +947,9 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         // The JVM died in the hook of a program that draws over games (RivaTuner, Discord's,
         // Steam's or NVIDIA's overlay, OBS): above the driver, before or after the window showed.
         (CrashKind::OtherProgram, Vec::new(), None)
+    } else if trace::security_crash(&text).is_some() {
+        // ... or in a security program's hook (Avast's, Bitdefender's), which watches every call.
+        (CrashKind::OtherProgram, Vec::new(), None)
     } else if input.exit_code == Some(NOT_RESPONDING_EXIT)
         && input.window_shown
         && !reported
@@ -918,8 +968,23 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         "glfw error 65542",
         "glfw error 65543",
         "glfw error 65545",
+        // The graphics card never finished a frame the game waited for (Minecraft 26's renderer):
+        // the driver hung or reset (CRASH-NATIVE).
+        "failed to wait for frame completion",
+        "failed to complete gpu fence",
+        "timeout reached when waiting for vk semaphore",
+        "vk_error_device_lost",
     ]) || GPU_DRIVER_FRAME.is_match(&text)
+        // The JVM died in the graphics stack: a driver, or OpenGL, Vulkan, Metal or Direct3D over
+        // it (macOS and Linux name their drivers otherwise).
+        || trace::frame_family(&text).is_some_and(trace::graphics_family)
         || graphics_device_missing(told)
+        // Windows ended the game on screen in native code before Java could log it: a hook of a
+        // program drawing over the game, or the driver (CRASH-NATIVE).
+        || (input.window_shown
+            && !reported
+            && trace::native_exit(input.exit_code)
+            && !has("a fatal error has been detected by the java runtime environment"))
         // A native crash with no frame in a driver: while the window opens that is most often
         // the driver; after it showed, the game's own (freetype.dll, jvm.dll, a mod's library).
         || (!input.window_shown
@@ -1031,7 +1096,17 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     trace.path_letters = path_letters;
     if let Some(freeze) = freeze {
         trace.at = Some(trace::frozen(freeze));
+    } else if trace.sig == "exit/hung" {
+        // No watch told what the frozen game did (no overlay mod in this set, or it could not
+        // write): only whether it was in a world, as far as its log tells.
+        let at = if entered_world(input.output) {
+            "unwatched in world"
+        } else {
+            "unwatched"
+        };
+        trace.at = Some(at.to_owned());
     }
+    let advice = advice(kind, &trace, input, freeze);
     let (mut title_tr, mut hint_tr, mut suggested_actions) = describe(kind, &mods, required, input);
     if path_letters {
         title_tr = "Java klasör yolunu okuyamadı".to_owned();
@@ -1055,8 +1130,64 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         log_file: None,
         suspects,
         mod_fixes: Vec::new(),
+        advice,
         trace,
     }
+}
+
+/// The advice a crash points at beyond its kind's (see [`CrashAdvice`]).
+fn advice(
+    kind: CrashKind,
+    trace: &CrashTrace,
+    input: &CrashInput<'_>,
+    freeze: Option<&Freeze>,
+) -> Option<CrashAdvice> {
+    let family = trace.sig.strip_prefix("native/");
+    match kind {
+        CrashKind::GraphicsDriver if input.macos && input.window_shown => {
+            Some(CrashAdvice::MacDriverCrash)
+        }
+        CrashKind::GraphicsDriver if input.macos => Some(CrashAdvice::MacGraphics),
+        CrashKind::GraphicsDriver
+            if input.window_shown
+                && trace.sig.starts_with("exit/")
+                && trace::native_exit(input.exit_code) =>
+        {
+            Some(CrashAdvice::DriverOrOverlay)
+        }
+        CrashKind::GraphicsDriver if input.window_shown => Some(CrashAdvice::DriverCrash),
+        CrashKind::OtherProgram if family.is_some_and(|f| f.starts_with("security-")) => {
+            Some(CrashAdvice::SecurityProgram)
+        }
+        CrashKind::Unknown if family.is_some_and(trace::sound_family) => Some(CrashAdvice::Sound),
+        CrashKind::NotResponding if short_of_memory(input, freeze) => {
+            Some(CrashAdvice::FreezeMemory)
+        }
+        _ => None,
+    }
+}
+
+/// At most this much memory in all, a computer is short of it for the game beside the system (a
+/// "4 GB" or "6 GB" one).
+const LOW_MEMORY_MB: u64 = 6 * 1024;
+
+/// The computer had too little memory for the game beside the system: little in all, a heap set
+/// above what it can spare, or a freeze that held the overlay's watch as well (the system was
+/// moving memory to the disk).
+fn short_of_memory(input: &CrashInput<'_>, freeze: Option<&Freeze>) -> bool {
+    input
+        .system_memory_mb
+        .is_some_and(|total| total <= LOW_MEMORY_MB)
+        || lower_heap(input).is_some()
+        || freeze.is_some_and(Freeze::stalled)
+}
+
+/// The heap to set when the game had more than the computer can spare beside the system (the most
+/// "Otomatik" gives it there), in 512 MB steps.
+fn lower_heap(input: &CrashInput<'_>) -> Option<u32> {
+    let spare = crate::instance::memory::auto_ceiling_mb(input.system_memory_mb?);
+    let max = input.max_memory_mb?;
+    (max > spare).then(|| (spare / 512 * 512).max(1024))
 }
 
 /// The mods an unexplained crash's own crash report names, when the game was on screen: Mixin
@@ -1590,7 +1721,13 @@ fn describe(
                 "Oyun bir süre yanıt vermedi ve Windows onu kapattı. Görüş mesafesini düşürüp \
                shader'ı kapatmak çoğu zaman yardımcı olur.",
             ),
-            Vec::new(),
+            lower_heap(input)
+                .map(|mb| {
+                    vec![SuggestedAction::LowerMaxMemory {
+                        suggested_mb: Some(mb),
+                    }]
+                })
+                .unwrap_or_default(),
         ),
         CrashKind::OtherProgram => (
             s("Başka bir program oyunu kapattı"),
@@ -3999,8 +4136,11 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
             Some(1),
         );
         assert_eq!(d.kind, CrashKind::Unknown);
+        // Windows ended it on screen before Java could log it: a program drawing over the game or
+        // the driver (CRASH-NATIVE).
         let d = analyze_shown("some output", None, Some(-1073741819));
-        assert_eq!(d.kind, CrashKind::Unknown);
+        assert_eq!(d.kind, CrashKind::GraphicsDriver);
+        assert_eq!(d.advice, Some(CrashAdvice::DriverOrOverlay));
         for text in [&d.title_tr, &d.hint_tr] {
             assert!(
                 !text.contains("0x") && !text.contains("-1073741819"),
@@ -4552,7 +4692,7 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
             (
                 "Error: missing `server' JVM at `C:\\Users\\KorAtesi\\AppData\\Roaming\\x\\runtimes\\java-runtime-epsilon\\windows-x64\\bin\\server\\jvm.dll'.\nPlease install a JDK that contains these missing components.",
                 4,
-                "exit/other",
+                "exit/4",
             ),
         ] {
             let d = analyze_crash(&CrashInput {
@@ -4843,6 +4983,8 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
             heap_used_mb: 1800,
             heap_max_mb: 4096,
             gc_ms: 40,
+            held_ms: 0,
+            recovered: false,
             sample_ms: 20_000,
             state: "RUNNABLE".into(),
             stack: "\tat knot//org.lwjgl.glfw.GLFW.glfwSwapBuffers(Native Method)\n\tat knot//com.mojang.blaze3d.platform.Window.updateDisplay(Window.java:300)\n\tat knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1226)".into(),
