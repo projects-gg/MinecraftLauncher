@@ -1,7 +1,7 @@
 ; Projects Launcher's installer: Tauri's NSIS template (tauri-cli 2.12.3,
 ; crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi) with the changes marked
-; "PROJECTS (INSTALL-UX)". When the Tauri CLI is upgraded, take its new template and apply them
-; again; scripts/release/nsis-template.test.mjs fails until the version above is the CLI's.
+; "PROJECTS (INSTALL-UX)" and "PROJECTS (WIN-SHELL)". When the Tauri CLI is upgraded, take its new
+; template and apply them again; scripts/release/nsis-template.test.mjs fails until the version above is the CLI's.
 ;
 ; For the player (docs/tasks/install-ux.md):
 ; - Updating over an older version asks nothing and never uninstalls first; the folder stays.
@@ -679,8 +679,13 @@ Section WebView2
   ${Else}
     ReadRegStr $4 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\${WEBVIEW2APPGUID}" "pv"
   ${EndIf}
+  ; PROJECTS (WIN-SHELL): "0.0.0.0" is what Edge Update leaves behind when WebView2 was removed.
   ${If} $4 == ""
+  ${OrIf} $4 == "0.0.0.0"
     ReadRegStr $4 HKCU "SOFTWARE\Microsoft\EdgeUpdate\Clients\${WEBVIEW2APPGUID}" "pv"
+  ${EndIf}
+  ${If} $4 == "0.0.0.0"
+    StrCpy $4 ""
   ${EndIf}
 
   ${If} $4 == ""
@@ -696,8 +701,10 @@ Section WebView2
         ${If} $0 == "success"
           DetailPrint "$(webview2DownloadSuccess)"
         ${Else}
+          ; PROJECTS (WIN-SHELL): an installer without internet still installs the launcher, which
+          ; asks to install WebView2 when it starts (webview_repair.rs). Tauri's stopped here.
           DetailPrint "$(webview2DownloadError)"
-          Abort "$(webview2AbortError)"
+          Goto webview2_done
         ${EndIf}
         StrCpy $6 "$TEMP\MicrosoftEdgeWebview2Setup.exe"
         Goto install_webview2
@@ -728,8 +735,8 @@ Section WebView2
         ${If} $1 = 0
           DetailPrint "$(webview2InstallSuccess)"
         ${Else}
+          ; PROJECTS (WIN-SHELL): as above, the launcher installs it again when it starts.
           DetailPrint "$(webview2InstallError)"
-          Abort "$(webview2AbortError)"
         ${EndIf}
       webview2_done:
     ${EndIf}

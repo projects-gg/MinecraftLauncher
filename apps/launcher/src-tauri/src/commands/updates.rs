@@ -352,8 +352,9 @@ fn window_on_screen(app: &AppHandle) -> bool {
 }
 
 /// Saves the window's size and place now: on Windows the installer ends the launcher with
-/// `std::process::exit`, so the window-state plugin's own save at exit never runs.
-fn save_window_state(app: &AppHandle) {
+/// `std::process::exit`, so the window-state plugin's own save at exit never runs (the same at the
+/// end of the session, `lib.rs`).
+pub(crate) fn save_window_state(app: &AppHandle) {
     use tauri_plugin_window_state::{AppHandleExt, StateFlags};
     // The parts the plugin restores (lib.rs).
     let flags = StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED;

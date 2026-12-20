@@ -1,6 +1,6 @@
 [package]
 name = "pl-desktop"
-description = "Desktop integration without Tauri: projects:// links, desktop shortcuts, shortcut icons, process identity, the game's window, what closing the window does, the Discord app, the text of system notifications"
+description = "Desktop integration without Tauri: projects:// links, desktop shortcuts, shortcut icons, process identity, the game's window, what closing the window does, the Discord app, the text of system notifications, installing WebView2, the end of the session"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,15 +18,29 @@ specta = { workspace = true }
 # Who started the process that owns a game window (a wrapper command's Java), and whether a game
 # the launcher left running is still that game (process).
 sysinfo = { workspace = true }
+# Microsoft's WebView2 bootstrapper, downloaded when WebView2 is missing (webview_repair).
+pl-net = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 # Shell links through IShellLinkW, the game's window (game_window), waiting for a game the
-# launcher left running (process). Only features Tauri's window layer already enables, so the
-# shared `windows` build is reused.
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# launcher left running (process), the end of the session (session_end): only features Tauri's
+# window layer already enables, so the shared `windows` build is reused. WinTrust and Cryptography
+# check Microsoft's signature on the WebView2 bootstrapper (webview_repair).
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+    "Win32_System_Com",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+tokio = { workspace = true }
 
 [target.'cfg(windows)'.dev-dependencies]
 # Real windows in the game_window test.

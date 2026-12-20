@@ -21,7 +21,11 @@
 //!   launcher's name and picture for it.
 //! - [`tcp`]: which process owns a loopback connection (the local endpoint of a friend's world
 //!   takes only the game's).
-//! - [`webview_error`]: what Windows said when the launcher's window could not be made.
+//! - [`webview_error`]: what Windows said when the launcher's window could not be made, and what
+//!   it means for the player.
+//! - [`webview_repair`]: installing Microsoft Edge WebView2 when it is missing or damaged:
+//!   Microsoft's bootstrapper, downloaded and started only with Microsoft's signature on it.
+//! - [`session_end`]: Windows ending the session takes the launcher's own way out, not tao's.
 //! - [`taskbar`]: the taskbar button's overlay badge (Windows), e.g. the live mark while the
 //!   player shares their screen.
 //! - [`page_hold`]: the events kept for the launcher's page while it sleeps (a game runs, the
@@ -39,6 +43,7 @@ pub mod identity;
 pub mod link;
 pub mod page_hold;
 pub mod process;
+pub mod session_end;
 pub mod shortcut;
 pub mod taskbar;
 pub mod tcp;
@@ -46,6 +51,7 @@ pub mod tcp;
 mod test_support;
 pub mod toast;
 pub mod webview_error;
+pub mod webview_repair;
 pub mod window;
 
 pub use error::{Error, Result};

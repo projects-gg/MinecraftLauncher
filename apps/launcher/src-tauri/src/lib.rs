@@ -8,6 +8,7 @@ mod host;
 mod ias;
 mod identity;
 mod main_window;
+mod native_dialog;
 mod notify;
 mod overlay;
 mod prepare;
@@ -20,6 +21,8 @@ mod single_instance_macos;
 mod state;
 mod telemetry;
 mod voice;
+#[cfg(windows)]
+mod webview_repair;
 mod webview_rest;
 
 use tauri::Manager;
@@ -33,7 +36,7 @@ fn async_runtime() {
         .enable_all()
         .thread_stack_size(8 << 20)
         .build()
-        .expect("the async runtime starts");
+        .unwrap_or_else(|error| start_failed("runtime", &error.to_string()));
     tauri::async_runtime::set(runtime.handle().clone());
     // Tauri keeps only the handle: the runtime lives as long as the process.
     std::mem::forget(runtime);
@@ -69,6 +72,13 @@ pub fn run() {
     let signals = pl_lang::Signals::system();
     let pick = pl_lang::read_pick(&state::default_root().join(pl_lang::PICK_FILE));
     pl_lang::resolve(pick, &signals).set_current();
+
+    // WebView2 is there before Tauri looks for it (once, when the app is built), or the player has
+    // it installed now; else the launcher ends (webview_repair, WIN-SHELL).
+    #[cfg(windows)]
+    if !webview_repair::preflight() {
+        return;
+    }
 
     let mut builder = tauri::Builder::default();
 
@@ -130,7 +140,7 @@ pub fn run() {
     // Every command passes one check first (VOICE-0's L1 decision, `pl_voice::guard`): the hidden
     // voice window may call only its own two, and no other window may call those.
     let handler = specta.invoke_handler();
-    builder
+    let app = builder
         .plugin(language_plugin(&signals))
         .plugin(tauri_plugin_deep_link::init())
         // Without the plugin's click script: the page opens its links itself (`lib/links.ts`:
@@ -170,17 +180,28 @@ pub fn run() {
                 single_instance_macos::hand_over(app.handle());
                 return Ok(());
             }
-            // First, as Tauri would make it: the page loads while the rest is set up.
-            main_window::create(app)?;
+            // First, as Tauri would make it: the page loads while the rest is set up. Windows made
+            // it before the event loop ran (`run` below).
+            #[cfg(not(windows))]
+            if let Err(error) = main_window::create(app) {
+                start_failed("window", &error.to_string());
+            }
             specta.mount_events(app);
             let version = app.package_info().version.to_string();
-            let state = state::AppState::init(app.handle(), &version)?;
+            let state = state::AppState::init(app.handle(), &version)
+                .unwrap_or_else(|error| start_failed("state", &format!("{error:#}")));
             // Usage data's recorder, before the content (and its flag) is applied (TELEMETRY).
             telemetry::open(app.handle(), &state.root);
             main_window::report();
+            #[cfg(windows)]
+            webview_repair::report();
             // Cached news art and instance files are shown through the asset protocol.
-            app.asset_protocol_scope()
-                .allow_directory(state.root.join("cache"), true)?;
+            if let Err(error) = app
+                .asset_protocol_scope()
+                .allow_directory(state.root.join("cache"), true)
+            {
+                tracing::warn!(%error, "cached pictures cannot be shown");
+            }
             app.manage(state);
             // A game the last start left running when it quit ("Kapansın") is followed again, or
             // its session counted, before anything else could touch its files.
@@ -190,8 +211,11 @@ pub fn run() {
             shell::setup_deep_links(app);
             // The page's choice for the close button (Settings → Genel).
             shell::setup_close(app);
+            // Without the tray icon the launcher still runs: a second start brings the window back.
             #[cfg(desktop)]
-            shell::setup_tray(app)?;
+            if let Err(error) = shell::setup_tray(app) {
+                tracing::warn!(%error, "no tray icon");
+            }
             // First start: a window size that suits the screen; later starts: the player's own
             // size, set exactly (shell::fit_main_window).
             #[cfg(desktop)]
@@ -233,15 +257,63 @@ pub fn run() {
             Ok(())
         })
         .build(identity::context())
-        .expect("error while running Projects Launcher")
-        .run(|_app, event| {
-            // A voice stay in progress ends and usage data's waiting counts are written.
-            if matches!(event, tauri::RunEvent::Exit) {
-                telemetry::flush();
+        .unwrap_or_else(|error| start_failed("build", &error.to_string()));
+    #[cfg(windows)]
+    {
+        guard_session_end(app.handle());
+        // The main window before the event loop runs: its tries and dialogs never run inside one
+        // of tao's events (main_window). It comes back only with the window.
+        if let Err(error) = main_window::create(&app) {
+            start_failed("window", &error.to_string());
+        }
+    }
+    app.run(|_app, event| {
+        // A voice stay in progress ends and usage data's waiting counts are written.
+        if matches!(event, tauri::RunEvent::Exit) {
+            telemetry::flush();
+        }
+        #[cfg(target_os = "macos")]
+        single_instance_macos::on_run_event(_app, &event, shell::focus_main_window);
+    });
+}
+
+/// A step the launcher cannot start without failed (WIN-SHELL): the player is told in a native
+/// dialog instead of the process ending without a word (a panic), the reason goes to usage data
+/// with the next start, and the launcher ends.
+fn start_failed(step: &str, error: &str) -> ! {
+    tracing::error!(step, error, "the launcher could not start");
+    telemetry::start_failed(step, error);
+    native_dialog::ask(&native_dialog::pages::start_failed(error));
+    std::process::exit(1);
+}
+
+/// Windows ending the session (shut down, restart, sign out) or Restart Manager closing the
+/// launcher: the launcher's own last steps, then the end, before tao gets the message. tao's own
+/// way panics when the message comes during one of its events (`pl_desktop::session_end`), and
+/// its last event (`RunEvent::Exit`) would bring the same steps.
+#[cfg(windows)]
+fn guard_session_end(app: &tauri::AppHandle) {
+    use pl_desktop::session_end::{TAO_THREAD_TARGET, guard};
+
+    let app = app.clone();
+    let guarded = guard(
+        TAO_THREAD_TARGET,
+        std::sync::Arc::new(move || {
+            tracing::info!("the session ends");
+            // The window's size and place, as the window-state plugin keeps them at exit.
+            let saved = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                commands::updates::save_window_state(&app);
+            }));
+            if saved.is_err() {
+                tracing::warn!("window state not saved at the end of the session");
             }
-            #[cfg(target_os = "macos")]
-            single_instance_macos::on_run_event(_app, &event, shell::focus_main_window);
-        });
+            telemetry::flush();
+            std::process::exit(0);
+        }),
+    );
+    if guarded == 0 {
+        tracing::warn!("the end of the session goes to tao unguarded");
+    }
 }
 
 /// A second launch only focuses us; `projects://` links it carried reach the deep-link handler

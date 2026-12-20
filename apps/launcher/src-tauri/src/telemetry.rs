@@ -125,13 +125,36 @@ pub fn panicked(info: &std::panic::PanicHookInfo<'_>) {
     }
 }
 
-/// The main window could not be made and the launcher ends (main_window): left beside the file for
-/// the next start, with WebView2's code (`8007139f`) in a form the scrubber keeps.
-pub fn window_failed(code: &str) {
+/// The main window could not be made, or WebView2 was missing and not installed, and the player
+/// closed the dialog: the launcher ends (main_window, webview_repair; Windows). Left beside the
+/// file for the next start, in a form the scrubber keeps: WebView2's code
+/// (`webview2::hresult_8007139f`) or the repair's outcome (`webview2::offline`).
+#[cfg(windows)]
+pub fn start_refused(outcome: &str) {
+    early_note(
+        &format!("window refused webview2::{outcome}"),
+        pl_telemetry::scrub::location(file!(), line!()),
+    );
+}
+
+/// A step the launcher cannot start without failed (lib.rs: `launcher::build`, `launcher::state`
+/// and so on), with what it failed with from a closed list
+/// (`pl_desktop::webview_error::start_failure`), never the error's own text: it can name folders,
+/// and so the player.
+pub fn start_failed(step: &str, error: &str) {
+    let failure = pl_desktop::webview_error::start_failure(error);
+    early_note(
+        &format!("start failed launcher::{step}::{failure}"),
+        pl_telemetry::scrub::location(file!(), line!()),
+    );
+}
+
+/// A crash note written before the recorder is open (or instead of it), for the next start.
+fn early_note(message: &str, at: String) {
     let note = CrashNote {
         kind: CrashKind::Panic,
-        at: pl_telemetry::scrub::location(file!(), line!()),
-        msg: pl_telemetry::scrub::message(&format!("window refused webview2::hresult_{code}")),
+        at,
+        msg: pl_telemetry::scrub::message(message),
         ver: String::new(),
         n: 1,
     };
