@@ -79,22 +79,23 @@ class FreezeWatchTest {
     @Test
     void aFrozenGameLeavesWhatItWaitsForAndWhoHoldsIt() throws IOException {
         FreezeWatch watch = watch();
-        look(watch, 0, 7_000);
-        assertFalse(Files.exists(file), "nothing before eight seconds");
-        watch.look(8_000);
+        look(watch, 0, 4_000);
+        assertFalse(Files.exists(file), "nothing before five seconds");
+        watch.look(5_000);
         String text = Files.readString(file);
         assertTrue(text.startsWith("Projects freeze report 1\npid: " + ProcessHandle.current().pid() + "\ntime: "), text);
-        assertTrue(text.contains("\nblockedMs: 8000\nrecovered: false\ninWorld: true\nheapUsedMb: "), text);
-        int sample = text.indexOf("\nSample 1 at 8000 ms:\nState: BLOCKED\n\tat ");
+        assertTrue(text.contains("\nblockedMs: 5000\nrecovered: false\ninWorld: true\nheapUsedMb: "), text);
+        assertTrue(text.contains("\nheldMs: 0\nSample 1 at "), text);
+        int sample = text.indexOf("\nSample 1 at 5000 ms:\nState: BLOCKED\n\tat ");
         int owner = text.indexOf("\nOwner:\n\tat ");
         assertTrue(sample > 0 && owner > sample, text);
         assertTrue(text.substring(sample, owner).contains("FreezeWatchTest.waitsForTheLock("), text);
         assertTrue(text.substring(owner).contains("FreezeWatchTest.holdsTheLock("), text);
 
-        look(watch, 9_000, 30_000);
+        look(watch, 6_000, 30_000);
         text = Files.readString(file);
         assertTrue(text.contains("\nblockedMs: 20000\n"), text);
-        assertTrue(text.contains("\nSample 2 at 12000 ms:\n") && text.contains("\nSample 3 at 20000 ms:\n"), text);
+        assertTrue(text.contains("\nSample 2 at 10000 ms:\n") && text.contains("\nSample 3 at 20000 ms:\n"), text);
         assertFalse(Files.exists(file.resolveSibling("freeze.txt.tmp")));
     }
 
@@ -106,11 +107,11 @@ class FreezeWatchTest {
         watch.look(10_000);
         String text = Files.readString(file);
         assertTrue(text.contains("\nblockedMs: 10000\nrecovered: true\n"), text);
-        assertTrue(text.contains("\nSample 1 at 8000 ms:\n"), text);
+        assertTrue(text.contains("\nSample 1 at 5000 ms:\n"), text);
 
         look(watch, 11_000, 18_000);
         text = Files.readString(file);
-        assertTrue(text.contains("\nblockedMs: 8000\nrecovered: false\n"), text);
+        assertTrue(text.contains("\nblockedMs: 5000\nrecovered: false\n"), text);
         assertFalse(text.contains("\nSample 2 at "), text);
     }
 
@@ -121,14 +122,14 @@ class FreezeWatchTest {
         look(watch, 0, 8_000);
         Files.delete(gameDir.resolve(".launcher"));
         watch.look(9_000);
-        assertTrue(Files.readString(file).contains("\nblockedMs: 8000\n"), "written by the next look");
+        assertTrue(Files.readString(file).contains("\nblockedMs: 5000\n"), "written by the next look");
 
         Files.delete(file);
         Files.delete(gameDir.resolve(".launcher"));
         Files.writeString(gameDir.resolve(".launcher"), "");
         FreezeWatch other = watch();
-        look(other, 0, 8_000 + (FreezeWatch.WRITE_TRIES - 2) * 1_000);
-        assertThrows(IOException.class, () -> other.look(8_000 + (FreezeWatch.WRITE_TRIES - 1) * 1_000));
+        look(other, 0, 5_000 + (FreezeWatch.WRITE_TRIES - 2) * 1_000);
+        assertThrows(IOException.class, () -> other.look(5_000 + (FreezeWatch.WRITE_TRIES - 1) * 1_000));
     }
 
     @Test
