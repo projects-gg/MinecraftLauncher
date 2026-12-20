@@ -120,6 +120,31 @@ impl CmdError {
         )
     }
 
+    /// AG-SUNUCU: the internet works (a server answered just now) but a server the launch needed
+    /// did not (NET-OFFLINE): Mojang's, the mod loader's, Modrinth or ours, out of reach on its own
+    /// (down for a while, kept away by a filter, a VPN or an antivirus). The launch's toast offers
+    /// "Tekrar Deneyin"; the same failure again soon brings the troubleshooter.
+    pub const SERVICE_UNREACHABLE: &str = "AG-SUNUCU";
+
+    /// A launch's AG-YOK while the internet works: [`Self::SERVICE_UNREACHABLE`], naming whose
+    /// server it was (`loader`: the instance's, for its server's name). Usage data keeps the closed
+    /// words of the AG-YOK (`AG-SUNUCU.dns.mojang`, `AG-SUNUCU.offline.version`).
+    pub fn service_unreachable(self, loader: pl_mc::loaders::LoaderKind) -> Self {
+        let detail = self
+            .usage
+            .as_deref()
+            .and_then(|usage| usage.strip_prefix("AG-YOK."))
+            .unwrap_or("unknown")
+            .to_owned();
+        let message = service_message(pl_mc::Service::of_detail(&detail), loader, Lang::current());
+        Self {
+            code: Self::SERVICE_UNREACHABLE.to_owned(),
+            message,
+            details: self.details,
+            usage: Some(format!("{}.{detail}", Self::SERVICE_UNREACHABLE)),
+        }
+    }
+
     /// YOL-HARF: the data folder's path has a letter Java cannot read on this computer, so the game
     /// cannot run from it (CRASH-DIAG). OYNA's toast offers "Veri Klasörünü Taşı" with a place of
     /// English letters picked; a folder `PROJECTS_LAUNCHER_DATA_DIR` pins cannot move from the
@@ -161,6 +186,34 @@ fn connection_dropped_message() -> &'static str {
     pick(
         "Bağlantı yarıda koptu ya da sunucu yanıt vermedi. İnen dosyalar saklandı. Tekrar deneyin.",
         "The connection dropped or a server didn't answer. What came is kept. Try again.",
+    )
+}
+
+/// The line of [`CmdError::SERVICE_UNREACHABLE`]: whose server is out of reach, that the internet
+/// itself works, and to try again (the launch's toast drops that last sentence beside its button).
+fn service_message(
+    service: pl_mc::Service,
+    loader: pl_mc::loaders::LoaderKind,
+    lang: Lang,
+) -> String {
+    use pl_mc::Service;
+    use pl_mc::loaders::LoaderKind;
+    let (tr, en) = match service {
+        Service::Mojang => ("Minecraft'ın sunucularına", "Minecraft's servers"),
+        Service::Loader => match loader {
+            LoaderKind::Fabric => ("Fabric'in sunucusuna", "Fabric's server"),
+            LoaderKind::Quilt => ("Quilt'in sunucusuna", "Quilt's server"),
+            LoaderKind::Forge => ("Forge'un sunucusuna", "Forge's server"),
+            LoaderKind::NeoForge => ("NeoForge'un sunucusuna", "NeoForge's server"),
+            LoaderKind::Vanilla => ("Mod yükleyicinin sunucusuna", "The mod loader's server"),
+        },
+        Service::Modrinth => ("Modrinth'e", "Modrinth"),
+        Service::Projects => ("Projects sunucularına", "Projects' servers"),
+        Service::Other => ("Bir indirme sunucusuna", "A download server"),
+    };
+    lang.pick(
+        format!("{tr} şu an ulaşılamıyor, internetiniz çalışıyor. Tekrar deneyin."),
+        format!("{en} can't be reached right now, though your internet works. Try again."),
     )
 }
 

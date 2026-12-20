@@ -32,7 +32,15 @@ import {
 } from "@/features/accounts/use-own-launch";
 import { RoutePicker } from "@/features/autojoin/route-picker";
 import { useRoute } from "@/features/autojoin/use-route";
-import { droppedAgain, launchErrorAction, WORLD_OPEN } from "@/features/disk/launch-error";
+import {
+  droppedAgain,
+  launchErrorAction,
+  NO_INTERNET,
+  outOfReachAgain,
+  SERVICE_UNREACHABLE,
+  type ToldError,
+  WORLD_OPEN,
+} from "@/features/disk/launch-error";
 import {
   dismissLaunchErrors,
   launchErrorTurn,
@@ -40,7 +48,7 @@ import {
 } from "@/features/disk/launch-toast";
 import { showRoomToast } from "@/features/disk/room-toast";
 import { useFastPackSync } from "@/features/fastpack/use-fast-pack-sync";
-import { helpsWithLaunchError, helpToastLine } from "@/features/help/launch";
+import { againLine, helpsWithLaunchError, helpToastLine } from "@/features/help/launch";
 import { openHelp, useHelp } from "@/features/help/store";
 import { useIasSyncPush } from "@/features/ias-sync/settings-row";
 import { gameLine } from "@/features/library/custom-version";
@@ -795,6 +803,8 @@ export function CommandBar() {
   }, [launching]);
   // When the last connection-dropped error was told (NET-HEAL).
   const lastDrop = useRef<number | null>(null);
+  // The last server out of reach or launch without internet told, and when (NET-OFFLINE).
+  const lastOut = useRef<ToldError | null>(null);
   useEffect(() => {
     if (phase.kind !== "error") return;
     const action = launchErrorAction(phase.code);
@@ -802,6 +812,13 @@ export function CommandBar() {
     // server that is filtered, a line that keeps breaking), so the troubleshooter is offered.
     const dropAgain = action === "continue" && droppedAgain(Date.now(), lastDrop.current);
     if (action === "continue") lastDrop.current = Date.now();
+    // The same server still out of reach, or still no internet, soon after: the toast says more
+    // than the last one and offers the troubleshooter (NET-OFFLINE: a player pressed OYNA 19 times
+    // and saw the same toast).
+    const outAgain = outOfReachAgain(phase.code, Date.now(), lastOut.current);
+    if (phase.code === SERVICE_UNREACHABLE || phase.code === NO_INTERNET) {
+      lastOut.current = { code: phase.code, at: Date.now() };
+    }
     if (phase.code === WORLD_OPEN) {
       // The world is open in the player's other game (PLAY-AGAIN): nothing to copy or to fix.
       toast(phase.message, { id: "launch-world-open" });
@@ -907,17 +924,33 @@ export function CommandBar() {
               }
             : undefined,
       });
-    } else if (helpsWithLaunchError(phase.code) || dropAgain) {
+    } else if (action === "retry" && !outAgain) {
+      // A server the launch needed is out of reach while the internet works (NET-OFFLINE): often
+      // for a moment, so the button starts the same launch again. The line drops its closing
+      // "Tekrar deneyin.": the button says it.
+      const again = lastPlay();
+      toast.error(helpToastLine(phase.message), {
+        ...launchToastOptions("launch-retry"),
+        action: again ? { label: t("common.retry"), onClick: () => resumePlay(again) } : undefined,
+      });
+    } else if (helpsWithLaunchError(phase.code) || dropAgain || outAgain) {
       // "Sorunu bul" (HELP1): the troubleshooter checks at once, so its answers are there when the
       // player taps; its panel keeps this error's details for "Ayrıntıları kopyala". A connection
-      // that dropped again soon comes here too (NET-HEAL).
+      // that dropped again soon comes here too (NET-HEAL), and so does a server still out of reach
+      // or a launch still without internet, with a line that says more (NET-OFFLINE).
       useHelp.getState().launchFailed(launchId ?? selectedLaunchId ?? null, {
         code: phase.code,
         message: phase.message,
         details: phase.details,
       });
       // The line without its "Tekrar deneyin.": the toast's button is "Sorunu bul".
-      toast.error(helpToastLine(phase.message), {
+      const line = outAgain
+        ? againLine(phase.code, phase.message, {
+            serverAgain: t("netOffline.serverAgain"),
+            offlineAgain: t("netOffline.offlineAgain"),
+          })
+        : helpToastLine(phase.message);
+      toast.error(line, {
         ...launchToastOptions("launch-help"),
         action: { label: t("help.find"), onClick: openHelp },
       });

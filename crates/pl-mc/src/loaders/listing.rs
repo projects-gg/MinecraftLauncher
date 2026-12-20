@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use pl_net::NetError;
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,7 @@ use crate::install::McContext;
 use crate::loaders::LoaderKind;
 use crate::loaders::order::sort_newest_first;
 use crate::paths::{safe_name, write_atomic};
+use crate::version::reach::{PATIENT_WAITS, again};
 
 pub(crate) const FABRIC_META_URL: &str = "https://meta.fabricmc.net/v2";
 pub(crate) const QUILT_META_URL: &str = "https://meta.quiltmc.org/v3";
@@ -91,6 +93,8 @@ pub(crate) struct Endpoints {
     pub forge_promotions: String,
     pub neoforge_metadata: String,
     pub neoforge_legacy_metadata: String,
+    /// The waits before a list that nothing cached stands in for is asked again (NET-OFFLINE).
+    pub patience: Vec<Duration>,
 }
 
 impl Default for Endpoints {
@@ -102,14 +106,15 @@ impl Default for Endpoints {
             forge_promotions: FORGE_PROMOTIONS_URL.to_owned(),
             neoforge_metadata: NEOFORGE_METADATA_URL.to_owned(),
             neoforge_legacy_metadata: NEOFORGE_LEGACY_METADATA_URL.to_owned(),
+            patience: PATIENT_WAITS.to_vec(),
         }
     }
 }
 
 /// Installable versions of `kind` for Minecraft `mc_version`, newest first. Fetched online and
-/// cached in `meta/loaders/`; when the network fails the cached list is returned
-/// ([`Error::Offline`] when there is none). An empty list means the loader does not support that
-/// Minecraft version.
+/// cached in `meta/loaders/`; when the network fails the cached list is returned (with none,
+/// after a few patient asks, the network error: its cause and origin tell whose server it was,
+/// NET-OFFLINE). An empty list means the loader does not support that Minecraft version.
 pub async fn list_loader_versions(
     ctx: &McContext,
     kind: LoaderKind,
@@ -121,8 +126,8 @@ pub async fn list_loader_versions(
 
 /// The Minecraft versions among `candidates` that `kind` has builds for, in the order given
 /// (vanilla supports all of them). One request per loader, cached in
-/// `meta/loaders/<loader>/_game-versions.json` and used whenever the network fails
-/// ([`Error::Offline`] when there is no cache).
+/// `meta/loaders/<loader>/_game-versions.json` and used whenever the network fails (the network
+/// error when there is no cache).
 pub async fn supported_minecraft_versions(
     ctx: &McContext,
     kind: LoaderKind,
@@ -131,7 +136,12 @@ pub async fn supported_minecraft_versions(
     if kind == LoaderKind::Vanilla {
         return Ok(candidates.to_vec());
     }
-    let source = game_version_source(ctx, &Endpoints::default(), kind).await?;
+    // A list for the page, which shows what it has without it: no wait for a line that broke.
+    let endpoints = Endpoints {
+        patience: Vec::new(),
+        ..Endpoints::default()
+    };
+    let source = game_version_source(ctx, &endpoints, kind).await?;
     Ok(candidates
         .iter()
         .filter(|mc| source.supports(kind, mc.trim()))
@@ -178,34 +188,37 @@ async fn game_version_source(
         .join("loaders")
         .join(kind_dir(kind))
         .join("_game-versions.json");
-    match fetch_game_versions(ctx, endpoints, kind).await {
-        Ok(source) => {
-            match serde_json::to_vec(&source) {
-                Ok(bytes) => {
-                    if let Err(error) = write_atomic(&path, &bytes).await {
-                        tracing::warn!(%error, ?kind, "could not cache the supported game versions");
-                    }
-                }
-                Err(error) => tracing::warn!(%error, "could not serialize the game versions"),
-            }
-            Ok(source)
-        }
+    let started = Instant::now();
+    let source = match fetch_game_versions(ctx, endpoints, kind).await {
+        Ok(source) => source,
         Err(error) => {
             let cached = tokio::fs::read(&path)
                 .await
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<GameVersionSource>(&bytes).ok())
                 .filter(|cached| cached.format == CACHE_FORMAT);
-            match cached {
-                Some(cached) => {
-                    tracing::warn!(%error, ?kind, "game version list fetch failed, using the cached copy");
-                    Ok(cached)
-                }
-                None if error.is_offline() => Err(Error::Offline),
-                None => Err(error),
+            if let Some(cached) = cached {
+                tracing::warn!(%error, ?kind, "game version list fetch failed, using the cached copy");
+                return Ok(cached);
+            }
+            // Nothing cached to go on (NET-OFFLINE): a line that broke for a moment is waited
+            // for; a server that stays out of reach says so with its own error (its cause and its
+            // origin), not as a computer without internet.
+            again(error, started.elapsed(), &endpoints.patience, || {
+                fetch_game_versions(ctx, endpoints, kind)
+            })
+            .await?
+        }
+    };
+    match serde_json::to_vec(&source) {
+        Ok(bytes) => {
+            if let Err(error) = write_atomic(&path, &bytes).await {
+                tracing::warn!(%error, ?kind, "could not cache the supported game versions");
             }
         }
+        Err(error) => tracing::warn!(%error, "could not serialize the game versions"),
     }
+    Ok(source)
 }
 
 async fn fetch_game_versions(
@@ -267,7 +280,8 @@ pub(crate) fn parse_meta_game_versions(bytes: &[u8]) -> Result<Vec<String>> {
         .collect())
 }
 
-/// Online list with cache fallback.
+/// Online list with cache fallback; with no cache, a line that broke for a moment is waited for
+/// (NET-OFFLINE) and a server that stays out of reach says so with its own error.
 pub(crate) async fn loader_entries(
     ctx: &McContext,
     endpoints: &Endpoints,
@@ -278,22 +292,24 @@ pub(crate) async fn loader_entries(
         return Ok(Vec::new());
     }
     safe_name(mc)?;
-    match fetch_entries(ctx, endpoints, kind, mc).await {
-        Ok(entries) => {
-            if let Err(error) = write_cache(ctx, kind, mc, &entries).await {
-                tracing::warn!(%error, ?kind, %mc, "could not cache the loader version list");
-            }
-            Ok(entries)
-        }
-        Err(error) => match read_cache(ctx, kind, mc).await {
-            Some(cached) => {
+    let started = Instant::now();
+    let entries = match fetch_entries(ctx, endpoints, kind, mc).await {
+        Ok(entries) => entries,
+        Err(error) => {
+            if let Some(cached) = read_cache(ctx, kind, mc).await {
                 tracing::warn!(%error, ?kind, %mc, "loader version list fetch failed, using the cached copy");
-                Ok(cached)
+                return Ok(cached);
             }
-            None if error.is_offline() => Err(Error::Offline),
-            None => Err(error),
-        },
+            again(error, started.elapsed(), &endpoints.patience, || {
+                fetch_entries(ctx, endpoints, kind, mc)
+            })
+            .await?
+        }
+    };
+    if let Err(error) = write_cache(ctx, kind, mc, &entries).await {
+        tracing::warn!(%error, ?kind, %mc, "could not cache the loader version list");
     }
+    Ok(entries)
 }
 
 /// The cached list only (no network).
@@ -935,8 +951,65 @@ mod tests {
         assert!(neo.supports(LoaderKind::Vanilla, "b1.7.3"));
     }
 
-    /// With every endpoint unreachable the cached list is used; without a cache the error is
-    /// `Offline`.
+    /// NET-OFFLINE: with nothing cached (a Minecraft version new to this computer), a list whose
+    /// first ask broke on the way is asked again a moment later instead of failing the launch, and
+    /// the answer is cached for the next time.
+    #[tokio::test]
+    async fn without_a_cache_a_broken_ask_is_asked_again() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let mut seen = 0usize;
+            while let Ok((mut socket, _)) = listener.accept().await {
+                seen += 1;
+                let close = seen == 1;
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 4096];
+                    let _ = socket.read(&mut buf).await;
+                    if close {
+                        return;
+                    }
+                    let body = r#"[{"loader":{"version":"0.16.10","stable":true}}]"#;
+                    let reply = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = socket.write_all(reply.as_bytes()).await;
+                });
+            }
+        });
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = McContext::new(
+            Http::new(HttpConfig {
+                retries: 0,
+                ..HttpConfig::new("pl-mc-test")
+            })
+            .unwrap(),
+            DataDirs::new(tmp.path()),
+        );
+        let base = format!("http://{address}/v2");
+        let endpoints = Endpoints {
+            fabric: base.clone(),
+            quilt: base.clone(),
+            forge_metadata: base.clone(),
+            forge_promotions: base.clone(),
+            neoforge_metadata: base.clone(),
+            neoforge_legacy_metadata: base,
+            patience: vec![std::time::Duration::from_millis(10)],
+        };
+        let entries = loader_entries(&ctx, &endpoints, LoaderKind::Fabric, "26.4")
+            .await
+            .unwrap();
+        assert_eq!(
+            entries.first().map(|entry| entry.version.as_str()),
+            Some("0.16.10")
+        );
+        assert!(ctx.dirs.meta().join("loaders/fabric/26.4.json").is_file());
+    }
+
+    /// With every endpoint unreachable the cached list is used; without a cache the error is the
+    /// network's own.
     #[tokio::test]
     async fn network_failure_falls_back_to_cache() {
         let tmp = tempfile::tempdir().unwrap();
@@ -956,9 +1029,19 @@ mod tests {
             forge_promotions: dead.to_owned(),
             neoforge_metadata: dead.to_owned(),
             neoforge_legacy_metadata: dead.to_owned(),
+            patience: Vec::new(),
         };
+        // NET-OFFLINE: with nothing cached, the loader's server out of reach says so itself (a
+        // network failure, its cause and origin), not "this computer has no internet".
         let missing = loader_entries(&ctx, &endpoints, LoaderKind::Fabric, "1.21.1").await;
-        assert!(matches!(missing, Err(Error::Offline)), "{missing:?}");
+        match &missing {
+            Err(Error::Net(error)) => {
+                assert!(error.is_network(), "{error}");
+                assert_eq!(error.cause(), "refused", "{error}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(missing.unwrap_err().is_offline());
 
         let cached = vec![VersionEntry {
             version: "0.16.10".into(),
@@ -988,7 +1071,10 @@ mod tests {
 
         // The supported Minecraft versions fall back to their cache the same way.
         let missing = game_version_source(&ctx, &endpoints, LoaderKind::Quilt).await;
-        assert!(matches!(missing, Err(Error::Offline)), "{missing:?}");
+        assert!(
+            matches!(&missing, Err(Error::Net(error)) if error.is_network()),
+            "{missing:?}"
+        );
         let cached = GameVersionSource {
             format: CACHE_FORMAT,
             versions: vec!["1.21.1".into()],

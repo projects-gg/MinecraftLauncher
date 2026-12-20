@@ -7,6 +7,7 @@ pub mod custom;
 pub mod manifest;
 pub mod maven;
 pub mod model;
+pub(crate) mod reach;
 pub mod repair;
 pub mod resolve;
 pub mod rules;

@@ -685,7 +685,7 @@ pub async fn content_update(
         .await
         .map_err(content_error)?;
     if scan.offline {
-        return Err(content_error(pl_mc::Error::Offline));
+        return Err(content_error(pl_mc::Error::Offline(pl_mc::Need::Modrinth)));
     }
     let owned = pack_owned(addons.game_dir());
     let wanted: HashSet<&str> = file_names.iter().map(String::as_str).collect();

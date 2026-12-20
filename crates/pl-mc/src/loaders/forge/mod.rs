@@ -24,7 +24,7 @@ use std::time::Instant;
 use pl_net::{Checksum, DownloadItem, HashAlgo, NetError, VerifyMode, hash_file};
 use serde_json::Value;
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Need, Result};
 use crate::install::{InstallOptions, InstallStage, McContext};
 use crate::java::{EnsureJavaOptions, ensure_java};
 use crate::loaders::LoaderKind;
@@ -228,7 +228,7 @@ pub(super) async fn install(
     }
     if options.offline {
         tracing::warn!(%id, "loader not (completely) installed and offline");
-        return Err(Error::Offline);
+        return Err(Error::Offline(Need::Loader));
     }
 
     check_cancel(options)?;

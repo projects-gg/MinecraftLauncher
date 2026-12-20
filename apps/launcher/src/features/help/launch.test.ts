@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { helpsWithLaunchError, helpToastLine } from "./launch";
+import { againLine, helpsWithLaunchError, helpToastLine } from "./launch";
 
 describe("helpsWithLaunchError", () => {
   it("leaves the errors that say their own fix alone", () => {
     expect(helpsWithLaunchError("DISK-DOLU")).toBe(false);
     expect(helpsWithLaunchError("HESAP-YOK")).toBe(false);
     expect(helpsWithLaunchError("AG-KOPTU")).toBe(false);
+    // Its toast tries the same launch again (NET-OFFLINE).
+    expect(helpsWithLaunchError("AG-SUNUCU")).toBe(false);
     expect(helpsWithLaunchError("AG-YOK")).toBe(true);
     // Their toast opens the instance's version list (VER-MISS).
     expect(helpsWithLaunchError("SURUM-YOK")).toBe(false);
@@ -38,5 +40,30 @@ describe("helpToastLine", () => {
 
   it("keeps a message that is nothing but the try-again", () => {
     expect(helpToastLine("Tekrar deneyin.")).toBe("Tekrar deneyin.");
+  });
+});
+
+describe("againLine", () => {
+  const lines = {
+    serverAgain: "Bir VPN, antivirüs ya da ağ ayarı engel oluyor olabilir.",
+    offlineAgain: "İnternete hâlâ bağlanılamıyor.",
+  };
+
+  it("keeps whose server it was and adds what may be in the way (NET-OFFLINE)", () => {
+    expect(
+      againLine(
+        "AG-SUNUCU",
+        "Minecraft'ın sunucularına şu an ulaşılamıyor, internetiniz çalışıyor. Tekrar deneyin.",
+        lines,
+      ),
+    ).toBe(
+      "Minecraft'ın sunucularına şu an ulaşılamıyor, internetiniz çalışıyor. Bir VPN, antivirüs ya da ağ ayarı engel oluyor olabilir.",
+    );
+  });
+
+  it("says something new when the internet is still not there", () => {
+    expect(
+      againLine("AG-YOK", "İnternete bağlanılamadı ve gereken oyun dosyaları yok.", lines),
+    ).toBe(lines.offlineAgain);
   });
 });

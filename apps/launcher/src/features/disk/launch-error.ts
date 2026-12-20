@@ -15,6 +15,19 @@ export const WORLD_OPEN = "DUNYA-ACIK";
  */
 export const CONNECTION_DROPPED = "AG-KOPTU";
 
+/**
+ * The launcher's code for a launch that could not reach a server it needed while the internet
+ * works (`CmdError::SERVICE_UNREACHABLE`, NET-OFFLINE): Mojang's, the mod loader's, Modrinth or
+ * ours. The toast offers the same launch again ("Tekrar Deneyin").
+ */
+export const SERVICE_UNREACHABLE = "AG-SUNUCU";
+
+/**
+ * The launcher's code for a launch without internet that missed files it needed (`error.rs`): the
+ * toast offers the troubleshooter.
+ */
+export const NO_INTERNET = "AG-YOK";
+
 /** The launcher's code for a launch with no account to play with (`launch.rs`). */
 export const NO_ACCOUNT = "HESAP-YOK";
 
@@ -47,14 +60,23 @@ export function launchErrorCode(details: string): string {
  * What a launch error's toast offers: room on a full disk ("Yer aç"), a new sign-in for a session
  * only that fixes ("Yeniden giriş yap"), an account when there is none ("Hesap ekle"), a data
  * folder Java cannot read moved ("Veri Klasörünü Taşı"), another version for one that is not to be
- * had ("Sürümü Değiştir"), the same launch again after a connection that dropped ("Devam Et"),
- * else the details.
+ * had ("Sürümü Değiştir"), the same launch again after a connection that dropped ("Devam Et") or
+ * a server out of reach ("Tekrar Deneyin"), else the details.
  */
 export function launchErrorAction(
   code: string,
-): "makeSpace" | "signIn" | "addAccount" | "moveData" | "pickVersion" | "continue" | "copyDetails" {
+):
+  | "makeSpace"
+  | "signIn"
+  | "addAccount"
+  | "moveData"
+  | "pickVersion"
+  | "continue"
+  | "retry"
+  | "copyDetails" {
   if (code === DISK_FULL) return "makeSpace";
   if (code === CONNECTION_DROPPED) return "continue";
+  if (code === SERVICE_UNREACHABLE) return "retry";
   if (code === PATH_LETTERS) return "moveData";
   if (code === VERSION_MISSING || code === LOADER_UNAVAILABLE) return "pickVersion";
   if (needsSignIn(code)) return "signIn";
@@ -74,4 +96,20 @@ export const DROP_AGAIN_MS = 10 * 60_000;
  */
 export function droppedAgain(now: number, lastDrop: number | null): boolean {
   return lastDrop !== null && now >= lastDrop && now - lastDrop < DROP_AGAIN_MS;
+}
+
+/** A launch error that was told, and when (ms). */
+export type ToldError = { code: string; at: number };
+
+/**
+ * The same out-of-reach failure soon after the last one (`last`, NET-OFFLINE): a server still out
+ * of reach, a computer still without internet. The same toast again would tell the player nothing
+ * new, so it explains more and offers the troubleshooter ("Sorunu bul").
+ */
+export function outOfReachAgain(code: string, now: number, last: ToldError | null): boolean {
+  return (
+    (code === SERVICE_UNREACHABLE || code === NO_INTERNET) &&
+    last?.code === code &&
+    droppedAgain(now, last.at)
+  );
 }
