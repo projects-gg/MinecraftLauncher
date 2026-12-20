@@ -51,6 +51,7 @@ import { copyDetails as copySupportText } from "@/lib/clipboard";
 import { type CrashInfo, useLaunch } from "@/stores/launch";
 import { Checklist, type ChecklistRow } from "./checklist";
 import { adviceHint, adviceKey, adviceTitle } from "./crash-advice";
+import { crashStep, optionsDoneText, optionsLabel, stepHint } from "./crash-steps";
 import { type FlowStep, retryOptions, useModFlow } from "./flow";
 import { IssueList } from "./issue-list";
 import { useKeysStep } from "./key-clash";
@@ -166,7 +167,7 @@ export function ModFlowDialog() {
   const [warningsOpen, setWarningsOpen] = useState(false);
   const [turnedOff, setTurnedOff] = useState<string | null>(null);
   const [busy, setBusy] = useState<
-    "turnOff" | "memory" | "args" | "rollback" | "undo" | "options" | null
+    "turnOff" | "memory" | "args" | "rollback" | "undo" | "options" | "files" | null
   >(null);
   // "Önceki Sürüme Dön" went through (REPAIR-RB): the dialog says so and offers "Geri Al".
   const [rolledBack, setRolledBack] = useState<RollbackDone | null>(null);
@@ -340,6 +341,9 @@ export function ModFlowDialog() {
     const kind = crash.kind;
     // CRASH-NATIVE: what the crash itself points at, in place of its kind's words.
     const advice = adviceKey(kind, crash.advice, crash.repeated);
+    // CRASH-ENDS: what the main button does, or what is left to the player.
+    const next = crashStep(crash);
+    const left = next.kind === "playAgain" ? next.left : null;
     const turnOffLabel = crash.turnOff
       ? strong.length > 1
         ? t("modHealth.crash.turnOffNamed", { name: shorten(crash.turnOff.name) })
@@ -448,10 +452,10 @@ export function ModFlowDialog() {
     // CRASH-JAVA: the change to the game's options that answers this crash; the dialog then says
     // so and offers "Geri Alın" beside "Oyna".
     const applyOptionsFix = async () => {
-      if (!crash.optionsFix || !instanceId) return;
+      if (next.kind !== "options" || !instanceId) return;
       setBusy("options");
       try {
-        const done = await api.modHealth.crashOptionsFix(instanceId, crash.optionsFix.fix);
+        const done = await api.modHealth.crashOptionsFix(instanceId, next.fix);
         if (done) setOptionsDone(done);
         else playNow();
       } catch (error) {
@@ -464,7 +468,7 @@ export function ModFlowDialog() {
       if (!optionsDone || !instanceId) return;
       setBusy("undo");
       try {
-        await api.modHealth.crashOptionsUndo(instanceId, optionsDone.backup);
+        await api.modHealth.crashOptionsUndo(instanceId, optionsDone.fix, optionsDone.backup);
         toast.success(t("crashJava.undone"));
         close();
       } catch (error) {
@@ -472,12 +476,62 @@ export function ModFlowDialog() {
         setBusy(null);
       }
     };
+    // CRASH-ENDS: "Dosyaları Onarın": the next start checks every game and Java file, and it
+    // starts now.
+    const checkFiles = async () => {
+      if (!instanceId) return;
+      setBusy("files");
+      try {
+        await api.modHealth.crashCheckFiles(instanceId);
+        playNow();
+      } catch (error) {
+        showError(error);
+        setBusy(null);
+      }
+    };
+    // What is left is in the player's own mods: their list is the main button.
+    const modsFirst =
+      (left === "ownMods" || left === "fewerMods") &&
+      Boolean(instanceId) &&
+      !turnedOff &&
+      !optionsDone &&
+      !rolledBack;
+    const openMods = () => {
+      if (!instanceId) return;
+      const id = instanceId;
+      close();
+      void navigate({
+        to: "/library/$instanceId",
+        params: { instanceId: id },
+        search: { tab: "mods" },
+      });
+    };
+    // Nothing left the launcher can try: the troubleshooter is the main button.
+    const helpFirst = left === "support" && !turnedOff && !optionsDone && !rolledBack;
+    const settings = kind && settingsKinds.has(kind) && !crash.repairable;
+    // "Kur ve oyna" for a Java crash of an instance on a custom Java (J1).
+    const javaFix = Boolean(
+      settings && (customJava || next.kind === "installJava") && !crash.turnOff,
+    );
+    // CRASH-HEAL: with nothing more specific to offer, "Sorunlu Modu Bul" is the footer's action;
+    // else its block offers it beside the footer's.
+    const searchInFooter =
+      next.kind === "search" &&
+      !crash.turnOff &&
+      !crash.repairable &&
+      !rollback &&
+      !crash.resetJvmArgs &&
+      !crash.memory &&
+      !javaFix;
     const shift = (px: number) => (prefs.reduce ? "none" : `translateY(${px}px)`);
     titleKey = `crash:${kind}`;
     title = (
       <span className="flex items-center gap-2.5">
         <WarningCircle size={22} weight="fill" className="shrink-0 text-flare-400" />
-        {adviceTitle(t, advice, crashTitle(t, kind, crash.title))}
+        {/* CRASH-ENDS: the computer ran out while the game played, not a heap too big to reserve. */}
+        {kind === "memoryReserve" && !crash.memory
+          ? t("crashEnds.memoryTitle")
+          : adviceTitle(t, advice, crashTitle(t, kind, crash.title))}
       </span>
     );
     body = (
@@ -500,26 +554,28 @@ export function ModFlowDialog() {
               className="flex items-center gap-2.5 text-[14px] font-medium text-bone-50"
             >
               <CheckCircle size={19} weight="fill" className="shrink-0 text-jade-400" />
-              {optionsDone.fix === "packs"
-                ? t("crashJava.packsDone", { count: optionsDone.count })
-                : t("crashJava.mipmapsDone")}
+              {optionsDoneText(t, optionsDone)}
             </motion.p>
           ) : null}
         </AnimatePresence>
-        <p className="text-[14.5px] leading-relaxed text-bone-100">
-          {crash.transient
-            ? t("crashHeal.transient")
-            : kind === "outOfMemory" && !crash.memory
-              ? t("crashJava.hints.outOfMemoryFull")
-              : adviceHint(t, advice, crashHint(t, kind, crash.hint))}
-          {memoryLine ? <span className="mt-1 block text-ash-300">{memoryLine}</span> : null}
-          {/* CRASH-HEAL: the same crash again, said once (the search block says it too). */}
-          {(crash.repeated ?? 1) >= 2 && !crash.search ? (
-            <span className="mt-1 block text-ash-300">
-              {t("crashHeal.repeated", { count: crash.repeated })}
-            </span>
-          ) : null}
-        </p>
+        {/* CRASH-ENDS: once a change is made, its line says what happened. */}
+        {optionsDone ? null : (
+          <p className="text-[14.5px] leading-relaxed text-bone-100">
+            {crash.transient
+              ? t("crashHeal.transient")
+              : (stepHint(t, kind, next) ??
+                (kind === "outOfMemory" && !crash.memory
+                  ? t("crashJava.hints.outOfMemoryFull")
+                  : adviceHint(t, advice, crashHint(t, kind, crash.hint))))}
+            {memoryLine ? <span className="mt-1 block text-ash-300">{memoryLine}</span> : null}
+            {/* CRASH-HEAL: the same crash again, said once (the search block says it too). */}
+            {(crash.repeated ?? 1) >= 2 && !crash.search ? (
+              <span className="mt-1 block text-ash-300">
+                {t("crashHeal.repeated", { count: crash.repeated })}
+              </span>
+            ) : null}
+          </p>
+        )}
         {strong.length > 0 ? (
           <section>
             <h3 className="mb-2 text-[12.5px] font-medium text-ash-400">
@@ -646,12 +702,7 @@ export function ModFlowDialog() {
                   {t("crashHeal.searchLead")}
                 </p>
               </div>
-              {crash.turnOff ||
-              crash.repairable ||
-              rollback ||
-              crash.resetJvmArgs ||
-              crash.memory ||
-              crash.optionsFix ? (
+              {!searchInFooter ? (
                 <Button
                   size="sm"
                   variant="secondary"
@@ -666,20 +717,6 @@ export function ModFlowDialog() {
           ) : null}
         </AnimatePresence>
       </div>
-    );
-    const settings = kind && settingsKinds.has(kind) && !crash.repairable;
-    // "Kur ve oyna" for a Java crash of an instance on a custom Java (J1).
-    const javaFix = Boolean(settings && customJava && !crash.turnOff);
-    // CRASH-HEAL: with nothing more specific to offer, "Sorunlu Modu Bul" is the footer's action.
-    const searchInFooter = Boolean(
-      crash.search &&
-        !crash.turnOff &&
-        !crash.repairable &&
-        !rollback &&
-        !crash.resetJvmArgs &&
-        !crash.memory &&
-        !crash.optionsFix &&
-        !javaFix,
     );
     const openSearch = () => go({ kind: "search", fresh: true });
     footer = (
@@ -705,17 +742,20 @@ export function ModFlowDialog() {
           tooltipSide="top"
           onClick={copyDetails}
         />
-        {/* The troubleshooter (HELP1): the connection, the disk, Java and the mods beside the crash. */}
-        <IconButton
-          label={t("help.title")}
-          icon={<Lifebuoy size={17} />}
-          size="sm"
-          tooltipSide="top"
-          onClick={() => {
-            close();
-            openHelp();
-          }}
-        />
+        {/* The troubleshooter (HELP1): the connection, the disk, Java and the mods beside the
+            crash; the main button when nothing is left to try. */}
+        {helpFirst ? null : (
+          <IconButton
+            label={t("help.title")}
+            icon={<Lifebuoy size={17} />}
+            size="sm"
+            tooltipSide="top"
+            onClick={() => {
+              close();
+              openHelp();
+            }}
+          />
+        )}
         <div className="relative ml-auto flex items-center justify-end">
           <AnimatePresence mode="popLayout" initial={false}>
             {turnedOff ? (
@@ -842,20 +882,53 @@ export function ModFlowDialog() {
                       ? t("modHealth.crash.increase")
                       : t("modHealth.crash.decrease")}
                   </Button>
-                ) : crash.optionsFix ? (
+                ) : next.kind === "options" ? (
                   <Button
                     variant="primary"
                     disabled={busy !== null}
                     onClick={() => void applyOptionsFix()}
                   >
-                    {crash.optionsFix.fix === "packs"
-                      ? t("crashJava.packsOff", { count: crash.optionsFix.count })
-                      : t("crashJava.mipmapsOff")}
+                    {optionsLabel(t, next.fix, next.count)}
+                  </Button>
+                ) : next.kind === "files" ? (
+                  <Button
+                    variant="primary"
+                    disabled={busy !== null}
+                    aria-busy={busy === "files"}
+                    onClick={() => void checkFiles()}
+                  >
+                    {t("crashEnds.files")}
                   </Button>
                 ) : searchInFooter ? (
                   <Button variant="primary" disabled={busy !== null} onClick={openSearch}>
                     {t("crashHeal.searchAction")}
                   </Button>
+                ) : helpFirst ? (
+                  <>
+                    <Button variant="ghost" onClick={() => playNow()}>
+                      {t("crashHeal.playAgain")}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        close();
+                        openHelp();
+                      }}
+                    >
+                      {t("crashEnds.openHelp")}
+                    </Button>
+                  </>
+                ) : modsFirst ? (
+                  <>
+                    {crash.reinstall && !rollback ? null : (
+                      <Button variant="ghost" onClick={() => playNow()}>
+                        {t("crashHeal.playAgain")}
+                      </Button>
+                    )}
+                    <Button variant="primary" onClick={openMods}>
+                      {t("crashEnds.modList")}
+                    </Button>
+                  </>
                 ) : !crash.turnOff && !javaFix ? (
                   <>
                     {/* CRASH-HEAL: not a dead end: playing again is the next step. */}

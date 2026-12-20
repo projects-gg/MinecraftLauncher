@@ -57,6 +57,40 @@ impl CrashTrace {
         matches!(self.sig.as_str(), "native/jvm" | "native/java-code")
             && self.fault.is_none_or(|fault| fault.error() != "oom")
     }
+
+    /// The crash is near the graphics, where a driver update can help (CRASH-ENDS): a native one
+    /// in the graphics stack or called from drawing code (`from GL11C::nglDrawElements in …`), or
+    /// a report of the game's whose own code failed drawing (`GlCommandEncoder::submit`).
+    pub fn near_graphics(&self) -> bool {
+        let native = self.sig.strip_prefix("native/");
+        if native.is_some_and(graphics_family) {
+            return true;
+        }
+        if native.is_none() && !self.sig.starts_with("java/") {
+            return false;
+        }
+        let Some(at) = self.at.as_deref() else {
+            return false;
+        };
+        let at = at.trim_start();
+        let at = at
+            .strip_prefix("from ")
+            .or_else(|| at.strip_prefix("in "))
+            .unwrap_or(at);
+        graphics_class(at.split("::").next().unwrap_or_default())
+    }
+}
+
+/// A class of the graphics: LWJGL's OpenGL, Vulkan and window bindings (`GL11C`, `VK10`, `GLFW`)
+/// and the game's own drawing code over them (`GlCommandEncoder`, `GlStateManager`,
+/// `RenderSystem`, `Window`).
+fn graphics_class(class: &str) -> bool {
+    let named = |prefix: &str| {
+        class.strip_prefix(prefix).is_some_and(|rest| {
+            rest.starts_with(|c: char| c.is_ascii_uppercase() || c.is_ascii_digit())
+        })
+    };
+    ["GL", "Gl", "VK", "Vk"].into_iter().any(named) || matches!(class, "RenderSystem" | "Window")
 }
 
 /// A JVM fatal error's error and the kind of thread it hit, from [`FAULT_ERRORS`] and
@@ -766,6 +800,7 @@ const PHASES: &[&str] = &[
     "Exception generating new chunk",
     "Feature placement",
     "Registering texture",
+    "Stitching",
     "Batching chunks",
     "Watching Server",
     "Manually triggered debug crash",
@@ -2161,12 +2196,74 @@ mod tests {
             assert_eq!(d.advice, Some(CrashAdvice::DriverCrash));
             assert_eq!(d.trace.sig, "java/IllegalStateException/none");
             assert_eq!(d.trace.at.as_deref(), Some("GlCommandEncoder::submit"));
+            assert!(d.trace.near_graphics());
+            // A reload that failed on the packs before it does not make it theirs (CRASH-ENDS).
+            let reload = "[12:46:12] [Render thread/INFO]: Caught error loading resourcepacks, removing all selected resourcepacks\njava.util.concurrent.CompletionException: net.minecraft.client.renderer.texture.StitcherException: Unable to fit: minecraft:block/stone - size: 4096x4096 - Maybe try a lower resolution resourcepack?\n\tat knot//net.minecraft.client.renderer.texture.Stitcher.stitch(Stitcher.java:67)\n[12:46:13] [Render thread/INFO]: next\n";
+            let d = shown(reload, Some(&crash), Some(-1));
+            assert_eq!(d.kind, CrashKind::GraphicsDriver, "{message}");
+            assert_eq!(d.trace.at.as_deref(), Some("GlCommandEncoder::submit"));
         }
         // Another failure of the renderer is not.
         let stack = "java.lang.IllegalStateException: Cannot wait on a fence for the current submit\n\
             \tat com.mojang.renderpearl.backend.opengl.GlCommandEncoder.awaitSubmit(GlCommandEncoder.java:130)";
         let d = shown(PLAYING, Some(&report("Unexpected error", stack)), Some(-1));
         assert_eq!(d.kind, CrashKind::Unknown);
+    }
+
+    #[test]
+    fn drawing_code_is_near_the_graphics() {
+        let trace = |sig: &str, at: Option<&str>| CrashTrace {
+            sig: sig.to_owned(),
+            at: at.map(str::to_owned),
+            ..CrashTrace::default()
+        };
+        assert!(trace("native/gpu-nvidia", None).near_graphics());
+        assert!(
+            trace(
+                "native/lwjgl",
+                Some("from GL11C::nglDrawElements in LevelRenderer::renderLevel by sodium")
+            )
+            .near_graphics()
+        );
+        assert!(
+            trace(
+                "native/java-code",
+                Some("from GLFW::glfwSwapBuffers in Window::updateDisplay")
+            )
+            .near_graphics()
+        );
+        assert!(
+            trace(
+                "java/IllegalStateException/none",
+                Some("RenderSystem::flipFrame")
+            )
+            .near_graphics()
+        );
+        assert!(
+            trace(
+                "java/IllegalStateException/none",
+                Some("GlStateManager::_bindTexture")
+            )
+            .near_graphics()
+        );
+        // The game's other code, a class that only starts the same way, a freeze.
+        assert!(!trace("native/jvm", Some("from Unsafe::park in ChunkMap::tick")).near_graphics());
+        assert!(
+            !trace(
+                "java/NullPointerException/none",
+                Some("LevelRenderer::update")
+            )
+            .near_graphics()
+        );
+        assert!(!trace("java/StitcherException/none", Some("Stitcher::m_118193_")).near_graphics());
+        assert!(!trace("java/IllegalStateException/none", Some("Glowing::tick")).near_graphics());
+        assert!(
+            !trace(
+                "exit/hung",
+                Some("frozen at GLFW::glfwSwapBuffers in Window::updateDisplay")
+            )
+            .near_graphics()
+        );
     }
 
     #[test]

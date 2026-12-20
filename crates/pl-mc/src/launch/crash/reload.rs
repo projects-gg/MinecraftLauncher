@@ -41,7 +41,14 @@ pub(super) fn behind(output: &str, report: &str) -> Option<String> {
     if !report.contains(REPORT_HEADER) || !stack_mods(report).is_empty() {
         return None;
     }
-    if super::entered_world(output) && !MODELS_NOT_READY.is_match(report_stack(report)) {
+    let stack = report_stack(report);
+    if super::entered_world(output) && !MODELS_NOT_READY.is_match(stack) {
+        return None;
+    }
+    // A frame the graphics card never finished is the driver's crash, whatever failed before it
+    // (CRASH-ENDS: a reload that failed on the packs must not turn it into theirs).
+    let stack = stack.to_lowercase();
+    if super::DRIVER_HUNG.iter().any(|hung| stack.contains(hung)) {
         return None;
     }
     let after = RELOAD_FAILED.find_iter(output).last()?.end();
@@ -129,5 +136,10 @@ mod tests {
         let found = behind(output, &report).expect("the failure behind");
         assert!(found.contains("Description: Unexpected error"));
         assert!(textures_did_not_fit(&found));
+        // A frame the graphics card never finished stays the driver's.
+        let hung = format!(
+            "{REPORT_HEADER}\n\nDescription: Unexpected error\n\njava.lang.IllegalStateException: Failed to complete GPU fence: 1285\n\tat com.mojang.renderpearl.backend.opengl.GlCommandEncoder.submit(GlCommandEncoder.java:120)\n"
+        );
+        assert_eq!(behind(output, &hung), None);
     }
 }

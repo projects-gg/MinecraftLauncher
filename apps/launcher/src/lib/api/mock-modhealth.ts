@@ -4,12 +4,15 @@
 // - `localStorage["pl.mock.crash"]`: the next launch crashes: "mod", "memory", "reserve",
 //   "graphics" or "java" (read by the mock launch in mock.ts); "rollback", "rollback-repeat" and
 //   "rollback-none" for REPAIR-RB's "Önceki Sürüme Dön"; "repeat" (the same mod error a third time,
-//   "Sorunlu Modu Bul" offered) and "transient" (a one-off native crash while loading) for CRASH-HEAL.
+//   "Sorunlu Modu Bul" offered) and "transient" (a one-off native crash while loading) for CRASH-HEAL;
+//   "ends-view", "ends-memory", "ends-files", "ends-driver", "ends-mods" and "ends-support" for
+//   CRASH-ENDS's next steps when the same crash comes back.
 // - `localStorage["pl.mock.search"]`: CRASH-HEAL's search as the dialog finds it: "running",
 //   "found", "notInMods" or "unclear"; empty = none until "Başla".
 // - `localStorage["pl.mock.keys"]`: "clash": the official instance's options.txt still has the
 //   pack's clashing mod keys (KEYS2) and an unbound push to talk (KEYS3); the first launch of the
 //   preview asks about them.
+import type { CrashStep } from "@/bindings";
 import type {
   CrashFileKind,
   CrashKind,
@@ -456,11 +459,15 @@ export const mockModHealth: ModHealthApi = {
   },
   async crashOptionsFix(_instanceId, fix) {
     await delay(120);
-    return { fix, backup: "options-mock.txt", count: fix === "packs" ? 2 : 4 };
+    const count = { packs: 2, mipmaps: 4, viewDistance: 8, shader: 1 }[fix];
+    return { fix, backup: fix === "shader" ? "" : "options-mock.txt", count };
   },
   async crashOptionsUndo() {
     await delay(120);
     return true;
+  },
+  async crashCheckFiles() {
+    await delay(120);
   },
   async cancel(jobId) {
     cancelled.add(jobId);
@@ -560,6 +567,14 @@ export function mockCrash(instanceId: string, scenario: string) {
     // one-off native crash while the game loaded.
     repeat: "modError",
     transient: "unknown",
+    // CRASH-ENDS: a freeze again (a shorter view distance), the computer out of memory in game,
+    // and an unexplained crash going down its ladder.
+    "ends-view": "notResponding",
+    "ends-memory": "memoryReserve",
+    "ends-files": "unknown",
+    "ends-driver": "unknown",
+    "ends-mods": "unknown",
+    "ends-support": "unknown",
   };
   const kind = kinds[scenario] ?? "unknown";
   switch (scenario) {
@@ -674,6 +689,29 @@ export function mockCrash(instanceId: string, scenario: string) {
     case "freeze":
     case "overlay":
       return { ...base, kind, title: "", hint: "" };
+    case "ends-view":
+    case "ends-memory":
+    case "ends-files":
+    case "ends-driver":
+    case "ends-mods":
+    case "ends-support": {
+      const steps: Record<string, CrashStep> = {
+        "ends-view": { kind: "options", fix: "viewDistance", count: 8 },
+        "ends-memory": { kind: "options", fix: "shader", count: 1 },
+        "ends-files": { kind: "files" },
+        "ends-driver": { kind: "playAgain", left: "driver" },
+        "ends-mods": { kind: "playAgain", left: "ownMods" },
+        "ends-support": { kind: "playAgain", left: "support" },
+      };
+      return {
+        ...base,
+        kind,
+        title: "",
+        hint: "",
+        repeated: scenario === "ends-support" ? 4 : 2,
+        step: steps[scenario],
+      };
+    }
     default:
       return { ...base, kind, title: "Oyun beklenmedik şekilde kapandı", hint: "" };
   }

@@ -19,6 +19,7 @@ import { enCloudAfkAuto } from "./en-cloud-afk-auto";
 import { enCloudAfkFeat } from "./en-cloud-afk-feat";
 import { enCloudAfkMove } from "./en-cloud-afk-move";
 import { enCloudStale } from "./en-cloud-stale";
+import { enCrashEnds } from "./en-crash-ends";
 import { enCrashHeal } from "./en-crash-heal";
 import { enCrashJava } from "./en-crash-java";
 import { enCrashNative } from "./en-crash-native";
@@ -361,6 +362,7 @@ export const en: DeepPartial<Strings> = {
   repairRb: enRepairRb,
   instAdd: enInstAdd,
   customVer: enCustomVer,
+  crashEnds: enCrashEnds,
   crashHeal: enCrashHeal,
   crashJava: enCrashJava,
   crashNative: enCrashNative,

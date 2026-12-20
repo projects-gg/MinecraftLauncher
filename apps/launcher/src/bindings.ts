@@ -782,8 +782,8 @@ export const commands = {
 	/**  "Sorunlu Modu Bul" is offered (`crash_search_start`). */
 	search: boolean,
 	/**
-	 *  CRASH-JAVA: a change to the game's options that answers this crash (the player's resource
-	 *  packs off, the mipmaps down): `instance_crash_options_fix`.
+	 *  CRASH-JAVA: the step's change to the game's options (`step` as `options`), for the
+	 *  troubleshooter's copy of the dialog: `instance_crash_options_fix`.
 	 */
 	optionsFix: OptionsFixOffer | null,
 	/**
@@ -791,6 +791,11 @@ export const commands = {
 	 *  kind's hint, and of its title where it has its own.
 	 */
 	advice: CrashAdvice | null,
+	/**
+	 *  CRASH-ENDS: what the dialog's main button does, or what is left to the player
+	 *  (`pl_mc::launch::crash::next_step`).
+	 */
+	step: CrashStep,
 } | null, CmdError>(__TAURI_INVOKE("troubleshoot_crash", { instanceId })),
 	/**
 	 *  The system's date and time settings (the clock row's fix): Windows' Settings page, macOS's
@@ -1525,22 +1530,26 @@ export const commands = {
 	 */
 	instanceSetJvmArgs: (instanceId: string, jvmArgs: string) => typedError<string, CmdError>(__TAURI_INVOKE("instance_set_jvm_args", { instanceId, jvmArgs })),
 	/**
-	 *  CRASH-JAVA: makes the change to the game's options the crash dialog offered (the player's
-	 *  resource packs off, the mipmaps down), keeping a copy for "Geri Al". `None` when there was
-	 *  nothing left to change. The game is closed: the dialog shows after it.
+	 *  CRASH-JAVA, CRASH-ENDS: makes the change to the game's options the crash dialog offered (the
+	 *  player's resource packs off, the mipmaps down, the shader off, a shorter view distance),
+	 *  keeping a copy for "Geri Alın". `None` when there was nothing left to change. Refused while
+	 *  the game runs: it writes its options back.
 	 */
 	instanceCrashOptionsFix: (instanceId: string, fix: OptionsFix) => typedError<{
 	fix: OptionsFix,
-	/**  The copy of `options.txt` from before, for [`undo_options_fix`]. */
+	/**  The copy of `options.txt` from before, for [`undo_options_fix`] (empty for the shader). */
 	backup: string,
-	/**  The packs turned off, or the mipmap levels there were. */
+	/**
+	 *  The packs turned off, the mipmap levels there were, the view distance set (1 for the
+	 *  shader).
+	 */
 	count: number,
 } | null, CmdError>(__TAURI_INVOKE("instance_crash_options_fix", { instanceId, fix })),
 	/**
-	 *  CRASH-JAVA: "Geri Al" of [`instance_crash_options_fix`]: the options it changed come back from
-	 *  its copy. `false` when the copy is gone.
+	 *  CRASH-JAVA: "Geri Alın" of [`instance_crash_options_fix`]: the options it changed come back
+	 *  from its copy (the shader goes back on). `false` when there is nothing to undo.
 	 */
-	instanceCrashOptionsUndo: (instanceId: string, backup: string) => typedError<boolean, CmdError>(__TAURI_INVOKE("instance_crash_options_undo", { instanceId, backup })),
+	instanceCrashOptionsUndo: (instanceId: string, fix: OptionsFix, backup: string) => typedError<boolean, CmdError>(__TAURI_INVOKE("instance_crash_options_undo", { instanceId, fix, backup })),
 	/**
 	 *  "Düzelt" for the key clash of an official pack instance (or one with ready-made sets): backs
 	 *  up `options.txt` and moves only the clashing bindings to the pack's table, giving an unbound
@@ -1615,6 +1624,12 @@ export const commands = {
 	 *  played in folders of their own.
 	 */
 	crashSearchEnd: (instanceId: string, keepOff: boolean) => typedError<string[], CmdError>(__TAURI_INVOKE("crash_search_end", { instanceId, keepOff })),
+	/**
+	 *  "Dosyaları Onarın" (CRASH-ENDS): the instance's next start checks every game and Java file by
+	 *  its hash and fetches again what differs (as a first install does); the crash's streak
+	 *  remembers it, so the same crash again goes on to the next step.
+	 */
+	crashCheckFiles: (instanceId: string) => typedError<null, CmdError>(__TAURI_INVOKE("crash_check_files", { instanceId })),
 	/**
 	 *  Settings → Java: the launcher's runtimes, then the Javas on the computer, then custom paths
 	 *  that are neither, each with the instances that use it. `rescan` looks for system Javas again.
@@ -5344,6 +5359,28 @@ export type CrashKind =
  */
 "texturesTooLarge";
 
+/**  What is left to the player when the launcher has nothing more to change. */
+export type CrashLeft = 
+/**  Update the graphics driver (said once per streak). */
+"driver" | 
+/**  Update macOS, which brings the graphics drivers (said once per streak). */
+"macUpdate" | 
+/**  The computer's memory is short: other programs closed while playing. */
+"memory" | 
+/**  Too many mods for this computer (memory, textures): play with fewer. */
+"fewerMods" | 
+/**
+ *  One of the player's own mods, which the search cannot judge (a crash in game): turn them
+ *  off one by one.
+ */
+"ownMods" | 
+/**  A program drawing over the game: close it. */
+"programs" | 
+/**  A security program: the launcher in its exceptions. */
+"security" | 
+/**  Nothing left the launcher can try: the troubleshooter's summary to support. */
+"support";
+
 /**  What the last start said, for the dialog. */
 export type CrashSearchLast = 
 /**  It crashed the same way again. */
@@ -5385,6 +5422,35 @@ export type CrashSearchView = {
 	/**  How it ended; `None` while it goes on. */
 	outcome: CrashSearchOutcomeView | null,
 };
+
+/**  What the crash dialog offers first. */
+export type CrashStep = 
+/**  "Önceki Sürüme Dön": a mod the crash points at changed since the last game that worked. */
+{ kind: "rollback" } | 
+/**  "Onarın": the mod check's repair answers the crash. */
+{ kind: "repair" } | 
+/**  "Bu Modu Kapatın". */
+{ kind: "turnOff" } | 
+/**  "Argümanları Sıfırlayın": the player's own JVM arguments stopped the JVM. */
+{ kind: "resetArgs" } | 
+/**  "Belleği Artırın/Düşürün". */
+{ kind: "memory" } | 
+/**  "Kur ve Oyna": a Java crash on a Java of the player's choosing; the one that fits is set up. */
+{ kind: "installJava" } | 
+/**
+ *  A change in the game's options: the player's packs off, the mipmaps off, the shader off, a
+ *  shorter view distance. `count`: packs, mipmap levels, 1, the new distance.
+ */
+{ kind: "options"; fix: OptionsFix; count: number } | 
+/**  "Dosyaları Onarın": the next start checks every game and Java file by its hash. */
+{ kind: "files" } | 
+/**  "Sorunlu Modu Bulun". */
+{ kind: "search" } | 
+/**
+ *  Nothing the launcher can change: playing again, and what is left to the player. `None` only
+ *  the first time, when the crash's own words say what to do.
+ */
+{ kind: "playAgain"; left: CrashLeft | null };
 
 /**  A mod the crash points at, for the UI. */
 export type CrashSuspectView = {
@@ -5439,8 +5505,8 @@ export type CrashView = {
 	/**  "Sorunlu Modu Bul" is offered (`crash_search_start`). */
 	search: boolean,
 	/**
-	 *  CRASH-JAVA: a change to the game's options that answers this crash (the player's resource
-	 *  packs off, the mipmaps down): `instance_crash_options_fix`.
+	 *  CRASH-JAVA: the step's change to the game's options (`step` as `options`), for the
+	 *  troubleshooter's copy of the dialog: `instance_crash_options_fix`.
 	 */
 	optionsFix: OptionsFixOffer | null,
 	/**
@@ -5448,6 +5514,11 @@ export type CrashView = {
 	 *  kind's hint, and of its title where it has its own.
 	 */
 	advice: CrashAdvice | null,
+	/**
+	 *  CRASH-ENDS: what the dialog's main button does, or what is left to the player
+	 *  (`pl_mc::launch::crash::next_step`).
+	 */
+	step: CrashStep,
 };
 
 export type CreatedInstance = {
@@ -8618,26 +8689,36 @@ export type OldSetsView = {
 	olderThanDays: number,
 };
 
-/**  A change to `options.txt` the crash dialog offers. */
+/**  A change to the game's options the crash dialog offers. */
 export type OptionsFix = 
 /**  Turn the player's resource packs off. */
 "packs" | 
 /**  Set the mipmap levels to 0. */
-"mipmaps";
+"mipmaps" | 
+/**  A shorter view distance, one step of [`VIEW_STEPS`] (CRASH-ENDS). */
+"viewDistance" | 
+/**  Iris's shader off (CRASH-ENDS). */
+"shader";
 
 /**  What [`apply_options_fix`] did. */
 export type OptionsFixDone = {
 	fix: OptionsFix,
-	/**  The copy of `options.txt` from before, for [`undo_options_fix`]. */
+	/**  The copy of `options.txt` from before, for [`undo_options_fix`] (empty for the shader). */
 	backup: string,
-	/**  The packs turned off, or the mipmap levels there were. */
+	/**
+	 *  The packs turned off, the mipmap levels there were, the view distance set (1 for the
+	 *  shader).
+	 */
 	count: number,
 };
 
 /**  The change the crash dialog offers, and how much it changes. */
 export type OptionsFixOffer = {
 	fix: OptionsFix,
-	/**  The player's packs that go off, or the mipmap levels there are. */
+	/**
+	 *  The player's packs that go off, the mipmap levels there are, the view distance it sets (1
+	 *  for the shader).
+	 */
 	count: number,
 };
 

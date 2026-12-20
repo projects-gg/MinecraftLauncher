@@ -734,6 +734,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::crash_heal::crash_search_start,
             commands::crash_heal::crash_search_state,
             commands::crash_heal::crash_search_end,
+            commands::crash_heal::crash_check_files,
             // Java: Settings → Java, runtime updates (the pre-launch check is part of the launch)
             commands::java::java_overview,
             commands::java::java_runtime_update,

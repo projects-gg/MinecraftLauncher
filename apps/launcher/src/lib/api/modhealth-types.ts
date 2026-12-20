@@ -206,12 +206,18 @@ export interface ModHealthApi {
   /** Sets the instance's own JVM arguments ("" resets them); returns the ones it replaced. */
   setJvmArgs(instanceId: string, jvmArgs: string): Promise<string>;
   /**
-   * CRASH-JAVA: the change to the game's options the crash dialog offered (resource packs off,
-   * mipmaps down), with a copy kept for "Geri Alın"; `null` when nothing was left to change.
+   * CRASH-JAVA, CRASH-ENDS: the change to the game's options the crash dialog offered (resource
+   * packs off, mipmaps down, the shader off, a shorter view distance), with a copy kept for "Geri
+   * Alın"; `null` when nothing was left to change.
    */
   crashOptionsFix(instanceId: string, fix: OptionsFix): Promise<OptionsFixDone | null>;
-  /** "Geri Alın" after `crashOptionsFix`; false when its copy is gone (nothing changed). */
-  crashOptionsUndo(instanceId: string, backup: string): Promise<boolean>;
+  /** "Geri Alın" after `crashOptionsFix`; false when there is nothing to undo. */
+  crashOptionsUndo(instanceId: string, fix: OptionsFix, backup: string): Promise<boolean>;
+  /**
+   * CRASH-ENDS: "Dosyaları Onarın": the instance's next start checks every game and Java file and
+   * fetches again what is damaged; the crash's streak remembers it was asked.
+   */
+  crashCheckFiles(instanceId: string): Promise<void>;
   cancel(jobId: string): Promise<void>;
   /** "Düzelt" for the key clash: backs up `options.txt`, moves only the clashing bindings. */
   fixKeys(instanceId: string): Promise<KeyFix>;
@@ -272,18 +278,19 @@ export type CrashSearchOutcome =
 
 // --- crashes -----------------------------------------------------------------------------------
 
-/** CRASH-JAVA: a change to the game's options that answers a crash. */
-export type OptionsFix = "packs" | "mipmaps";
+/** CRASH-JAVA, CRASH-ENDS: a change to the game's options that answers a crash. */
+export type OptionsFix = "packs" | "mipmaps" | "viewDistance" | "shader";
 
 export interface OptionsFixOffer {
   fix: OptionsFix;
-  /** The player's packs that go off, or the mipmap levels there are. */
+  /** The player's packs that go off, the mipmap levels there are, the view distance it sets (1
+   * for the shader). */
   count: number;
 }
 
 export interface OptionsFixDone {
   fix: OptionsFix;
-  /** The copy of `options.txt` from before, for `crashOptionsUndo`. */
+  /** The copy of `options.txt` from before, for `crashOptionsUndo` (empty for the shader). */
   backup: string;
   count: number;
 }

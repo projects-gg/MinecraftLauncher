@@ -28,7 +28,8 @@ use pl_mc::gamefiles::LauncherTrash;
 use pl_mc::instance::{Instance, KeyBinding, KeyClash, KeyFixPlan, MemorySettings};
 use pl_mc::java::JavaSetting;
 use pl_mc::launch::crash::{
-    CrashDiagnosis, CrashKind, CrashSuspect, SuggestedAction, SuspectReason, attribute_crash,
+    CrashDiagnosis, CrashKind, CrashLeft, CrashStep, CrashSuspect, StepFacts, SuggestedAction,
+    SuspectReason, attribute_crash, next_step,
 };
 use pl_mc::loaders::{LoaderKind, LoaderVersion};
 use pl_mc::mods::apply::{
@@ -1507,7 +1508,18 @@ fn memory_advice(diagnosis: &CrashDiagnosis, current: u32) -> Option<MemoryAdvic
                 })
             }
             SuggestedAction::LowerMaxMemory { suggested_mb } => {
-                let wanted = suggested_mb.unwrap_or(current / 2).max(1024);
+                // The computer ran out of memory while the game played, not a heap the JVM could
+                // not reserve at the start: a smaller heap only trades it for the game's own (the
+                // same 8 GB computer crashed both ways, TELEM-219). Only a heap past what the
+                // computer can spare comes down, to that; else the dialog makes the game lighter.
+                let in_game =
+                    diagnosis.kind == CrashKind::MemoryReserve && !diagnosis.trace.opening;
+                let wanted = if in_game {
+                    spare
+                } else {
+                    suggested_mb.unwrap_or(current / 2)
+                };
+                let wanted = wanted.max(1024);
                 (wanted < current).then_some(MemoryAdviceView {
                     current_mb: current,
                     suggested_mb: wanted,
@@ -1649,12 +1661,13 @@ pub(crate) async fn crash_view(
     let repeated = streak.count;
     let transient = crate::commands::crash_heal::transient(&diagnosis, repeated);
     // Only a crash that came before the game got to play (a start that reaches the title screen
-    // then tells it apart), and only when nothing more specific answers it: a named mod to turn
-    // off, a repair or an earlier version comes first.
+    // then tells it apart), only when nothing more specific answers it (a named mod to turn off, a
+    // repair or an earlier version comes first), and not again once it ended for this crash.
     let search = crate::commands::crash_heal::on()
         && repeated >= 2
         && own_mods > 0
         && crate::commands::crash_heal::searchable(diagnosis.kind, streak)
+        && !streak.tried.search
         && turn_off.is_none()
         && !repair
         && rollback.offer.is_none();
@@ -1671,26 +1684,51 @@ pub(crate) async fn crash_view(
         && diagnosis
             .suggested_actions
             .contains(&SuggestedAction::ResetJvmArguments);
-    // CRASH-JAVA: a change in the game's options that answers the crash (the player's resource
-    // packs off, the mipmaps down); from the second time in a row, the packs off when nothing
-    // else is offered, so the dialog never only says "Tekrar Oynayın" again.
-    let options_fix = match state.instances.game_dir(&instance.id) {
-        Ok(game_dir) => {
-            let options = pl_mc::instance::crash_options(&game_dir).await;
-            let other_offer = turn_off.is_some()
-                || repair
-                || rollback.offer.is_some()
-                || memory.is_some()
-                || reset_jvm_args;
-            pl_mc::instance::options_fix_for(
-                diagnosis.kind,
-                options,
-                memory.as_ref().is_some_and(|m| m.increase),
-                repeated,
-                other_offer,
-            )
+    // CRASH-ENDS: the dialog's next step. The crash's own fixes first, then what its kind can
+    // change in the game's options (CRASH-JAVA), and from the second time in a row the game files,
+    // the driver, the search and at the end what is left: never only "Tekrar Oynayın" again.
+    let options = match state.instances.game_dir(&instance.id) {
+        Ok(game_dir) => pl_mc::instance::crash_options(&game_dir).await,
+        Err(_) => pl_mc::instance::CrashOptions::default(),
+    };
+    let step = next_step(&StepFacts {
+        kind: diagnosis.kind,
+        advice: diagnosis.advice,
+        graphics: diagnosis.trace.near_graphics(),
+        java_report: diagnosis.trace.sig.starts_with("java/"),
+        opening: diagnosis.trace.opening,
+        startup: streak.startup,
+        repeated,
+        macos: cfg!(target_os = "macos"),
+        modded,
+        own_mods: own_mods > 0,
+        search_on: crate::commands::crash_heal::on(),
+        rollback: rollback.offer.is_some(),
+        repair,
+        turn_off: turn_off.is_some(),
+        reset_args: reset_jvm_args,
+        memory: memory.is_some(),
+        custom_java: matches!(instance.java, JavaSetting::Custom { .. }),
+        options,
+        tried: streak.tried,
+    });
+    if matches!(
+        step,
+        CrashStep::PlayAgain {
+            left: Some(CrashLeft::Driver | CrashLeft::MacUpdate)
         }
-        Err(_) => None,
+    ) {
+        // Said once: the same crash again goes on to what is left.
+        crate::commands::crash_heal::took(
+            state,
+            &instance.id,
+            crate::commands::crash_heal::Took::Driver,
+        )
+        .await;
+    }
+    let options_fix = match step {
+        CrashStep::Options { fix, count } => Some(pl_mc::instance::OptionsFixOffer { fix, count }),
+        _ => None,
     };
     CrashView {
         title: diagnosis.title_tr.clone(),
@@ -1734,6 +1772,7 @@ pub(crate) async fn crash_view(
         search,
         options_fix,
         advice: diagnosis.advice,
+        step,
     }
 }
 
@@ -2328,9 +2367,10 @@ pub async fn instance_set_jvm_args(
     Ok(previous)
 }
 
-/// CRASH-JAVA: makes the change to the game's options the crash dialog offered (the player's
-/// resource packs off, the mipmaps down), keeping a copy for "Geri Al". `None` when there was
-/// nothing left to change. The game is closed: the dialog shows after it.
+/// CRASH-JAVA, CRASH-ENDS: makes the change to the game's options the crash dialog offered (the
+/// player's resource packs off, the mipmaps down, the shader off, a shorter view distance),
+/// keeping a copy for "Geri Alın". `None` when there was nothing left to change. Refused while
+/// the game runs: it writes its options back.
 #[tauri::command]
 #[specta::specta]
 pub async fn instance_crash_options_fix(
@@ -2338,6 +2378,7 @@ pub async fn instance_crash_options_fix(
     instance_id: String,
     fix: pl_mc::instance::OptionsFix,
 ) -> CmdResult<Option<pl_mc::instance::OptionsFixDone>> {
+    refuse_while_running(&state, &instance_id)?;
     let game_dir = state
         .instances
         .game_dir(&instance_id)
@@ -2347,20 +2388,22 @@ pub async fn instance_crash_options_fix(
         .map_err(CmdError::from)
 }
 
-/// CRASH-JAVA: "Geri Al" of [`instance_crash_options_fix`]: the options it changed come back from
-/// its copy. `false` when the copy is gone.
+/// CRASH-JAVA: "Geri Alın" of [`instance_crash_options_fix`]: the options it changed come back
+/// from its copy (the shader goes back on). `false` when there is nothing to undo.
 #[tauri::command]
 #[specta::specta]
 pub async fn instance_crash_options_undo(
     state: State<'_, AppState>,
     instance_id: String,
+    fix: pl_mc::instance::OptionsFix,
     backup: String,
 ) -> CmdResult<bool> {
+    refuse_while_running(&state, &instance_id)?;
     let game_dir = state
         .instances
         .game_dir(&instance_id)
         .map_err(CmdError::from)?;
-    pl_mc::instance::undo_options_fix(&game_dir, &backup)
+    pl_mc::instance::undo_options_fix(&game_dir, fix, &backup)
         .await
         .map_err(CmdError::from)
 }

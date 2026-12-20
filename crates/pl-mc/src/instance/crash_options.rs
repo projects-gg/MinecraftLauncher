@@ -1,6 +1,9 @@
-//! One-press repairs of a crash in the game's `options.txt` (CRASH-JAVA, TELEM-219): the player's
-//! resource packs off, the mipmap levels down. Each keeps a copy of the file first, so "Geri al"
-//! brings back what was there; the copies share the key fixes' folder and its limit.
+//! One-press repairs of a crash in the game's options (CRASH-JAVA, CRASH-ENDS; TELEM-219): the
+//! player's resource packs off, the mipmap levels down, a shorter view distance (`options.txt`)
+//! and Iris's shader off (`config/iris.properties`). A change to `options.txt` keeps a copy of
+//! the file first, so "Geri Alın" brings back what was there; the copies share the key fixes'
+//! folder and its limit. The shader's "Geri Alın" turns it back on: only that switch changes.
+//! Which one a crash gets is [`crate::launch::crash::next_step`]'s choice.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -8,26 +11,46 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::options::{key_value, split_lines, write_options};
+use super::shaders::{set_shaders, shader_state};
 use crate::error::{Error, Result};
-use crate::launch::crash::CrashKind;
 
 const OPTIONS_FILE: &str = "options.txt";
 const PACKS: &str = "resourcePacks";
 const INCOMPATIBLE_PACKS: &str = "incompatibleResourcePacks";
 const MIPMAPS: &str = "mipmapLevels";
-/// The keys a fix changes, the only ones its undo touches once the game saved the file again.
-const FIX_KEYS: [&str; 3] = [PACKS, INCOMPATIBLE_PACKS, MIPMAPS];
+const VIEW: &str = "renderDistance";
+const SIMULATION: &str = "simulationDistance";
+/// The view distances a crash repair steps down to, one per press: "Akıcı"'s, then the shortest
+/// the dialog goes. The simulation distance follows when it is longer.
+const VIEW_STEPS: [u32; 2] = [8, 6];
 
-/// What a crash repair could change in an instance's `options.txt`.
+/// What a crash repair could change in an instance's options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CrashOptions {
     /// Resource packs of the player's own that are on (not the game's or the mod loader's).
     pub packs: u32,
     /// The mipmap levels (0 when off or not set).
     pub mipmaps: u32,
+    /// The view distance in chunks (0 when not set).
+    pub view: u32,
+    /// Iris draws a shader pack ([`shader_state`]).
+    pub shader: bool,
 }
 
-/// A change to `options.txt` the crash dialog offers.
+impl CrashOptions {
+    /// `fix` with how much it changes here; `None` when it changes nothing.
+    pub fn offer(&self, fix: OptionsFix) -> Option<OptionsFixOffer> {
+        let count = match fix {
+            OptionsFix::Packs => self.packs,
+            OptionsFix::Mipmaps => self.mipmaps,
+            OptionsFix::ViewDistance => shorter_view(self.view).unwrap_or(0),
+            OptionsFix::Shader => u32::from(self.shader),
+        };
+        (count > 0).then_some(OptionsFixOffer { fix, count })
+    }
+}
+
+/// A change to the game's options the crash dialog offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum OptionsFix {
@@ -35,6 +58,23 @@ pub enum OptionsFix {
     Packs,
     /// Set the mipmap levels to 0.
     Mipmaps,
+    /// A shorter view distance, one step of [`VIEW_STEPS`] (CRASH-ENDS).
+    ViewDistance,
+    /// Iris's shader off (CRASH-ENDS).
+    Shader,
+}
+
+impl OptionsFix {
+    /// The `options.txt` keys the fix changes, the only ones its undo touches once the game saved
+    /// the file again.
+    fn keys(self) -> &'static [&'static str] {
+        match self {
+            Self::Packs => &[PACKS, INCOMPATIBLE_PACKS],
+            Self::Mipmaps => &[MIPMAPS],
+            Self::ViewDistance => &[VIEW, SIMULATION],
+            Self::Shader => &[],
+        }
+    }
 }
 
 /// The change the crash dialog offers, and how much it changes.
@@ -42,43 +82,9 @@ pub enum OptionsFix {
 #[serde(rename_all = "camelCase")]
 pub struct OptionsFixOffer {
     pub fix: OptionsFix,
-    /// The player's packs that go off, or the mipmap levels there are.
+    /// The player's packs that go off, the mipmap levels there are, the view distance it sets (1
+    /// for the shader).
     pub count: u32,
-}
-
-/// What a crash of `kind` gets offered in the options: for textures that did not fit, the
-/// player's packs off, else the mipmaps down; for memory that ran out with no more to give, the
-/// packs off; and from the second crash in a row that nothing else answers, the packs off (a
-/// change that can help, where playing again alone cannot).
-pub fn options_fix_for(
-    kind: CrashKind,
-    options: CrashOptions,
-    more_memory: bool,
-    repeated: u32,
-    other_offer: bool,
-) -> Option<OptionsFixOffer> {
-    let packs = (options.packs > 0).then_some(OptionsFixOffer {
-        fix: OptionsFix::Packs,
-        count: options.packs,
-    });
-    match kind {
-        CrashKind::TexturesTooLarge => packs.or_else(|| {
-            (options.mipmaps > 0).then_some(OptionsFixOffer {
-                fix: OptionsFix::Mipmaps,
-                count: options.mipmaps,
-            })
-        }),
-        CrashKind::OutOfMemory if !more_memory => packs,
-        CrashKind::Unknown
-        | CrashKind::ModCrash
-        | CrashKind::ModError
-        | CrashKind::GraphicsDriver
-            if repeated >= 2 && !other_offer =>
-        {
-            packs
-        }
-        _ => None,
-    }
 }
 
 /// What [`apply_options_fix`] did.
@@ -86,24 +92,45 @@ pub fn options_fix_for(
 #[serde(rename_all = "camelCase")]
 pub struct OptionsFixDone {
     pub fix: OptionsFix,
-    /// The copy of `options.txt` from before, for [`undo_options_fix`].
+    /// The copy of `options.txt` from before, for [`undo_options_fix`] (empty for the shader).
     pub backup: String,
-    /// The packs turned off, or the mipmap levels there were.
+    /// The packs turned off, the mipmap levels there were, the view distance set (1 for the
+    /// shader).
     pub count: u32,
+}
+
+/// The view distance one step shorter than `view` ([`VIEW_STEPS`]); `None` at the shortest.
+fn shorter_view(view: u32) -> Option<u32> {
+    VIEW_STEPS.into_iter().find(|&step| view > step)
 }
 
 /// The instance's options as a crash repair sees them; nothing when there is no file.
 pub async fn crash_options(game_dir: &Path) -> CrashOptions {
-    match tokio::fs::read(game_dir.join(OPTIONS_FILE)).await {
+    let mut options = match tokio::fs::read(game_dir.join(OPTIONS_FILE)).await {
         Ok(content) => read_crash_options(&content),
         Err(_) => CrashOptions::default(),
-    }
+    };
+    options.shader = matches!(shader_state(game_dir).await, Ok(Some(state)) if state.on);
+    options
 }
 
-/// Applies `fix` to `<game_dir>/options.txt` after keeping a copy. `None` when it changes
-/// nothing (no packs of the player's on, mipmaps already off, no file). The game must not be
-/// running: it writes its own copy back.
+/// Applies `fix` to `<game_dir>/options.txt` after keeping a copy (Iris's settings for the
+/// shader). `None` when it changes nothing (no packs of the player's on, mipmaps already off, the
+/// shortest view distance, no shader on, no file). The game must not be running: it writes its
+/// own copy back.
 pub async fn apply_options_fix(game_dir: &Path, fix: OptionsFix) -> Result<Option<OptionsFixDone>> {
+    if fix == OptionsFix::Shader {
+        if !matches!(shader_state(game_dir).await?, Some(state) if state.on) {
+            return Ok(None);
+        }
+        set_shaders(game_dir, false).await?;
+        tracing::info!("crash repair turned the shader off");
+        return Ok(Some(OptionsFixDone {
+            fix,
+            backup: String::new(),
+            count: 1,
+        }));
+    }
     let path = game_dir.join(OPTIONS_FILE);
     let content = match tokio::fs::read(&path).await {
         Ok(content) => content,
@@ -119,17 +146,23 @@ pub async fn apply_options_fix(game_dir: &Path, fix: OptionsFix) -> Result<Optio
     Ok(Some(OptionsFixDone { fix, backup, count }))
 }
 
-/// Undoes an [`apply_options_fix`] from its copy: the whole copy while the file is as the fix left
-/// it, else only the fix's keys (the game's other changes stay); then deletes the copy. `false`
-/// when that copy no longer exists (nothing changes then). The game must not be running.
-pub async fn undo_options_fix(game_dir: &Path, backup: &str) -> Result<bool> {
+/// Undoes an [`apply_options_fix`]: the shader back on; else from its copy, the whole copy while
+/// the file is as the fix left it, else only the fix's keys (the game's other changes stay), then
+/// the copy goes. `false` when there is nothing to undo (the copy or the shader is gone). The
+/// game must not be running.
+pub async fn undo_options_fix(game_dir: &Path, fix: OptionsFix, backup: &str) -> Result<bool> {
+    if fix == OptionsFix::Shader {
+        let back = set_shaders(game_dir, true).await?.is_some();
+        tracing::info!(back, "crash repair of the shader undone");
+        return Ok(back);
+    }
     let Some(saved) = super::keys::read_backup(game_dir, backup).await? else {
         return Ok(false);
     };
     let path = game_dir.join(OPTIONS_FILE);
     let (current, restored) = match tokio::fs::read(&path).await {
         Ok(current) => {
-            let restored = undone(&current, &saved);
+            let restored = undone(&current, &saved, fix);
             (Some(current), restored)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (None, saved),
@@ -139,8 +172,16 @@ pub async fn undo_options_fix(game_dir: &Path, backup: &str) -> Result<bool> {
         write_options(&path, restored).await?;
     }
     super::keys::remove_backup(game_dir, backup).await;
-    tracing::info!(backup = %backup, "crash repair of options.txt undone");
+    tracing::info!(?fix, backup = %backup, "crash repair of options.txt undone");
     Ok(true)
+}
+
+/// A whole number option's value (0 when it is not one).
+fn number(value: &[u8]) -> u32 {
+    std::str::from_utf8(value)
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(0)
 }
 
 fn read_crash_options(content: &[u8]) -> CrashOptions {
@@ -151,12 +192,8 @@ fn read_crash_options(content: &[u8]) -> CrashOptions {
                 options.packs =
                     pack_list(value).map_or(0, |list| player_packs(&list).count() as u32);
             }
-            Some((MIPMAPS, value)) => {
-                options.mipmaps = std::str::from_utf8(value)
-                    .ok()
-                    .and_then(|v| v.trim().parse().ok())
-                    .unwrap_or(0);
-            }
+            Some((MIPMAPS, value)) => options.mipmaps = number(value),
+            Some((VIEW, value)) => options.view = number(value),
             _ => {}
         }
     }
@@ -175,7 +212,8 @@ fn player_packs(list: &[String]) -> impl Iterator<Item = &String> {
         .filter(move |id| !modern || id.starts_with("file/"))
 }
 
-/// `content` with `fix` applied and how much it changed; `None` when nothing changes.
+/// `content` with `fix` applied and how much it changed; `None` when nothing changes (and for the
+/// shader, which is not in this file).
 fn fixed(content: &[u8], fix: OptionsFix) -> Option<(Vec<u8>, u32)> {
     let mut out = Vec::with_capacity(content.len());
     let mut count = 0;
@@ -194,6 +232,20 @@ fn fixed(content: &[u8], fix: OptionsFix) -> Option<(Vec<u8>, u32)> {
             return None;
         }
     }
+    // The view distance one step shorter; the simulation distance follows it down.
+    let view_to = if fix == OptionsFix::ViewDistance {
+        let view = split_lines(content)
+            .into_iter()
+            .find_map(|(text, _)| match key_value(text) {
+                Some((VIEW, value)) => Some(number(value)),
+                _ => None,
+            })
+            .unwrap_or(0);
+        count = shorter_view(view)?;
+        count
+    } else {
+        0
+    };
     for (text, ending) in split_lines(content) {
         let line = match (fix, key_value(text)) {
             (OptionsFix::Packs, Some((key @ (PACKS | INCOMPATIBLE_PACKS), value))) => {
@@ -205,14 +257,14 @@ fn fixed(content: &[u8], fix: OptionsFix) -> Option<(Vec<u8>, u32)> {
                 })
             }
             (OptionsFix::Mipmaps, Some((MIPMAPS, value))) => {
-                let levels: u32 = std::str::from_utf8(value)
-                    .ok()
-                    .and_then(|v| v.trim().parse().ok())
-                    .unwrap_or(0);
+                let levels = number(value);
                 (levels > 0).then(|| {
                     count = levels;
                     format!("{MIPMAPS}:0").into_bytes()
                 })
+            }
+            (OptionsFix::ViewDistance, Some((key @ (VIEW | SIMULATION), value))) => {
+                (number(value) > view_to).then(|| format!("{key}:{view_to}").into_bytes())
             }
             _ => None,
         };
@@ -222,20 +274,17 @@ fn fixed(content: &[u8], fix: OptionsFix) -> Option<(Vec<u8>, u32)> {
     (count > 0).then_some((out, count))
 }
 
-/// `current` with the fix's keys back at their values in `backup`: `backup` itself while the
-/// file is as a fix left it; else only those lines change (a line the fix's copy lacks goes).
-fn undone(current: &[u8], backup: &[u8]) -> Vec<u8> {
-    let as_fixed = |fix| fixed(backup, fix).map(|(changed, _)| changed);
-    if [OptionsFix::Packs, OptionsFix::Mipmaps]
-        .into_iter()
-        .any(|fix| as_fixed(fix).as_deref() == Some(current))
-    {
+/// `current` with `fix`'s keys back at their values in `backup`: `backup` itself while the file is
+/// as the fix left it; else only those lines change (a line the fix's copy lacks goes).
+fn undone(current: &[u8], backup: &[u8], fix: OptionsFix) -> Vec<u8> {
+    if fixed(backup, fix).map(|(changed, _)| changed).as_deref() == Some(current) {
         return backup.to_vec();
     }
+    let keys = fix.keys();
     let mut before: HashMap<&str, &[u8]> = HashMap::new();
     for (text, _) in split_lines(backup) {
         if let Some((key, value)) = key_value(text)
-            && FIX_KEYS.contains(&key)
+            && keys.contains(&key)
         {
             before.insert(key, value);
         }
@@ -244,7 +293,7 @@ fn undone(current: &[u8], backup: &[u8]) -> Vec<u8> {
     for (text, ending) in split_lines(current) {
         match key_value(text)
             .map(|(key, _)| key)
-            .filter(|key| FIX_KEYS.contains(key))
+            .filter(|key| keys.contains(key))
         {
             Some(key) => {
                 if let Some(value) = before.get(key) {
@@ -267,16 +316,18 @@ fn undone(current: &[u8], backup: &[u8]) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    const OPTIONS: &str = "version:3465\nresourcePacks:[\"vanilla\",\"mod_resources\",\"file/Faithful 64x.zip\",\"file/Fresh Animations\"]\nincompatibleResourcePacks:[\"file/Fresh Animations\"]\nmipmapLevels:4\nrenderDistance:12\n";
+    const OPTIONS: &str = "version:3465\nresourcePacks:[\"vanilla\",\"mod_resources\",\"file/Faithful 64x.zip\",\"file/Fresh Animations\"]\nincompatibleResourcePacks:[\"file/Fresh Animations\"]\nmipmapLevels:4\nrenderDistance:12\nsimulationDistance:10\n";
 
     #[test]
-    fn reads_the_players_packs_and_the_mipmaps() {
+    fn reads_the_players_packs_the_mipmaps_and_the_view() {
         let options = read_crash_options(OPTIONS.as_bytes());
         assert_eq!(
             options,
             CrashOptions {
                 packs: 2,
-                mipmaps: 4
+                mipmaps: 4,
+                view: 12,
+                shader: false,
             }
         );
         // Before 1.13 the list holds only the player's packs.
@@ -285,7 +336,7 @@ mod tests {
             old,
             CrashOptions {
                 packs: 1,
-                mipmaps: 0
+                ..CrashOptions::default()
             }
         );
         assert_eq!(
@@ -295,12 +346,30 @@ mod tests {
     }
 
     #[test]
+    fn offers_only_what_changes_something() {
+        let options = read_crash_options(OPTIONS.as_bytes());
+        let offer = |fix| options.offer(fix).map(|o| o.count);
+        assert_eq!(offer(OptionsFix::Packs), Some(2));
+        assert_eq!(offer(OptionsFix::Mipmaps), Some(4));
+        assert_eq!(offer(OptionsFix::ViewDistance), Some(8));
+        assert_eq!(offer(OptionsFix::Shader), None);
+        let light = CrashOptions {
+            view: 6,
+            shader: true,
+            ..CrashOptions::default()
+        };
+        assert_eq!(light.offer(OptionsFix::Packs), None);
+        assert_eq!(light.offer(OptionsFix::ViewDistance), None);
+        assert_eq!(light.offer(OptionsFix::Shader).map(|o| o.count), Some(1));
+    }
+
+    #[test]
     fn turns_off_only_the_players_packs() {
         let (changed, count) = fixed(OPTIONS.as_bytes(), OptionsFix::Packs).expect("a change");
         assert_eq!(count, 2);
         assert_eq!(
             String::from_utf8(changed).unwrap(),
-            "version:3465\nresourcePacks:[\"vanilla\",\"mod_resources\"]\nincompatibleResourcePacks:[]\nmipmapLevels:4\nrenderDistance:12\n"
+            "version:3465\nresourcePacks:[\"vanilla\",\"mod_resources\"]\nincompatibleResourcePacks:[]\nmipmapLevels:4\nrenderDistance:12\nsimulationDistance:10\n"
         );
         assert_eq!(
             fixed(b"resourcePacks:[\"vanilla\"]\n", OptionsFix::Packs),
@@ -321,66 +390,71 @@ mod tests {
     }
 
     #[test]
+    fn the_view_distance_steps_down_with_the_simulation_distance() {
+        let (changed, count) =
+            fixed(OPTIONS.as_bytes(), OptionsFix::ViewDistance).expect("a change");
+        assert_eq!(count, 8);
+        let changed = String::from_utf8(changed).unwrap();
+        assert_eq!(
+            changed,
+            OPTIONS
+                .replace("renderDistance:12", "renderDistance:8")
+                .replace("simulationDistance:10", "simulationDistance:8")
+        );
+        // The next press goes to the shortest; a shorter simulation distance stays.
+        let (shorter, count) = fixed(
+            b"renderDistance:8\nsimulationDistance:5\n",
+            OptionsFix::ViewDistance,
+        )
+        .expect("a change");
+        assert_eq!(count, 6);
+        assert_eq!(
+            String::from_utf8(shorter).unwrap(),
+            "renderDistance:6\nsimulationDistance:5\n"
+        );
+        // At the shortest, or with no view distance written, nothing changes.
+        assert_eq!(fixed(b"renderDistance:6\n", OptionsFix::ViewDistance), None);
+        assert_eq!(fixed(b"version:3465\n", OptionsFix::ViewDistance), None);
+        assert_eq!(fixed(OPTIONS.as_bytes(), OptionsFix::Shader), None);
+    }
+
+    #[test]
     fn undo_keeps_what_the_game_changed_since() {
         let (changed, _) = fixed(OPTIONS.as_bytes(), OptionsFix::Packs).expect("a change");
-        assert_eq!(undone(&changed, OPTIONS.as_bytes()), OPTIONS.as_bytes());
+        assert_eq!(
+            undone(&changed, OPTIONS.as_bytes(), OptionsFix::Packs),
+            OPTIONS.as_bytes()
+        );
         // The game saved the file meanwhile, with another render distance.
         let saved = String::from_utf8(changed)
             .unwrap()
             .replace("renderDistance:12", "renderDistance:8");
-        let restored = String::from_utf8(undone(saved.as_bytes(), OPTIONS.as_bytes())).unwrap();
+        let restored = String::from_utf8(undone(
+            saved.as_bytes(),
+            OPTIONS.as_bytes(),
+            OptionsFix::Packs,
+        ))
+        .unwrap();
         assert_eq!(
             restored,
             OPTIONS.replace("renderDistance:12", "renderDistance:8")
         );
-    }
-
-    #[test]
-    fn offers_what_answers_the_crash() {
-        let both = CrashOptions {
-            packs: 2,
-            mipmaps: 4,
-        };
-        let mipmaps = CrashOptions {
-            packs: 0,
-            mipmaps: 4,
-        };
-        let fix = |kind, options, more_memory, repeated, other| {
-            options_fix_for(kind, options, more_memory, repeated, other).map(|o| (o.fix, o.count))
-        };
+        // A view distance undone after the player changed the mipmaps in the game: only the
+        // distances come back.
+        let (changed, _) = fixed(OPTIONS.as_bytes(), OptionsFix::ViewDistance).expect("a change");
+        let saved = String::from_utf8(changed)
+            .unwrap()
+            .replace("mipmapLevels:4", "mipmapLevels:2");
+        let restored = String::from_utf8(undone(
+            saved.as_bytes(),
+            OPTIONS.as_bytes(),
+            OptionsFix::ViewDistance,
+        ))
+        .unwrap();
         assert_eq!(
-            fix(CrashKind::TexturesTooLarge, both, false, 1, false),
-            Some((OptionsFix::Packs, 2))
+            restored,
+            OPTIONS.replace("mipmapLevels:4", "mipmapLevels:2")
         );
-        assert_eq!(
-            fix(CrashKind::TexturesTooLarge, mipmaps, false, 1, false),
-            Some((OptionsFix::Mipmaps, 4))
-        );
-        assert_eq!(
-            fix(
-                CrashKind::TexturesTooLarge,
-                CrashOptions::default(),
-                false,
-                1,
-                false
-            ),
-            None
-        );
-        // Memory first while the machine has more to give.
-        assert_eq!(fix(CrashKind::OutOfMemory, both, true, 1, false), None);
-        assert_eq!(
-            fix(CrashKind::OutOfMemory, both, false, 1, false),
-            Some((OptionsFix::Packs, 2))
-        );
-        // A crash nothing explains: from the second time, when nothing else is offered.
-        assert_eq!(fix(CrashKind::Unknown, both, false, 1, false), None);
-        assert_eq!(fix(CrashKind::Unknown, both, false, 2, true), None);
-        assert_eq!(
-            fix(CrashKind::Unknown, both, false, 2, false),
-            Some((OptionsFix::Packs, 2))
-        );
-        assert_eq!(fix(CrashKind::Unknown, mipmaps, false, 3, false), None);
-        assert_eq!(fix(CrashKind::JavaTooOld, both, false, 3, false), None);
     }
 
     #[tokio::test]
@@ -395,7 +469,9 @@ mod tests {
             crash_options(&game).await,
             CrashOptions {
                 packs: 2,
-                mipmaps: 4
+                mipmaps: 4,
+                view: 12,
+                shader: false,
             }
         );
         let done = apply_options_fix(&game, OptionsFix::Packs)
@@ -404,9 +480,69 @@ mod tests {
             .expect("a change");
         assert_eq!(done.count, 2);
         assert_eq!(crash_options(&game).await.packs, 0);
-        assert!(undo_options_fix(&game, &done.backup).await.unwrap());
+        assert!(
+            undo_options_fix(&game, OptionsFix::Packs, &done.backup)
+                .await
+                .unwrap()
+        );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), OPTIONS);
         // The copy is gone once used.
-        assert!(!undo_options_fix(&game, &done.backup).await.unwrap());
+        assert!(
+            !undo_options_fix(&game, OptionsFix::Packs, &done.backup)
+                .await
+                .unwrap()
+        );
+        let done = apply_options_fix(&game, OptionsFix::ViewDistance)
+            .await
+            .unwrap()
+            .expect("a change");
+        assert_eq!(done.count, 8);
+        assert_eq!(crash_options(&game).await.view, 8);
+        assert!(
+            undo_options_fix(&game, OptionsFix::ViewDistance, &done.backup)
+                .await
+                .unwrap()
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), OPTIONS);
+    }
+
+    #[tokio::test]
+    async fn turns_the_shader_off_and_back_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        for folder in ["config", "mods", "shaderpacks"] {
+            std::fs::create_dir_all(game.join(folder)).unwrap();
+        }
+        let iris = "shaderPack=BSL_v8.4.zip\nenableShaders=true\n";
+        std::fs::write(game.join(super::super::IRIS_PROPERTIES), iris).unwrap();
+        std::fs::write(game.join("shaderpacks/BSL_v8.4.zip"), b"zip").unwrap();
+        // No Iris: no shader to turn off.
+        assert!(!crash_options(game).await.shader);
+        assert_eq!(
+            apply_options_fix(game, OptionsFix::Shader).await.unwrap(),
+            None
+        );
+        std::fs::write(
+            game.join("mods/iris.jar"),
+            crate::mods::scan::test_jars::fabric_jar("iris", "1.8.0", ""),
+        )
+        .unwrap();
+        assert!(crash_options(game).await.shader);
+        let done = apply_options_fix(game, OptionsFix::Shader)
+            .await
+            .unwrap()
+            .expect("a change");
+        assert_eq!((done.fix, done.count), (OptionsFix::Shader, 1));
+        assert!(!crash_options(game).await.shader);
+        assert!(
+            undo_options_fix(game, OptionsFix::Shader, &done.backup)
+                .await
+                .unwrap()
+        );
+        assert!(crash_options(game).await.shader);
+        assert_eq!(
+            std::fs::read_to_string(game.join(super::super::IRIS_PROPERTIES)).unwrap(),
+            iris
+        );
     }
 }

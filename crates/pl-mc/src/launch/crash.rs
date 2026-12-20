@@ -26,9 +26,11 @@ use crate::mods::scan::{DeclaredMod, ModSnapshot, ScannedJar};
 use crate::mods::version::{Mismatch, VersionReq, minimum_java};
 
 mod echo;
+mod next;
 mod reload;
 mod trace;
 
+pub use next::{CrashLeft, CrashStep, CrashTried, StepFacts, next_step, search_answers};
 pub use trace::{CrashTrace, FAULT_ERRORS, FAULT_THREADS, NOT_RESPONDING_EXIT, NativeFault};
 
 /// Exits sooner than this count as failed when a crash report was written, even with code 0.
@@ -546,6 +548,14 @@ static JAVA_CLASS_TOO_NEW: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:java|javax|jdk|sun)/[\w/$]+ \(java\.lang\.IllegalArgumentException: Unsupported class file major version \d+")
         .expect("valid regex")
 });
+/// The graphics card never finished a frame the game waited for (Minecraft 26's renderer): the
+/// driver hung or reset (CRASH-NATIVE). As the analyzer reads them, in lower case.
+const DRIVER_HUNG: [&str; 4] = [
+    "failed to wait for frame completion",
+    "failed to complete gpu fence",
+    "timeout reached when waiting for vk semaphore",
+    "vk_error_device_lost",
+];
 /// A native crash inside a graphics driver (`[nvoglv64.dll+0xd5c3a]`). The bare file names also
 /// appear in harmless lines (Sodium's graphics adapter line, the crash report's module list).
 static GPU_DRIVER_FRAME: LazyLock<Regex> = LazyLock::new(|| {
@@ -978,13 +988,8 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         "glfw error 65542",
         "glfw error 65543",
         "glfw error 65545",
-        // The graphics card never finished a frame the game waited for (Minecraft 26's renderer):
-        // the driver hung or reset (CRASH-NATIVE).
-        "failed to wait for frame completion",
-        "failed to complete gpu fence",
-        "timeout reached when waiting for vk semaphore",
-        "vk_error_device_lost",
-    ]) || GPU_DRIVER_FRAME.is_match(&text)
+    ]) || ended_by(&DRIVER_HUNG)
+        || GPU_DRIVER_FRAME.is_match(&text)
         // The JVM died in the graphics stack: a driver, or OpenGL, Vulkan, Metal or Direct3D over
         // it (macOS and Linux name their drivers otherwise).
         || trace::frame_family(&text).is_some_and(trace::graphics_family)
@@ -4932,6 +4937,8 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
         // Forge 1.20.1 does not recover from it: the report's own failure, no mod named.
         let d = shown_report(&sample!("forge-1.20.1-stitcher-crash-report.txt"));
         assert_eq!(d.kind, CrashKind::TexturesTooLarge);
+        assert_eq!(d.trace.phase, Some("Stitching"));
+        assert!(!d.trace.near_graphics());
         assert!(d.suspects.is_empty(), "{:?}", d.suspects);
         assert!(d.mods.is_empty(), "{:?}", d.mods);
         assert!(

@@ -1,0 +1,74 @@
+import type { TFunction } from "i18next";
+import { describe, expect, it } from "vitest";
+import { crashStep, optionsDoneText, optionsLabel, stepHint } from "./crash-steps";
+
+// The key and its values, as the dialog would look them up.
+const t = ((key: string, values?: Record<string, unknown>) =>
+  values ? `${key} ${JSON.stringify(values)}` : key) as unknown as TFunction;
+
+describe("crashStep", () => {
+  it("takes the launcher's step, else what an older view offered", () => {
+    expect(crashStep({ step: { kind: "files" } })).toEqual({ kind: "files" });
+    expect(crashStep({ optionsFix: { fix: "packs", count: 2 } })).toEqual({
+      kind: "options",
+      fix: "packs",
+      count: 2,
+    });
+    expect(crashStep({ search: true })).toEqual({ kind: "search" });
+    expect(crashStep({})).toEqual({ kind: "playAgain", left: null });
+  });
+});
+
+describe("options", () => {
+  it("names each change and what it did", () => {
+    expect(optionsLabel(t, "packs", 3)).toBe('crashJava.packsOff {"count":3}');
+    expect(optionsLabel(t, "mipmaps", 4)).toBe("crashJava.mipmapsOff");
+    expect(optionsLabel(t, "shader", 1)).toBe("crashEnds.shaderOff");
+    expect(optionsLabel(t, "viewDistance", 8)).toBe("crashEnds.viewOff");
+    expect(optionsDoneText(t, { fix: "viewDistance", backup: "x", count: 6 })).toBe(
+      'crashEnds.viewDone {"count":6}',
+    );
+    expect(optionsDoneText(t, { fix: "shader", backup: "", count: 1 })).toBe(
+      "crashEnds.shaderDone",
+    );
+  });
+});
+
+describe("stepHint", () => {
+  it("says what is left in place of the kind's words", () => {
+    expect(stepHint(t, "unknown", { kind: "playAgain", left: "support" })).toBe(
+      "crashEnds.left.support",
+    );
+    expect(stepHint(t, "texturesTooLarge", { kind: "playAgain", left: "driver" })).toBe(
+      "crashEnds.left.driver",
+    );
+    // A crash with no name says why the driver.
+    expect(stepHint(t, "unknown", { kind: "playAgain", left: "driver" })).toBe(
+      "crashEnds.drawing crashEnds.left.driver",
+    );
+    expect(stepHint(t, "unknown", { kind: "playAgain", left: "ownMods" })).toBe(
+      "crashEnds.left.ownMods",
+    );
+    // The first time the kind's own words say it.
+    expect(stepHint(t, "unknown", { kind: "playAgain", left: null })).toBeNull();
+  });
+
+  it("leads to a step the kind's words do not name", () => {
+    expect(stepHint(t, "unknown", { kind: "files" })).toBe("crashEnds.filesLead");
+    expect(stepHint(t, "modCrash", { kind: "options", fix: "packs", count: 1 })).toBe(
+      "crashEnds.packsLead",
+    );
+    expect(stepHint(t, "memoryReserve", { kind: "options", fix: "shader", count: 1 })).toBe(
+      "crashEnds.memoryLead.shader",
+    );
+    expect(stepHint(t, "outOfMemory", { kind: "options", fix: "viewDistance", count: 8 })).toBe(
+      "crashEnds.noMoreMemory crashEnds.memoryLead.viewDistance",
+    );
+    expect(stepHint(t, "notResponding", { kind: "options", fix: "shader", count: 1 })).toBe(
+      "crashEnds.heavyLead",
+    );
+    // The textures' own words already say it.
+    expect(stepHint(t, "texturesTooLarge", { kind: "options", fix: "packs", count: 1 })).toBeNull();
+    expect(stepHint(t, "modError", { kind: "search" })).toBeNull();
+  });
+});

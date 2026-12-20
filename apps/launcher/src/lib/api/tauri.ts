@@ -341,6 +341,7 @@ function launchEvent(e: LaunchEventView): LaunchEvent {
         search: e.search,
         optionsFix: e.optionsFix,
         advice: e.advice,
+        step: e.step,
       };
     case "crashSearch":
       return { type: "crashSearch", instanceId: e.instanceId };
