@@ -4321,12 +4321,14 @@ dependencies = [
 name = "pl-desktop"
 version = "2.0.0"
 dependencies = [
+ "pl-net",
  "serde",
  "serde_json",
  "specta",
  "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "url",
  "windows",
 ]
