@@ -4,15 +4,20 @@
 //! code had in hand: a file path (with the Windows user name), a file or world name, a server
 //! address, a link, an account name, a token. Only the shape of the message goes out, and what is
 //! not known to be safe goes: quoted text becomes `…` (only Rust's code in backticks and a page
-//! error's property name in single quotes stay; double quotes never); paths, links, host names,
-//! e-mail and IP addresses become placeholders; a word with a dot (a file or a host), an
-//! underscore or letters mixed with digits (a user name, a code) becomes `…`, as does a word with
-//! letters outside ASCII (a Turkish name); long numbers become `#`, ids `<id>`; the whole is one
-//! line of at most [`MESSAGE_MAX`] characters. Plain words and Rust paths (`feed::add::run`) stay.
-//! Locations keep only
-//! the part of a path our build put there (`crates/pl-mc/src/launch.rs:412`,
-//! `tokio-1.53.0/src/…`), never the folders of the machine that built it. The service checks
-//! every field again: it trusts nothing a launcher sends (the launcher is open source).
+//! error's property name in single quotes stay; double quotes never). A path or a link becomes one
+//! `<path>` or `<url>` with all of it, spaces too (`C:\Users\Ad Soyad\OneDrive - Okul\x`): it goes
+//! on over a space while the next word has a separator, and a word without one is still the path's
+//! until a word of the message (`not`, `with`: `MESSAGE_WORDS`) or punctuation (`:`, `,`) ends it;
+//! a home folder's user name (`C:\Users\Ad Soyad`) only punctuation ends. Host names, e-mail and IP
+//! addresses become placeholders; a word with a dot (a file or a host), an `@`, an underscore or
+//! letters mixed with digits (a user name, a code) becomes `…`, as do a word with letters outside
+//! ASCII (a Turkish name) and the word after one that names someone (`user Kaan`); long numbers
+//! become `#`, ids `<id>`; the whole is one line of at most [`MESSAGE_MAX`] characters. Plain words
+//! and Rust paths (`feed::add::run`) stay. Locations keep only the part of a path our build put
+//! there (`crates/pl-mc/src/launch.rs:412`, `tokio-1.53.0/src/…`), never the folders of the machine
+//! that built it; a page error's place only in the launcher's own scripts. The service checks every
+//! field again: it trusts nothing a launcher sends (the launcher is open source), and it takes out
+//! what older launchers left after a path (`<path> Soyad`).
 
 /// The longest message a summary keeps, in characters.
 pub const MESSAGE_MAX: usize = 120;
@@ -35,6 +40,32 @@ const RUST_WORDS: &[&str] = &[
     "None", "Some", "Ok", "Err", "Option", "Result", "Vec", "String", "Box", "Rc", "Arc",
     "RefCell", "Mutex",
 ];
+
+/// Lowercase words of a message, never of a name: the first one after a path ends the path
+/// (`<path> not found`, `<path> with error: …`), and one after a word that names someone is no
+/// name (`user not found`). `and` and `or` are not here: folder names have them ("Kaan and Ali").
+/// The service keeps the same list (studio-team's `MESSAGE_WORDS`).
+const MESSAGE_WORDS: &str = "\
+    a aborted access activation after again agent already also an are aren't as at be because \
+    been before being busy but by can can't canceled cancelled cannot closed code contains \
+    corrupt corrupted could couldn't count data deleted denied did didn't do does doesn't during \
+    empty error errors exceeds exist exists expected failed fails for found from full gesture \
+    had has hasn't have haven't id if in info input instead interaction into invalid is isn't it \
+    its list locked may might missing moved must name needs no nor not now of on only onto open \
+    opened os out permission points profile refused rejected removed renamed requires session \
+    settings should since skipped so still than that the then there this timed to too unexpected \
+    until used via was wasn't were when which while will with without won't would yet";
+
+/// Words after which the next one may be someone's name (`user Kaan`, `player: Notch`); `as` too
+/// after `in` or `playing` (`logged in as Kaan`), and these and `name` before `=` (`user=Kaan`).
+const NAME_WORDS: &[&str] = &[
+    "account", "gamertag", "named", "nick", "nickname", "player", "profile", "user", "username",
+];
+
+/// Folders whose next folder is named after a user (`C:\Users\Ad Soyad`, `/home/ad`).
+const HOME_FOLDERS: &[&str] = &["users", "home", "documents and settings"];
+/// The longest of [`HOME_FOLDERS`].
+const HOME_NAME_MAX: usize = 22;
 
 /// Quoted text that stays: in backticks, Rust's code (`Option::unwrap()`, `` `None` ``); in
 /// single quotes, a page error's property or method name (`'length'`, `'getContext'`). Text in
@@ -68,8 +99,17 @@ fn opens_quote(previous: Option<char>) -> bool {
     previous.is_none_or(|c| c.is_whitespace() || "([{=:,".contains(c))
 }
 
-/// One word outside quotes, as it may go out (the punctuation around it stays).
-fn word(raw: &str) -> String {
+/// One word outside quotes: the punctuation before it, its body and the punctuation after it
+/// (`(C:\x):` is `(`, `C:\x`, `):`). `<path>` and `<url>`, a path a scrub (this one or an older
+/// launcher's) took out already, are bodies with their brackets.
+#[derive(Clone, Copy)]
+struct Word<'a> {
+    lead: &'a str,
+    body: &'a str,
+    trail: &'a str,
+}
+
+fn split_word(raw: &str) -> Word<'_> {
     let start = raw
         .find(|c: char| !"([{<,;".contains(c))
         .unwrap_or(raw.len());
@@ -79,30 +119,198 @@ fn word(raw: &str) -> String {
             i + raw[i..].chars().next().map_or(1, char::len_utf8)
         });
     if start >= end {
-        return raw.to_owned();
+        return Word {
+            lead: "",
+            body: "",
+            trail: raw,
+        };
     }
-    format!(
-        "{}{}{}",
-        &raw[..start],
-        word_body(&raw[start..end]),
-        &raw[end..]
-    )
+    let (lead, body, trail) = (&raw[..start], &raw[start..end], &raw[end..]);
+    if let (Some(lead), Some(trail)) = (lead.strip_suffix('<'), trail.strip_prefix('>'))
+        && matches!(body, "path" | "url")
+    {
+        return Word {
+            lead,
+            body: &raw[lead.len()..raw.len() - trail.len()],
+            trail,
+        };
+    }
+    Word { lead, body, trail }
 }
 
+fn is_message_word(body: &str) -> bool {
+    MESSAGE_WORDS.split(' ').any(|word| word == body)
+}
+
+/// What a path starting with this word goes out as, if one starts.
+fn path_kind(word: &Word<'_>) -> Option<&'static str> {
+    if word.body == "<url>" || word.body.contains("://") {
+        Some("<url>")
+    } else if word.body == "<path>" || (!is_email(word.body) && is_path(word.body)) {
+        Some("<path>")
+    } else {
+        None
+    }
+}
+
+/// A path being read; its placeholder is out already.
+#[derive(Default)]
+struct OpenPath {
+    /// Words taken in so far.
+    words: usize,
+    /// Its last folder or file name so far (only as long as a home folder's name can be).
+    last: String,
+    /// The folder before the last one is a home folder: the last one is a user's name.
+    home_name: bool,
+    /// Brackets opened inside it (`Program Files (x86)`).
+    depth: usize,
+}
+
+impl OpenPath {
+    /// Takes one more word in. `Some(at)`: the path ended at `at` in the word's trailing
+    /// punctuation (a `:`, a `,`, a `.` or a bracket the path did not open), which goes out from
+    /// there.
+    fn take(&mut self, word: &Word<'_>) -> Option<usize> {
+        if self.words > 0 {
+            self.read(' ');
+        }
+        self.words += 1;
+        word.body.chars().for_each(|c| self.read(c));
+        for c in word.lead.chars().chain(word.body.chars()) {
+            match c {
+                '(' | '[' | '{' | '<' => self.depth += 1,
+                ')' | ']' | '}' | '>' => self.depth = self.depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        for (at, c) in word.trail.char_indices() {
+            match c {
+                ')' | ']' | '}' | '>' if self.depth > 0 => self.depth -= 1,
+                '(' | '[' | '{' | '<' => self.depth += 1,
+                ')' | ']' | '}' | '>' | ':' | ',' | ';' | '.' | '!' | '?' => return Some(at),
+                _ => {}
+            }
+        }
+        None
+    }
+
+    fn read(&mut self, c: char) {
+        if c == '/' || c == '\\' {
+            self.home_name = HOME_FOLDERS
+                .iter()
+                .any(|home| self.last.eq_ignore_ascii_case(home));
+            self.last.clear();
+        } else if self.last.len() <= HOME_NAME_MAX {
+            self.last.push(c);
+        }
+    }
+
+    /// The path so far ends in a home folder's user name (`C:\Users\Ad`, `/home/ad`), which may
+    /// go on after a space with any word: only punctuation ends it then.
+    fn in_home_name(&self) -> bool {
+        self.home_name
+    }
+}
+
+/// Reads a message's words outside quotes one after another; a quote starts it anew.
+#[derive(Default)]
+struct Scan {
+    /// The path being read (see the module).
+    path: Option<OpenPath>,
+    /// The word before, lowercase (`logged in as …`).
+    before: String,
+    /// The next word may be someone's name (`user Kaan`).
+    name_next: bool,
+}
+
+impl Scan {
+    fn plain(&mut self, out: &mut String, plain: &str) {
+        for (index, raw) in plain.split(' ').enumerate() {
+            self.word(out, raw, index > 0);
+        }
+    }
+
+    fn word(&mut self, out: &mut String, raw: &str, space: bool) {
+        let word = split_word(raw);
+        if let Some(path) = &mut self.path {
+            let joins = word.body.contains(['/', '\\']) || matches!(word.body, "<path>" | "<url>");
+            let ends = !joins
+                && is_message_word(word.body)
+                && (!path.in_home_name() || word.lead.contains('('));
+            if !ends {
+                if let Some(at) = path.take(&word) {
+                    if space && word.body.is_empty() {
+                        // Punctuation of its own (`;(`) keeps its space: glued to the placeholder,
+                        // it would hide it when the text is scrubbed again.
+                        out.push(' ');
+                    }
+                    out.push_str(&word.trail[at..]);
+                    self.path = None;
+                }
+                return;
+            }
+            self.path = None;
+        }
+        if space {
+            out.push(' ');
+        }
+        if let Some(kind) = path_kind(&word) {
+            out.push_str(word.lead);
+            out.push_str(kind);
+            let mut path = OpenPath::default();
+            match path.take(&Word { lead: "", ..word }) {
+                Some(at) => out.push_str(&word.trail[at..]),
+                None => self.path = Some(path),
+            }
+            self.name_next = false;
+            self.before.clear();
+            return;
+        }
+        if !word
+            .body
+            .chars()
+            .any(|c| c.is_ascii_alphanumeric() || !c.is_ascii())
+        {
+            // Punctuation (`-`, `{`) changes nothing.
+            out.push_str(raw);
+            return;
+        }
+        let lower = word.body.to_ascii_lowercase();
+        let body = if self.name_next && !is_message_word(word.body) {
+            "…".to_owned()
+        } else {
+            word_body(word.body)
+        };
+        self.name_next = matches!(word.trail, "" | ":")
+            && (NAME_WORDS.contains(&lower.as_str())
+                || (lower == "as" && matches!(self.before.as_str(), "in" | "playing")));
+        self.before = lower;
+        out.push_str(word.lead);
+        out.push_str(&body);
+        out.push_str(word.trail);
+    }
+}
+
+/// One word that starts no path, as it may go out.
 fn word_body(body: &str) -> String {
+    if let Some((key, _)) = body.split_once('=')
+        && (key.eq_ignore_ascii_case("name")
+            || NAME_WORDS.iter().any(|word| key.eq_ignore_ascii_case(word)))
+    {
+        return format!("{key}=…");
+    }
     if !body.is_ascii() {
         return "…".to_owned();
     }
     let has_letter = body.bytes().any(|b| b.is_ascii_alphabetic());
     let has_digit = body.bytes().any(|b| b.is_ascii_digit());
-    let placeholder = if body.contains("://") {
-        "<url>"
-    } else if is_email(body) {
+    let placeholder = if is_email(body) {
         "<email>"
+    } else if body.contains('@') {
+        // `@kaan`, `kaan@localhost`: a handle or an account.
+        "…"
     } else if is_ipv4(body) || is_ipv6(body) {
         "<ip>"
-    } else if is_path(body) {
-        "<path>"
     } else if is_token(body) {
         "<id>"
     } else if is_rust_path(body) {
@@ -276,6 +484,7 @@ pub fn message(raw: &str) -> String {
     let chars: Vec<char> = line.chars().filter(|c| !c.is_control()).collect();
     let mut out = String::new();
     let mut plain = String::new();
+    let mut scan = Scan::default();
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
@@ -304,7 +513,14 @@ pub fn message(raw: &str) -> String {
             inner.push(d);
             j += 1;
         }
-        push_plain(&mut out, &mut plain);
+        scan.plain(&mut out, &plain);
+        plain.clear();
+        // A quote ends a path (after a space, so that the quote opens again when the text is
+        // scrubbed again) and what the word before it said.
+        if scan.path.is_some() {
+            out.push(' ');
+        }
+        scan = Scan::default();
         out.push(c);
         out.push_str(if is_code_word(&inner, c) {
             &inner
@@ -318,19 +534,9 @@ pub fn message(raw: &str) -> String {
         out.push(c);
         i = j + 1;
     }
-    push_plain(&mut out, &mut plain);
+    scan.plain(&mut out, &plain);
     let collapsed = out.split_whitespace().collect::<Vec<_>>().join(" ");
     cap(&collapsed, MESSAGE_MAX)
-}
-
-fn push_plain(out: &mut String, plain: &mut String) {
-    for (index, piece) in plain.split(' ').enumerate() {
-        if index > 0 {
-            out.push(' ');
-        }
-        out.push_str(&word(piece));
-    }
-    plain.clear();
 }
 
 /// The part of a source path our build put there, `/`-separated (see the module).
@@ -379,19 +585,27 @@ pub fn location(file: &str, line: u32) -> String {
 
 /// A page error's place in the launcher's own scripts: `assets/index-B9x2.js:1:2345` (the scheme
 /// and host of `http://tauri.localhost/…` and `tauri://localhost/…` go; scripts that are not
-/// files say `inline`).
+/// files say `inline`). A script from anywhere else says `other`: the asset protocol's links name
+/// the player's files (`http://asset.localhost/C%3A%5CUsers%5C…`).
 pub fn page_source(url: &str, line: u32, column: u32) -> String {
     let path = match url.split_once("://") {
-        Some(("http" | "https" | "tauri" | "asset", rest)) => rest
-            .split_once('/')
-            .map_or("", |(_, path)| path)
-            .split(['?', '#'])
-            .next()
-            .unwrap_or_default()
-            .to_owned(),
+        Some(("http" | "https" | "tauri", rest)) => {
+            let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+            let path = path.split(['?', '#']).next().unwrap_or_default();
+            let own = matches!(
+                host.split(':').next(),
+                Some("tauri.localhost" | "localhost" | "127.0.0.1")
+            );
+            if own && !path.contains('%') {
+                source_path(path)
+            } else {
+                "other".to_owned()
+            }
+        }
+        Some(("asset" | "file", _)) => "other".to_owned(),
         _ => String::new(),
     };
-    let path = Some(source_path(&path))
+    let path = Some(path)
         .filter(|p| !p.is_empty())
         .unwrap_or_else(|| "inline".to_owned());
     match (line, column) {
@@ -468,7 +682,7 @@ mod tests {
         );
         assert_eq!(
             message("no such file /home/kaan/.local/share/x and /Users/ece/Library"),
-            "no such file <path> and <path>"
+            "no such file <path>"
         );
         assert_eq!(message("bad dir ~/minecraft/mods"), "bad dir <path>");
         assert_eq!(
@@ -635,6 +849,268 @@ mod tests {
         assert_eq!(
             page_source("blob:http://tauri.localhost/1-2", 4, 5),
             "inline:4:5"
+        );
+    }
+
+    /// Each case: the raw text, what goes out. What goes out stays as it is when it is scrubbed
+    /// again (the service does, with the same rules: studio-team's `scrubMessage`).
+    fn check(cases: &[(&str, &str)]) {
+        for (raw, want) in cases {
+            assert_eq!(message(raw), *want, "from {raw:?}");
+            assert_eq!(message(want), *want, "again from {want:?}");
+        }
+    }
+
+    #[test]
+    fn a_path_goes_whole_spaces_and_all() {
+        check(&[
+            (
+                r"failed to create C:\Users\John Smith\AppData\Roaming\gg.projects.launcher: Access is denied. (os error 5)",
+                "failed to create <path>: Access is denied. (os error 5)",
+            ),
+            (
+                r"save to C:\Users\Ahmet\OneDrive - Acme Corp\Masaüstü\Minecraft\mods failed",
+                "save to <path> failed",
+            ),
+            (
+                r"save to C:\Users\Ahmet\OneDrive - Acme Corp",
+                "save to <path>",
+            ),
+            (
+                r"D:\Ahmet'in Oyunları\Minecraft\versions is missing",
+                "<path> is missing",
+            ),
+            (r"D:\Oyunlar\Kaan Ali", "<path>"),
+            (r"D:\Oyunlar\Kaan and Ali", "<path>"),
+            (r"D:\Games\Kaan (Ali) Veli: disk full", "<path>: disk full"),
+            (
+                r"C:\Program Files (x86)\Projects Launcher\launcher.exe failed",
+                "<path> failed",
+            ),
+            (
+                r"\\DESKTOP-PC\Users\John Smith\x.json not found",
+                "<path> not found",
+            ),
+            (r"\\nas\Minecraft Worlds\Kaan World", "<path>"),
+            ("C:/Users/John Smith/AppData/Roaming/.minecraft", "<path>"),
+            (
+                "/Users/John Smith/Library/Application Support/minecraft/launcher_profiles.json",
+                "<path>",
+            ),
+            ("/home/kaan/.local/share/projects launcher/x", "<path>"),
+            (
+                r"%USERPROFILE%\AppData\Roaming\My Worlds\Kaan Ali",
+                "<path>",
+            ),
+            (r"copy C:\a b\c to D:\Kaan Ali\d", "copy <path> to <path>"),
+        ]);
+    }
+
+    /// Names in every place a path can carry them, with every ending a message gives a path: none
+    /// is left, and what goes out stays as it is when scrubbed again.
+    #[test]
+    fn no_name_is_left_in_any_path() {
+        let names = ["Zeynep Kaya", "Ahmet Can Yıldız", "Mert", "John O'Neil"];
+        let places = [
+            r"C:\Users\{}",
+            "C:/Users/{}",
+            "/Users/{}",
+            "/home/{}",
+            r"\\PC\Users\{}",
+            r"D:\Oyunlar\{}",
+            r"C:\Users\pc\OneDrive - {}",
+            "file:///C:/Users/{}",
+            r"%USERPROFILE%\..\{}",
+        ];
+        let rests = [
+            "",
+            r"\AppData\Roaming\x.json",
+            "/Desktop/My World",
+            r"\Kaan Ali",
+        ];
+        let befores = ["", "failed to read ", "(", "at ", "user "];
+        let afters = [
+            "",
+            ": Access is denied. (os error 5)",
+            " not found",
+            " (os error 5)",
+            " with error: x",
+            ", retry",
+            ")",
+        ];
+        for name in names {
+            for place in places {
+                for rest in rests {
+                    for before in befores {
+                        for after in afters {
+                            let raw = format!("{before}{}{rest}{after}", place.replace("{}", name));
+                            let out = message(&raw);
+                            let left: Vec<&str> = out
+                                .split(|c: char| !c.is_alphanumeric())
+                                .filter(|word| {
+                                    name.split([' ', '\''])
+                                        .chain(["Kaan", "Ali", "World"])
+                                        .any(|part| part.len() > 2 && part == *word)
+                                })
+                                .collect();
+                            assert!(left.is_empty(), "{left:?} left in {out:?} from {raw:?}");
+                            assert_eq!(message(&out), out, "again from {raw:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_home_folder_s_user_name_always_goes() {
+        check(&[
+            (r"cannot read C:\Users\John Smith", "cannot read <path>"),
+            (r"home C:\Users\John Smith is not writable", "home <path>"),
+            (r"C:\Users\John Smith (os error 5)", "<path> (os error 5)"),
+            (
+                r"failed (C:\Users\John Smith) twice",
+                "failed (<path>) twice",
+            ),
+            (
+                r"C:\Users\Ahmet Can Yılmaz: Erişim engellendi. (os error 5)",
+                "<path>: … engellendi. (os error 5)",
+            ),
+            (r"C:\Documents and Settings\John Smith not found", "<path>"),
+            ("/Users/John Smith", "<path>"),
+            ("/home/kaan smith is gone", "<path>"),
+            (r"USERPROFILE=C:\Users\John Smith", "<path>"),
+            (r"\\PC\Users\John Smith, retry", "<path>, retry"),
+        ]);
+    }
+
+    #[test]
+    fn links_with_spaces_go_whole() {
+        check(&[
+            ("file:///C:/Users/John%20Smith/x.html", "<url>"),
+            (
+                "open file:///C:/Users/John Smith/Desktop/x.html failed",
+                "open <url> failed",
+            ),
+            ("at file:///C:/Users/John Smith", "at <url>"),
+        ]);
+    }
+
+    #[test]
+    fn panic_payloads_and_page_errors_lose_their_paths() {
+        check(&[
+            (
+                r#"called `Result::unwrap()` on an `Err` value: Error { path: "C:\\Users\\John Smith\\x.json", kind: NotFound }"#,
+                r#"called `Result::unwrap()` on an `Err` value: Error { path: "…", kind: NotFound }"#,
+            ),
+            (
+                r"failed to read C:\Users\John Smith\AppData\Roaming\gg.projects.launcher\telemetry.json: The system cannot find the file specified. (os error 2)",
+                "failed to read <path>: The system cannot find the file specified. (os error 2)",
+            ),
+            (
+                r"failed to open file at path: C:\Users\John Smith\Desktop\skin.png with error: Access is denied.",
+                "failed to open file at path: <path> with error: Access is denied.",
+            ),
+            (
+                r"forbidden path: C:\Users\John Smith\Desktop\x.png, maybe it is not allowed",
+                "forbidden path: <path>, maybe it is not allowed",
+            ),
+            (
+                "NotAllowedError: The request is not allowed by the user agent",
+                "NotAllowedError: The request is not allowed by the user agent",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn what_older_launchers_left_after_a_path_goes() {
+        check(&[
+            ("cannot read <path> Smith", "cannot read <path>"),
+            ("<path> - Company <path>", "<path>"),
+            ("<path> Smith: access denied", "<path>: access denied"),
+            ("<path> …", "<path>"),
+            (
+                "Failed <path> at <email> <ip> # '…' <host> <id> …",
+                "Failed <path> at <email> <ip> # '…' <host> <id> …",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn a_name_after_a_word_that_names_someone_goes() {
+        check(&[
+            ("no profile for user Kaan", "no profile for user …"),
+            ("logged in as Kaan, then left", "logged in as …, then left"),
+            ("player Notch left the game", "player … left the game"),
+            ("username: kaan", "username: …"),
+            ("user=Kaan", "user=…"),
+            ("user not found", "user not found"),
+            ("account is locked", "account is locked"),
+            ("the user denied permission", "the user denied permission"),
+            ("user 'Kaan' left", "user '…' left"),
+        ]);
+    }
+
+    #[test]
+    fn mail_addresses_and_handles_go() {
+        check(&[
+            (
+                "mail kaan.yilmaz+mc@gmail.com bounced",
+                "mail <email> bounced",
+            ),
+            ("send mailto:kaan@example.com now", "send <email> now"),
+            ("from <kaan@example.com>", "from <<email>>"),
+            ("ping @kaan and kaan@localhost", "ping … and …"),
+        ]);
+    }
+
+    #[test]
+    fn code_words_closed_notes_and_traces_stay() {
+        check(&[
+            (
+                "window refused webview2::hresult_8007139f",
+                "window refused webview2::hresult_8007139f",
+            ),
+            (
+                "start failed launcher::state::access_denied",
+                "start failed launcher::state::access_denied",
+            ),
+            (
+                "modError, play in LevelRenderer::update",
+                "modError, play in LevelRenderer::update",
+            ),
+            (
+                "in core::option::unwrap_failed",
+                "in core::option::unwrap_failed",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn page_sources_outside_the_launcher_say_other() {
+        assert_eq!(
+            page_source(
+                "http://asset.localhost/C%3A%5CUsers%5CJohn%20Smith%5Cskin.js",
+                1,
+                2
+            ),
+            "other:1:2"
+        );
+        assert_eq!(
+            page_source("asset://localhost/%2FUsers%2Fjohn%2Fx.js", 3, 0),
+            "other:3"
+        );
+        assert_eq!(
+            page_source("https://cdn.example.com/users/kaan/x.js", 0, 0),
+            "other"
+        );
+        assert_eq!(
+            page_source("file:///C:/Users/John%20Smith/x.js", 1, 1),
+            "other:1:1"
+        );
+        assert_eq!(
+            page_source("http://localhost:1420/src/main.tsx", 5, 6),
+            "src/main.tsx:5:6"
         );
     }
 
