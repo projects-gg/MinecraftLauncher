@@ -4,7 +4,7 @@ import {
   DownloadSimple,
   GameController,
 } from "@phosphor-icons/react";
-import { cn, easeOutExpo, toast } from "@pl/ui";
+import { cn, easeOutExpo } from "@pl/ui";
 import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,6 +17,7 @@ import {
   type PillView,
   pillView,
   requestInstall,
+  showUpdateFailure,
 } from "./install";
 import { InstallConfirm } from "./install-confirm";
 
@@ -36,12 +37,14 @@ export function UpdatePill() {
   const percent = useUpdate((s) => Math.round(s.percent));
   const step = useUpdate((s) => s.step);
   const error = useUpdate((s) => s.error);
+  const errorCode = useUpdate((s) => s.errorCode);
   const gameBusy = useLaunch((s) => isGameBusy(s.phase.kind));
 
   useEffect(() => {
     // An install that failed (the mandatory update screen says it under its button instead).
-    if (error && phase === "ready" && !mandatory) toast.error(error);
-  }, [error, phase, mandatory]);
+    if (error && phase === "ready" && !mandatory)
+      showUpdateFailure(error, errorCode, () => void requestInstall("pill"));
+  }, [error, errorCode, phase, mandatory]);
 
   const view = pillView({ phase, version, mandatory, manual, percent, step, gameBusy });
   return (

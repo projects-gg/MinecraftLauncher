@@ -32,6 +32,8 @@ export const trHelp = {
     server: "Projects Sunucusu",
     /** The signed content: the pack's updates, news, the launcher's settings from Studio. */
     content: "Paket Güncellemeleri",
+    /** The game's download servers: Mojang's, the mod loader's, Modrinth. */
+    downloads: "İndirme Sunucuları",
     friends: "Arkadaşlar",
     microsoft: "Microsoft Girişi",
     discord: "Discord",
@@ -76,6 +78,9 @@ export const trHelp = {
     contentOk: "Güncel.",
     contentUnreachable: "Ulaşılamıyor. Kayıtlı içerikle devam ediliyor.",
     contentMissing: "Ulaşılamıyor. Paketler şimdilik indirilemez.",
+    downloadsOk: "Ulaşılıyor.",
+    /** "Minecraft'ın sunucuları ve Fabric'in sunucusu şu an yanıt vermiyor." (servers below). */
+    downloadsUnreachable: "{{names}} şu an yanıt vermiyor.",
     friendsOk: "Çalışıyor.",
     friendsDown: "Şu an çalışmıyor.",
     friendsUnreachable: "Ulaşılamıyor.",
@@ -111,6 +116,15 @@ export const trHelp = {
     /** "Dün: Sodium oyunu çökertmiş olabilir." */
     crashRecentMod: "{{when}}: {{name}} oyunu çökertmiş olabilir.",
     checkFailed: "Denetlenemedi.",
+  },
+  /** The download servers that are out, as the subject of downloadsUnreachable. */
+  servers: {
+    mojang: "Minecraft'ın sunucuları",
+    fabric: "Fabric'in sunucusu",
+    quilt: "Quilt'in sunucusu",
+    forge: "Forge'un sunucusu",
+    neoForge: "NeoForge'un sunucusu",
+    modrinth: "Modrinth",
   },
   /** How far the clock is off. */
   amount: {

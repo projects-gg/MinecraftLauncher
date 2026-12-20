@@ -32,6 +32,7 @@ function facts(f: Facts): HelpFacts {
   if (f.at !== null) out.at = f.at;
   if (f.crash !== null) out.crash = f.crash;
   if (f.name !== null) out.name = f.name;
+  if (f.servers.length > 0) out.servers = f.servers;
   return out;
 }
 

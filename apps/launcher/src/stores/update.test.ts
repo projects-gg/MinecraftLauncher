@@ -103,6 +103,19 @@ describe("apply", () => {
     expect(useUpdate.getState().phase).toBe("error");
   });
 
+  it("keeps a failed install ready to try again, with its code (UPD-RETRY)", async () => {
+    updateApply.mockResolvedValue({
+      status: "error",
+      error: { code: "GUNCELLEME-KURULUM", message: "Güncelleme kurulamadı." },
+    });
+    await useUpdate.getState().apply();
+    expect(useUpdate.getState()).toMatchObject({
+      phase: "ready",
+      error: "Güncelleme kurulamadı.",
+      errorCode: "GUNCELLEME-KURULUM",
+    });
+  });
+
   it("takes one press only", async () => {
     updateApply.mockImplementation(() => new Promise(() => {}));
     void useUpdate.getState().apply();
@@ -168,6 +181,26 @@ describe("check", () => {
     stop();
     expect(phases).not.toContain("checking");
     expect(useUpdate.getState().phase).toBe("available");
+  });
+
+  it("keeps the backend's code of a failed download for Tekrar Deneyin (UPD-RETRY)", async () => {
+    useUpdate.setState({ phase: "idle" });
+    updateCheck.mockResolvedValue(found);
+    updateDownload.mockResolvedValue({
+      status: "error",
+      error: { code: "GUNCELLEME-INDIR", message: "Güncelleme indirilirken bağlantı koptu." },
+    });
+    expect(await useUpdate.getState().check(true)).toBe("unavailable");
+    expect(useUpdate.getState()).toMatchObject({
+      phase: "error",
+      version: "2.6.0",
+      error: "Güncelleme indirilirken bağlantı koptu.",
+      errorCode: "GUNCELLEME-INDIR",
+    });
+    // The next look starts clean.
+    updateDownload.mockResolvedValue({ status: "ok", data: true });
+    expect(await useUpdate.getState().check(true)).toBe("ready");
+    expect(useUpdate.getState()).toMatchObject({ error: null, errorCode: null });
   });
 
   it("downloads on request and reports whole percents only", async () => {

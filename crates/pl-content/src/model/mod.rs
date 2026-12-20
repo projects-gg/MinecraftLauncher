@@ -76,8 +76,9 @@ pub use pack::{
     PackItem, PackLoader, PackManifest, PackServer, PolicyRule, ProjectsExtension,
 };
 pub use release::{
-    LocalizedNotes, ReleaseChannel, ReleasePlatform, UpdateDecision, release_bundle_allowed,
-    release_channel_urls, release_notes, release_notes_in, rollout_bucket,
+    LocalizedNotes, RELEASE_GITHUB_DOWNLOADS, ReleaseChannel, ReleasePlatform, UpdateDecision,
+    release_bundle_allowed, release_bundle_urls, release_channel_urls, release_notes,
+    release_notes_in, rollout_bucket,
 };
 pub use season::{
     FEAST_DAYS_AFTER, FEAST_DAYS_BEFORE, MAX_FEAST_MARGIN_DAYS, MonthDay, Occasion, SeasonCalendar,

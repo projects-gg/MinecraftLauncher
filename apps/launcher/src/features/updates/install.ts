@@ -128,6 +128,35 @@ export function cancelInstall(): void {
 }
 
 /**
+ * The update's failures "Tekrar Deneyin" can get past (UPD-RETRY): the channel, the download, its
+ * signature check (a fresh download), the installer. An open game is waited for instead.
+ */
+const RETRYABLE = new Set([
+  "GUNCELLEME",
+  "GUNCELLEME-YOK",
+  "GUNCELLEME-INDIR",
+  "GUNCELLEME-DOGRULAMA",
+  "GUNCELLEME-KURULUM",
+]);
+
+export function canRetry(code: string | null): boolean {
+  return code !== null && RETRYABLE.has(code);
+}
+
+/** One failure toast at a time: trying again replaces it. */
+const FAILED_TOAST = "update-failed";
+
+/** A failed update in one line, with "Tekrar Deneyin" when trying again can help. */
+export function showUpdateFailure(message: string, code: string | null, retry: () => void): void {
+  toast.error(
+    message,
+    canRetry(code)
+      ? { id: FAILED_TOAST, action: { label: i18n.t("common.retry"), onClick: retry } }
+      : { id: FAILED_TOAST },
+  );
+}
+
+/**
  * A check the player asked for (it downloads what it finds), answered in a toast. From the pill
  * the answer "ready" needs no toast: the pill itself turns into "Güncelleme hazır".
  */
@@ -137,7 +166,11 @@ export async function checkNow(from: AskFrom): Promise<void> {
   else if (result === "ready" && from === "settings")
     toast.success(i18n.t("settings.updates.ready"));
   else if (result === "unavailable") {
-    // The backend's own words when it said why ("Güncelleme indirilemedi.").
-    toast.error(useUpdate.getState().error ?? i18n.t("settings.updates.unavailable"));
+    // The backend's own words when it said why ("Güncelleme indirilirken bağlantı koptu.").
+    const { error, errorCode } = useUpdate.getState();
+    const retry = () => void checkNow(from);
+    if (error) showUpdateFailure(error, errorCode, retry);
+    // The channel did not answer (`updateCheck` says only "unavailable").
+    else showUpdateFailure(i18n.t("settings.updates.unavailable"), "GUNCELLEME-YOK", retry);
   }
 }

@@ -1390,7 +1390,7 @@ export const en: DeepPartial<Strings> = {
       upToDate: "The launcher is up to date.",
       ready: "A new version is ready. It installs when you restart.",
       restart: "Restart",
-      unavailable: "Can't reach the update server. Try again in a bit.",
+      unavailable: "Can't reach the update server right now.",
     },
     about: {
       version: "Version",

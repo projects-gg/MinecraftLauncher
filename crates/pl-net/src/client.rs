@@ -280,7 +280,7 @@ pub(crate) fn retry_delay(attempt: u32, retry_after: Option<Duration>, unit: f64
     }
 }
 
-fn random_unit() -> f64 {
+pub(crate) fn random_unit() -> f64 {
     f64::from(rand::random::<u16>()) / f64::from(u16::MAX)
 }
 

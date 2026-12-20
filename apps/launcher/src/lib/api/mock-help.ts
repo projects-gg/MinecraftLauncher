@@ -32,6 +32,7 @@ const SETTLES: Record<HelpCheck, number> = {
   clock: 650,
   content: 730,
   friends: 810,
+  downloads: 840,
   discord: 870,
   microsoft: 920,
   server: 1060,
@@ -55,6 +56,7 @@ function fine(game: boolean): HelpFinding[] {
     finding("internet", "ok", "internetOk", { facts: { latencyMs: 38 } }),
     finding("server", "ok", "serverOk", { facts: { latencyMs: 42, players: 1_204 } }),
     finding("content", "ok", "contentOk"),
+    finding("downloads", "ok", "downloadsOk"),
     finding("friends", "ok", "friendsOk"),
     finding("discord", "ok", "discordOk"),
     finding("disk", "ok", "diskOk", { facts: { freeBytes: 48.6 * GB } }),
@@ -79,6 +81,9 @@ function scenario(name: string, game: boolean): HelpFinding[] {
     case "problems":
       return replace(base, [
         finding("server", "warning", "serverSlow", { facts: { latencyMs: 340, players: 1_188 } }),
+        finding("downloads", "problem", "downloadsUnreachable", {
+          facts: { servers: game ? ["mojang", "fabric"] : ["mojang"] },
+        }),
         finding("disk", "problem", "diskFull", {
           fix: "makeSpace",
           facts: { freeBytes: 820 * MB },
@@ -96,6 +101,13 @@ function scenario(name: string, game: boolean): HelpFinding[] {
     case "warnings":
       return replace(base, [
         finding("content", "warning", "contentUnreachable"),
+        ...(game
+          ? [
+              finding("downloads", "warning", "downloadsUnreachable", {
+                facts: { servers: ["modrinth"] },
+              }),
+            ]
+          : []),
         finding("disk", "warning", "diskLow", { fix: "makeSpace", facts: { freeBytes: 1.6 * GB } }),
       ]);
     case "offline":
@@ -103,6 +115,7 @@ function scenario(name: string, game: boolean): HelpFinding[] {
         finding("internet", "problem", "internetOffline"),
         finding("server", "skipped", "serverNeedsInternet"),
         finding("content", "skipped", "contentNeedsInternet"),
+        finding("downloads", "skipped", "downloadsNeedsInternet"),
         finding("friends", "skipped", "friendsNeedsInternet"),
         finding("discord", "skipped", "discordNeedsInternet"),
       ]);
