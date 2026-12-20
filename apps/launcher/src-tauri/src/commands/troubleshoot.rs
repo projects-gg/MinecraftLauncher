@@ -334,14 +334,24 @@ async fn head_all(app: &AppHandle, urls: &[String]) -> Vec<Probe> {
             )
         });
     }
-    let mut probes: Vec<(usize, Probe)> = Vec::with_capacity(urls.len());
+    let mut probes: Vec<Option<Probe>> = vec![None; urls.len()];
     while let Some(done) = set.join_next().await {
-        if let Ok(done) = done {
-            probes.push(done);
+        if let Ok((index, probe)) = done {
+            probes[index] = Some(probe);
         }
     }
-    probes.sort_by_key(|(index, _)| *index);
-    probes.into_iter().map(|(_, probe)| probe).collect()
+    // A probe whose task failed reads as failed: every answer stays at its address's place.
+    probes
+        .into_iter()
+        .map(|probe| {
+            probe.unwrap_or_else(|| Probe {
+                reach: Reach::Failed,
+                elapsed: Duration::ZERO,
+                server_date: None,
+                received_at: std::time::SystemTime::now(),
+            })
+        })
+        .collect()
 }
 
 async fn internet(app: AppHandle) -> Observation {

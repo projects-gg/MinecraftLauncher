@@ -54,6 +54,8 @@ struct Part {
     /// What tells the same file again (a strong `ETag`, else `Last-Modified`): without it nothing
     /// resumes.
     validator: Option<String>,
+    /// Bytes the latest ask brought (a transfer that started over can hold fewer than before).
+    fresh: u64,
 }
 
 impl Part {
@@ -116,14 +118,13 @@ impl Http {
         let mut asked: u32 = 0;
         loop {
             asked += 1;
-            let had = part.bytes.len();
             let started = Instant::now();
             let (outcome, busy_wait) = self.ask(url, &mut part, policy.max_bytes, progress).await;
             let error = match outcome {
                 Ok(()) => return Ok(std::mem::take(&mut part.bytes)),
                 Err(error) => error,
             };
-            let progressed = part.bytes.len() > had;
+            let progressed = part.fresh > 0;
             if !passing(&error)
                 || asked >= policy.tries.max(1)
                 || (!progressed && started.elapsed() >= SLOW_FAILURE)
@@ -148,6 +149,7 @@ impl Http {
     where
         F: FnMut(u64, Option<u64>) + Send,
     {
+        part.fresh = 0;
         let resume = part.resume();
         let mut request = self.files_client().get(url);
         if let Some((from, validator)) = &resume {
@@ -171,9 +173,13 @@ impl Http {
         let status = response.status();
         let headers = response.headers();
         match status {
+            // The rest of the same file: from where it stopped, of the same size and, when the
+            // answer says, the same version (a server or proxy that ignores `If-Range` would send
+            // another file's rest).
             StatusCode::PARTIAL_CONTENT
-                if resume.as_ref().is_some_and(|(from, _)| {
+                if resume.as_ref().is_some_and(|(from, sent)| {
                     content_range(headers) == Some((*from, part.total))
+                        && validator(headers).is_none_or(|got| got == *sent)
                 }) =>
             {
                 tracing::debug!(%url, from = part.bytes.len(), "a broken transfer goes on");
@@ -219,6 +225,7 @@ impl Http {
             match chunk {
                 Ok(chunk) => {
                     part.bytes.extend_from_slice(&chunk);
+                    part.fresh += chunk.len() as u64;
                     let have = part.bytes.len() as u64;
                     if have > max {
                         part.start_over();
@@ -364,6 +371,9 @@ mod tests {
             ranges: bool,
             cut: Option<usize>,
         },
+        /// The file of `version`, giving a `Range` its rest whatever the `If-Range` says (a server
+        /// or proxy that ignores it).
+        Careless { version: usize },
         /// Only this status, no body.
         Status(u16),
     }
@@ -437,18 +447,24 @@ mod tests {
                             ),
                             Vec::new(),
                         ),
-                        Reply::File {
-                            version,
-                            ranges,
-                            cut,
-                        } => {
+                        Reply::File { .. } | Reply::Careless { .. } => {
+                            let (version, ranges, cut, careful) = match reply {
+                                Reply::File {
+                                    version,
+                                    ranges,
+                                    cut,
+                                } => (version, ranges, cut, true),
+                                Reply::Careless { version } => (version, true, None, false),
+                                Reply::Status(_) => unreachable!(),
+                            };
                             let file = &files[version];
                             let etag = format!("\"v{version}\"");
                             let total = file.len();
                             let start = match from {
                                 Some(from)
                                     if ranges
-                                        && if_range.as_deref() == Some(etag.as_str())
+                                        && (!careful
+                                            || if_range.as_deref() == Some(etag.as_str()))
                                         && (from as usize) < total =>
                                 {
                                     Some(from as usize)
@@ -585,6 +601,32 @@ mod tests {
         .await;
         let (result, _) = fetch(std::slice::from_ref(&server.base), &quick(3)).await;
         assert_eq!(result.unwrap(), new);
+    }
+
+    #[tokio::test]
+    async fn a_server_that_ignores_if_range_never_mixes_two_files() {
+        let old = sample(64 * 1024, 9);
+        let new = sample(64 * 1024, 10);
+        let server = server(
+            vec![old, new.clone()],
+            vec![
+                Reply::File {
+                    version: 0,
+                    ranges: true,
+                    cut: Some(30_000),
+                },
+                // The file changed meanwhile, and the new one's rest comes for the old one's range.
+                Reply::Careless { version: 1 },
+            ],
+        )
+        .await;
+        let (result, _) = fetch(std::slice::from_ref(&server.base), &quick(3)).await;
+        assert_eq!(result.unwrap(), new);
+        assert_eq!(
+            server.asks.lock().len(),
+            3,
+            "the part is refused and the file asked whole"
+        );
     }
 
     #[tokio::test]

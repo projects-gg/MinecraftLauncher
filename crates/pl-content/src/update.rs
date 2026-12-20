@@ -26,12 +26,13 @@ impl UpdateStage {
 }
 
 /// Every cause an update failure can name. The network's own (`pl_net::NetError::cause`), `offline`
-/// (the internet itself was down), `json` and `target` (a channel file that does not read or
+/// (the internet itself was down), `large` (more than any update can be), `json` and `target` (a channel file that does not read or
 /// has nothing for this system), `signature` (what came does not match the release's signature: never
 /// installed) and the installer's (`disk`, `denied`, `missing`, `memory`, `io`, `format`, `replace`,
 /// `package`, `auth`, `dispatch`). Anything else reads `other`.
 pub const UPDATE_CAUSES: &[&str] = &[
     "offline",
+    "large",
     "dns",
     "refused",
     "tls",
@@ -74,13 +75,16 @@ pub fn update_failure(stage: UpdateStage, cause: &str) -> String {
     format!("update.{}.{cause}", stage.word())
 }
 
-/// The cause of a channel read or a download that failed: `offline` when the internet itself was
-/// down then (the player's line, not the update's server), else the request's own.
+/// The cause of a channel read or a download that failed: `large` for more bytes than allowed (or
+/// than the server said), `offline` when the internet itself was down then (the player's line, not
+/// the update's server), else the request's own.
 pub fn update_net_cause(error: &NetError, internet_up: bool) -> &'static str {
-    if !internet_up && error.is_network() {
-        "offline"
-    } else {
-        error.cause()
+    match error {
+        NetError::Size {
+            expected, actual, ..
+        } if actual > expected => "large",
+        _ if !internet_up && error.is_network() => "offline",
+        _ => error.cause(),
     }
 }
 
@@ -272,6 +276,20 @@ mod tests {
         assert!(unreachable.is_network());
         assert_eq!(update_net_cause(&unreachable, false), "offline");
         assert_eq!(update_net_cause(&unreachable, true), "connect");
+        // Too much is not a broken line: the server has nothing right to give.
+        let large = NetError::Size {
+            path: "https://cdn.projects.gg/v1/releases/2.2.19/x.exe".into(),
+            expected: 512 << 20,
+            actual: (512 << 20) + 1,
+        };
+        assert_eq!(update_net_cause(&large, true), "large");
+        assert_eq!(download_trouble("large"), DownloadTrouble::Unavailable);
+        let short = NetError::Size {
+            path: "https://cdn.projects.gg/v1/releases/2.2.19/x.exe".into(),
+            expected: 100,
+            actual: 40,
+        };
+        assert_eq!(update_net_cause(&short, true), "size");
     }
 
     #[test]

@@ -10,9 +10,10 @@
 //!    request, and the version that downloads is the one decided on). Our own client downloads it
 //!    from the address the channel names, then from the same file on the release's GitHub page
 //!    (`pl_content::release_bundle_urls`), asking again and going on where a broken transfer
-//!    stopped while it fails the passing way (`pl_net::Http::fetch_whole`, UPD-RETRY). What comes
-//!    is checked against the release's signature before it is kept (a mismatch is thrown away and
-//!    never asked again by itself), and the Tauri updater installs it (checking it once more).
+//!    stopped while it fails the passing way (`pl_net::Http::fetch_whole`, UPD-RETRY). What an
+//!    address gives is checked against the release's signature before it is kept (a mismatch is
+//!    thrown away, never installed, and the next address is asked), and the Tauri updater installs
+//!    it (checking it once more).
 //! 4. Installing never leaves the player stuck (docs/tasks/q2.md, proposal 9): a running game
 //!    blocks it (the UI offers the update for after the game); open AFK accounts are stopped
 //!    first and come back by themselves after the restart. A one-shot note (`pl_data::restart`)
@@ -255,10 +256,14 @@ pub async fn update_check(
         Ok(file) => file.map(|file| file.release),
         Err(error) => {
             // A channel out of reach while the internet works is the update's trouble (a filter,
-            // the CDN); a launcher without internet is not counted.
-            if internet_up(&state).await {
-                failed(UpdateStage::Check, error.cause());
-            }
+            // the CDN); a launcher without internet is not counted. Looked at aside: the answer
+            // (and an install that waits for it) does not wait for the look.
+            let (http, cause) = (state.http.clone(), error.cause());
+            tauri::async_runtime::spawn(async move {
+                if crate::commands::launch::internet_up(&http).await {
+                    failed(UpdateStage::Check, cause);
+                }
+            });
             None
         }
     };
@@ -410,42 +415,63 @@ pub async fn update_download(
         update.download_url.as_str(),
         &update.version,
     );
-    let progress = on_progress.clone();
-    let fetched = state
-        .http
-        .fetch_whole(&urls, &bundle_policy(), move |downloaded, total| {
-            let _ = progress.send(UpdateProgress {
-                downloaded,
-                total,
-                done: false,
-            });
-        })
-        .await;
-    let bytes = match fetched {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            let cause = update_net_cause(&error, internet_up(&state).await);
-            failed(UpdateStage::Download, cause);
-            return Err(download_error("GUNCELLEME-INDIR", cause, error.to_string()));
+    // Address by address, each one's bytes checked against the release's signature before the
+    // next is asked. Bytes that do not match are thrown away, never installed: a file changed on
+    // the way or a broken copy, while the same file elsewhere may be whole. The error told is the
+    // first address's (or the mismatch, which matters more).
+    let mut first: Option<NetError> = None;
+    let mut unverified: Option<String> = None;
+    let mut verified = None;
+    for url in &urls {
+        let progress = on_progress.clone();
+        let fetched = state
+            .http
+            .fetch_whole(
+                std::slice::from_ref(url),
+                &bundle_policy(),
+                move |downloaded, total| {
+                    let _ = progress.send(UpdateProgress {
+                        downloaded,
+                        total,
+                        done: false,
+                    });
+                },
+            )
+            .await;
+        match fetched {
+            Ok(bytes) => match update.verify(&bytes) {
+                Ok(()) => {
+                    verified = Some(bytes);
+                    break;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "the downloaded update does not match its signature; thrown away");
+                    unverified.get_or_insert(error.to_string());
+                }
+            },
+            Err(error) => {
+                first.get_or_insert(error);
+            }
         }
+    }
+    let Some(bytes) = verified else {
+        if let Some(details) = unverified {
+            failed(UpdateStage::Download, "signature");
+            return Err(download_error("GUNCELLEME-DOGRULAMA", "signature", details));
+        }
+        let error = first.unwrap_or_else(|| NetError::AllMirrorsFailed {
+            what: String::new(),
+            last: "no address for the update".to_owned(),
+        });
+        let cause = update_net_cause(&error, internet_up(&state).await);
+        failed(UpdateStage::Download, cause);
+        return Err(download_error("GUNCELLEME-INDIR", cause, error.to_string()));
     };
     let _ = on_progress.send(UpdateProgress {
         downloaded: bytes.len() as u64,
         total: None,
         done: true,
     });
-    // Thrown away, never installed and never asked for again by itself: bytes that do not match
-    // the release's signature are a file someone changed on the way (or a broken release), not a
-    // passing failure. The next look (or the player's "Tekrar Deneyin") downloads it anew.
-    if let Err(error) = update.verify(&bytes) {
-        tracing::warn!(%error, "the downloaded update does not match its signature; thrown away");
-        failed(UpdateStage::Download, "signature");
-        return Err(download_error(
-            "GUNCELLEME-DOGRULAMA",
-            "signature",
-            error.to_string(),
-        ));
-    }
     *state.pending_update.lock() = Some((update, bytes));
     *PENDING_CHANNEL.lock() = Some(channel);
     Ok(true)
