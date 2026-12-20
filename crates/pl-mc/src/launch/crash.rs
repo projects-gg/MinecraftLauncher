@@ -26,6 +26,7 @@ use crate::mods::scan::{DeclaredMod, ModSnapshot, ScannedJar};
 use crate::mods::version::{Mismatch, VersionReq, minimum_java};
 
 mod echo;
+mod reload;
 mod trace;
 
 pub use trace::{CrashTrace, FAULT_ERRORS, FAULT_THREADS, NOT_RESPONDING_EXIT, NativeFault};
@@ -62,6 +63,9 @@ pub enum CrashKind {
     /// A mod's code failed while the game was on screen.
     ModCrash,
     Unknown,
+    /// The textures of the resource packs and mods did not fit the graphics card's texture size
+    /// (CRASH-JAVA).
+    TexturesTooLarge,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -161,6 +165,8 @@ pub enum SuspectReason {
     InStackTrace,
     /// A jar the loader could not open.
     CorruptFile,
+    /// Hides the loading screen, so the game drew before its resources were loaded (CRASH-JAVA).
+    SkipsLoading,
 }
 
 /// A mod the crash points at.
@@ -741,10 +747,11 @@ fn reported_failure(report: Option<&str>) -> bool {
 
 /// Classify a failed run.
 pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
-    // A crash report that is only the echo of a failure the game swallowed is read as that one.
-    let behind = input
-        .crash_report
-        .and_then(|report| echo::behind(input.output, report));
+    // A crash report that is only the echo of a failure the game swallowed, or of a resource
+    // reload it gave up, is read as that one.
+    let behind = input.crash_report.and_then(|report| {
+        echo::behind(input.output, report).or_else(|| reload::behind(input.output, report))
+    });
     let report = behind
         .as_deref()
         .or_else(|| input.crash_report.map(fatal_error_head));
@@ -835,6 +842,9 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         ])
     {
         (CrashKind::MemoryReserve, Vec::new(), None)
+    } else if report.is_some_and(reload::textures_did_not_fit) {
+        // The game's own failure, not an earlier reload it lived through by dropping the packs.
+        (CrashKind::TexturesTooLarge, Vec::new(), None)
     } else if has("outofmemoryerror") {
         (CrashKind::OutOfMemory, Vec::new(), None)
     } else if any(&[
@@ -940,6 +950,7 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         "has failed to load correctly",
         "encountered an error during the",
         "could not execute entrypoint stage",
+        "mixininitialisationerror",
     ]) || MIXIN_FAILURE_LINE.is_match(&text)
     {
         // Named from the suspects below: the mods whose code failed.
@@ -1003,6 +1014,7 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     // On the loading screen ("Rendering overlay": the mods' resources and their loading work) the
     // game had not started yet: a mod stopped it from starting (CRASH-HEAL).
     let (kind, mut suspects) = match in_game_mod_suspects(kind, input, report)
+        .or_else(|| skipped_loading(kind, input, report, &text))
         .filter(|_| !path_letters)
     {
         Some(found) if report.is_some_and(on_loading_screen) && !entered_world(input.output) => {
@@ -1031,6 +1043,26 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     trace.path_letters = path_letters;
     if let Some(freeze) = freeze {
         trace.at = Some(trace::frozen(freeze));
+    }
+    // Code that does not match what it was built against, and no mod named: mods made for
+    // another version of the game, the loader or a library mod (CRASH-JAVA).
+    let kind = if kind == CrashKind::Unknown
+        && suspects.is_empty()
+        && !path_letters
+        && links_broken(&trace.sig, &lower)
+    {
+        CrashKind::IncompatibleMods
+    } else {
+        kind
+    };
+    // A start that ended with an error code and nothing understood: which family of failure it
+    // printed, for usage data (a closed list, TELEM-219).
+    if kind == CrashKind::Unknown
+        && !input.window_shown
+        && trace.at.is_none()
+        && trace.sig.starts_with("exit/")
+    {
+        trace.at = Some(opening_hint(input.output));
     }
     let (mut title_tr, mut hint_tr, mut suggested_actions) = describe(kind, &mods, required, input);
     if path_letters {
@@ -1075,6 +1107,95 @@ fn in_game_mod_suspects(
     // The loader's and the report's own words, else the mods of the report's stack.
     let found = collect_suspects(report, CrashKind::Unknown);
     (!found.is_empty()).then_some(found)
+}
+
+/// A mod that hides the loading screen let the game draw before its models were made
+/// ([`reload::loading_skipper`]): the crash report names nothing else (rrls#279).
+fn skipped_loading(
+    kind: CrashKind,
+    input: &CrashInput<'_>,
+    report: Option<&str>,
+    text: &str,
+) -> Option<Vec<CrashSuspect>> {
+    if kind != CrashKind::Unknown || !input.window_shown {
+        return None;
+    }
+    let id = reload::loading_skipper(report?, text)?;
+    Some(vec![CrashSuspect::new(SuspectReason::SkipsLoading).id(id)])
+}
+
+/// Java's errors for code that does not match the code it was built against.
+const LINK_ERRORS: [&str; 7] = [
+    "NoSuchMethodError",
+    "NoSuchFieldError",
+    "IncompatibleClassChangeError",
+    "AbstractMethodError",
+    "NoClassDefFoundError",
+    "ClassNotFoundException",
+    "VerifyError",
+];
+
+/// The crash's own exception ([`CrashTrace::sig`]) is a link error, in a modded game.
+fn links_broken(sig: &str, lower: &str) -> bool {
+    let exception = sig
+        .strip_prefix("java/")
+        .and_then(|rest| rest.split('/').next());
+    exception.is_some_and(|e| LINK_ERRORS.contains(&e))
+        && !lower.contains("is modded: probably not")
+}
+
+/// Exceptions an unexplained start's main thread may name in [`opening_hint`] (Java's own).
+const MAIN_THREAD_ERRORS: [&str; 14] = [
+    "IllegalStateException",
+    "IllegalArgumentException",
+    "NullPointerException",
+    "RuntimeException",
+    "InvocationTargetException",
+    "ExceptionInInitializerError",
+    "UnsupportedOperationException",
+    "ClassCastException",
+    "NoSuchFileException",
+    "FileNotFoundException",
+    "IOException",
+    "UncheckedIOException",
+    "UnsatisfiedLinkError",
+    "LinkageError",
+];
+
+static MAIN_THREAD_ERROR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"Exception in thread "main" (?:[a-z][\w$]*\.)*([A-Z][\w$]*)"#)
+        .expect("valid regex")
+});
+
+/// What a start that ended with an error code printed, when nothing in it was understood: a
+/// closed list (never a name or a path) that tells the next pattern to add.
+fn opening_hint(output: &str) -> String {
+    let lower = output.to_lowercase();
+    let has = |needle: &str| lower.contains(needle);
+    let family = if has("initialization of boot layer") {
+        "boot layer"
+    } else if has("incompatible architecture") || has("wrong elf class") {
+        "architecture"
+    } else if has("unsatisfiedlinkerror") || has("failed to locate library") {
+        "native library"
+    } else if has("glfw error") || has("failed to create the glfw window") {
+        "window"
+    } else if has("org.spongepowered.asm") {
+        "mixin"
+    } else if let Some(c) = MAIN_THREAD_ERROR.captures(output) {
+        let name = c.get(1).map_or("", |m| m.as_str());
+        return match MAIN_THREAD_ERRORS.iter().find(|known| **known == name) {
+            Some(known) => format!("main thread {known}"),
+            None => "main thread other".to_owned(),
+        };
+    } else if has("exception") || has("caused by:") {
+        "java error"
+    } else if output.trim().is_empty() {
+        "no output"
+    } else {
+        "log only"
+    };
+    family.to_owned()
 }
 
 /// The game's crash report was written on its loading screen (its description is "Rendering
@@ -1632,6 +1753,14 @@ fn describe(
             ),
             Vec::new(),
         ),
+        CrashKind::TexturesTooLarge => (
+            s("Dokular ekran kartına sığmadı"),
+            s(
+                "Kaynak paketlerinin ya da modların dokuları, ekran kartınızın yükleyebileceğinden \
+               büyük. Yüksek çözünürlüklü kaynak paketlerini kapatıp tekrar deneyin.",
+            ),
+            Vec::new(),
+        ),
     }
 }
 
@@ -1691,6 +1820,7 @@ fn names_mods(kind: CrashKind) -> bool {
             | CrashKind::NoOutput
             | CrashKind::NotResponding
             | CrashKind::OtherProgram
+            | CrashKind::TexturesTooLarge
     )
 }
 
@@ -2715,6 +2845,7 @@ fn crash_fixes(d: &CrashDiagnosis, mods: &ModSnapshot, env: &CheckEnvironment) -
             SuspectReason::MixinFailed
             | SuspectReason::LoadingFailed
             | SuspectReason::NamedInReport
+            | SuspectReason::SkipsLoading
                 if !matches!(
                     d.kind,
                     CrashKind::MissingDependency
@@ -2736,6 +2867,7 @@ fn crash_fixes(d: &CrashDiagnosis, mods: &ModSnapshot, env: &CheckEnvironment) -
             | SuspectReason::MixinFailed
             | SuspectReason::LoadingFailed
             | SuspectReason::NamedInReport
+            | SuspectReason::SkipsLoading
             | SuspectReason::InStackTrace => {}
         }
     }
@@ -4653,6 +4785,131 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
         format!(
             "---- Minecraft Crash Report ----\n// Oops.\n\nTime: 2026-11-25 07:57:28\nDescription: {description}\n\n{stack}\n\n\nA detailed walkthrough of the error, its code path and all known details is as follows:\n---------------------------------------------------------------------------------------\n\n-- System Details --\nDetails:\n\tMinecraft Version: 26.1.2\n"
         )
+    }
+
+    #[test]
+    fn textures_that_do_not_fit_are_their_own_kind() {
+        // Forge 1.20.1 does not recover from it: the report's own failure, no mod named.
+        let d = shown_report(&sample!("forge-1.20.1-stitcher-crash-report.txt"));
+        assert_eq!(d.kind, CrashKind::TexturesTooLarge);
+        assert!(d.suspects.is_empty(), "{:?}", d.suspects);
+        assert!(d.mods.is_empty(), "{:?}", d.mods);
+        assert!(
+            d.trace.sig.starts_with("java/StitcherException/"),
+            "{}",
+            d.trace.sig
+        );
+        // A reload the game lived through by dropping the packs is not this crash.
+        let output = "[12:46:12] [Render thread/INFO]: Caught error loading resourcepacks, removing all selected resourcepacks\njava.util.concurrent.CompletionException: net.minecraft.client.renderer.texture.StitcherException: Unable to fit: minecraft:block/stone - size: 4096x4096 - Maybe try a lower resolution resourcepack?\n\tat knot//net.minecraft.client.renderer.texture.Stitcher.stitch(Stitcher.java:67)\n[12:50:00] [Render thread/INFO]: Loaded 1290 advancements\n";
+        let report = game_report(
+            "Ticking entity",
+            "java.lang.NullPointerException: boom\n\tat knot//net.minecraft.world.entity.Entity.tick(Entity.java:1)\n\tat knot//net.minecraft.client.Minecraft.runTick(Minecraft.java:1345)",
+        );
+        let d = analyze_shown(output, Some(&report), Some(-1));
+        assert_eq!(d.kind, CrashKind::Unknown);
+    }
+
+    /// The vanilla stack of a frame drawn before the block models were made (rrls#279).
+    const MODELS_NOT_READY_STACK: &str = "java.lang.NullPointerException: Block models not yet initialized\n\tat java.base/java.util.Objects.requireNonNull(Objects.java:246)\n\tat knot//net.minecraft.client.resources.model.ModelManager.getBlockStateModelSet(ModelManager.java:88)\n\tat knot//net.minecraft.client.renderer.feature.FeatureRenderDispatcher.prepareFrame(FeatureRenderDispatcher.java:64)\n\tat knot//net.minecraft.client.renderer.GameRenderer.render(GameRenderer.java:515)\n\tat knot//net.minecraft.client.Minecraft.renderFrame(Minecraft.java:1376)\n\tat knot//net.minecraft.client.Minecraft.run(Minecraft.java:991)";
+
+    #[test]
+    fn a_crash_after_a_failed_reload_is_read_as_that_failure() {
+        // A mod's reload work failed, the game dropped the packs and went on without its models.
+        let output = sample!("fabric-1.21.11-reload-failure-latest-log.txt");
+        let report = game_report("Unexpected error", MODELS_NOT_READY_STACK);
+        let d = analyze_shown(&output, Some(&report), Some(-1));
+        assert_eq!(d.kind, CrashKind::ModCrash);
+        assert_eq!(
+            d.suspects[0].mod_id.as_deref(),
+            Some("spyglass_astronomy"),
+            "{:?}",
+            d.suspects
+        );
+        assert_eq!(d.trace.phase, Some("Unexpected error"));
+        // Without the failure the same report names nothing.
+        let d = analyze_shown(
+            "[12:46:05] [Render thread/INFO]: Reloading ResourceManager: vanilla\n",
+            Some(&report),
+            Some(-1),
+        );
+        assert_eq!(d.kind, CrashKind::Unknown);
+        assert!(d.suspects.is_empty(), "{:?}", d.suspects);
+    }
+
+    #[test]
+    fn a_mod_that_hides_the_loading_screen_is_named_when_the_models_were_not_ready() {
+        let report = sample!("fabric-26.3-models-not-ready-crash-report.txt");
+        let d = analyze_shown(
+            "[21:04:40] [Render thread/INFO]: Backend library: LWJGL version 3.3.3\n",
+            Some(&report),
+            Some(-1),
+        );
+        assert_eq!(d.kind, CrashKind::ModCrash);
+        assert_eq!(d.suspects.len(), 1, "{:?}", d.suspects);
+        assert_eq!(d.suspects[0].mod_id.as_deref(), Some("rrls"));
+        assert_eq!(d.suspects[0].reason, SuspectReason::SkipsLoading);
+        // Without such a mod the report names nothing, and says where the game failed.
+        let report = report.replace("\t\trrls: Remove Reloading Screen 5.2.8+mc.26.3\n", "");
+        let d = analyze_shown("", Some(&report), Some(-1));
+        assert_eq!(d.kind, CrashKind::Unknown);
+        assert!(d.suspects.is_empty(), "{:?}", d.suspects);
+        assert_eq!(
+            d.trace.at.as_deref(),
+            Some("ModelManager::getBlockStateModelSet")
+        );
+    }
+
+    #[test]
+    fn code_built_for_other_versions_is_incompatible_mods() {
+        // Forge 1.20.1, a mod built for another version (its call is in a class it changed).
+        let report = game_report(
+            "Initializing game",
+            "java.lang.NoSuchMethodError: 'void net.minecraft.client.gui.screens.Screen.m_280273_(net.minecraft.client.gui.GuiGraphics)'\n\tat net.minecraft.client.gui.screens.TitleScreen.m_88315_(TitleScreen.java:240)\n\tat net.minecraft.client.Minecraft.<init>(Minecraft.java:580)\n\tat net.minecraft.client.main.Main.main(Main.java:218)",
+        );
+        let d = shown_report(&report);
+        assert_eq!(d.kind, CrashKind::IncompatibleMods);
+        assert_eq!(d.trace.sig, "java/NoSuchMethodError/none");
+        // A game nothing changed is not.
+        let vanilla = report.replace(
+            "\tMinecraft Version: 26.1.2\n",
+            "\tMinecraft Version: 26.1.2\n\tIs Modded: Probably not. Client jar signature and brand is untouched\n",
+        );
+        assert_eq!(shown_report(&vanilla).kind, CrashKind::Unknown);
+        // Nor is any other error of the game's own code.
+        let other = report.replace(
+            "java.lang.NoSuchMethodError",
+            "java.lang.IllegalStateException",
+        );
+        assert_eq!(shown_report(&other).kind, CrashKind::Unknown);
+    }
+
+    #[test]
+    fn unexplained_starts_say_which_family_of_failure_they_printed() {
+        let hint = |output: &str| {
+            let d = analyze(output);
+            assert_eq!(d.kind, CrashKind::Unknown, "{output}");
+            d.trace.at
+        };
+        assert_eq!(
+            hint("Exception in thread \"main\" java.lang.IllegalStateException: no\n\tat a.b.C.main(C.java:1)\n").as_deref(),
+            Some("main thread IllegalStateException")
+        );
+        assert_eq!(
+            hint("Exception in thread \"main\" com.example.secret.MyCustomException: Steve\n")
+                .as_deref(),
+            Some("main thread other")
+        );
+        assert_eq!(
+            hint("[main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.9\n").as_deref(),
+            Some("log only")
+        );
+        assert_eq!(
+            hint("[main/WARN]: Error loading class: foo\njava.lang.UnsatisfiedLinkError: no lwjgl in java.library.path\n").as_deref(),
+            Some("native library")
+        );
+        // A crash the game's window showed keeps its own trace.
+        let d = analyze_shown("[main/INFO]: hello\n", None, Some(1));
+        assert_eq!(d.trace.at, None);
     }
 
     #[test]
