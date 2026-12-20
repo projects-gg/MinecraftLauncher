@@ -25,8 +25,8 @@ use tokio::task::JoinHandle;
 use crate::error::{Error, Result};
 use crate::launch::command::{LaunchCommand, java_argfile};
 use crate::launch::crash::{
-    CrashDiagnosis, CrashInput, SHORT_RUN, analyze_crash, crash_report_for, failed_after_quit,
-    is_failure, jvm_error_log_for, window_refused,
+    CrashDiagnosis, CrashInput, SHORT_RUN, analyze_crash, crash_report_for, exit_code,
+    failed_after_quit, is_failure, jvm_error_log_for, window_refused,
 };
 use crate::launch::freeze::read_freeze;
 use crate::launch::log::{Log4jParser, LogLine};
@@ -876,7 +876,7 @@ async fn supervise(mut s: Supervision) {
         drain_output(output, s.drain).await;
     }
     let code = match &status {
-        Ok(status) => status.code(),
+        Ok(status) => exit_code(status),
         Err(error) => {
             tracing::warn!(%error, "waiting for the game failed");
             None
@@ -944,6 +944,8 @@ async fn supervise(mut s: Supervision) {
             player_jvm_args: &s.player_jvm_args,
             window_shown: on_screen.is_some(),
             freeze: freeze.as_ref(),
+            system_memory_mb: Some(crate::instance::system_memory_mb()),
+            macos: cfg!(target_os = "macos"),
         });
         diagnosis.crash_report = report_path;
         diagnosis.log_file = log_file.clone();
@@ -1410,6 +1412,8 @@ mod tests {
             player_jvm_args: &[],
             window_shown: false,
             freeze: None,
+            system_memory_mb: None,
+            macos: false,
         });
         let run = |runtime_secs, on_screen_secs, crashed: bool, killed| GameExit {
             code: Some(i32::from(crashed)),

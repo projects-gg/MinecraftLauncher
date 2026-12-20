@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Says what a frozen game was doing (FREEZE). When Windows closes a game that no longer answers, the game leaves nothing
  * behind: no crash report, no last line in its log. This daemon thread looks once a second whether the render thread still
- * gets anywhere (the frames and ticks it began), and once it has stood still for 8, 12 and 20 seconds writes what it is
+ * gets anywhere (the frames and ticks it began), and once it has stood still for 5, 10 and 20 seconds writes what it is
  * doing into {@code .launcher/freeze.txt} in the game's folder ({@link FreezeReport}). A game that moves again marks the
  * file as recovered: a long load, a reload and a world opening hold the render thread too, and only a freeze the game
  * never came back from is one to explain. The launcher reads the file when the game ended that way.
@@ -185,7 +185,8 @@ public final class FreezeWatch implements Runnable {
         Runtime memory = Runtime.getRuntime();
         return FreezeReport.text(new FreezeReport.Facts(ProcessHandle.current().pid(), System.currentTimeMillis(),
             standstill.blockedMs(), recovered, inWorld.getAsBoolean(),
-            megabytes(memory.totalMemory() - memory.freeMemory()), megabytes(memory.maxMemory()), standstill.gcMs()),
+            megabytes(memory.totalMemory() - memory.freeMemory()), megabytes(memory.maxMemory()), standstill.gcMs(),
+            standstill.heldMs()),
             samples);
     }
 

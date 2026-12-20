@@ -1,6 +1,6 @@
 // UI-facing data shapes. They mirror the Rust crates' specta types; once a command is wired
 // through tauri-specta, the generated type in `bindings.ts` replaces the one here.
-import type { KickCause, QuickPlay } from "@/bindings";
+import type { CrashAdvice, KickCause, QuickPlay } from "@/bindings";
 import type { JavaChoice, JavaPrompt } from "./java-types";
 import type { ModsNotice } from "./modcenter-types";
 import type {
@@ -384,6 +384,8 @@ export type LaunchEvent =
       search?: boolean;
       /** CRASH-JAVA: a change to the game's options that answers the crash. */
       optionsFix?: OptionsFixOffer | null;
+      /** CRASH-NATIVE: what the crash itself points at, said in place of its kind's words. */
+      advice?: CrashAdvice | null;
     }
   /** CRASH-HEAL: a start of "Sorunlu Modu Bul" ended: the dialog shows the search's next step. */
   | { type: "crashSearch"; instanceId: string }

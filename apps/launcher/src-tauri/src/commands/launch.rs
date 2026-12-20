@@ -87,6 +87,9 @@ pub struct CrashView {
     /// CRASH-JAVA: a change to the game's options that answers this crash (the player's resource
     /// packs off, the mipmaps down): `instance_crash_options_fix`.
     pub options_fix: Option<pl_mc::instance::OptionsFixOffer>,
+    /// Advice the crash itself points at (CRASH-NATIVE): the dialog says it in place of the
+    /// kind's hint, and of its title where it has its own.
+    pub advice: Option<pl_mc::launch::crash::CrashAdvice>,
 }
 
 /// A mod the crash dialog can turn off.

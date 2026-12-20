@@ -13,12 +13,12 @@ import net.minecraft.client.gui.screens.TitleScreen;
 
 /**
  * FREEZE in a real game, on the jar players get: the test holds the game's render thread, as a mod stuck in a loop would,
- * until the watch has written its report (after eight seconds), and lets it go again. While the game stands still the
+ * until the watch has written its report (after five seconds), and lets it go again. While the game stands still the
  * report shows where it is held; once it moves the report says so.
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class FreezeTest implements FabricClientGameTest {
-    /** The render thread is held at most this long, far past the watch's eight seconds. */
+    /** The render thread is held at most this long, far past the watch's five seconds. */
     private static final long HOLD_MS = 30_000;
     /** The watch looks once a second: by then it has seen the game move. */
     private static final long MOVED_MS = 10_000;
@@ -32,7 +32,7 @@ public final class FreezeTest implements FabricClientGameTest {
             "a report of this game", held);
         check(held.contains("\nrecovered: false\ninWorld: false\n"), "a game that has not moved again", held);
         Matcher first = Pattern.compile("\nSample 1 at (\\d+) ms:\n").matcher(held);
-        check(first.find() && Long.parseLong(first.group(1)) >= 8_000, "a sample after eight seconds", held);
+        check(first.find() && Long.parseLong(first.group(1)) >= 5_000, "a sample after five seconds", held);
         check(held.contains("\tat knot//net.minecraft.client.Minecraft."), "the game's own frames", held);
 
         long until = System.nanoTime() + MOVED_MS * 1_000_000;
