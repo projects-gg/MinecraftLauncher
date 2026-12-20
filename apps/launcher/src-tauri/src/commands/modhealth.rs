@@ -1429,6 +1429,7 @@ fn turn_off_reason(reason: SuspectReason) -> bool {
             | SuspectReason::DeclaresIncompatible
             | SuspectReason::IncompatibleMinecraft
             | SuspectReason::CorruptFile
+            | SuspectReason::SkipsLoading
     )
 }
 
@@ -1466,16 +1467,36 @@ fn related_name(id: &str, snapshot: &ModSnapshot, titles: &Titles) -> String {
         .unwrap_or_else(|| display_name_for_id(id))
 }
 
-fn memory_advice(diagnosis: &CrashDiagnosis, instance: &Instance) -> Option<MemoryAdviceView> {
-    let current = instance.memory.max_mb;
-    let limits = pl_mc::instance::memory_limits(pl_mc::instance::system_memory_mb());
+/// The heap the game ran with, worked out as the launch does: the instance's own value, or what
+/// "Otomatik" gave it (the saved value of an automatic instance is not what it ran with).
+fn launch_heap_mb(state: &AppState, instance: &Instance) -> u32 {
+    let mods = state
+        .instances
+        .game_dir(&instance.id)
+        .map(|dir| pl_mc::mods::count_enabled_mods(&dir.join("mods")))
+        .unwrap_or_default();
+    let memory = instance.launch_memory(pl_mc::instance::system_memory_mb(), mods);
+    if instance.memory_auto {
+        pl_mc::instance::fit_to_commit(memory).max_mb
+    } else {
+        memory.max_mb
+    }
+}
+
+/// More or less memory for a memory crash, from the heap the game ran with. More only as far as
+/// the machine can spare with the system and a browser open: past that the next start fails to
+/// reserve it, and an 8 GB machine went back and forth between the two crashes (TELEM-219).
+fn memory_advice(diagnosis: &CrashDiagnosis, current: u32) -> Option<MemoryAdviceView> {
+    let total = pl_mc::instance::system_memory_mb();
+    let limits = pl_mc::instance::memory_limits(total);
+    let spare = pl_mc::instance::auto_ceiling_mb(total);
     diagnosis
         .suggested_actions
         .iter()
         .find_map(|action| match action {
             SuggestedAction::IncreaseMaxMemory { suggested_mb } => {
                 let wanted = suggested_mb.unwrap_or(current + current / 2);
-                let wanted = wanted.min(limits.max_ceiling_mb);
+                let wanted = wanted.min(limits.max_ceiling_mb).min(spare);
                 (wanted > current).then_some(MemoryAdviceView {
                     current_mb: current,
                     suggested_mb: wanted,
@@ -1618,7 +1639,7 @@ pub(crate) async fn crash_view(
             .lock()
             .insert(instance.id.clone(), diagnosis.clone());
     }
-    let memory = memory_advice(&diagnosis, instance);
+    let memory = memory_advice(&diagnosis, launch_heap_mb(state, instance));
     // CRASH-HEAL: how many times in a row it happened, whether it is mostly a one-off, and from
     // the second time a mod crash no specific fix answers offers "Sorunlu Modu Bul".
     let streak = crate::commands::crash_heal::streak(state, instance).await;
@@ -1647,6 +1668,27 @@ pub(crate) async fn crash_view(
         && diagnosis
             .suggested_actions
             .contains(&SuggestedAction::ResetJvmArguments);
+    // CRASH-JAVA: a change in the game's options that answers the crash (the player's resource
+    // packs off, the mipmaps down); from the second time in a row, the packs off when nothing
+    // else is offered, so the dialog never only says "Tekrar Oynayın" again.
+    let options_fix = match state.instances.game_dir(&instance.id) {
+        Ok(game_dir) => {
+            let options = pl_mc::instance::crash_options(&game_dir).await;
+            let other_offer = turn_off.is_some()
+                || repair
+                || rollback.offer.is_some()
+                || memory.is_some()
+                || reset_jvm_args;
+            pl_mc::instance::options_fix_for(
+                diagnosis.kind,
+                options,
+                memory.as_ref().is_some_and(|m| m.increase),
+                repeated,
+                other_offer,
+            )
+        }
+        Err(_) => None,
+    };
     CrashView {
         title: diagnosis.title_tr.clone(),
         hint: diagnosis.hint_tr.clone(),
@@ -1687,6 +1729,7 @@ pub(crate) async fn crash_view(
         repeated,
         transient,
         search,
+        options_fix,
     }
 }
 
@@ -2279,4 +2322,41 @@ pub async fn instance_set_jvm_args(
         .map_err(CmdError::from)?;
     tracing::info!(instance = %instance_id, reset = instance.jvm_args.is_empty(), "JVM arguments changed from the crash dialog");
     Ok(previous)
+}
+
+/// CRASH-JAVA: makes the change to the game's options the crash dialog offered (the player's
+/// resource packs off, the mipmaps down), keeping a copy for "Geri Al". `None` when there was
+/// nothing left to change. The game is closed: the dialog shows after it.
+#[tauri::command]
+#[specta::specta]
+pub async fn instance_crash_options_fix(
+    state: State<'_, AppState>,
+    instance_id: String,
+    fix: pl_mc::instance::OptionsFix,
+) -> CmdResult<Option<pl_mc::instance::OptionsFixDone>> {
+    let game_dir = state
+        .instances
+        .game_dir(&instance_id)
+        .map_err(CmdError::from)?;
+    pl_mc::instance::apply_options_fix(&game_dir, fix)
+        .await
+        .map_err(CmdError::from)
+}
+
+/// CRASH-JAVA: "Geri Al" of [`instance_crash_options_fix`]: the options it changed come back from
+/// its copy. `false` when the copy is gone.
+#[tauri::command]
+#[specta::specta]
+pub async fn instance_crash_options_undo(
+    state: State<'_, AppState>,
+    instance_id: String,
+    backup: String,
+) -> CmdResult<bool> {
+    let game_dir = state
+        .instances
+        .game_dir(&instance_id)
+        .map_err(CmdError::from)?;
+    pl_mc::instance::undo_options_fix(&game_dir, &backup)
+        .await
+        .map_err(CmdError::from)
 }

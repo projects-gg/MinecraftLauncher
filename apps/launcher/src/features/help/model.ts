@@ -263,7 +263,10 @@ export function reasonOf(t: TFunction, row: Row, language: string, now = Date.no
         ? t("help.reasons.crashRecentMod", { when, name: f.name })
         : t("help.reasons.crashRecent", {
             when,
-            title: t(`modHealth.crash.titles.${f.crash ?? "unknown"}`),
+            title: t([
+              `modHealth.crash.titles.${f.crash ?? "unknown"}`,
+              `crashJava.titles.${f.crash}`,
+            ]),
           });
     }
     default:

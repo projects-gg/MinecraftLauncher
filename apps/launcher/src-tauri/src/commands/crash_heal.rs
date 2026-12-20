@@ -223,6 +223,7 @@ pub(crate) fn searchable(kind: CrashKind, streak: StreakInfo) -> bool {
                 | CrashKind::Unknown
                 | CrashKind::IncompatibleMods
                 | CrashKind::MissingDependency
+                | CrashKind::TexturesTooLarge
         )
 }
 
