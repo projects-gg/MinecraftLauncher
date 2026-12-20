@@ -28,6 +28,8 @@
 //!   [`newest_patch_notes`], [`merge_events`], [`home_status`], [`merge_minecraft`]).
 //! - [`season`]: season themes by date (SEASON-AUTO): the calendar's look on the player's date
 //!   ([`Theme::season_at`]) and Turkey's lunar feasts ([`season::feast_first_days`]).
+//! - [`update`]: why a launcher self-update failed, in closed words ([`update_failure`]) and as
+//!   the kind of line the player reads (UPD-RETRY).
 
 pub mod client;
 pub mod error;
@@ -49,6 +51,7 @@ pub mod studio;
 pub mod sync;
 #[cfg(test)]
 mod testutil;
+pub mod update;
 
 pub use client::{
     ContentClient, ContentSnapshot, GITHUB_MIRROR, GcReport, MediaPrefetch, PRIMARY_MIRROR,
@@ -91,6 +94,10 @@ pub use sync::{
     SyncIssue, SyncIssueKind, SyncPhase, SyncPlan, SyncPolicy, SyncProgress, SyncProgressFn,
     SyncReport, SyncSummary, VersionSwitch, apply_sync, apply_sync_into, estimate_downloads,
     plan_sync,
+};
+pub use update::{
+    DownloadTrouble, InstallFault, InstallTrouble, UPDATE_CAUSES, UpdateStage, download_trouble,
+    install_trouble, update_failure, update_net_cause,
 };
 
 #[cfg(test)]

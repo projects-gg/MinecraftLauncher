@@ -1152,7 +1152,7 @@ export const tr = {
       upToDate: "Launcher güncel.",
       ready: "Yeni sürüm hazır. Yeniden başlatınca kurulur.",
       restart: "Yeniden Başlatın",
-      unavailable: "Güncelleme sunucusuna ulaşılamadı. Biraz sonra tekrar deneyin.",
+      unavailable: "Güncelleme sunucusuna şu an ulaşılamıyor.",
     },
     about: {
       version: "Sürüm",

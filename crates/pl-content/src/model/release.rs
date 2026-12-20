@@ -234,6 +234,40 @@ pub fn release_bundle_allowed(isolated: bool, test: Option<&[String]>, url: &str
             .any(|base| !base.is_empty() && url.starts_with(base.as_str()))
 }
 
+/// GitHub's copy of every published release: the release workflow attaches the same files the
+/// CDN gets (`releases/<version>/`) to the release tagged `v<version>`.
+pub const RELEASE_GITHUB_DOWNLOADS: &str =
+    "https://github.com/projects-gg/MinecraftLauncher/releases/download/";
+
+/// Where an update bundle can come from, in order (UPD-RETRY): the address its channel names, then,
+/// for the installed launcher and a file of the CDN's `releases/<version>/`, the same file on the
+/// release's GitHub page (a beta's page is a draft until it goes stable, so there the address only
+/// answers 404 and the CDN's error is the one told). Every byte is checked against the release's
+/// signature whichever address gave it. A test launcher takes only its test mirror's file
+/// ([`release_bundle_allowed`]).
+pub fn release_bundle_urls(isolated: bool, url: &str, version: &str) -> Vec<String> {
+    let mut urls = vec![url.to_owned()];
+    if isolated {
+        return urls;
+    }
+    let Some(version) = parse_version(version) else {
+        return urls;
+    };
+    let file = url
+        .strip_prefix(crate::client::PRIMARY_MIRROR)
+        .and_then(|rest| rest.strip_prefix("releases/"))
+        .and_then(|rest| rest.strip_prefix(&format!("{version}/")));
+    if let Some(file) = file
+        && !file.is_empty()
+        && file
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-+".contains(&b))
+    {
+        urls.push(format!("{RELEASE_GITHUB_DOWNLOADS}v{version}/{file}"));
+    }
+    urls
+}
+
 fn parse_version(text: &str) -> Option<semver::Version> {
     let text = text.trim();
     semver::Version::parse(text.strip_prefix('v').unwrap_or(text)).ok()
@@ -348,6 +382,63 @@ mod tests {
         "https://cdn.projects.gg/v1/",
         "https://raw.githubusercontent.com/projects-gg/launcher-content/main/v1/",
     ];
+
+    #[test]
+    fn a_cdn_bundle_has_its_github_twin() {
+        let cdn =
+            "https://cdn.projects.gg/v1/releases/2.2.18/Projects.Launcher_2.2.18_x64-setup.exe";
+        assert_eq!(
+            release_bundle_urls(false, cdn, "2.2.18"),
+            vec![
+                cdn.to_owned(),
+                "https://github.com/projects-gg/MinecraftLauncher/releases/download/v2.2.18/Projects.Launcher_2.2.18_x64-setup.exe".to_owned(),
+            ]
+        );
+        // A `v` before the channel's version changes nothing.
+        assert_eq!(release_bundle_urls(false, cdn, "v2.2.18").len(), 2);
+        // A beta keeps its full version in the tag.
+        let beta = "https://cdn.projects.gg/v1/releases/2.3.0-beta.1/Projects.Launcher_2.3.0-beta.1_x64-setup.exe";
+        assert_eq!(
+            release_bundle_urls(false, beta, "2.3.0-beta.1")[1],
+            "https://github.com/projects-gg/MinecraftLauncher/releases/download/v2.3.0-beta.1/Projects.Launcher_2.3.0-beta.1_x64-setup.exe"
+        );
+    }
+
+    #[test]
+    fn only_the_cdns_release_files_get_a_twin() {
+        let only = |url: &str, version: &str| release_bundle_urls(false, url, version).len() == 1;
+        // Another version's folder, another host, a nested or odd path, a version that does not read.
+        assert!(only(
+            "https://cdn.projects.gg/v1/releases/2.2.17/x.exe",
+            "2.2.18"
+        ));
+        assert!(only(
+            "https://example.com/v1/releases/2.2.18/x.exe",
+            "2.2.18"
+        ));
+        assert!(only(
+            "https://cdn.projects.gg/v1/releases/2.2.18/a/x.exe",
+            "2.2.18"
+        ));
+        assert!(only(
+            "https://cdn.projects.gg/v1/releases/2.2.18/x.exe?y=1",
+            "2.2.18"
+        ));
+        assert!(only(
+            "https://cdn.projects.gg/v1/releases/2.2.18/",
+            "2.2.18"
+        ));
+        assert!(only(
+            "https://cdn.projects.gg/v1/releases/latest/x.exe",
+            "latest"
+        ));
+        // A test launcher only ever takes its own test mirror's file.
+        let cdn = "https://cdn.projects.gg/v1/releases/2.2.18/x.exe";
+        assert_eq!(
+            release_bundle_urls(true, cdn, "2.2.18"),
+            vec![cdn.to_owned()]
+        );
+    }
 
     #[test]
     fn the_installed_launcher_reads_its_content_mirrors() {

@@ -126,14 +126,24 @@ impl CmdError {
     /// "Tekrar Deneyin"; the same failure again soon brings the troubleshooter.
     pub const SERVICE_UNREACHABLE: &str = "AG-SUNUCU";
 
-    /// A launch's AG-YOK while the internet works: [`Self::SERVICE_UNREACHABLE`], naming whose
-    /// server it was (`loader`: the instance's, for its server's name). Usage data keeps the closed
-    /// words of the AG-YOK (`AG-SUNUCU.dns.mojang`, `AG-SUNUCU.offline.version`).
+    /// PAKET-AG: the Projects pack (its index, manifest or files) could not be downloaded for a
+    /// network failure. While the internet works it becomes [`Self::SERVICE_UNREACHABLE`]
+    /// (UPD-RETRY: it used to send the player to check a connection that worked).
+    pub const PACK_OFFLINE: &str = "PAKET-AG";
+
+    /// A launch's AG-YOK (or the pack's [`Self::PACK_OFFLINE`]) while the internet works:
+    /// [`Self::SERVICE_UNREACHABLE`], naming whose server it was (`loader`: the instance's, for its
+    /// server's name). Usage data keeps the closed words of the AG-YOK or PAKET-AG
+    /// (`AG-SUNUCU.dns.mojang`, `AG-SUNUCU.offline.version`, `AG-SUNUCU.timeout.projects`).
     pub fn service_unreachable(self, loader: pl_mc::loaders::LoaderKind) -> Self {
         let detail = self
             .usage
             .as_deref()
-            .and_then(|usage| usage.strip_prefix("AG-YOK."))
+            .and_then(|usage| {
+                usage
+                    .strip_prefix("AG-YOK.")
+                    .or_else(|| usage.strip_prefix("PAKET-AG."))
+            })
             .unwrap_or("unknown")
             .to_owned();
         let message = service_message(pl_mc::Service::of_detail(&detail), loader, Lang::current());
