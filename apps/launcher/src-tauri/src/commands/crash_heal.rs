@@ -17,6 +17,9 @@
 //!   to put back. The launch hands the start's result to [`start_ended`] and the folder goes.
 //!   [`crash_search_end`] ends the search; the mod found (and the mods that need it) go off only
 //!   when the player says so.
+//! - The crash dialog's ladder (CRASH-ENDS, `pl_mc::launch::crash::next_step`): the streak keeps
+//!   which of its steps it took ([`took`]: the game files checked by [`crash_check_files`], the
+//!   driver's update said, the search ended), so the same crash again goes on to the next one.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -25,7 +28,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use pl_lang::pick;
 use pl_mc::instance::Instance;
-use pl_mc::launch::crash::{CrashDiagnosis, CrashKind};
+use pl_mc::launch::crash::{CrashDiagnosis, CrashKind, CrashTried, search_answers};
 use pl_mc::mods::search::{Outcome, Said, Search, search_path};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
@@ -70,6 +73,14 @@ struct Streak {
     /// The last crash's kind, error and place ([`shape`]): what a search looks for.
     #[serde(default)]
     shape: String,
+    /// CRASH-ENDS: the times in the streak the dialog took a step of its ladder ([`Took`]; 0 for
+    /// not yet): the game files checked, the graphics driver's update said, the search ended.
+    #[serde(default)]
+    files_at: u32,
+    #[serde(default)]
+    driver_at: u32,
+    #[serde(default)]
+    search_at: u32,
 }
 
 /// The instance's streak as the crash dialog reads it.
@@ -79,6 +90,19 @@ pub(crate) struct StreakInfo {
     pub count: u32,
     /// The crash came before the game got to play.
     pub startup: bool,
+    /// Steps an earlier crash of the streak took (a search that ended counts at once).
+    pub tried: CrashTried,
+}
+
+/// A step of the crash dialog's ladder the streak remembers (CRASH-ENDS).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Took {
+    /// "Dosyaları Onarın" ([`crash_check_files`]).
+    Files,
+    /// The dialog said to update the graphics driver (or macOS).
+    Driver,
+    /// "Sorunlu Modu Bul" ended with an answer.
+    Search,
 }
 
 fn streak_path(instance_dir: &Path) -> PathBuf {
@@ -171,19 +195,60 @@ pub(crate) async fn streak(state: &AppState, instance: &Instance) -> StreakInfo 
         return StreakInfo {
             count: 1,
             startup: false,
+            tried: CrashTried::default(),
         };
     };
     let streak = load_streak(&streak_path(&instance_dir)).await;
     if streak.minecraft == instance.mc_version {
+        let count = streak.count.max(1);
+        let earlier = |at: u32| at > 0 && at < count;
         StreakInfo {
-            count: streak.count.max(1),
+            count,
             startup: streak.startup,
+            tried: CrashTried {
+                files: earlier(streak.files_at),
+                driver: earlier(streak.driver_at),
+                search: streak.search_at > 0,
+            },
         }
     } else {
         StreakInfo {
             count: 1,
             startup: false,
+            tried: CrashTried::default(),
         }
+    }
+}
+
+/// The instance's streak took `step` now: the same crash again goes on to the next one. A view
+/// of the same crash again (the troubleshooter's) still shows it.
+pub(crate) async fn took(state: &AppState, instance_id: &str, step: Took) {
+    let Ok(instance_dir) = state.instances.instance_dir(instance_id) else {
+        return;
+    };
+    let _writing = WRITING.lock().await;
+    took_in(&instance_dir, step).await;
+}
+
+/// [`took`] with [`WRITING`] held.
+async fn took_in(instance_dir: &Path, step: Took) {
+    let path = streak_path(instance_dir);
+    let mut streak = load_streak(&path).await;
+    let at = match step {
+        Took::Files => &mut streak.files_at,
+        Took::Driver => &mut streak.driver_at,
+        Took::Search => &mut streak.search_at,
+    };
+    if streak.count == 0 || *at != 0 {
+        return;
+    }
+    *at = streak.count;
+    let saved = match serde_json::to_vec(&streak) {
+        Ok(bytes) => pl_mc::paths::write_atomic(&path, &bytes).await.err(),
+        Err(_) => None,
+    };
+    if let Some(error) = saved {
+        tracing::debug!(%error, "the crash streak's step was not saved");
     }
 }
 
@@ -215,16 +280,7 @@ pub(crate) fn transient(diagnosis: &CrashDiagnosis, repeated: u32) -> bool {
 /// Crashes the search can answer: mods stopping the game, before it got to play (an in-game crash
 /// would let every start "open" at the title screen and blame the last suspect).
 pub(crate) fn searchable(kind: CrashKind, streak: StreakInfo) -> bool {
-    streak.startup
-        && matches!(
-            kind,
-            CrashKind::ModError
-                | CrashKind::ModCrash
-                | CrashKind::Unknown
-                | CrashKind::IncompatibleMods
-                | CrashKind::MissingDependency
-                | CrashKind::TexturesTooLarge
-        )
+    streak.startup && search_answers(kind)
 }
 
 // --- "Sorunlu Modu Bul" -------------------------------------------------------------------------
@@ -425,7 +481,26 @@ pub async fn crash_search_end(
     }
     Search::remove(&path).await.map_err(CmdError::from)?;
     remove_start_folder(&instance_dir).await;
+    // An answer, kept or not: the same crash again is not offered the search again (CRASH-ENDS).
+    if search.is_some_and(|search| search.outcome.is_some()) {
+        took_in(&instance_dir, Took::Search).await;
+    }
     Ok(turned_off)
+}
+
+/// "Dosyaları Onarın" (CRASH-ENDS): the instance's next start checks every game and Java file by
+/// its hash and fetches again what differs (as a first install does); the crash's streak
+/// remembers it, so the same crash again goes on to the next step.
+#[tauri::command]
+#[specta::specta]
+pub async fn crash_check_files(state: State<'_, AppState>, instance_id: String) -> CmdResult<()> {
+    refuse_while_running(&state, &instance_id)?;
+    let instance_dir = instance_dir_of(&state, &instance_id)?;
+    crate::commands::instances::request_file_check(&instance_dir);
+    let _writing = WRITING.lock().await;
+    took_in(&instance_dir, Took::Files).await;
+    tracing::info!(instance = %instance_id, "the crash dialog asked for a file check");
+    Ok(())
 }
 
 /// Before a start's downloads: refused while another game of the instance runs, and without a

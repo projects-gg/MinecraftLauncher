@@ -20,7 +20,7 @@ pub mod usage;
 pub use commit::fit_to_commit;
 pub use crash_options::{
     CrashOptions, OptionsFix, OptionsFixDone, OptionsFixOffer, apply_options_fix, crash_options,
-    options_fix_for, undo_options_fix,
+    undo_options_fix,
 };
 pub use defaults::{
     DEFAULT_GUI_SCALE, DEFAULT_SERVER_ADDRESS, DEFAULT_SERVER_NAME, OptionsSeed, ServerSeed,
