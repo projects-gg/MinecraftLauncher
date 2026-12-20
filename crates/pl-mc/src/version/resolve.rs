@@ -17,13 +17,14 @@ use std::collections::HashSet;
 
 use pl_net::{DownloadItem, DownloadOptions};
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Need, Result};
 use crate::install::McContext;
 use crate::version::manifest::{ManifestVersion, VersionManifest, fetch_manifest};
 use crate::version::model::{
     Argument, Artifact, AssetIndexInfo, JavaVersionInfo, Library, LoggingConfig, VersionJson,
     parse_timestamp,
 };
+use crate::version::reach::mojang_urls;
 use crate::version::rules::referenced_features;
 
 /// Deepest `inheritsFrom` chain accepted (OptiFine on Forge on vanilla is 3).
@@ -280,10 +281,11 @@ pub async fn read_local_version(ctx: &McContext, id: &str) -> Result<Option<Vers
 }
 
 /// Make sure the Mojang JSON for `entry` is on disk and matches the manifest SHA-1 (downloading
-/// it when missing or outdated), then parse it.
+/// it when missing or outdated, from Mojang's official twin host when its own is out of reach),
+/// then parse it.
 pub async fn fetch_version_json(ctx: &McContext, entry: &ManifestVersion) -> Result<VersionJson> {
     let path = ctx.dirs.version_json(&entry.id)?;
-    let item = DownloadItem::new(&entry.url, &path).sha1(&entry.sha1);
+    let item = DownloadItem::with_urls(mojang_urls(&entry.url), &path).sha1(&entry.sha1);
     ctx.downloader
         .download(item, &DownloadOptions::default())
         .await?;
@@ -306,7 +308,7 @@ pub async fn load_version_json(
         Some(json) => Ok(json),
         None if manifest.is_none() => {
             tracing::warn!(%id, "version JSON missing and no manifest available (offline)");
-            Err(Error::Offline)
+            Err(Error::Offline(Need::Version))
         }
         None => Err(Error::VersionNotFound(id.to_owned())),
     }
@@ -645,9 +647,11 @@ mod tests {
         assert!(matches!(missing, Err(Error::VersionNotFound(id)) if id == "26.9"));
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
         // Mojang out of reach: the connection is the problem, not the version.
-        let offline =
-            resolve_refreshing(&ctx, "26.9", Some(&stale), || async { Err(Error::Offline) }).await;
-        assert!(matches!(offline, Err(Error::Offline)));
+        let offline = resolve_refreshing(&ctx, "26.9", Some(&stale), || async {
+            Err(Error::Offline(Need::Manifest))
+        })
+        .await;
+        assert!(matches!(offline, Err(Error::Offline(Need::Manifest))));
         // Any other failure of that look is what is told (VER-MISS): the version may well exist,
         // and "not found" sent the player to pick another one.
         let broken = resolve_refreshing(&ctx, "26.9", Some(&stale), || async {
@@ -662,7 +666,7 @@ mod tests {
             Ok(fresh.clone())
         })
         .await;
-        assert!(matches!(unasked, Err(Error::Offline)));
+        assert!(matches!(unasked, Err(Error::Offline(Need::Version))));
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
@@ -685,7 +689,7 @@ mod tests {
         assert_eq!(r.client_origin.as_deref(), Some("1.21.1"));
         assert!(matches!(
             resolve_version(&ctx, "1.8.9", None).await,
-            Err(Error::Offline)
+            Err(Error::Offline(Need::Version))
         ));
     }
 }

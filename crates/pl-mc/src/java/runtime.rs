@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use pl_net::{CancellationToken, DownloadItem, DownloadOptions, ProgressFn, VerifyMode};
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Need, Result};
 use crate::install::McContext;
 use crate::java::detect::parse_major;
 use crate::java::managed::{SwapOutcome, recover, stage_update, staged_dir, swap_in_staged};
@@ -18,6 +18,7 @@ use crate::java::{EnsureJavaOptions, JavaInfo, JavaInstallation, JavaSource};
 use crate::paths::{safe_join, safe_name, write_atomic};
 use crate::platform::{Os, Platform, java_runtime_platform_arch};
 use crate::version::component_major;
+use crate::version::reach::{PATIENT_WAITS, mojang_urls, patiently};
 
 pub const JAVA_RUNTIME_MANIFEST_URL: &str = "https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
 
@@ -104,10 +105,14 @@ fn parse_index(bytes: &[u8]) -> Result<RuntimeIndex> {
         .collect())
 }
 
-/// Mojang's runtime index fetched now (and cached). No fallback: the caller learns whether
-/// Mojang answered (the background updater's schedule depends on it).
+/// Mojang's runtime index fetched now (and cached), from Mojang's official twin host when its own
+/// is out of reach (NET-OFFLINE). No fallback: the caller learns whether Mojang answered (the
+/// background updater's schedule depends on it).
 pub async fn refresh_runtime_index(ctx: &McContext) -> Result<RuntimeIndex> {
-    let bytes = ctx.http.get_bytes(JAVA_RUNTIME_MANIFEST_URL).await?;
+    let bytes = ctx
+        .http
+        .get_bytes_any(&mojang_urls(JAVA_RUNTIME_MANIFEST_URL))
+        .await?;
     let index = parse_index(&bytes)?;
     let cache = ctx.dirs.meta().join(INDEX_CACHE_FILE);
     if let Err(error) = write_atomic(&cache, &bytes).await {
@@ -132,8 +137,14 @@ pub async fn runtime_index(ctx: &McContext, offline: bool) -> Result<RuntimeInde
     let cache = ctx.dirs.meta().join(INDEX_CACHE_FILE);
     match tokio::fs::read(&cache).await {
         Ok(bytes) => parse_index(&bytes),
-        Err(_) => Err(fetch_error.unwrap_or(Error::Offline)),
+        Err(_) => Err(fetch_error.unwrap_or(Error::Offline(Need::Java))),
     }
+}
+
+/// [`runtime_index`] for an install that cannot do without it: with nothing cached, a line that
+/// broke for a moment is waited for (NET-OFFLINE).
+async fn runtime_index_patiently(ctx: &McContext) -> Result<RuntimeIndex> {
+    patiently(&PATIENT_WAITS, || runtime_index(ctx, false)).await
 }
 
 /// Whether an install of a runtime takes Mojang's index from the cache (LAUNCH-SPEED): an
@@ -283,7 +294,7 @@ pub(crate) async fn download_manifest(
     let manifest_path = dir.join(MANIFEST_FILE);
     ctx.downloader
         .download(
-            DownloadItem::new(&entry.manifest.url, &manifest_path)
+            DownloadItem::with_urls(mojang_urls(&entry.manifest.url), &manifest_path)
                 .sha1(&entry.manifest.sha1)
                 .size(Some(entry.manifest.size)),
             &DownloadOptions {
@@ -327,7 +338,7 @@ pub(crate) async fn install_files(
                     executables.push(path.clone());
                 }
                 items.push(
-                    DownloadItem::new(&downloads.raw.url, path)
+                    DownloadItem::with_urls(mojang_urls(&downloads.raw.url), path)
                         .sha1(&downloads.raw.sha1)
                         .size(Some(downloads.raw.size))
                         .executable(file.executable),
@@ -428,7 +439,7 @@ pub async fn install_runtime(
     };
     let index = match cached {
         Some(index) => index,
-        None => pl_net::until_cancelled(&options.cancel, runtime_index(ctx, false)).await?,
+        None => pl_net::until_cancelled(&options.cancel, runtime_index_patiently(ctx)).await?,
     };
     let Some((platform_key, entry)) = select_runtime(&index, component, &ctx.platform) else {
         return Err(Error::Unsupported(format!(

@@ -44,8 +44,10 @@ pub enum Error {
     #[error("process error: {0}")]
     Process(String),
 
-    #[error("this operation needs an internet connection")]
-    Offline,
+    /// An offline launch (no network at all) did not have this on the computer (NET-OFFLINE: the
+    /// usage data and the player's message tell which part).
+    #[error("this operation needs an internet connection ({})", .0.as_str())]
+    Offline(Need),
 
     #[error("operation cancelled")]
     Cancelled,
@@ -109,7 +111,7 @@ impl Error {
     /// True when the error means "no connectivity", so callers can fall back to offline mode.
     pub fn is_offline(&self) -> bool {
         match self {
-            Self::Offline => true,
+            Self::Offline(_) => true,
             Self::Net(e) => e.is_network(),
             _ => false,
         }
@@ -152,14 +154,91 @@ impl Error {
     /// The finer cause of a download or a missing file, in closed words for usage data
     /// (DL-CAUSE; never a URL, a path, a version or a name): a download's `<cause>.<origin>`
     /// ([`pl_net::NetError::cause`], [`pl_net::NetError::origin`]: `http5xx.libraries`), what
-    /// was missing for [`Error::NotFound`] (`loader-installer`), and `offline` for a file an
-    /// offline launch did not have (NET-HEAL). `None` for the other errors.
+    /// was missing for [`Error::NotFound`] (`loader-installer`), and `offline.<need>` for what an
+    /// offline launch did not have (NET-HEAL, NET-OFFLINE: `offline.version`). `None` for the
+    /// other errors.
     pub fn usage_detail(&self) -> Option<String> {
         match self {
             Self::Net(error) => Some(format!("{}.{}", error.cause(), error.origin())),
             Self::NotFound(what) => Some(not_found_kind(what).to_owned()),
-            Self::Offline => Some("offline".to_owned()),
+            Self::Offline(need) => Some(format!("offline.{}", need.as_str())),
             _ => None,
+        }
+    }
+}
+
+/// What an offline launch did not have on the computer ([`Error::Offline`]), in closed words
+/// (NET-OFFLINE).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Need {
+    /// Mojang's list of versions.
+    Manifest,
+    /// A version's own file (`versions/<id>/<id>.json`).
+    Version,
+    /// A mod loader's profile or files.
+    Loader,
+    /// The Java runtime.
+    Java,
+    /// The game's jar.
+    Client,
+    Libraries,
+    Assets,
+    /// The official pack's files.
+    Pack,
+    /// Files or details from Modrinth.
+    Modrinth,
+}
+
+impl Need {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Manifest => "manifest",
+            Self::Version => "version",
+            Self::Loader => "loader",
+            Self::Java => "java",
+            Self::Client => "client",
+            Self::Libraries => "libraries",
+            Self::Assets => "assets",
+            Self::Pack => "pack",
+            Self::Modrinth => "modrinth",
+        }
+    }
+}
+
+/// Whose server a network failure is about, for the player's line when the internet works but
+/// that server does not answer (NET-OFFLINE).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Service {
+    /// Mojang's: the version list, the game, its libraries and assets, Mojang's Java.
+    Mojang,
+    /// The mod loader's (Fabric, Quilt, Forge, NeoForge).
+    Loader,
+    Modrinth,
+    /// Ours (the official pack, the launcher's own files).
+    Projects,
+    Other,
+}
+
+impl Service {
+    /// From the closed words of [`Error::usage_detail`]: a download's `<cause>.<origin>`
+    /// (`timeout.mojang`) or an offline launch's `offline.<need>` (`offline.loader`).
+    pub fn of_detail(detail: &str) -> Self {
+        let last = detail.rsplit('.').next().unwrap_or_default();
+        if detail.starts_with("offline.") {
+            return match last {
+                "loader" => Self::Loader,
+                "pack" => Self::Projects,
+                "modrinth" => Self::Modrinth,
+                "manifest" | "version" | "java" | "client" | "libraries" | "assets" => Self::Mojang,
+                _ => Self::Other,
+            };
+        }
+        match last {
+            "mojang" | "assets" | "libraries" => Self::Mojang,
+            "loader" => Self::Loader,
+            "modrinth" => Self::Modrinth,
+            "projects" => Self::Projects,
+            _ => Self::Other,
         }
     }
 }
@@ -222,7 +301,77 @@ mod tests {
             let detail = Error::NotFound(what.into()).usage_detail();
             assert_eq!(detail.as_deref(), Some(kind), "{what}");
         }
-        assert_eq!(Error::Offline.usage_detail().as_deref(), Some("offline"));
+        assert_eq!(
+            Error::Offline(Need::Version).usage_detail().as_deref(),
+            Some("offline.version")
+        );
         assert_eq!(Error::Cancelled.usage_detail(), None);
+    }
+
+    /// NET-OFFLINE: every usage category the launch may send stays within the service's
+    /// limit (`AG-SUNUCU.` and `AG-YOK.` before it, 32 characters, closed words).
+    #[test]
+    fn offline_details_fit_the_usage_limit() {
+        let needs = [
+            Need::Manifest,
+            Need::Version,
+            Need::Loader,
+            Need::Java,
+            Need::Client,
+            Need::Libraries,
+            Need::Assets,
+            Need::Pack,
+            Need::Modrinth,
+        ];
+        for need in needs {
+            let detail = Error::Offline(need).usage_detail().unwrap();
+            let category = format!("AG-SUNUCU.{detail}");
+            assert!(category.len() <= 32, "{category}");
+            assert!(
+                category
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".:_-".contains(c)),
+                "{category}"
+            );
+        }
+        for cause in [
+            "timeout", "connect", "dns", "refused", "tls", "dropped", "request",
+        ] {
+            for origin in [
+                "assets",
+                "libraries",
+                "mojang",
+                "loader",
+                "modrinth",
+                "projects",
+            ] {
+                let category = format!("AG-SUNUCU.{cause}.{origin}");
+                assert!(category.len() <= 32, "{category}");
+            }
+        }
+    }
+
+    /// NET-OFFLINE: whose server a failure is about, from its closed words.
+    #[test]
+    fn services_from_usage_details() {
+        for (detail, service) in [
+            ("timeout.mojang", Service::Mojang),
+            ("dns.libraries", Service::Mojang),
+            ("connect.assets", Service::Mojang),
+            ("refused.loader", Service::Loader),
+            ("tls.modrinth", Service::Modrinth),
+            ("http5xx.projects", Service::Projects),
+            ("timeout.github", Service::Other),
+            ("offline.version", Service::Mojang),
+            ("offline.manifest", Service::Mojang),
+            ("offline.java", Service::Mojang),
+            ("offline.loader", Service::Loader),
+            ("offline.pack", Service::Projects),
+            ("offline.modrinth", Service::Modrinth),
+            ("", Service::Other),
+            ("something", Service::Other),
+        ] {
+            assert_eq!(Service::of_detail(detail), service, "{detail}");
+        }
     }
 }

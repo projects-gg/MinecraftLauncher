@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use pl_net::{CancellationToken, ProgressFn, VerifyMode};
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Need, Result};
 use crate::install::McContext;
 use crate::platform::Arch;
 use crate::version::ResolvedVersion;
@@ -149,7 +149,7 @@ pub async fn ensure_java(
                 return Ok(system);
             }
             tracing::warn!(%component, "offline and no installed Java runtime");
-            Err(Error::Offline)
+            Err(Error::Offline(Need::Java))
         }
         JavaSetting::Auto => match install_runtime(ctx, component, options).await {
             Ok(installed) => Ok(installed),

@@ -554,6 +554,7 @@ pub async fn launch_instance(
         }
         Err(error) => {
             let error = out_of_room(error, &state, &instance_id);
+            let error = service_or_offline(error, &state, &instance_id).await;
             // Support reads why a launch failed in the launcher log: its code and its closed-word
             // cause only, never its details (paths with the account's name, CRASH-DIAG).
             tracing::warn!(
@@ -601,6 +602,40 @@ fn out_of_room(error: CmdError, state: &AppState, instance_id: &str) -> CmdError
     } else {
         error
     }
+}
+
+/// Our own servers, asked when a launch could not reach one it needed (NET-OFFLINE): one of them
+/// answering tells the internet works (the troubleshooter asks the same).
+const INTERNET_PROBES: [&str; 2] = [
+    "https://cdn.projects.gg/v1/index.json",
+    "https://projects.gg/",
+];
+
+/// Whether the internet works now: a server answered just now, else one of ours answers within a
+/// few seconds.
+async fn internet_up(http: &pl_net::Http) -> bool {
+    http.internet_up(&INTERNET_PROBES, Duration::from_secs(4))
+        .await
+}
+
+/// AG-YOK while the internet works (NET-OFFLINE): one server was out of reach, not the internet,
+/// and the error names whose (AG-SUNUCU) instead of sending the player to check the connection.
+async fn service_or_offline(error: CmdError, state: &AppState, instance_id: &str) -> CmdError {
+    if error.code != "AG-YOK" || !internet_up(&state.mc.http).await {
+        return error;
+    }
+    let loader = state
+        .instances
+        .get(instance_id)
+        .await
+        .map_or(pl_mc::loaders::LoaderKind::Vanilla, |instance| {
+            instance.loader.kind
+        });
+    tracing::warn!(
+        kind = %error.usage_category(),
+        "a server the launch needed is out of reach while the internet works"
+    );
+    error.service_unreachable(loader)
 }
 
 /// Free space where a launch writes (or the end-to-end stand-in of debug builds).
@@ -903,7 +938,18 @@ pub(crate) async fn ready_game_files(
                 return Err(CmdError::new(OFFLINE, "", "the network is gone"));
             }
             offline = true;
-            sink(LaunchEventView::Offline);
+            // NET-OFFLINE: Mojang's list out of reach while the internet works (one of our servers
+            // answers) is not "no internet": the launch goes on with the installed files all the
+            // same, without the toast that says the internet is gone; a file it then misses tells
+            // whose server failed (AG-SUNUCU).
+            if step(cancel, async { Ok(internet_up(&ctx.http).await) }).await? {
+                tracing::warn!(
+                    error = %e,
+                    "Mojang's version list is out of reach, the internet works: going on with the installed files"
+                );
+            } else {
+                sink(LaunchEventView::Offline);
+            }
             pl_mc::version::manifest::load_manifest(ctx, true)
                 .await
                 .ok()
