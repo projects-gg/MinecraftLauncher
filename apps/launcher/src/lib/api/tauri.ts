@@ -339,6 +339,7 @@ function launchEvent(e: LaunchEventView): LaunchEvent {
         repeated: e.repeated,
         transient: e.transient,
         search: e.search,
+        optionsFix: e.optionsFix,
       };
     case "crashSearch":
       return { type: "crashSearch", instanceId: e.instanceId };

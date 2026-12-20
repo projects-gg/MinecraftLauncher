@@ -113,6 +113,7 @@ export function currentStep(steps: RepairStep[]): RepairStep | undefined {
 
 /** Why a crash suspect is suspected. */
 export function suspectText(t: TFunction, suspect: CrashSuspect): string {
+  if (suspect.reason === "skipsLoading") return t("crashJava.reasons.skipsLoading");
   const withRelated = [
     "requiresMissing",
     "missing",
@@ -129,11 +130,15 @@ export function suspectText(t: TFunction, suspect: CrashSuspect): string {
 
 /** The crash title: our own short text per kind, the analyzer's text otherwise. */
 export function crashTitle(t: TFunction, kind: CrashKind | undefined, fallback: string): string {
-  return kind ? t(`modHealth.crash.titles.${kind}`, { defaultValue: fallback }) : fallback;
+  return kind
+    ? t([`modHealth.crash.titles.${kind}`, `crashJava.titles.${kind}`], { defaultValue: fallback })
+    : fallback;
 }
 
 export function crashHint(t: TFunction, kind: CrashKind | undefined, fallback: string): string {
-  return kind ? t(`modHealth.crash.hints.${kind}`, { defaultValue: fallback }) : fallback;
+  return kind
+    ? t([`modHealth.crash.hints.${kind}`, `crashJava.hints.${kind}`], { defaultValue: fallback })
+    : fallback;
 }
 
 /** `6144` → "6 GB", `4608` → "4,5 GB" / "4.5 GB", `768` → "768 MB". */

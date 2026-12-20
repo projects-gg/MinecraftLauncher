@@ -84,6 +84,9 @@ pub struct CrashView {
     pub transient: bool,
     /// "Sorunlu Modu Bul" is offered (`crash_search_start`).
     pub search: bool,
+    /// CRASH-JAVA: a change to the game's options that answers this crash (the player's resource
+    /// packs off, the mipmaps down): `instance_crash_options_fix`.
+    pub options_fix: Option<pl_mc::instance::OptionsFixOffer>,
 }
 
 /// A mod the crash dialog can turn off.

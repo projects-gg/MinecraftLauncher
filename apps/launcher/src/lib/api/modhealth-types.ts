@@ -205,6 +205,13 @@ export interface ModHealthApi {
   setMaxMemory(instanceId: string, maxMb: number): Promise<number>;
   /** Sets the instance's own JVM arguments ("" resets them); returns the ones it replaced. */
   setJvmArgs(instanceId: string, jvmArgs: string): Promise<string>;
+  /**
+   * CRASH-JAVA: the change to the game's options the crash dialog offered (resource packs off,
+   * mipmaps down), with a copy kept for "Geri Alın"; `null` when nothing was left to change.
+   */
+  crashOptionsFix(instanceId: string, fix: OptionsFix): Promise<OptionsFixDone | null>;
+  /** "Geri Alın" after `crashOptionsFix`; false when its copy is gone (nothing changed). */
+  crashOptionsUndo(instanceId: string, backup: string): Promise<boolean>;
   cancel(jobId: string): Promise<void>;
   /** "Düzelt" for the key clash: backs up `options.txt`, moves only the clashing bindings. */
   fixKeys(instanceId: string): Promise<KeyFix>;
@@ -265,6 +272,22 @@ export type CrashSearchOutcome =
 
 // --- crashes -----------------------------------------------------------------------------------
 
+/** CRASH-JAVA: a change to the game's options that answers a crash. */
+export type OptionsFix = "packs" | "mipmaps";
+
+export interface OptionsFixOffer {
+  fix: OptionsFix;
+  /** The player's packs that go off, or the mipmap levels there are. */
+  count: number;
+}
+
+export interface OptionsFixDone {
+  fix: OptionsFix;
+  /** The copy of `options.txt` from before, for `crashOptionsUndo`. */
+  backup: string;
+  count: number;
+}
+
 export type CrashKind =
   | "memoryReserve"
   | "outOfMemory"
@@ -282,7 +305,8 @@ export type CrashKind =
   | "notResponding"
   | "otherProgram"
   | "modCrash"
-  | "unknown";
+  | "unknown"
+  | "texturesTooLarge";
 
 export type SuspectReason =
   | "requiresMissing"
@@ -299,7 +323,8 @@ export type SuspectReason =
   | "loadingFailed"
   | "namedInReport"
   | "inStackTrace"
-  | "corruptFile";
+  | "corruptFile"
+  | "skipsLoading";
 
 export interface CrashSuspect {
   name: string;

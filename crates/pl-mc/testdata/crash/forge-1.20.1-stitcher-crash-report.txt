@@ -1,0 +1,71 @@
+# source: https://gist.github.com (a public "Age of Fate" pack crash report, trimmed)
+# loader: Forge 47.4.0, Minecraft 1.20.1
+# note: the texture atlas did not fit the graphics card; the sprite list is cut
+---- Minecraft Crash Report ----
+// I bet Cylons wouldn't have this problem.
+
+Time: 2025-03-19 02:21:20
+Description: Stitching
+
+net.minecraft.client.renderer.texture.StitcherException: Unable to fit: prefab:gui/fish_pond - size: 536x300 - Maybe try a lower resolution resourcepack?
+	at net.minecraft.client.renderer.texture.Stitcher.m_118193_(Stitcher.java:67) ~[client-1.20.1-20230612.114412-srg.jar%231508!/:?] {re:classloading,pl:accesstransformer:B,pl:runtimedistcleaner:A}
+	at net.minecraft.client.renderer.texture.SpriteLoader.m_261295_(SpriteLoader.java:79) ~[client-1.20.1-20230612.114412-srg.jar%231508!/:?] {re:mixin,pl:runtimedistcleaner:A,re:classloading,pl:mixin:APP:fastpaintings.mixins.json:ModelManagerMixin,pl:mixin:A,pl:runtimedistcleaner:A}
+	at net.minecraft.client.renderer.texture.SpriteLoader.m_260767_(SpriteLoader.java:123) ~[client-1.20.1-20230612.114412-srg.jar%231508!/:?] {re:mixin,pl:runtimedistcleaner:A,re:classloading,pl:mixin:APP:fastpaintings.mixins.json:ModelManagerMixin,pl:mixin:A,pl:runtimedistcleaner:A}
+	at java.util.concurrent.CompletableFuture$UniApply.tryFire(CompletableFuture.java:646) ~[?:?] {}
+	at java.util.concurrent.CompletableFuture.postComplete(CompletableFuture.java:510) ~[?:?] {re:mixin}
+	at java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1773) ~[?:?] {}
+	at java.util.concurrent.CompletableFuture$AsyncSupply.exec(CompletableFuture.java:1760) ~[?:?] {}
+	at java.util.concurrent.ForkJoinTask.doExec(ForkJoinTask.java:373) ~[?:?] {}
+	at java.util.concurrent.ForkJoinPool$WorkQueue.topLevelExec(ForkJoinPool.java:1182) ~[?:?] {}
+	at java.util.concurrent.ForkJoinPool.scan(ForkJoinPool.java:1655) ~[?:?] {re:mixin,re:computing_frames}
+	at java.util.concurrent.ForkJoinPool.runWorker(ForkJoinPool.java:1622) ~[?:?] {re:mixin,re:computing_frames}
+	at java.util.concurrent.ForkJoinWorkerThread.run(ForkJoinWorkerThread.java:165) ~[?:?] {re:mixin}
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- Head --
+Thread: Render thread
+Suspected Mods: NONE
+Stacktrace:
+	at net.minecraft.client.renderer.texture.Stitcher.m_118193_(Stitcher.java:67) ~[client-1.20.1-20230612.114412-srg.jar%231508!/:?] {re:classloading,pl:accesstransformer:B,pl:runtimedistcleaner:A}
+[MixinTraceReforged] Mixins in Stack Trace: None found
+-- Stitcher --
+Details:
+	Sprites: forge:gui/forge[128x4096],kubejs:item/sf[1596x2658],apotheosis:gui/reforge_animation[127x2240],aether_redux:gui/title/redux[4096x2048],relics:gui/tooltip/frame/aqua_walker_frame[160x2048],simplyswords:item/bramblethorn_layer_old[32x1920],relics:gui/tooltip/frame/reflection_necklace_frame[1,...
+	Max Texture Size: 16384
+Stacktrace:
+	at net.minecraft.client.renderer.texture.SpriteLoader.m_261295_(SpriteLoader.java:79) ~[client-1.20.1-20230612.114412-srg.jar%231508!/:?] {re:mixin,pl:runtimedistcleaner:A,re:classloading,pl:mixin:APP:fastpaintings.mixins.json:ModelManagerMixin,pl:mixin:A,pl:runtimedistcleaner:A}
+	at net.minecraft.client.renderer.texture.SpriteLoader.m_260767_(SpriteLoader.java:123) ~[client-1.20.1-20230612.114412-srg.jar%231508!/:?] {re:mixin,pl:runtimedistcleaner:A,re:classloading,pl:mixin:APP:fastpaintings.mixins.json:ModelManagerMixin,pl:mixin:A,pl:runtimedistcleaner:A}
+	at java.util.concurrent.CompletableFuture$UniApply.tryFire(CompletableFuture.java:646) ~[?:?] {}
+	at java.util.concurrent.CompletableFuture.postComplete(CompletableFuture.java:510) ~[?:?] {re:mixin}
+	at java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1773) ~[?:?] {}
+	at java.util.concurrent.CompletableFuture$AsyncSupply.exec(CompletableFuture.java:1760) ~[?:?] {}
+	at java.util.concurrent.ForkJoinTask.doExec(ForkJoinTask.java:373) ~[?:?] {}
+	at java.util.concurrent.ForkJoinPool$WorkQueue.topLevelExec(ForkJoinPool.java:1182) ~[?:?] {}
+	at java.util.concurrent.ForkJoinPool.scan(ForkJoinPool.java:1655) ~[?:?] {re:mixin,re:computing_frames}
+	at java.util.concurrent.ForkJoinPool.runWorker(ForkJoinPool.java:1622) ~[?:?] {re:mixin,re:computing_frames}
+	at java.util.concurrent.ForkJoinWorkerThread.run(ForkJoinWorkerThread.java:165) ~[?:?] {re:mixin}
+
+[MixinTraceReforged] Mixins in Stack Trace:
+	net.minecraft.client.renderer.texture.SpriteLoader:
+		net.mehvahdjukaar.fastpaintings.mixins.ModelManagerMixin (fastpaintings.mixins.json)
+
+-- Overlay render details --
+Details:
+	Overlay name: net.minecraftforge.client.loading.ForgeLoadingOverlay
+Stacktrace:
+	at net.minecraft.client.renderer.GameRenderer.m_109093_(GameRenderer.java:957) ~[client-1.20.1-20230612.114412-srg.jar%231508!/:?] {re:mixin,pl:accesstransformer:B,pl:runtimedistcleaner:A,re:classloading,pl:accesstransformer:B,pl:mixin:APP:moonlight-common.mixins.json:GameRendererMixin,pl:mixin:APP,...
+	at net.minecraft.client.Minecraft.redirect$zpj000$render(Minecraft.java:8534) ~[client-1.20.1-20230612.114412-srg.jar%231508!/:?] {re:mixin,pl:accesstransformer:B,pl:runtimedistcleaner:A,re:computing_frames,pl:accesstransformer:B,pl:runtimedistcleaner:A,re:classloading,pl:accesstransformer:B,pl:mix,...
+	at net.minecraft.client.Minecraft.m_91383_(Minecraft.java:1146) ~[client-1.20.1-20230612.114412-srg.jar%231508!/:?] {re:mixin,pl:accesstransformer:B,pl:runtimedistcleaner:A,re:computing_frames,pl:accesstransformer:B,pl:runtimedistcleaner:A,re:classloading,pl:accesstransformer:B,pl:mixin:APP:alexsca,...
+	at net.minecraft.client.Minecraft.m_91374_(Minecraft.java:718) ~[client-1.20.1-20230612.114412-srg.jar%231508!/:?] {re:mixin,pl:accesstransformer:B,pl:runtimedistcleaner:A,re:computing_frames,pl:accesstransformer:B,pl:runtimedistcleaner:A,re:classloading,pl:accesstransformer:B,pl:mixin:APP:alexscav,...
+	at net.minecraft.client.main.Main.main(Main.java:218) ~[forge-47.4.0.jar:?] {re:mixin,pl:runtimedistcleaner:A,re:classloading,pl:mixin:APP:cryonicconfig.mixins.json:client.MainMixin,pl:mixin:A,pl:runtimedistcleaner:A}
+
+-- System Details --
+Details:
+	Minecraft Version: 1.20.1
+	Minecraft Version ID: 1.20.1
+	Launched Version: forge-47.4.0
+	Is Modded: Definitely; Client brand changed to 'forge'
+	Resource Packs: vanilla, mod_resources

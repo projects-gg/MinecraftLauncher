@@ -9,6 +9,7 @@ import type {
   CrashSuspect,
   MemoryAdvice,
   ModCheck,
+  OptionsFixOffer,
   RollbackNote,
   RollbackOffer,
 } from "./modhealth-types";
@@ -381,6 +382,8 @@ export type LaunchEvent =
       transient?: boolean;
       /** "Sorunlu Modu Bul" is offered. */
       search?: boolean;
+      /** CRASH-JAVA: a change to the game's options that answers the crash. */
+      optionsFix?: OptionsFixOffer | null;
     }
   /** CRASH-HEAL: a start of "Sorunlu Modu Bul" ended: the dialog shows the search's next step. */
   | { type: "crashSearch"; instanceId: string }
