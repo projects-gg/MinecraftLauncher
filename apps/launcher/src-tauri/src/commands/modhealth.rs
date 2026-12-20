@@ -774,7 +774,7 @@ fn pack_failure(error: pl_content::Error) -> pl_mc::Error {
     if error.is_cancelled() {
         pl_mc::Error::Cancelled
     } else if error.is_offline() {
-        pl_mc::Error::Offline
+        pl_mc::Error::Offline(pl_mc::Need::Pack)
     } else {
         pl_mc::Error::Invalid(error.to_string())
     }
@@ -822,7 +822,10 @@ impl RepairHost for LauncherHost<'_> {
         request: PackRequest,
         progress: PercentFn,
     ) -> pl_mc::Result<PackSynced> {
-        let manifest = self.manifest.as_ref().ok_or(pl_mc::Error::Offline)?;
+        let manifest = self
+            .manifest
+            .as_ref()
+            .ok_or(pl_mc::Error::Offline(pl_mc::Need::Pack))?;
         let mut previous = PackState::load(&self.game_dir)
             .await
             .map_err(pack_failure)?;

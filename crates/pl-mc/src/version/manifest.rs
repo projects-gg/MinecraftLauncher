@@ -4,14 +4,15 @@
 //! ids (`1.21.10`, `b1.7.3`, `rd-132211`) do not compare meaningfully as semver.
 
 use std::cmp::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Need, Result};
 use crate::install::McContext;
 use crate::paths::write_atomic;
 use crate::version::model::parse_timestamp;
+use crate::version::reach::{PATIENT_WAITS, again, mojang_urls};
 
 pub const VERSION_MANIFEST_URL: &str =
     "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
@@ -143,8 +144,9 @@ pub async fn fetch_manifest(ctx: &McContext) -> Result<VersionManifest> {
     fetch_manifest_from(ctx, VERSION_MANIFEST_URL).await
 }
 
+/// From Mojang's host, or its official twin when that one is out of reach (NET-OFFLINE).
 async fn fetch_manifest_from(ctx: &McContext, url: &str) -> Result<VersionManifest> {
-    let bytes = ctx.http.get_bytes(url).await?;
+    let bytes = ctx.http.get_bytes_any(&mojang_urls(url)).await?;
     let manifest = VersionManifest::from_slice(&bytes)?;
     let cache = ctx.dirs.meta().join(MANIFEST_CACHE_FILE);
     if let Err(error) = write_atomic(&cache, &bytes).await {
@@ -163,15 +165,12 @@ pub async fn cached_manifest(ctx: &McContext) -> Result<Option<VersionManifest>>
     }
 }
 
-/// The waits before Mojang is asked again for a manifest when there is no cached copy (NET-HEAL):
-/// without one a launch has nothing to go on offline (a new install), so a line that broke for a
-/// few seconds is waited for instead of read as "no internet".
-const NO_COPY_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(5)];
-
 /// Online: fetch (falling back to the cache when Mojang is unreachable; with no cache, asking
-/// again a few seconds later). Offline: cache only, [`Error::Offline`] when nothing was cached yet.
+/// again a few seconds later, NET-HEAL: without one a launch has nothing to go on, so a line that
+/// broke for a few seconds is waited for instead of read as "no internet"). Offline: cache only,
+/// [`Error::Offline`] when nothing was cached yet.
 pub async fn load_manifest(ctx: &McContext, offline: bool) -> Result<VersionManifest> {
-    load_manifest_from(ctx, offline, VERSION_MANIFEST_URL, &NO_COPY_WAITS).await
+    load_manifest_from(ctx, offline, VERSION_MANIFEST_URL, &PATIENT_WAITS).await
 }
 
 async fn load_manifest_from(
@@ -181,32 +180,21 @@ async fn load_manifest_from(
     waits: &[Duration],
 ) -> Result<VersionManifest> {
     if offline {
-        return cached_manifest(ctx).await?.ok_or(Error::Offline);
+        return cached_manifest(ctx)
+            .await?
+            .ok_or(Error::Offline(Need::Manifest));
     }
-    let mut error = match fetch_manifest_from(ctx, url).await {
+    let started = Instant::now();
+    let error = match fetch_manifest_from(ctx, url).await {
         Ok(manifest) => return Ok(manifest),
         Err(error) => error,
     };
+    let took = started.elapsed();
     if let Ok(Some(cached)) = cached_manifest(ctx).await {
         tracing::warn!(%error, "version manifest fetch failed, using the cached copy");
         return Ok(cached);
     }
-    for wait in waits {
-        if !error.is_offline() {
-            break;
-        }
-        tracing::warn!(
-            %error,
-            wait_ms = wait.as_millis() as u64,
-            "version manifest fetch failed and nothing is cached; asking again"
-        );
-        tokio::time::sleep(*wait).await;
-        match fetch_manifest_from(ctx, url).await {
-            Ok(manifest) => return Ok(manifest),
-            Err(next) => error = next,
-        }
-    }
-    Err(error)
+    again(error, took, waits, || fetch_manifest_from(ctx, url)).await
 }
 
 #[cfg(test)]
@@ -249,7 +237,7 @@ mod tests {
         );
         assert!(matches!(
             load_manifest(&ctx, true).await,
-            Err(Error::Offline)
+            Err(Error::Offline(Need::Manifest))
         ));
         write_atomic(
             &ctx.dirs.meta().join(MANIFEST_CACHE_FILE),

@@ -5,13 +5,14 @@
 use pl_net::{NetError, VerifyMode};
 use serde_json::Value;
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Need, Result};
 use crate::install::{InstallOptions, McContext};
 use crate::loaders::LoaderKind;
 use crate::loaders::common::{
     Progress, check_cancel, existing_profile, finish, manifest_for, prepare_profile, write_profile,
 };
 use crate::loaders::listing::{FABRIC_META_URL, QUILT_META_URL, meta_url};
+use crate::version::reach::{PATIENT_WAITS, patiently};
 
 /// Profile JSON URL of `loader` for `mc`.
 pub(super) fn profile_url(kind: LoaderKind, mc: &str, loader: &str) -> Result<String> {
@@ -53,13 +54,21 @@ pub(super) async fn ensure_profile(
     if !reuse {
         if options.offline {
             tracing::warn!(%id, "loader profile missing in offline mode");
-            return Err(Error::Offline);
+            return Err(Error::Offline(Need::Loader));
         }
         check_cancel(options)?;
         // The profile is the loader's only own step; its libraries come with the core install.
         progress.loader(0, 1);
         let url = profile_url(kind, mc, loader)?;
-        match ctx.http.get_bytes(&url).await {
+        // Not installed yet, the game cannot start without it (NET-OFFLINE): a line that broke
+        // for a moment is waited for. An installed one goes on with what it has.
+        let waits: &[std::time::Duration] = if installed { &[] } else { &PATIENT_WAITS };
+        let fetched = pl_net::until_cancelled(
+            &options.cancel,
+            patiently(waits, || async { Ok(ctx.http.get_bytes(&url).await?) }),
+        )
+        .await;
+        match fetched {
             Ok(bytes) => {
                 let value: Value = serde_json::from_slice(&bytes)
                     .map_err(|e| Error::json(format!("{} profile", kind.display_name()), e))?;
@@ -75,18 +84,18 @@ pub(super) async fn ensure_profile(
                 progress.loader(1, 1);
                 tracing::info!(%id, "loader profile written");
             }
-            Err(NetError::Status {
+            Err(Error::Net(NetError::Status {
                 status: 400 | 404, ..
-            }) => {
+            })) => {
                 return Err(Error::NotFound(format!(
                     "{} {loader} for Minecraft {mc}",
                     kind.display_name()
                 )));
             }
-            Err(error) if installed && error.is_network() => {
+            Err(error) if installed && error.is_offline() && !error.is_cancelled() => {
                 tracing::warn!(%error, %id, "profile refresh failed, keeping the installed one");
             }
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         }
     }
     Ok(())

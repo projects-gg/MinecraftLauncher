@@ -35,11 +35,12 @@ pub use natives::{
     extract_natives, is_native_library, library_path_subdir, natives_key, natives_subdirs,
 };
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Need, Result};
 use crate::java::{EnsureJavaOptions, JavaInstallation, JavaSetting, ensure_java};
 use crate::paths::safe_name;
 use crate::platform::{Arch, Platform};
 use crate::version::ResolvedVersion;
+use crate::version::reach::mojang_urls;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -334,11 +335,24 @@ fn logging_download(
         .as_deref()
         .filter(|u| !u.trim().is_empty())
         .map(|url| {
-            DownloadItem::new(url, &path)
+            DownloadItem::with_urls(mojang_urls(url), &path)
                 .checksum(file.sha1.as_deref().map(pl_net::Checksum::sha1))
                 .size(file.size)
         });
     Ok(Some((path, item)))
+}
+
+/// What an offline install missed at `stage` (NET-OFFLINE: the usage data tells which part).
+fn stage_need(stage: InstallStage) -> Need {
+    match stage {
+        InstallStage::Loader => Need::Loader,
+        InstallStage::Java => Need::Java,
+        InstallStage::Libraries | InstallStage::Natives => Need::Libraries,
+        InstallStage::Assets => Need::Assets,
+        InstallStage::Client => Need::Client,
+        // The asset index and the logging configuration come with the version.
+        InstallStage::Metadata | InstallStage::Done => Need::Version,
+    }
 }
 
 fn net_error(error: NetError) -> Error {
@@ -425,7 +439,7 @@ impl Run<'_> {
                     first = %first.display(),
                     "files missing in offline mode"
                 );
-                return Err(Error::Offline);
+                return Err(Error::Offline(stage_need(stage)));
             }
             return Ok(());
         }
@@ -460,7 +474,7 @@ impl Run<'_> {
                 return Ok(target);
             }
             return Err(if self.options.offline {
-                Error::Offline
+                Error::Offline(Need::Client)
             } else {
                 Error::NotFound(format!("client jar of {}", resolved.id))
             });
@@ -471,7 +485,7 @@ impl Run<'_> {
             .unwrap_or(&resolved.jar_id);
         let canonical = dirs.version_jar(origin)?;
         let checksum = artifact.checksum();
-        let item = DownloadItem::new(url, &canonical)
+        let item = DownloadItem::with_urls(mojang_urls(url), &canonical)
             .checksum(checksum.clone())
             .size(artifact.size);
         self.fetch(InstallStage::Client, vec![item], 1).await?;
@@ -605,7 +619,7 @@ mod tests {
         };
         assert!(matches!(
             install_version(&ctx, &resolved, options()).await,
-            Err(Error::Offline)
+            Err(Error::Offline(_))
         ));
 
         // Provide every file.

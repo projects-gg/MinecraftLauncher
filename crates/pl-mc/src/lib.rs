@@ -38,4 +38,4 @@ pub mod version;
 #[cfg(test)]
 mod wording;
 
-pub use error::{Error, Result};
+pub use error::{Error, Need, Result, Service};

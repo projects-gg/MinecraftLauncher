@@ -72,8 +72,9 @@ pub fn url_answered_within(url: &str, window: Duration) -> bool {
 }
 
 /// Whether any server answered this process within `window`: the network is there, so a batch
-/// gives a server that has not answered yet (one first asked while the line hiccups) its time.
-pub(crate) fn any_answered_within(window: Duration) -> bool {
+/// gives a server that has not answered yet (one first asked while the line hiccups) its time, and
+/// a server that does not answer is out of reach on its own, not the internet gone (NET-OFFLINE).
+pub fn any_answered_within(window: Duration) -> bool {
     let last = LAST
         .get()
         .and_then(|last| last.lock().values().copied().max())

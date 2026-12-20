@@ -51,6 +51,7 @@ import { enMinecraft } from "./en-minecraft";
 import { enModSets } from "./en-modsets";
 import { enMotion } from "./en-motion";
 import { enNetHeal } from "./en-net-heal";
+import { enNetOffline } from "./en-net-offline";
 import { enNewsColumn } from "./en-news-column";
 import { enOverlay } from "./en-overlay";
 import { enOverview } from "./en-overview";
@@ -120,6 +121,7 @@ export const en: DeepPartial<Strings> = {
   shortcuts: enShortcuts,
   prepare: enPrepare,
   netHeal: enNetHeal,
+  netOffline: enNetOffline,
   social: {
     title: "Friends",
     pill: {
