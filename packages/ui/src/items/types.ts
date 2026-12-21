@@ -103,7 +103,9 @@ export interface ItemArtAtlas {
 
 /**
  * One custom item: matched by `model`, or by `item` (full id) and `cmd`; `icon` is its cell. An
- * entry has `item` with `cmd`, or `model`, or all three.
+ * entry has `item` with `cmd`, or `model`, or all three. PACK-ART: `item` alone is that item
+ * type's plain look as the server's packs change it (a retexture), for an item of that type no
+ * other entry matches.
  */
 export interface ItemArtEntry {
   item?: string;

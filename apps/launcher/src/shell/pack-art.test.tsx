@@ -117,6 +117,37 @@ describe("pack art in resolveIcon", () => {
     expect(iconOf({ id: "stick", cmd: 6 }, art)).toBe(4);
   });
 
+  it("takes an item type's plain entry when no model, cmd or floor entry matches (a retexture)", () => {
+    const art = packArt({
+      ...PACK,
+      items: [
+        ...PACK.items,
+        { item: "minecraft:diamond", icon: 6 },
+        { item: "paper", icon: 0 },
+        { item: "minecraft:paper", icon: 7 },
+        { item: "minecraft:stick", model: "pack:wand", icon: 7 },
+      ],
+      floorStops: ["minecraft:paper#25"],
+    });
+    expect(iconOf({ id: "diamond" }, art)).toBe(6);
+    // A cmd nothing claims: the game shows the retextured base.
+    expect(iconOf({ id: "minecraft:diamond", cmd: 50 }, art)).toBe(6);
+    // Below every key, at a floor stop, without a cmd: the plain look (the first claim wins).
+    expect(iconOf({ id: "paper", cmd: 9 }, art)).toBe(0);
+    expect(iconOf({ id: "paper", cmd: 25 }, art)).toBe(0);
+    expect(iconOf({ id: "paper" }, art)).toBe(0);
+    // Keyed entries still come first.
+    expect(iconOf({ id: "paper", cmd: 10 }, art)).toBe(1);
+    expect(iconOf({ id: "paper", cmd: 1_000_000 }, art)).toBe(3);
+    expect(iconOf({ id: "paper", cmd: 25, model: "pack:crown" }, art)).toBe(5);
+    // An entry with a model is no plain look; other items keep the vanilla icon.
+    expect(iconOf({ id: "stick" }, art)).toBe("fallback");
+    expect(iconOf({ id: "stick", cmd: 4 }, art)).toBe("fallback");
+    expect(iconOf({ id: "emerald" }, art)).toBe("fallback");
+    // Not attached: nothing of it applies.
+    expect(iconOf({ id: "diamond" }, packArt(art.overlay?.doc, false))).toBe("fallback");
+  });
+
   it("keeps a document without cmdFloor exact (the Projects document)", () => {
     const projects: ItemArtDoc = {
       schema: 1,

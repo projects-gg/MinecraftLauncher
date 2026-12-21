@@ -2,7 +2,9 @@
 // art attached to the account, PACK-ART), else the game's texture, else a quiet stand-in. Order
 // (agreed with IA-ART): an overlay entry with the same `model`, then one with the same item and
 // `cmd`, then (a document with `cmdFloor`) the item's entry with the largest `cmd` not above it,
-// then the vanilla icon, then the category drawing.
+// then the item's plain entry (`item` alone: a server pack's own look of the plain item, which the
+// game also shows for a `cmd` nothing else claims), then the vanilla icon, then the category
+// drawing.
 import { POTION_COLORS } from "./potions";
 import type {
   ItemArt,
@@ -67,6 +69,8 @@ const MAX_FLOOR_STOPS = 8192;
 interface OverlayLookup {
   byModel: Map<string, ItemArtEntry>;
   byItemCmd: Map<string, ItemArtEntry>;
+  /** Entries with `item` alone (no `cmd`, no `model`): the item type's plain look (PACK-ART). */
+  byItem: Map<string, ItemArtEntry>;
   /** Only for a document with `cmdFloor`. */
   floors?: Map<string, CmdFloor>;
 }
@@ -78,6 +82,7 @@ function lookupFor(doc: ItemArtDoc): OverlayLookup {
   if (hit) return hit;
   const byModel = new Map<string, ItemArtEntry>();
   const byItemCmd = new Map<string, ItemArtEntry>();
+  const byItem = new Map<string, ItemArtEntry>();
   // The first entry claiming a key wins, as in `pl_content` (a valid document has no repeats).
   for (const entry of doc.items) {
     const model = entry.model ? fullItemId(entry.model) : undefined;
@@ -85,9 +90,12 @@ function lookupFor(doc: ItemArtDoc): OverlayLookup {
     if (entry.item && entry.cmd !== undefined) {
       const key = `${fullItemId(entry.item)}#${entry.cmd}`;
       if (!byItemCmd.has(key)) byItemCmd.set(key, entry);
+    } else if (entry.item && !model) {
+      const key = fullItemId(entry.item);
+      if (!byItem.has(key)) byItem.set(key, entry);
     }
   }
-  const built: OverlayLookup = { byModel, byItemCmd };
+  const built: OverlayLookup = { byModel, byItemCmd, byItem };
   if (doc.cmdFloor === true) built.floors = cmdFloors(byItemCmd, doc.floorStops);
   lookups.set(doc, built);
   return built;
@@ -233,7 +241,8 @@ export function resolveIcon(item: ItemRef, art: ItemArt | undefined, size = 32):
       (item.cmd !== undefined ? lookup.byItemCmd.get(`${id}#${item.cmd}`) : undefined) ??
       (item.cmd !== undefined && lookup.floors
         ? floorEntry(lookup.floors.get(id), item.cmd)
-        : undefined);
+        : undefined) ??
+      lookup.byItem.get(id);
     const atlas = entry ? pickAtlas(overlay.doc.atlases, size) : undefined;
     const inAtlas =
       entry !== undefined &&
