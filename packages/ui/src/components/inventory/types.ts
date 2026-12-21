@@ -83,6 +83,13 @@ export interface WinOpen {
   title: string;
   /** The window's own slots. */
   size: number;
+  /**
+   * PACK-ART: the title's fonts as runs `[count, "namespace:path"]` over `title`, in order,
+   * `count` in code points (not UTF-16 units); absent: every character in `minecraft:default`.
+   */
+  fonts?: [number, string][];
+  /** PACK-ART: the pack art set (lowercase hex SHA-256) the machine had for the account. */
+  art?: string;
 }
 
 /** A `win` frame with an open window. */
@@ -157,5 +164,14 @@ export interface TitleGlyph {
   image?: { src: string; width: number; height: number; ascent: number };
 }
 
-/** A title as runs of private-use glyphs (their code points) and text, in order. */
-export type TitleRun = { glyph: number } | { text: string };
+/**
+ * A title as runs of private-use glyphs (their code points) and text, in order. `font` (PACK-ART):
+ * the run's font when the window named one other than `minecraft:default`.
+ */
+export type TitleRun = { glyph: number; font?: string } | { text: string; font?: string };
+
+/**
+ * A title glyph by its code point and font (`undefined`: `minecraft:default`); null or undefined
+ * for one the art does not know. A lookup may ignore the font (a document without fonts).
+ */
+export type TitleGlyphLookup = (codePoint: number, font?: string) => TitleGlyph | null | undefined;

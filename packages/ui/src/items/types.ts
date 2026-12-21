@@ -115,25 +115,73 @@ export interface ItemArtEntry {
   id?: string;
 }
 
+/** A glyph's picture: `width` × `height` GUI pixels, its top `ascent` above the baseline. */
+export interface ItemArtGlyphImage {
+  file: ItemArtFile;
+  width: number;
+  height: number;
+  ascent: number;
+  id?: string;
+  pack?: string;
+}
+
+/**
+ * One title glyph (docs/content-format.md "Item art" → Glyphs): a private-use character with a
+ * picture, or a pure offset.
+ */
+export interface ItemArtGlyph {
+  char: string;
+  /**
+   * PACK-ART: the font the character belongs to (`namespace:path`); absent: `minecraft:default`.
+   * A document whose glyphs name fonts (or a pack's) is read by (font, code point).
+   */
+  font?: string;
+  advance: number;
+  image?: ItemArtGlyphImage;
+}
+
 /**
  * IA-ART's `itemArt` document (docs/content-format.md "Item art"); the sprite reads `hosts`,
- * `atlases` and `items`, the rest (`glyphs`, the menus' pictures) is for the inventory frame.
+ * `atlases`, `items` and `cmdFloor`, the rest (`glyphs`, the menus' pictures) is for the
+ * inventory frame. PACK-ART's documents (a third-party server's resource packs, made by the AFK
+ * machines) add `source: "pack"`, `set`, `cmdFloor` and the glyphs' `font`, and have no `hosts`.
  */
 export interface ItemArtDoc {
   schema?: number;
   /**
    * Servers the art belongs to (the host or a subdomain, any port; an IPv4 address only itself).
-   * Without hosts it shows nowhere, as in `pl_content::item_art_host_matches`.
+   * Without hosts it shows nowhere, as in `pl_content::item_art_host_matches`, unless the overlay
+   * was attached to the account (`ItemArtOverlay.attached`).
    */
   hosts?: string[];
   atlases: ItemArtAtlas[];
   items: ItemArtEntry[];
+  glyphs?: ItemArtGlyph[];
+  /**
+   * PACK-ART: an item whose type and `cmd` no entry has exactly takes the entry of the same type
+   * with the largest `cmd` not above the item's (the game's `range_dispatch`).
+   */
+  cmdFloor?: boolean;
+  /**
+   * PACK-ART: `"<item id>#<cmd>"` keys where a `cmd` range ends on a look nobody can draw (a shield,
+   * a decorated pot, a head): `cmdFloor` stops there and the item falls back to its plain icon.
+   */
+  floorStops?: string[];
+  /** PACK-ART: `"pack"` for a server's own resource pack art. */
+  source?: string;
+  /** PACK-ART: the pack set's key (lowercase hex SHA-256). */
+  set?: string;
 }
 
 /** A loaded overlay: the document and how to reach its atlas files. */
 export interface ItemArtOverlay {
   doc: ItemArtDoc;
   atlasUrl: (file: ItemArtFile) => string;
+  /**
+   * PACK-ART: the account's machine attached this art to the account (its server's resource
+   * packs), so it applies without `doc.hosts`. Set only by the app that loaded it that way.
+   */
+  attached?: boolean;
 }
 
 /** Everything ItemSprite may draw from. */

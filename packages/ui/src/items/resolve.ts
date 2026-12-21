@@ -1,6 +1,8 @@
-// Which picture an item gets (ITEMART): Projects' own art on its servers, else the game's texture,
-// else a quiet stand-in. Order (agreed with IA-ART): an overlay entry with the same `model`, then
-// one with the same item and `cmd`, then the vanilla icon, then the category drawing.
+// Which picture an item gets (ITEMART): Projects' own art on its servers (or a server's own pack
+// art attached to the account, PACK-ART), else the game's texture, else a quiet stand-in. Order
+// (agreed with IA-ART): an overlay entry with the same `model`, then one with the same item and
+// `cmd`, then (a document with `cmdFloor`) the item's entry with the largest `cmd` not above it,
+// then the vanilla icon, then the category drawing.
 import { POTION_COLORS } from "./potions";
 import type {
   ItemArt,
@@ -50,9 +52,23 @@ export function hostMatches(
   });
 }
 
+/**
+ * An item type's entries by `cmd`, ascending (one entry a `cmd`), for `cmdFloor`; `null` is one of the
+ * document's `floorStops` (the range ends there on a look nobody draws).
+ */
+interface CmdFloor {
+  cmds: number[];
+  entries: (ItemArtEntry | null)[];
+}
+
+/** At most this many `floorStops` are read (a document has at most 8192 items). */
+const MAX_FLOOR_STOPS = 8192;
+
 interface OverlayLookup {
   byModel: Map<string, ItemArtEntry>;
   byItemCmd: Map<string, ItemArtEntry>;
+  /** Only for a document with `cmdFloor`. */
+  floors?: Map<string, CmdFloor>;
 }
 
 const lookups = new WeakMap<ItemArtDoc, OverlayLookup>();
@@ -71,9 +87,69 @@ function lookupFor(doc: ItemArtDoc): OverlayLookup {
       if (!byItemCmd.has(key)) byItemCmd.set(key, entry);
     }
   }
-  const built = { byModel, byItemCmd };
+  const built: OverlayLookup = { byModel, byItemCmd };
+  if (doc.cmdFloor === true) built.floors = cmdFloors(byItemCmd, doc.floorStops);
   lookups.set(doc, built);
   return built;
+}
+
+/** Each item type's entries sorted by `cmd`, from the exact lookup (so the first claim wins here too). */
+function cmdFloors(
+  byItemCmd: ReadonlyMap<string, ItemArtEntry>,
+  stops: readonly unknown[] | undefined,
+): Map<string, CmdFloor> {
+  const grouped = new Map<string, [number, ItemArtEntry | null][]>();
+  for (const [key, entry] of byItemCmd) {
+    const cmd = entry.cmd;
+    if (typeof cmd !== "number" || !Number.isFinite(cmd)) continue;
+    const id = key.slice(0, key.lastIndexOf("#"));
+    let list = grouped.get(id);
+    if (!list) {
+      list = [];
+      grouped.set(id, list);
+    }
+    list.push([cmd, entry]);
+  }
+  // A stop where an entry has the same key changes nothing (the entry is exact).
+  for (const stop of Array.isArray(stops) ? stops.slice(0, MAX_FLOOR_STOPS) : []) {
+    if (typeof stop !== "string") continue;
+    const hash = stop.lastIndexOf("#");
+    if (hash <= 0) continue;
+    const cmd = Number(stop.slice(hash + 1));
+    if (!Number.isFinite(cmd)) continue;
+    const id = fullItemId(stop.slice(0, hash));
+    if (byItemCmd.has(`${id}#${cmd}`)) continue;
+    let list = grouped.get(id);
+    if (!list) {
+      list = [];
+      grouped.set(id, list);
+    }
+    list.push([cmd, null]);
+  }
+  const floors = new Map<string, CmdFloor>();
+  for (const [id, list] of grouped) {
+    list.sort((a, b) => a[0] - b[0]);
+    floors.set(id, { cmds: list.map(([cmd]) => cmd), entries: list.map(([, entry]) => entry) });
+  }
+  return floors;
+}
+
+/** The entry with the largest `cmd` not above `cmd` (binary search), or undefined. */
+function floorEntry(floor: CmdFloor | undefined, cmd: number): ItemArtEntry | undefined {
+  if (!floor || !Number.isFinite(cmd)) return undefined;
+  let low = 0;
+  let high = floor.cmds.length - 1;
+  let found = -1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if ((floor.cmds[mid] ?? Number.POSITIVE_INFINITY) <= cmd) {
+      found = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return found < 0 ? undefined : (floor.entries[found] ?? undefined);
 }
 
 export type ItemCategory =
@@ -150,11 +226,14 @@ function pickAtlas(atlases: readonly ItemArtAtlas[], size: number): ItemArtAtlas
 export function resolveIcon(item: ItemRef, art: ItemArt | undefined, size = 32): ResolvedIcon {
   const id = fullItemId(item.id);
   const overlay = art?.overlay;
-  if (overlay && hostMatches(art?.host, overlay.doc.hosts)) {
+  if (overlay && (overlay.attached === true || hostMatches(art?.host, overlay.doc.hosts))) {
     const lookup = lookupFor(overlay.doc);
     const entry =
       (item.model ? lookup.byModel.get(fullItemId(item.model)) : undefined) ??
-      (item.cmd !== undefined ? lookup.byItemCmd.get(`${id}#${item.cmd}`) : undefined);
+      (item.cmd !== undefined ? lookup.byItemCmd.get(`${id}#${item.cmd}`) : undefined) ??
+      (item.cmd !== undefined && lookup.floors
+        ? floorEntry(lookup.floors.get(id), item.cmd)
+        : undefined);
     const atlas = entry ? pickAtlas(overlay.doc.atlases, size) : undefined;
     const inAtlas =
       entry !== undefined &&

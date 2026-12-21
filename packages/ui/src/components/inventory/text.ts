@@ -26,10 +26,15 @@ export function isPrivateUse(codePoint: number): boolean {
 
 const LEGACY_FORMAT = "0123456789abcdefklmnorx";
 
-/** The characters of a text without controls and the game's legacy formatting codes ("§a"). */
-function* plainChars(text: string): Generator<string> {
+/**
+ * The characters of a text without controls and the game's legacy formatting codes ("§a"), each
+ * with its index among the text's code points.
+ */
+function* plainCharsAt(text: string): Generator<[string, number]> {
   let skipNext = false;
+  let index = -1;
   for (const char of text) {
+    index += 1;
     if (skipNext) {
       skipNext = false;
       if (LEGACY_FORMAT.includes(char.toLowerCase())) continue;
@@ -39,8 +44,13 @@ function* plainChars(text: string): Generator<string> {
       continue;
     }
     if (isControl(char.codePointAt(0) ?? 0)) continue;
-    yield char;
+    yield [char, index];
   }
+}
+
+/** The characters of a text without controls and the game's legacy formatting codes ("§a"). */
+function* plainChars(text: string): Generator<string> {
+  for (const [char] of plainCharsAt(text)) yield char;
 }
 
 /**
@@ -55,21 +65,67 @@ export function cleanText(text: string): string {
   return out.replace(/\s+/g, " ").trim();
 }
 
-/** A title as runs of private-use glyphs and visible text, in order. */
-export function titleRuns(title: string): TitleRun[] {
+/** The font every title character has unless the window names another. */
+export const DEFAULT_FONT = "minecraft:default";
+
+/** A font name as the game resolves it: `ns:path`, a bare path in `minecraft`; lowercase. */
+export function fontName(font: string): string {
+  const clean = font.trim().toLowerCase();
+  return clean.includes(":") ? clean : `minecraft:${clean}`;
+}
+
+/**
+ * Each code point's font from a window's `fonts` runs (`[count, "ns:path"]`, counts in code
+ * points), `undefined` for `minecraft:default`; null when there are none or they are not runs (then
+ * every character is in the default font). Runs short of the title leave the rest default.
+ */
+function fontsByIndex(fonts: unknown): (string | undefined)[] | null {
+  if (!Array.isArray(fonts) || fonts.length === 0) return null;
+  const out: (string | undefined)[] = [];
+  for (const run of fonts) {
+    if (!Array.isArray(run) || run.length !== 2) return null;
+    const [count, font] = run as [unknown, unknown];
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 4096) {
+      return null;
+    }
+    if (typeof font !== "string" || font.length === 0 || font.length > 256) return null;
+    const name = fontName(font);
+    for (let i = 0; i < count; i++) out.push(name === DEFAULT_FONT ? undefined : name);
+    if (out.length > 4096) return null;
+  }
+  return out;
+}
+
+/**
+ * A title as runs of private-use glyphs and visible text, in order. With the window's `fonts`
+ * (PACK-ART), each run carries its font when it is not `minecraft:default` (text splits where the
+ * font changes); without them the runs are as they always were.
+ */
+export function titleRuns(
+  title: string,
+  fonts?: readonly (readonly [number, string])[],
+): TitleRun[] {
+  const fontAt = fontsByIndex(fonts);
   const runs: TitleRun[] = [];
   let text = "";
-  for (const char of plainChars(title)) {
+  let textFont: string | undefined;
+  const flush = () => {
+    if (text) runs.push(textFont ? { text, font: textFont } : { text });
+    text = "";
+  };
+  for (const [char, index] of plainCharsAt(title)) {
     const codePoint = char.codePointAt(0) ?? 0;
+    const font = fontAt?.[index];
     if (isPrivateUse(codePoint)) {
-      if (text) runs.push({ text });
-      text = "";
-      runs.push({ glyph: codePoint });
+      flush();
+      runs.push(font ? { glyph: codePoint, font } : { glyph: codePoint });
     } else {
+      if (text && font !== textFont) flush();
+      textFont = font;
       text += char;
     }
   }
-  if (text) runs.push({ text });
+  flush();
   return runs;
 }
 

@@ -4,9 +4,10 @@
 // by its advance; one without a picture only moves the pen; one the document does not know is left
 // out; any other character is title text, in the game's font, moving the pen by its width
 // (pixel-font.ts, the same bitmaps the view draws).
-// Plain data, so the view, its tests and the phone (FEAT-M) lay titles out the same way.
+// Plain data, so the view, its tests and the phone (FEAT-M) lay titles out the same way. A glyph is
+// looked up by its code point and its run's font (PACK-ART; a lookup may ignore the font).
 import { textAdvance } from "./pixel-font";
-import type { TitleGlyph, TitleRun } from "./types";
+import type { TitleGlyphLookup, TitleRun } from "./types";
 
 export interface TitlePicture {
   /** Its top-left in the window's GUI pixels, and its drawn size. */
@@ -38,7 +39,7 @@ export function layoutTitle(
   runs: TitleRun[],
   x: number,
   y: number,
-  glyph?: (codePoint: number) => TitleGlyph | null | undefined,
+  glyph?: TitleGlyphLookup,
 ): TitleLayout {
   const pictures: TitlePicture[] = [];
   const texts: TitleText[] = [];
@@ -49,7 +50,7 @@ export function layoutTitle(
       pen += textAdvance(run.text);
       continue;
     }
-    const found = glyph?.(run.glyph);
+    const found = glyph?.(run.glyph, run.font);
     if (!found) continue;
     const image = found.image;
     if (image && image.width > 0 && image.height > 0) {

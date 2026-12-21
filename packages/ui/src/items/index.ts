@@ -9,6 +9,7 @@ export {
   VANILLA_MANIFEST_FORMAT,
   type VanillaAtlasManifest,
 } from "./cdn";
+export { glyphsByFont, titleGlyphLookup } from "./glyphs";
 export {
   canCombine,
   type EnchantmentInfo,
@@ -74,6 +75,8 @@ export type {
   ItemArtDoc,
   ItemArtEntry,
   ItemArtFile,
+  ItemArtGlyph,
+  ItemArtGlyphImage,
   ItemArtOverlay,
   ItemRef,
   VanillaAtlas,

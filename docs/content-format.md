@@ -2073,6 +2073,55 @@ it; the index references the document as `itemArt` (`itemart/items.<sha256>.json
 - Limits: at most 8192 items, 4096 glyphs, 128 columns; glyph pictures at most 1024 × 1024 GUI
   pixels, `advance` and `ascent` within ±4096.
 
+### Pack art (additive)
+
+PACK-ART (21 Dec 2026): the cloud AFK machines build the same document from a third-party server's
+own resource packs and store it with its files by **set** (the SHA-256 of the pack format and the
+packs' hashes; the Worker's README, "Pack art"). The site loads it for an account whose machine
+names that set (`/api/v1/pack-art/<set>/doc.json`); the Projects document above still wins on its
+own hosts. Every field below is additive: a reader that does not know one ignores it, and the
+Projects document, which has none of them, reads exactly as before.
+
+```json
+{
+  "schema": 1,
+  "source": "pack",
+  "set": "5d0c…64 hex…",
+  "cmdFloor": true,
+  "atlases": [
+    { "size": 16, "columns": 32, "cells": 40, "file": { "path": "atlas-16.png", "sha256": "…", "size": 9120 } },
+    { "size": 32, "columns": 32, "cells": 40, "file": { "path": "atlas-32.png", "sha256": "…", "size": 30210 } }
+  ],
+  "items": [{ "item": "minecraft:paper", "cmd": 1000, "icon": 0 }],
+  "glyphs": [
+    {
+      "char": "\ue000",
+      "font": "shop:menu",
+      "advance": 176,
+      "image": { "file": { "path": "g/<sha256>.png", "sha256": "<sha256>", "size": 2048 }, "width": 176, "height": 222, "ascent": 13 }
+    }
+  ]
+}
+```
+
+- **`source`, `set`.** `"pack"` and the set's key (64 lowercase hex). No `hosts`: the machine
+  attaches a set to each account, so the app applies the document to that account only, wherever
+  its server is.
+- **Paths** are relative to the set's folder: `atlas-16.png`, `atlas-32.png`, glyph pictures
+  `g/<sha256>.png`.
+- **Glyph `font`.** The font the character belongs to (`namespace:path`; a bare path is in
+  `minecraft`; absent: `minecraft:default`). A document with `source: "pack"` or any glyph
+  `font` is read by (font, code point); one without (the Projects document) by code point only.
+  The window's title names its fonts (the cloud AFK frame's `win.open.fonts`: runs `[count,
+  "namespace:path"]` over the title, counts in code points, absent: all `minecraft:default`), and
+  each title character takes the glyph of its own font; one its font does not have is left out.
+- **`cmdFloor: true`.** An item whose type and `cmd` no entry has exactly takes the entry of the
+  same type with the largest `cmd` not above the item's (the game's `range_dispatch`), after the
+  `model` match and the exact one; none below it: the ordinary sprite.
+- **`floorStops`** (with `cmdFloor`): `"<item id>#<cmd>"` keys where a range ends on a look nobody
+  draws (a shield, a decorated pot, a head). The floor stops there: from that `cmd` up to the next
+  entry the item takes the ordinary sprite. A stop on a key an entry has is ignored.
+
 ## Chat emojis
 
 The in-game overlay's emoji picker (CHAT-EMOJI, 26 Oct 2026) offers, while the game is on the

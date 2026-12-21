@@ -65,7 +65,14 @@ import { cleanText, itemName, itemSpeech, TEXT_COLOR, titleRuns, tooltipLines } 
 import { fill, INVENTORY_TEXTS, type InventoryLang, type InventoryTexts } from "./texts";
 import { artBox, layoutTitle } from "./title";
 import { ItemTooltip, MenuHead } from "./tooltip";
-import type { InventoryMode, InvFrame, InvOp, InvResult, TitleGlyph, WinFrame } from "./types";
+import type {
+  InventoryMode,
+  InvFrame,
+  InvOp,
+  InvResult,
+  TitleGlyphLookup,
+  WinFrame,
+} from "./types";
 
 export interface InventoryViewProps {
   /** The latest `inv` frame; null until the first one (the slots show empty). */
@@ -92,11 +99,12 @@ export interface InventoryViewProps {
   /**
    * IA-ART's menu glyphs for the account's server: what a window title's private-use character
    * draws (a Projects menu's own picture) or how far it moves the title. Give it only while the
-   * account is on a server the item art document names (ITEMART's host check); without it those
-   * characters are left out and the title is its text. Items' pictures come from ITEMART's
+   * account is on a server the item art document names (ITEMART's host check), or with the pack
+   * art its machine attached (PACK-ART: looked up by code point and the window's font); without it
+   * those characters are left out and the title is its text. Items' pictures come from ITEMART's
    * `ItemArtProvider`.
    */
-  titleGlyph?: (codePoint: number) => TitleGlyph | null | undefined;
+  titleGlyph?: TitleGlyphLookup;
   /** CSS pixels per GUI pixel, at most (default 3) and at least (default 1). */
   maxScale?: number;
   minScale?: number;
@@ -217,7 +225,8 @@ export function InventoryView({
     // The player's own screen: "Equipment" where a window's title goes.
     if (!open) return layoutTitle([{ text: texts.equipment }], place.x, place.y);
     const plain = cleanText(open.title);
-    let runs = titleGlyph ? titleRuns(open.title) : plain ? [{ text: plain }] : [];
+    // A server's pack art (PACK-ART) names its glyphs by font as well: the window's `fonts`.
+    let runs = titleGlyph ? titleRuns(open.title, open.fonts) : plain ? [{ text: plain }] : [];
     let layout = layoutTitle(runs, 0, place.y, titleGlyph);
     if (layout.pictures.length === 0 && layout.texts.every((t) => !t.text.trim())) {
       runs = [{ text: plain || texts.menu }];
