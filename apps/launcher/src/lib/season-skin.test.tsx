@@ -235,8 +235,9 @@ describe("strung ornaments and tiles", () => {
       // Past the top right corner, which the chamfer leaves whole: a pattern, not a badge.
       expect(Math.max(...drawn.map((p) => p.x))).toBeGreaterThan(width + 5);
       expect(Math.min(...drawn.map((p) => p.y))).toBeLessThan(-5);
-      // Clear of the label: 14 px in from the end, a capital and its dot around the middle.
-      for (const { x, y } of drawn) expect(x > width - 12 || y <= height / 2 - 4).toBe(true);
+      // Above the line of the label, and out of its last letter's way.
+      for (const { y } of drawn) expect(y).toBeLessThan(height / 2 - 2);
+      for (const { x, y } of drawn) expect(x > width - 10 || y < height / 2 - 6).toBe(true);
     }
   });
 });
