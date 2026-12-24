@@ -302,6 +302,8 @@ export const commands = {
 	prepareConfigure: (enabled: boolean, instanceId: string | null, version: string | null) => __TAURI_INVOKE<void>("prepare_configure", { enabled, instanceId, version }),
 	/**  What the command bar shows now (after the page loaded or came back on screen). */
 	prepareStatus: () => __TAURI_INVOKE<PrepareStatusView>("prepare_status"),
+	/**  The page's own word that the pointer or the keyboard reached OYNA for `instance_id`. */
+	launchAhead: (instanceId: string) => __TAURI_INVOKE<void>("launch_ahead", { instanceId }),
 	/**
 	 *  The page's choices: Settings → Genel "Oyun içi katman", the friends notification choices and
 	 *  reduced motion, at its start and on every change.
