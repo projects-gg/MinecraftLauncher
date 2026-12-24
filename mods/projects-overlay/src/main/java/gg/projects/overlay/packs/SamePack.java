@@ -200,8 +200,9 @@ public final class SamePack {
         try {
             List<Object> applied = new ArrayList<>();
             for (Object pack : fields.list(manager)) {
-                if (!fields.removed(pack) && fields.accepted(pack) && fields.downloaded(pack) && fields.active(pack)
-                    && fields.hash(pack) != null) {
+                // One that loads as the game joins (Preload) is held as well: the push that follows the pop takes it.
+                if (!fields.removed(pack) && fields.accepted(pack) && fields.downloaded(pack)
+                    && (fields.active(pack) || Preload.loads(manager, pack)) && fields.hash(pack) != null) {
                     applied.add(pack);
                 }
             }
@@ -308,6 +309,7 @@ public final class SamePack {
                 }
             }
             if (gone > 0) {
+                Preload.wentWithPop(manager, going);
                 fields.update(manager);
                 LOG.info("{} server pack(s) the server took away went: it did not send them again.", gone);
             }

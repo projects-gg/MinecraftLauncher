@@ -108,6 +108,13 @@ def gametestJar = tasks.register('gametestJar', Jar) {
     from sourceSets.gametest.output
 }
 
+// The scenario driver as a mod of its own, for a run beside a real installation's other mods (PACK-2220's pack load
+// timings): `gradlew devJar`. Development only; nothing builds or ships it unless asked by name.
+tasks.register('devJar', Jar) {
+    archiveClassifier = 'dev'
+    from sourceSets.dev.output
+}
+
 // The game test against the built jar, as players get it: Fabric's production launcher with the mod's jar, the test's
 // and Fabric API (under xvfb on CI). The launcher's bridge properties start the overlay as the launcher does; nothing
 // listens on the port, so it runs as it does while the launcher is away. Screenshots land in its run folder.
