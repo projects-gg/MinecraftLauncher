@@ -836,6 +836,7 @@ async fn pack_missing(manifest: &PackManifest, game_dir: &Path) -> u64 {
 pub(crate) type EventSink = Arc<dyn Fn(LaunchEventView) + Send + Sync>;
 
 /// Who gets the game files ready.
+#[derive(Clone, Copy)]
 pub(crate) enum Readying<'a> {
     /// The player pressed OYNA: their download settings, the Java question, offline play. The
     /// launch holds the instance lock all along. The clock times its steps.
@@ -877,20 +878,82 @@ async fn take_lock<'a>(
     }
 }
 
+/// A step failed because the network is gone or broke on the way.
+fn network_lost(error: &CmdError) -> bool {
+    error.code == "AG-YOK"
+        || error.code == CmdError::PACK_OFFLINE
+        || error.code == CmdError::CONNECTION_DROPPED
+}
+
 /// Steps 1 and 2 of a launch and the pack's files, shared with background preparation: version
 /// metadata, the official pack's version, the mod loader, the game files with Java, the pack sync.
 /// No account, no mod check, no process. A launch holds the instance lock; background preparation
 /// takes it where it changes the instance. `Ok(None)`: the launch stopped for the Java question
 /// (never in the background).
+///
+/// A launch may take the lists a look ahead confirmed without asking for them. A network that went
+/// since is then met by a later step (the pack's files), too late to go on offline: the steps run
+/// once more and ask for the lists themselves, which finds the network gone, tells the player and
+/// starts what is installed. What the first run finished is found in place.
 pub(crate) async fn ready_game_files(
+    app: &AppHandle,
+    state: &AppState,
+    instance: &mut Instance,
+    dirs: (&Path, &Path),
+    readying: Readying<'_>,
+    sink: &EventSink,
+    cancel: &CancellationToken,
+) -> CmdResult<Option<ReadyGame>> {
+    // On the heap, once: the launch's largest future (see `launch_instance`).
+    let mut confirmed = true;
+    let first = Box::pin(ready_steps(
+        app,
+        state,
+        instance,
+        dirs,
+        readying,
+        &mut confirmed,
+        sink,
+        cancel,
+    ))
+    .await;
+    match first {
+        Err(error) if confirmed && network_lost(&error) && !cancel.is_cancelled() => {
+            tracing::warn!(
+                code = %error.code,
+                "the network went after the lists were confirmed: the launch asks for them itself"
+            );
+            confirmed = false;
+            Box::pin(ready_steps(
+                app,
+                state,
+                instance,
+                dirs,
+                readying,
+                &mut confirmed,
+                sink,
+                cancel,
+            ))
+            .await
+        }
+        first => first,
+    }
+}
+
+/// The steps of [`ready_game_files`]. `confirmed`: whether the lists a look ahead confirmed may
+/// stand in for asking; afterwards, whether Mojang's did.
+#[allow(clippy::too_many_arguments)]
+async fn ready_steps(
     app: &AppHandle,
     state: &AppState,
     instance: &mut Instance,
     (instance_dir, game_dir): (&Path, &Path),
     readying: Readying<'_>,
+    confirmed: &mut bool,
     sink: &EventSink,
     cancel: &CancellationToken,
 ) -> CmdResult<Option<ReadyGame>> {
+    let ask_ahead = std::mem::replace(confirmed, false);
     let (settings, background_lock, beside, clock) = match readying {
         Readying::Launch(settings, clock) => (Some(settings), None, false, Some(clock)),
         Readying::Beside(settings, clock) => (Some(settings), None, true, Some(clock)),
@@ -929,15 +992,20 @@ pub(crate) async fn ready_game_files(
     // The player's launch: the mods folder is read while the lists and the game's files are seen to
     // (the pack sync below waits for what is still being read), and lists their servers confirmed a
     // moment ago are taken as they are (crate::ahead).
-    let (versions_known, content_known) = if settings.is_some() && !beside {
+    let (versions_known, content_known) = if ask_ahead && settings.is_some() && !beside {
         let mods = game_dir.join("mods");
         drop(tokio::task::spawn_blocking(move || {
             pl_mc::mods::scan::ModScanner::shared().scan_dir(&mods);
         }));
-        crate::ahead::confirmed(app, state).await
+        let pack = instance.managed_pack.is_some();
+        step(cancel, async {
+            Ok(crate::ahead::confirmed(app, state, pack).await)
+        })
+        .await?
     } else {
         (false, false)
     };
+    *confirmed = versions_known;
 
     // 1. Version metadata, falling back to offline mode when the network is gone. The player's
     //    launch of a managed instance refreshes the pack's content at the same time (two round
@@ -2499,6 +2567,7 @@ pub(crate) fn detach_running(state: &AppState) {
                     .map(pl_mc::launch::detached::unix_ms),
                 game_dir: game.game_dir.clone(),
                 account: game.account.clone(),
+                raised: game.process.hand_back(),
                 more: Vec::new(),
             })
         })
@@ -2534,6 +2603,11 @@ fn adopt_one(app: &AppHandle, state: &AppState, note: pl_mc::launch::DetachedGam
         return;
     }
     let (pid, process_started) = (note.pid, note.process_started);
+    // The launcher that raised it could not hand it back as it quit. Any other priority is the
+    // player's.
+    if note.raised {
+        pl_mc::launch::opening::hand_back(pid);
+    }
     let wait = async move {
         tauri::async_runtime::spawn_blocking(move || {
             pl_desktop::process::wait_for_exit(pid, process_started)

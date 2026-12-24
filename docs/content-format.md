@@ -583,6 +583,13 @@ news feed, the launcher's built-in recommended Minecraft version.
   soon as its window showed). Off by default: while it is `false` (or missing) games
   start as before. Writers omit it while it is `false`; launchers that do not know the field ignore
   it. Publishing it needs a Studio that knows the field (LAUNCH-2220).
+- `features.launchAhead`: the launcher does a launch's first steps just before OYNA is pressed
+  (LAUNCH-2220): when the page is ready, the window comes back, another instance is chosen or the
+  pointer reaches OYNA, it asks for Mojang's version list and this content, reads the mods folder and
+  looks at the game's files; nothing is downloaded or changed. On by default: only `false` turns it
+  off, and launches then do these steps themselves, as before. Writers omit it while it is `true`;
+  launchers that do not know the field ignore it. Publishing it needs a Studio that knows the field
+  (LAUNCH-2220).
 - `features.serverAccounts`: "Sunucu Hesapları" (SRV-ACC): while the player is signed in to the
   friends feature, the account center asks the friends service for the player names of the
   player's accounts on the Projects server's site (`GET /v1/me/server-accounts`: the site accounts

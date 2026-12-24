@@ -245,6 +245,8 @@ struct Shared {
     /// The game is being closed ([`GameProcess::kill`]) or has exited: its window no longer
     /// counts as shown.
     ending: AtomicBool,
+    /// It goes first while it opens and was not handed back yet ([`super::opening`]).
+    raised: Arc<AtomicBool>,
     started: Instant,
     /// `started` by the wall clock.
     started_at: SystemTime,
@@ -420,6 +422,7 @@ impl GameProcess {
             shown_after: Mutex::new(None),
             probing: options.window_probe.is_some() && pid.is_some(),
             ending: AtomicBool::new(false),
+            raised: Arc::default(),
             started,
             started_at,
             on_event,
@@ -429,6 +432,7 @@ impl GameProcess {
             let (window, end) = (Arc::clone(&shared), Arc::clone(&shared));
             super::opening::watch(
                 &child,
+                Arc::clone(&shared.raised),
                 move || *window.shown_after.lock(),
                 move || end.ending.load(Ordering::SeqCst),
             );
@@ -487,7 +491,6 @@ impl GameProcess {
         wait: impl std::future::Future<Output = Option<i32>> + Send + 'static,
         kill: impl FnOnce() + Send + 'static,
     ) -> Self {
-        super::opening::hand_back(pid);
         let now = SystemTime::now();
         let elapsed = now.duration_since(started).unwrap_or_default();
         let started_instant = Instant::now()
@@ -504,6 +507,7 @@ impl GameProcess {
             shown_after: Mutex::new(Some(shown_after)),
             probing: false,
             ending: AtomicBool::new(false),
+            raised: Arc::default(),
             started: started_instant,
             started_at: started,
             on_event: Arc::new(|_| {}),
@@ -563,6 +567,13 @@ impl GameProcess {
     /// When the game's window showed, by the wall clock (`None` while it opens).
     pub fn shown_at(&self) -> Option<SystemTime> {
         (*self.shared.shown_after.lock()).map(|after| self.shared.started_at + after)
+    }
+
+    /// The launcher quits while the game runs: one that went first and is still opening goes back to
+    /// normal priority now, as nothing would do it later. Whether it is still raised after that,
+    /// for the note the next launcher reads ([`super::DetachedGame::raised`]).
+    pub fn hand_back(&self) -> bool {
+        self.shared.raised.load(Ordering::SeqCst) && self.pid.is_some_and(super::opening::hand_back)
     }
 
     /// Ask the supervisor to kill the game. A killed run is never reported as a crash.

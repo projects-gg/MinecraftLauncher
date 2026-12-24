@@ -1111,9 +1111,10 @@ struct CacheEntry {
 #[derive(Default)]
 pub struct ModScanner {
     cache: Mutex<HashMap<PathBuf, CacheEntry>>,
-    /// Held while jars are read: a scan that comes meanwhile waits and finds them in the cache
-    /// (OYNA pressed while the launcher reads the mods folder ahead of it, LAUNCH-2220).
-    reading: Mutex<()>,
+    /// The folders whose jars are being read, each with the lock its reader holds: a scan of the
+    /// same folder that comes meanwhile waits and finds them in the cache (OYNA pressed while the
+    /// launcher reads the mods folder ahead of it, LAUNCH-2220).
+    reading: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
 }
 
 static SHARED: LazyLock<ModScanner> = LazyLock::new(ModScanner::new);
@@ -1131,6 +1132,19 @@ impl ModScanner {
     /// Forget everything read so far.
     pub fn clear(&self) {
         self.cache.lock().clear();
+    }
+
+    /// The lock of `dir`'s reader. Locks nobody holds or waits for are dropped here.
+    fn reader(&self, dir: &Path) -> Arc<Mutex<()>> {
+        let mut reading = self.reading.lock();
+        reading.retain(|_, lock| Arc::strong_count(lock) > 1);
+        Arc::clone(reading.entry(dir.to_path_buf()).or_default())
+    }
+
+    /// Waits until no scan has a jar of `dir` open any more (its folder is about to move).
+    /// Blocking.
+    pub fn settle(&self, dir: &Path) {
+        drop(self.reader(dir).lock());
     }
 
     /// Number of cached jars.
@@ -1190,7 +1204,8 @@ impl ModScanner {
         };
         let mut contents = known();
         if contents.iter().any(Option::is_none) {
-            let _reading = self.reading.lock();
+            let reader = self.reader(dir);
+            let _reading = reader.lock();
             contents = known();
             let misses: Vec<usize> = (0..found.len())
                 .filter(|i| contents[*i].is_none())
@@ -1688,7 +1703,8 @@ mod tests {
         std::fs::write(&path, b"not a jar").unwrap();
         let meta = std::fs::metadata(&path).unwrap();
         let scanner = ModScanner::new();
-        let reading = scanner.reading.lock();
+        let reader = scanner.reader(tmp.path());
+        let reading = reader.lock();
         std::thread::scope(|scope| {
             let second = scope.spawn(|| scanner.scan_dir(tmp.path()));
             // What the first scan read meanwhile is what the second one gets.
@@ -1711,6 +1727,33 @@ mod tests {
                 Some("read by the first")
             );
         });
+    }
+
+    #[test]
+    fn a_folder_being_read_holds_up_only_itself() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (one, other) = (tmp.path().join("one"), tmp.path().join("other"));
+        for mods in [&one, &other] {
+            std::fs::create_dir_all(mods).unwrap();
+            std::fs::write(mods.join("a.jar"), fabric_jar("a", "1.0", "")).unwrap();
+        }
+        let scanner = ModScanner::new();
+        let reader = scanner.reader(&one);
+        let reading = reader.lock();
+        // Another instance's folder is read and let go of meanwhile.
+        assert_eq!(scanner.scan_dir(&other).jars.len(), 1);
+        scanner.settle(&other);
+        std::thread::scope(|scope| {
+            let settled = scope.spawn(|| scanner.settle(&one));
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            assert!(!settled.is_finished());
+            drop(reading);
+            settled.join().unwrap();
+        });
+        // No lock stays behind once its folder is read.
+        drop(reader);
+        drop(scanner.reader(&other));
+        assert_eq!(scanner.reading.lock().len(), 1);
     }
 
     #[test]

@@ -1,9 +1,14 @@
 //! The game goes first while it opens (`features.openFirst`, LAUNCH-2220): on a busy Windows machine
 //! a game at normal priority shares the processor with everything else for the whole start. It is
 //! started above normal and handed back to normal once it has opened. Nothing raised stays raised:
-//! a time limit ends it when no window came, and a game followed again by a later launcher
-//! ([`super::detached`]) is handed back at once. A class the player set meanwhile is left alone.
+//! a time limit ends it when no window came, and a launcher that quits first hands it back as it
+//! leaves ([`super::GameProcess::hand_back`]; its note says so when that failed, and the next
+//! launcher does it). A class the player set is left alone: only a game this launcher raised, and
+//! that is still above normal, is changed.
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// The title screen comes this long after the window at the latest on most machines: resources and
@@ -55,14 +60,17 @@ mod class {
             (!raw.is_null()).then(|| Self(unsafe { OwnedHandle::from_raw_handle(raw) }))
         }
 
+        /// Whether the class is the raised one.
+        pub fn is_raised(&self) -> bool {
+            // SAFETY: the handle is open while `self` lives; the call takes nothing else.
+            unsafe { GetPriorityClass(self.0.as_raw_handle()) == ABOVE_NORMAL_PRIORITY_CLASS }
+        }
+
         /// Back to normal when the class is still the raised one; whether it was.
         pub fn hand_back(&self) -> bool {
-            let raw = self.0.as_raw_handle();
-            // SAFETY: the handle is open while `self` lives; both calls take nothing else.
-            unsafe {
-                GetPriorityClass(raw) == ABOVE_NORMAL_PRIORITY_CLASS
-                    && SetPriorityClass(raw, NORMAL_PRIORITY_CLASS) != 0
-            }
+            // SAFETY: as above.
+            self.is_raised()
+                && unsafe { SetPriorityClass(self.0.as_raw_handle(), NORMAL_PRIORITY_CLASS) != 0 }
         }
     }
 }
@@ -70,15 +78,17 @@ mod class {
 #[cfg(windows)]
 pub(super) use class::RAISED;
 
-/// Watches a game started with [`RAISED`] and hands it back. `shown` tells when the window came
-/// (since the start), `ended` when the game is gone.
+/// Watches a game started with [`RAISED`] and hands it back; `raised` is true until then. `shown`
+/// tells when the window came (since the start), `ended` when the game is gone.
 #[cfg(windows)]
 pub(super) fn watch(
     child: &tokio::process::Child,
+    raised: Arc<AtomicBool>,
     shown: impl Fn() -> Option<Duration> + Send + 'static,
     ended: impl Fn() -> bool + Send + 'static,
 ) {
-    let Some(raised) = class::Raised::of(child) else {
+    raised.store(true, Ordering::SeqCst);
+    let Some(game) = class::Raised::of(child) else {
         return;
     };
     let started = tokio::time::Instant::now();
@@ -89,23 +99,34 @@ pub(super) fn watch(
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
-        if raised.hand_back() {
+        if game.hand_back() {
             tracing::debug!(
                 after_ms = started.elapsed().as_millis() as u64,
                 "the game opened, back to normal priority"
             );
         }
+        raised.store(false, Ordering::SeqCst);
     });
 }
 
-/// A game an earlier launcher left running while it was opening.
-pub(super) fn hand_back(pid: u32) {
-    #[cfg(windows)]
-    if class::Raised::open(pid).is_some_and(|game| game.hand_back()) {
+/// A raised game whose launcher leaves (or left) before it opened goes back to normal now. Whether
+/// it is still raised after that.
+#[cfg(windows)]
+pub fn hand_back(pid: u32) -> bool {
+    let Some(game) = class::Raised::open(pid) else {
+        return true;
+    };
+    if game.hand_back() {
         tracing::info!(pid, "a game left while opening is back to normal priority");
+        return false;
     }
-    #[cfg(not(windows))]
-    let _ = pid;
+    game.is_raised()
+}
+
+/// Nothing is raised on other systems.
+#[cfg(not(windows))]
+pub fn hand_back(_pid: u32) -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -143,5 +164,12 @@ mod tests {
         const IDLE: u32 = 0x40;
         let idle = start(IDLE);
         assert!(!class::Raised::open(idle.id().unwrap()).unwrap().hand_back());
+        assert!(!hand_back(idle.id().unwrap()));
+        // What a launcher that leaves does, by the game's process id.
+        let left = start(RAISED);
+        let pid = left.id().unwrap();
+        assert!(class::Raised::open(pid).unwrap().is_raised());
+        assert!(!hand_back(pid));
+        assert!(!class::Raised::open(pid).unwrap().is_raised());
     }
 }
