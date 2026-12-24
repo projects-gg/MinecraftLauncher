@@ -466,8 +466,10 @@ async function startByItself(
   const before = runs;
   byItself = { line };
   await useLaunch.getState().start(instanceId, options);
+  if (runs !== before) return;
   // Nothing started (another press was first, a question answered with no): the bar moves on.
-  if (runs === before) endLaunch(run);
+  endLaunch(run);
+  line?.ended();
 }
 
 /** Launch `run` is no longer on its way: the store follows the games again. */
@@ -519,6 +521,11 @@ async function answerCrash(
         useLaunch.subscribe((state, before) => {
           if (state.progress !== run && before.progress === run) then();
         }),
+      progress: (percent) => {
+        const { phase } = useLaunch.getState();
+        if (going() && phase.kind === "working")
+          useLaunch.setState({ phase: { ...phase, percent } });
+      },
       stop: async () => {
         const { progress, instanceId, cancel } = useLaunch.getState();
         if (progress && instanceId === id) await cancel();
@@ -596,8 +603,17 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
     if (!go) return;
     lastStarted = { instanceId, options };
     if (!again) playSound("play");
-    // The line of the crash the launcher answered with this launch.
+    // The line of the crash the launcher answered with this launch. It ends with the launch or its
+    // game, whichever is the last there is of them ("İptal", an error, the game's own end).
     let cover = again?.line ?? null;
+    let unwatchCover: (() => void) | null = null;
+    const leaveCover = () => {
+      const line = cover;
+      unwatchCover?.();
+      unwatchCover = null;
+      cover = null;
+      return line;
+    };
     runs += 1;
     leftForGame = false;
     const run = runs;
@@ -611,6 +627,12 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
       followed: run,
       phase: PREPARING,
     });
+    if (cover) {
+      unwatchCover = useLaunch.subscribe((state) => {
+        if (state.progress === run || state.games.some((game) => game.run === run)) return;
+        leaveCover()?.ended();
+      });
+    }
     // The launcher usually hides once the game window shows, so a pack update is announced
     // again when the player comes back.
     let unseenNotes: PackNotes | null = null;
@@ -822,8 +844,7 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
             if (get().followed === run) follow(newestGame());
           }
           keepPageForOpening();
-          cover?.ended();
-          cover = null;
+          leaveCover()?.ended();
           if (shots) set({ newShots: { ...shots, at: Date.now() } });
           shots = null;
           const onScreen = games.some((g) => g.shown);
@@ -928,7 +949,7 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
     await new Promise((resolve) => setTimeout(resolve, GO_ON_WAIT_MS));
     // "İptal" meanwhile: it stays stopped.
     if (get().progress !== run) return;
-    await startByItself(run, instanceId, options);
+    await startByItself(run, instanceId, options, leaveCover());
   },
   async cancel() {
     const { instanceId, phase, progress } = get();

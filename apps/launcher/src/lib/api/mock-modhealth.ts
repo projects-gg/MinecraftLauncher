@@ -423,10 +423,10 @@ export const mockModHealth: ModHealthApi = {
         }
       }
     }
-    if (cover && !stopped) mockBringMod(instanceId, "cloth-config");
+    const added = cover && !stopped ? mockBringMod(instanceId, "cloth-config") : [];
     emit(undefined, true);
     await delay(420);
-    return { steps: steps(), check: check(instanceId), cancelled: stopped };
+    return { steps: steps(), check: check(instanceId), cancelled: stopped, added };
   },
   async reinstallPreview() {
     await delay(320);

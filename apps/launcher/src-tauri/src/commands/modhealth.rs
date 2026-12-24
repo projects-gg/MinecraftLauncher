@@ -1844,6 +1844,8 @@ pub struct RepairResultView {
     /// The check after the repair.
     pub check: ModCheckView,
     pub cancelled: bool,
+    /// The new mod files it brought, by name ("Geri Alın" of the launcher's own repair).
+    pub added: Vec<String>,
 }
 
 /// The file a repair step acts on, if any (a pack path's file name for pack steps).
@@ -2032,10 +2034,11 @@ pub async fn mods_repair(
         cancelled = outcome.cancelled,
         "mod repair finished"
     );
-    // The same crash again goes on to the next step, unless only the network stopped this one.
+    // The same crash again goes on to the next step, unless this one only failed for now (no network,
+    // a file in use).
     if matches!(scope, RepairScope::Crash | RepairScope::Cover)
         && !outcome.cancelled
-        && !outcome.only_network_failed()
+        && !outcome.may_work_later()
     {
         crate::commands::crash_heal::took(&state, &instance_id, Took::Repair).await;
     }
@@ -2068,8 +2071,8 @@ pub async fn mods_repair(
         let entry = attempted.entry(instance_id.clone()).or_default();
         for step in &outcome.steps {
             match step.status {
-                // The network was not there: the step was never tried.
-                StepStatus::Failed if step.note == Some(StepNote::Offline) => {}
+                // It only failed for now: the step was never tried.
+                StepStatus::Failed if step.note.is_some_and(StepNote::passes) => {}
                 StepStatus::Failed => {
                     entry.insert(step.key.clone());
                 }
@@ -2096,6 +2099,7 @@ pub async fn mods_repair(
             &tried_for(&app, &instance_id),
         ),
         cancelled: outcome.cancelled,
+        added: outcome.added,
     })
 }
 

@@ -11244,6 +11244,8 @@ export type RepairResultView = {
 	/**  The check after the repair. */
 	check: ModCheckView,
 	cancelled: boolean,
+	/**  The new mod files it brought, by name ("Geri Alın" of the launcher's own repair). */
+	added: string[],
 };
 
 /**  What "Onar" repairs. */

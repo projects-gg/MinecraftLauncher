@@ -9,6 +9,7 @@ import { newJobId, showError } from "@/features/content/jobs";
 import { api, type RepairStep } from "@/lib/api";
 import i18n from "@/lib/i18n";
 import type { CrashInfo } from "@/stores/launch";
+import { repairPercent } from "./use-repair";
 
 /** One line at a time, in the same place. */
 const COVER_TOAST = "crash-cover";
@@ -32,6 +33,8 @@ export interface CoverHost {
   going: () => boolean;
   /** Calls `then` once it does not; returns how to stop listening. */
   whenStopped: (then: () => void) => () => void;
+  /** How far the change is, 0–100, for the bar. */
+  progress: (percent: number) => void;
   /** Stops a start of the instance that is on its way ("Geri Alın"). */
   stop: () => Promise<void>;
   /** The mods folder may have changed: the pages that show it read it again. */
@@ -42,7 +45,7 @@ export interface CoverHost {
 export interface CoverLine {
   /** That game is on screen: its files are in use, so the line goes, with its "Geri Alın". */
   onScreen: () => void;
-  /** It ended: what the launcher changed can still be undone. */
+  /** It ended, or never came (stopped, failed): what the launcher changed can still be undone. */
   ended: () => void;
 }
 
@@ -85,16 +88,12 @@ function changeLine(covered: Covered): string {
   }
 }
 
-async function modFiles(instanceId: string) {
-  return (await api.content.scan(instanceId, "mod", false)).entries;
-}
-
 /**
  * What the dialog offers when the repair did not work out: the mod off when one is named, but
- * "Onarın" again when only the network was missing (`repairable`: it was never tried).
+ * "Onarın" again when the same repair may work `later` (`repairable`: it was never really tried).
  */
-export function afterFailedRepair(crash: CrashInfo, networkOnly: boolean): CrashInfo {
-  return crash.turnOff && !networkOnly
+export function afterFailedRepair(crash: CrashInfo, later: boolean): CrashInfo {
+  return crash.turnOff && !later
     ? { ...crash, repairable: false, step: { kind: "turnOff" } }
     : { ...crash, step: { kind: "repair" } };
 }
@@ -107,10 +106,13 @@ function missesMod(crash: CrashInfo): boolean {
   );
 }
 
-/** A repair that did not help. `networkOnly`: the same one may work in a moment. */
+/** A repair that did not help. `later`: the same one may work in a moment. */
 interface Failed {
-  networkOnly: boolean;
+  later: boolean;
 }
+
+/** Why a step only failed for now (Rust: `StepNote::passes`): no network, a file in use, a full disk. */
+const PASSES = new Set<RepairStep["note"]>(["offline", "busy"]);
 
 async function repair(crash: CrashInfo, host: CoverHost): Promise<Covered | Failed> {
   const id = crash.instanceId;
@@ -121,29 +123,32 @@ async function repair(crash: CrashInfo, host: CoverHost): Promise<Covered | Fail
     duration: Number.POSITIVE_INFINITY,
   });
   const job = newJobId();
-  const unwatch = host.whenStopped(() => void api.modHealth.cancel(job).catch(() => {}));
+  const stop = () => void api.modHealth.cancel(job).catch(() => {});
+  // "İptal" may have come before anyone listened.
+  if (!host.going()) return { later: true };
+  const unwatch = host.whenStopped(stop);
+  let percent = 0;
   try {
-    const before = new Set((await modFiles(id)).map((entry) => entry.fileName));
-    const result = await api.modHealth.repair(id, { kind: "cover" }, job, () => {});
-    const after = await modFiles(id);
-    // The pack's own files stay the pack's (the mod center turns them off).
-    const added = after
-      .filter((entry) => !before.has(entry.fileName) && !entry.fromPack)
-      .map((entry) => entry.fileName);
-    // A file that took another's place has no way back by leaving: no "Geri Alın" for it.
-    const replaced = [...before].some((file) => !after.some((entry) => entry.fileName === file));
+    // Only what the repair brought is its own to take back (`added`): not the pack's files, not one
+    // in a damaged file's place, not a jar the player put there meanwhile.
+    const { added, ...result } = await api.modHealth.repair(id, { kind: "cover" }, job, (p) => {
+      // A stop the launcher heard before it knew the job.
+      if (!host.going()) return stop();
+      percent = Math.max(percent, repairPercent(p));
+      host.progress(percent);
+    });
     const done = result.steps.some((s) => s.status === "done" && s.kind !== "verifyPack");
     const failed = result.steps.filter((s) => s.status === "failed");
     if (!done || failed.length > 0 || result.cancelled || result.check.blocking > 0) {
-      // The repair takes back what it added by itself; nothing it left stays either.
-      if (!replaced) for (const file of added) await api.content.remove(id, "mod", file);
-      return { networkOnly: failed.length > 0 && failed.every((s) => s.note === "offline") };
+      // The repair takes back what it added by itself; what it could not is tried once more.
+      for (const file of added) await api.content.remove(id, "mod", file);
+      return { later: failed.length > 0 && failed.every((s) => PASSES.has(s.note)) };
     }
     return {
       by: "repair",
       installed: installedNames(result.steps),
       undo:
-        added.length === 0 || replaced
+        added.length === 0
           ? null
           : async () => {
               for (const file of added) await api.content.remove(id, "mod", file);
@@ -151,7 +156,7 @@ async function repair(crash: CrashInfo, host: CoverHost): Promise<Covered | Fail
     };
   } catch {
     // It did not run to its end (no internet, a file in use): nothing says it would not help.
-    return { networkOnly: true };
+    return { later: true };
   } finally {
     unwatch();
     host.refresh();
@@ -208,9 +213,9 @@ export async function coverCrash(
       : by === "splash"
         ? await splashOff(crash)
         : { by: "again", files: crash.kind === "corruptedFiles" };
-  if (!covered || "networkOnly" in covered) {
+  if (!covered || "later" in covered) {
     toast.dismiss(COVER_TOAST);
-    return { dialog: covered ? afterFailedRepair(crash, covered.networkOnly) : crash };
+    return { dialog: covered ? afterFailedRepair(crash, covered.later) : crash };
   }
   const change = covered.by === "again" ? null : covered.undo;
   let undone = false;
@@ -234,7 +239,9 @@ export async function coverCrash(
     line: {
       onScreen: () => toast.dismiss(COVER_TOAST),
       ended: () => {
-        if (undo && !undone && changed) tell(changed);
+        if (undone) return;
+        if (undo && changed) tell(changed);
+        else toast.dismiss(COVER_TOAST);
       },
     },
   };
