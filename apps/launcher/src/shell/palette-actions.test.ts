@@ -9,6 +9,7 @@ import { trHelp } from "@/locales/tr-help";
 import {
   afkPaletteActions,
   BY_PLACE,
+  bestMatches,
   PALETTE_WORDS,
   type PaletteWords,
   paletteFilter,
@@ -374,6 +375,23 @@ const afkAccount = (id: string, state: AfkState): AfkAccount => ({
   mcVersion: "auto",
   mcVersionRecommended: true,
   state,
+});
+
+describe("bestMatches", () => {
+  const friends = [1, 2, 3, 4, 5, 6, 7]
+    .map((n) => item(`friend:${n}`, `Elmas${n}`))
+    .concat(item("friend:8", "Elmas"), item("friend:9", "KorAtesi"));
+
+  it("ranks before it cuts: the friend named just so comes first, however far down", () => {
+    expect(bestMatches(friends, "elmas", 5).map((row) => row.value)).toEqual([
+      "friend:8",
+      "friend:1",
+      "friend:2",
+      "friend:3",
+      "friend:4",
+    ]);
+    expect(bestMatches(friends, "kor", 5).map((row) => row.value)).toEqual(["friend:9"]);
+  });
 });
 
 describe("afkPaletteActions", () => {

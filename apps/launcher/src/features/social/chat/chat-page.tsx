@@ -325,7 +325,14 @@ export function ChatHeader() {
         <ClearDialog conv={conv} open={clearing} onOpenChange={setClearing} />
       </Popover.Anchor>
       {peer ? (
-        <FriendCardLayer open={card} friend={peer} inConversation onDone={() => setCard(false)} />
+        <FriendCardLayer
+          open={card}
+          friend={peer}
+          inConversation
+          // The name stands further in than a row: the card clears the panel's edge all the same.
+          sideOffset={22}
+          onDone={() => setCard(false)}
+        />
       ) : null}
     </Popover.Root>
   );

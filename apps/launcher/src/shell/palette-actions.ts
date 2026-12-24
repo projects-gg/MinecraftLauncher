@@ -528,6 +528,21 @@ export interface RankedEntry {
   places?: readonly string[];
 }
 
+/** The rows a search finds, the best `most` of them, best first (equals keep their order): cmdk ranks
+ * only the rows it is given, so a long list is ranked before it is cut. */
+export function bestMatches<E extends RankedEntry>(
+  entries: readonly E[],
+  search: string,
+  most: number,
+): E[] {
+  return entries
+    .map((entry) => ({ entry, score: paletteFilter(entry.value, search, entry.keywords) }))
+    .filter((row) => row.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, most)
+    .map((row) => row.entry);
+}
+
 /** Ends the `value` of a row found by its place. */
 export const BY_PLACE = "@place";
 

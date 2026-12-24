@@ -93,6 +93,7 @@ import { useUpdate } from "@/stores/update";
 import { InstanceIcon } from "./instance-icon";
 import {
   afkPaletteActions,
+  bestMatches,
   DEFAULT_SERVER_ADDRESS,
   PALETTE_WORDS,
   type PaletteWords,
@@ -522,8 +523,8 @@ export function CommandPalette({ disabled }: { disabled?: boolean }) {
             {
               id: "friends",
               heading: t("chat.tabs.friends"),
-              entries: friends
-                .map((friend) =>
+              entries: bestMatches(
+                friends.map((friend) =>
                   entry(
                     `friend:${friend.id}`,
                     friend.name,
@@ -534,9 +535,10 @@ export function CommandPalette({ disabled }: { disabled?: boolean }) {
                       hint: presenceLine(friend, t),
                     },
                   ),
-                )
-                .filter((one) => paletteFilter(one.value, search, [...one.keywords]) > 0)
-                .slice(0, MAX_FRIENDS),
+                ),
+                search,
+                MAX_FRIENDS,
+              ),
             },
           ]
         : []),

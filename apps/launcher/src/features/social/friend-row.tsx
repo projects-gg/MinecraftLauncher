@@ -87,7 +87,7 @@ import { canInvite } from "./play-together";
 import { friendPlayed, playedSpoken, usePlayedClock } from "./played";
 import { PresenceText } from "./presence-text";
 import { SocialAvatar } from "./social-face";
-import { useSocialPrefs, useSocialUi } from "./store";
+import { type SocialPage, useSocialPrefs, useSocialUi } from "./store";
 import { CrewMark } from "./team-emblem";
 
 /** The friend's category and where else they may go (categories mode of the list). */
@@ -127,12 +127,12 @@ function crewInviteItems(
 const dateFormat = () => dateTimeFormat({ day: "numeric", month: "long", year: "numeric" });
 
 /** "Mesaj": a friend's conversation (chat on), or nothing to offer. */
-function useOpenChat(friend: Pick<Friend, "id">): (() => void) | null {
+function useOpenChat(friend: Pick<Friend, "id">, from: SocialPage = "list"): (() => void) | null {
   const chat = useSocialUi((s) => Boolean(s.view.chat));
   const me = useSocialUi((s) => s.view.me?.id);
   const openChat = useSocialUi((s) => s.openChat);
   if (!chat || !me) return null;
-  return () => openChat(directConversation(me, friend.id), { from: "list" });
+  return () => openChat(directConversation(me, friend.id), { from });
 }
 
 /** The friend's world invite to the player (HOST1), while world sharing is on. */
@@ -593,10 +593,12 @@ function MoreMenu({ onPick }: { onPick: (action: "remove" | "block" | "report") 
 export function FriendCardLayer({
   open,
   initialConfirm = null,
+  sideOffset = 14,
   ...card
 }: Omit<ComponentProps<typeof FriendCard>, "initialConfirm"> & {
   open: boolean;
   initialConfirm?: Confirm | null;
+  sideOffset?: number;
 }) {
   const calm = useCalm();
   return (
@@ -609,7 +611,7 @@ export function FriendCardLayer({
             asChild
             side="left"
             align="start"
-            sideOffset={14}
+            sideOffset={sideOffset}
             collisionPadding={16}
             aria-label={card.friend.name}
             onOpenAutoFocus={focusFirstAction}
@@ -640,12 +642,13 @@ export function FriendCardLayer({
   );
 }
 
-/** A row's action that waits for the pointer or the keyboard. */
-const ON_HOVER =
-  "opacity-0 transition-opacity duration-150 group-hover/friend:opacity-100 focus-visible:opacity-100";
+/** A row's action that waits for the pointer or the keyboard; under a finger, which does not rest
+ * on a row first, it always shows. */
+export const ON_HOVER =
+  "opacity-0 transition-opacity duration-150 group-hover/friend:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100";
 
 /** Unread messages from this friend, none while they are muted or ignored here. */
-function useUnreadFrom(id: string): number {
+export function useUnreadFrom(id: string): number {
   const marks = useSocNextPrefs((s) => s.unreadMarks);
   const next = useSocNext();
   const mutes = useSocialPrefs((s) => s.chatMutes);
@@ -660,12 +663,21 @@ function useUnreadFrom(id: string): number {
 const NO_MARKS: UnreadMarks = {};
 
 /**
- * "Mesaj" on the friend's row (SOC-QOL): away until the row is under the pointer or the focus; with
+ * "Mesaj" on a friend's row, a crewmate's too when they are a friend (SOC-QOL): away until the row is under the pointer or the focus; with
  * something unread from them it is the count itself, always there, as in "Mesajlar".
  */
-function WriteButton({ friend, unread }: { friend: Friend; unread: number }) {
+export function WriteButton({
+  friend,
+  unread,
+  from,
+}: {
+  friend: Pick<Friend, "id" | "name">;
+  unread: number;
+  /** The page the conversation goes back to (the list unless given). */
+  from?: SocialPage;
+}) {
   const { t } = useTranslation();
-  const openChat = useOpenChat(friend);
+  const openChat = useOpenChat(friend, from);
   if (!openChat) return null;
   const label = unread ? t("chat.list.unread", { count: unread }) : t("chat.actions.message");
   return (

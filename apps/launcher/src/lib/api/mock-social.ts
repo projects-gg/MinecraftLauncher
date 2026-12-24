@@ -738,7 +738,9 @@ function initial(): SocialSnapshot {
   if (CALM_SCENARIOS.includes(name)) return crewed([previewTeam(name === "chatCalmLead")]);
   // Chat previews (mock-chat.ts): the player leads the crew, so its chat is there too (GeceKurdu_ leads
   // it in `chatTombstones`, whose crew chat shows her deletion).
-  if (CHAT_SCENARIOS.includes(name)) return crewed([previewTeam(name !== "chatTombstones")]);
+  if (CHAT_SCENARIOS.includes(name) && name !== "chatAlone") {
+    return crewed([previewTeam(name !== "chatTombstones")]);
+  }
   // The second wave's (mock-crew-wave2.ts): led by the player, or by GeceKurdu_ in `crewPlans`.
   if (WAVE2_SCENARIOS.includes(name)) {
     return crewed([previewTeam(!name.startsWith("crewPlan"))]);
@@ -795,6 +797,7 @@ function initial(): SocialSnapshot {
     case "loading":
       return { ...base, loaded: false, friends: [], incoming: [], outgoing: [], invites: [] };
     case "empty":
+    case "chatAlone":
       return { ...base, friends: [], incoming: [], outgoing: [], invites: [], blocked: [] };
     case "down":
       return {

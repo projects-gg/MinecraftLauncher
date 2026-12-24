@@ -7,6 +7,7 @@
 // where the crew lets them; anyone may block). Irreversible steps are confirmed in place with one
 // sentence; naming a moderator is not (it is undone the same way). The row's menu (a right click,
 // Shift+F10 or the menu key, or its "…") is the person menu every place shows (person-menu.tsx).
+// The row ends as a friend's does (SOC-QOL): "…", "Mesaj" or the unread count for a friend, "Katıl".
 import {
   ChatCircle,
   Crown,
@@ -42,7 +43,7 @@ import { directConversation } from "./chat/conversations";
 import { BadgedName, badgeRowLabel, focusFirstAction, useShownBadge } from "./crew-badge";
 import { DiscordButton } from "./discord-button";
 import { openInDiscord } from "./discord-link";
-import { JoinButton } from "./friend-row";
+import { JoinButton, ON_HOVER, useUnreadFrom, WriteButton } from "./friend-row";
 import { discordIdOf } from "./identity";
 import { openMenuFromKey } from "./menu-key";
 import { type PersonAction, personMenu } from "./menus";
@@ -55,7 +56,7 @@ import { type PersonQuestion, usePersonItems } from "./person-menu";
 import { withPlayed } from "./played";
 import { PresenceText } from "./presence-text";
 import { SocialAvatar } from "./social-face";
-import { useSocialUi } from "./store";
+import { type SocialPage, useSocialUi } from "./store";
 import { afterHandingOn, canRemove, daysSince } from "./teams";
 import { togetherTime } from "./together";
 
@@ -140,12 +141,12 @@ function cardPlan(team: SocialTeam, member: TeamMember, roles: boolean) {
 }
 
 /** "Mesaj" to a crewmate who is a friend (chat on), else nothing to offer. */
-function useMemberChat(member: TeamMember): (() => void) | null {
+function useMemberChat(member: TeamMember, from: SocialPage): (() => void) | null {
   const chat = useSocialUi((s) => Boolean(s.view.chat));
   const me = useSocialUi((s) => s.view.me?.id);
   const openChat = useSocialUi((s) => s.openChat);
   if (!chat || !me || !member.friend || member.blocked) return null;
-  return () => openChat(directConversation(me, member.id), { from: "team" });
+  return () => openChat(directConversation(me, member.id), { from });
 }
 
 /**
@@ -186,11 +187,14 @@ async function setModerator(
 function MemberCard({
   member,
   team,
+  from,
   initialQuestion,
   onDone,
 }: {
   member: TeamMember;
   team: SocialTeam;
+  /** The page their row is on: "Mesaj" comes back to it. */
+  from: SocialPage;
   /** Opened from the row's menu: the card starts at that question. */
   initialQuestion: Question | null;
   onDone: () => void;
@@ -213,7 +217,7 @@ function MemberCard({
   const days = daysSince(member.joinedAt, Date.now());
   // "Bu ay birlikte 3 sa" (TEAM5): kept on this computer only, off unless the player keeps it.
   const together = togetherTime(member.togetherMonth ?? 0);
-  const chat = useMemberChat(member);
+  const chat = useMemberChat(member, from);
   const addFriend = useAddFriend(member);
   const plan = cardPlan(team, member, roles);
 
@@ -607,6 +611,11 @@ export function TeamMemberRow({
   const versionOnly =
     !shown && joinable && line === "where" ? presenceParts(member, t).version : null;
   const sub = shown ? presence : versionOnly;
+  // The row is on the friend list or on the crew page: a conversation opened from it comes back there.
+  const from: SocialPage = line === "where" ? "team" : "list";
+  const writable = member.friend && !member.blocked;
+  const waiting = useUnreadFrom(member.id);
+  const unread = writable ? waiting : 0;
 
   // Questions are asked in the card: it opens at the question once the menu is gone.
   const openAt = (question: Question) =>
@@ -618,25 +627,9 @@ export function TeamMemberRow({
   // The crewmate's menu, the same wherever they show (FIX2), with the crew's rows for this crew.
   const items = usePersonItems(member, {
     crew: team,
-    from: "team",
+    from,
     ask: (question) => openAt(CARD_QUESTION[question]),
   });
-  const menu = (
-    <span className="flex" data-no-drag>
-      <Menu
-        items={items}
-        trigger={
-          <IconButton
-            label={t("friendMenus.options", { name: member.name })}
-            icon={<DotsThree size={18} weight="bold" />}
-            size="sm"
-            className="opacity-0 transition-opacity duration-150 group-hover/friend:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
-          />
-        }
-      />
-    </span>
-  );
-
   return (
     <ContextMenu items={items} disabled={!items.length}>
       {/* The crew page's rows keep its 14 px line on both sides (CREW-POLISH), the list's 8 px. */}
@@ -664,7 +657,7 @@ export function TeamMemberRow({
               onClick={(event) => {
                 if (event.detail > 1 && open) event.preventDefault();
               }}
-              aria-label={`${badgeRowLabel(member.name, badge, t, marks)}, ${presence}`}
+              aria-label={`${badgeRowLabel(member.name, badge, t, marks)}${unread ? `, ${t("chat.list.unread", { count: unread })}` : ""}, ${presence}`}
               className={cn(
                 "flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[var(--radius-panel)] text-left outline-none focus-visible:ring-2 focus-visible:ring-gold-300",
                 line === "where" ? "py-1.5 pl-4" : "py-2 pl-2",
@@ -760,6 +753,7 @@ export function TeamMemberRow({
                       key={intent ?? "card"}
                       member={member}
                       team={team}
+                      from={from}
                       initialQuestion={intent}
                       onDone={() => {
                         setOpen(false);
@@ -772,9 +766,22 @@ export function TeamMemberRow({
             ) : null}
           </AnimatePresence>
         </Popover.Root>
-        {/* On the crew page the "⋯" (shown under the pointer) sits before "Katıl", so every button
-            there ends on the page's one right edge, as the rooms' do (CREW-POLISH). */}
-        {line === "where" ? menu : null}
+        {/* As a friend's row: what shows only on hover comes before what always shows, so every
+            "Katıl" ends on the page's one right edge, as the rooms' buttons do (CREW-POLISH). */}
+        <span className="flex items-center" data-no-drag>
+          <Menu
+            items={items}
+            trigger={
+              <IconButton
+                label={t("friendMenus.options", { name: member.name })}
+                icon={<DotsThree size={18} weight="bold" />}
+                size="sm"
+                className={cn(ON_HOVER, "data-[state=open]:opacity-100")}
+              />
+            }
+          />
+          {writable ? <WriteButton friend={member} unread={unread} from={from} /> : null}
+        </span>
         <AnimatePresence initial={false}>
           {joinable ? (
             <motion.span key="join" className="flex" data-no-drag {...rise(reduce, 0, 0.2)}>
@@ -782,7 +789,6 @@ export function TeamMemberRow({
             </motion.span>
           ) : null}
         </AnimatePresence>
-        {line === "where" ? null : menu}
       </div>
     </ContextMenu>
   );

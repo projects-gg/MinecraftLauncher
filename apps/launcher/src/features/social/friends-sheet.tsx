@@ -30,6 +30,7 @@ import { CrewChatHeader, CrewChatPage, useChatCrew } from "./chat/crew-chat";
 import { ConsentPage } from "./consent-page";
 import { CrewNotifyButton } from "./crew-notify";
 import { DiscoverPage } from "./discover/discover-page";
+import { pressOnce } from "./held-key";
 import { useIdentityUi } from "./identity-store";
 import { ListTabs } from "./list-tabs";
 import { crossfade, pageVariants, useSocialMotion } from "./motion";
@@ -60,6 +61,7 @@ function Header({ page }: { page: SocialPage | "consent" | "restoring" | "name" 
   const shownCrew = useShownCrewId();
   const chatCrew = useChatCrew();
   const goTo = useSocialUi((s) => s.goTo);
+  const leaveTeam = useSocialUi((s) => s.leaveTeam);
   // CREW-DISCOVER: "Ekip bul" goes back to the crew page it opens from.
   const sub = page === "add" || page === "settings" || page === "team" || page === "discover";
   const chat = page === "chat";
@@ -95,7 +97,10 @@ function Header({ page }: { page: SocialPage | "consent" | "restoring" | "name" 
                   label={t("social.actions.back")}
                   icon={<CaretLeft size={18} weight="bold" />}
                   className="-ml-2"
-                  onClick={() => goTo(page === "discover" ? "team" : "list")}
+                  onClick={() => {
+                    if (page === "team") leaveTeam();
+                    else goTo(page === "discover" ? "team" : "list");
+                  }}
                 />
                 <Dialog.Title className="truncate font-display text-[20px] leading-tight font-semibold text-bone-50">
                   {subTitle}
@@ -230,6 +235,7 @@ export function FriendsSheet() {
                 <GatedMotion.aside
                   tabIndex={-1}
                   className="glass-strong fixed top-0 right-0 bottom-0 z-40 flex w-[min(440px,94vw)] flex-col shadow-[-30px_0_80px_rgb(34_6_6/0.5)] outline-none"
+                  onKeyDownCapture={pressOnce}
                   onKeyDown={(event) => openPanelMenuFromKey(event, shown === "list", body.current)}
                   {...sheetMotion(!animate)}
                 >

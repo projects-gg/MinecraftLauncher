@@ -129,6 +129,12 @@ interface SocialUi {
   teamIntent: TeamIntent | null;
   /** Opens the crew page (on `crew`, one of several, when given) and at `intent`. */
   openTeam: (intent?: TeamIntent, crew?: string) => void;
+  /** The crew chat whose name opened the crew page (SOC-QOL), with that chat's own way back. */
+  teamFrom: { conv: string; from: SocialPage } | null;
+  /** The crew page of the chat on screen, from its header: "Geri" there returns to the chat. */
+  openTeamFromChat: (crew: string) => void;
+  /** "Geri" on the crew page: the chat it was opened from, else the list. */
+  leaveTeam: () => void;
   takeTeamIntent: () => TeamIntent | null;
   /** The crew the crew page shows (several crews): a crew's id, "new" for "Ekip kur ya da
    * katıl", or null for the first (the primary crew). This session only. */
@@ -300,6 +306,7 @@ export const useSocialUi = create<SocialUi>()((set, get) => ({
       returnFocus:
         options?.from ??
         (document.activeElement instanceof HTMLElement ? document.activeElement : null),
+      teamFrom: null,
     }));
   },
   closePanel: () => set({ open: false, categoryDraft: null, teamIntent: null, listQuery: "" }),
@@ -310,6 +317,9 @@ export const useSocialUi = create<SocialUi>()((set, get) => ({
       page,
       direction: DEPTH[page] >= DEPTH[s.page] ? 1 : -1,
       categoryDraft: page === "list" ? s.categoryDraft : null,
+      // A chat or "Ekip bul" opened from the crew page comes back to it: only the pages beside it
+      // end the way back to the chat it was opened from.
+      teamFrom: page === "team" || DEPTH[page] > DEPTH.team ? s.teamFrom : null,
     })),
   takePrefill: () => {
     const code = get().prefillCode;
@@ -342,6 +352,25 @@ export const useSocialUi = create<SocialUi>()((set, get) => ({
   openTeam: (intent, crew) => {
     get().goTo("team");
     set((s) => ({ teamIntent: intent ?? null, crewTab: crew ?? s.crewTab }));
+  },
+  teamFrom: null,
+  openTeamFromChat: (crew) => {
+    const { chatConv, chatFrom, openTeam } = get();
+    openTeam(undefined, crew);
+    // From the crew page itself the header is the way back to it; from elsewhere the page is one
+    // step deeper, so it slides in as one.
+    if (chatConv && chatFrom !== "team") {
+      set({ teamFrom: { conv: chatConv, from: chatFrom }, direction: 1 });
+    }
+  },
+  leaveTeam: () => {
+    const { teamFrom, goTo, openChat } = get();
+    if (!teamFrom) {
+      goTo("list");
+      return;
+    }
+    openChat(teamFrom.conv, { from: teamFrom.from });
+    set({ direction: -1 });
   },
   takeTeamIntent: () => {
     const intent = get().teamIntent;
@@ -401,6 +430,8 @@ export const useSocialUi = create<SocialUi>()((set, get) => ({
       chatConv: conv,
       chatFrom: from,
       chatFocus: conv,
+      // In the chat again that the crew page was opened from: its own way back holds.
+      ...(s.teamFrom?.conv === conv ? { teamFrom: null } : {}),
       // Back to the crew page shows the crew the player was on; reached from elsewhere, it shows
       // this chat's crew.
       ...(crew && from === "team" && here !== "team" && !again ? { crewTab: crew } : {}),

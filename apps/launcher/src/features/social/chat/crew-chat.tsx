@@ -44,7 +44,7 @@ export function useChatCrew(): SocialTeam | undefined {
 export function CrewChatHeader({ team }: { team: SocialTeam }) {
   const { t } = useTranslation();
   const back = useSocialUi((s) => s.goTo);
-  const openTeam = useSocialUi((s) => s.openTeam);
+  const openTeam = useSocialUi((s) => s.openTeamFromChat);
   const from = useSocialUi((s) => s.chatFrom);
   const conv = crewConversation(team.id);
   const mutedHere = useSocialPrefs((s) => chatMutedNow(conv, s.chatMutes, Date.now()));
@@ -75,7 +75,7 @@ export function CrewChatHeader({ team }: { team: SocialTeam }) {
             aria-label={`${team.name}, ${t("teams.open")}`}
             onClick={() => {
               if (from === "team") noteBackToCrew(conv);
-              openTeam(undefined, team.id);
+              openTeam(team.id);
             }}
             className="absolute -inset-x-1.5 -inset-y-1 cursor-pointer rounded-md outline-none transition-colors duration-150 hover:bg-white/[0.045] focus-visible:ring-2 focus-visible:ring-gold-300 active:bg-white/[0.06]"
           />

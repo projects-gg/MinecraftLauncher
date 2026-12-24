@@ -475,7 +475,9 @@ export function Composer({
     if (suggestions.onKey(event)) return;
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      sendNow();
+      // A held Enter sends nothing: the press that opened this conversation would send the message
+      // left in its field (SOC-QOL).
+      if (!event.repeat) sendNow();
       return;
     }
     if (event.key === "ArrowUp" && !editing && !text) {
