@@ -6,16 +6,18 @@ export const trSettingGroups = {
   inGame: "Oyun İçi Özellikler",
   /** The windows a server opens in the game (its login box, its menus with text fields). */
   serverWindows: "Sunucu Pencereleri",
+  serverWindowsNote: "Sunucuların oyunda açtığı giriş ve menü pencereleri.",
   packs: "Kaynak Paketleri",
   /** Görünüm ve Ses. */
   look: "Görünüm",
   sound: "Ses",
-  /** Sesli Sohbet: the player's own voice, then what they hear. */
-  speaking: "Konuşma",
-  listening: "Dinleme",
+  /** Sesli Sohbet. */
+  microphone: "Mikrofon",
+  headphones: "Kulaklık ve Hoparlör",
   callsAndMessages: "Aramalar ve Mesajlar",
   /** Veri ve Depolama. */
   storage: "Depolama",
   transfer: "Aktarma",
-  support: "Destek ve Sıfırlama",
+  support: "Destek ve Gizlilik",
+  reset: "Sıfırlama",
 };

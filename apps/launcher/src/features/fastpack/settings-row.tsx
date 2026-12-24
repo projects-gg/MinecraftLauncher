@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { usePlayInstance } from "@/features/settings/graphics-section";
-import { Row } from "@/features/settings/row";
+import { Nest, Row, STEP_IN } from "@/features/settings/row";
 import { api, type InstanceSummary } from "@/lib/api";
 import { usePrefs } from "@/stores/prefs";
 import { fastPackStateQuery } from "./api";
@@ -45,11 +45,10 @@ export function FastPackRow() {
   const row = fastPackRow(on, fastPackLine(view), play?.mcVersion);
   const memory = packMemoryRow(row, remember);
   return (
-    // One block: the switch, then while it works the one under it a step in (a switch's own fields,
-    // design.md: "its fields show only while it is on, a step in"), its line from the step, and one
-    // line after both. Each `Row` ends its own wrapper, so it draws no line of its own.
-    <div className="border-b border-white/6 last:border-b-0">
-      <div>
+    // The switch, then while it works the one under it a step in (a switch's own fields, design.md:
+    // "its fields show only while it is on, a step in").
+    <Nest
+      lead={
         <Row
           title={t("fastPack.setting")}
           help={t(row.help, { version: row.version })}
@@ -63,12 +62,13 @@ export function FastPackRow() {
             disabled={row.disabled}
           />
         </Row>
-      </div>
+      }
+    >
       <AnimatePresence initial={false}>
         {memory.shown ? (
           <motion.div
             key="packMemory"
-            className="ml-5 border-t border-white/6"
+            className={STEP_IN}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: enter(0.2) }}
             exit={{ opacity: 0, transition: leave(0.14) }}
@@ -88,6 +88,6 @@ export function FastPackRow() {
           </motion.div>
         ) : null}
       </AnimatePresence>
-    </div>
+    </Nest>
   );
 }

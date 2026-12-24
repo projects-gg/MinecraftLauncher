@@ -71,8 +71,8 @@ export const trShareView = {
     close: "Önizlemeyi Kapatın",
   },
   settings: {
-    watching: "İzlerken",
-    sharing: "Paylaşırken",
+    watching: "Ekran Paylaşımını İzlerken",
+    sharing: "Ekran Paylaşırken",
     quality: "Yayın Kalitesi",
     duck: "Biri Konuşunca Yayın Sesi Kısılsın",
     duckLevel: "Kısma Miktarı",

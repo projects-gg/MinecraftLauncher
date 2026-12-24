@@ -11,6 +11,9 @@ const SOURCES = import.meta.glob<string>(
     "../fastpack/settings-row.tsx",
     "../ias-sync/settings-row.tsx",
     "../overlay/settings-row.tsx",
+    "../share/settings.tsx",
+    "../social/crew-notify.tsx",
+    "../social/next/streamer-ui.tsx",
     "../social/settings-page.tsx",
     "../telemetry/settings-row.tsx",
     "../updates/channel-row.tsx",
@@ -48,6 +51,24 @@ describe("setting rows", () => {
     for (const { id } of SETTING_ROWS) {
       if (NAMED_BY_VALUE.has(id)) continue;
       expect(source.includes(`setting="${id}"`) || source.includes(`: "${id}",`), id).toBe(true);
+    }
+  });
+
+  it("name their heading, so the palette can show it", () => {
+    // Pages without headings, a page's own switch, and rows that are a whole group.
+    const flat = new Set<string>(["game", "downloads", "updates"]);
+    const own = new Set([
+      "discord",
+      "voice",
+      "friends-privacy",
+      "friend-alerts",
+      "crew-alerts",
+      "blocked",
+      "sessions",
+    ]);
+    for (const row of SETTING_ROWS) {
+      const plain = flat.has(row.section) || own.has(row.id);
+      expect(row.group === undefined, row.id).toBe(plain);
     }
   });
 

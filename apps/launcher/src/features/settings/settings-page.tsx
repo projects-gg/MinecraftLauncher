@@ -64,7 +64,16 @@ import { AccountsSection } from "./accounts-section";
 import { DataSection } from "./data-section";
 import { GraphicsSection } from "./graphics-section";
 import { JavaSection } from "./java-section";
-import { Group, Row, SettingArrival, SwapLine, useSettingLanding, WideRow } from "./row";
+import {
+  Group,
+  Nest,
+  Row,
+  SettingArrival,
+  STEP_IN,
+  SwapLine,
+  useSettingLanding,
+  WideRow,
+} from "./row";
 import { type SectionId, sections, sectionTitle } from "./sections";
 
 /** The section list's room above its first row (the focus ring) and its fade at the bottom, px. */
@@ -243,7 +252,7 @@ function General() {
       </Group>
       {/* The overlay mod's client tweaks for a server's windows (DIALOG-FOCUS, TIP-EYE,
           DIALOG-WHEEL): not under the overlay's switch, so a player with the panel off keeps them. */}
-      <Group title={t("settingGroups.serverWindows")}>
+      <Group title={t("settingGroups.serverWindows")} note={t("settingGroups.serverWindowsNote")}>
         <DialogFocusRow />
         <PasswordEyeRow />
         <DialogWheelRow />
@@ -392,30 +401,37 @@ function Appearance() {
         {friendsOn ? <FriendsButtonRow /> : null}
       </Group>
       <Group title={t("settingGroups.sound")}>
-        <Row title={t("settings.appearance.sounds")} setting="sounds">
-          <Switch
-            checked={p.sounds}
-            onCheckedChange={(v) => p.set("sounds", v)}
-            label={t("settings.appearance.sounds")}
-            hideLabel
-          />
-        </Row>
-        {/* Always there (dimmed while sounds are off), so nothing jumps. */}
-        <WideRow setting="volume">
-          <Slider
-            label={t("settings.appearance.volume")}
-            value={p.soundVolume}
-            onValueChange={(v) => {
-              p.set("soundVolume", v);
-              previewVolume();
-            }}
-            min={0}
-            max={100}
-            step={5}
-            format={formatPercent}
-            disabled={!p.sounds}
-          />
-        </WideRow>
+        <Nest
+          lead={
+            <Row title={t("settings.appearance.sounds")} setting="sounds">
+              <Switch
+                checked={p.sounds}
+                onCheckedChange={(v) => p.set("sounds", v)}
+                label={t("settings.appearance.sounds")}
+                hideLabel
+              />
+            </Row>
+          }
+        >
+          {/* Always there (dimmed while sounds are off), so nothing jumps. */}
+          <div className={STEP_IN}>
+            <WideRow setting="volume">
+              <Slider
+                label={t("settings.appearance.volume")}
+                value={p.soundVolume}
+                onValueChange={(v) => {
+                  p.set("soundVolume", v);
+                  previewVolume();
+                }}
+                min={0}
+                max={100}
+                step={5}
+                format={formatPercent}
+                disabled={!p.sounds}
+              />
+            </WideRow>
+          </div>
+        </Nest>
       </Group>
     </>
   );
@@ -506,33 +522,43 @@ function Discord() {
       {/* RPC-PLUS: what does a player no social harm is on by default; another server's address
           stays the player's to share. */}
       <Group title={t("discordPlace.groupGame")}>
-        <DiscordSwitch pref="discordShowServer" title={t("discordPlace.showPlace")} />
-        <DiscordSwitch
-          pref="discordShowAddress"
-          title={t("discordPlace.showAddress")}
-          help={t("discordPlace.showAddressHelp")}
-          needs={p.discordShowServer}
-        />
+        <Nest lead={<DiscordSwitch pref="discordShowServer" title={t("discordPlace.showPlace")} />}>
+          <div className={STEP_IN}>
+            <DiscordSwitch
+              pref="discordShowAddress"
+              title={t("discordPlace.showAddress")}
+              help={t("discordPlace.showAddressHelp")}
+              needs={p.discordShowServer}
+            />
+          </div>
+        </Nest>
         <DiscordSwitch pref="discordShowPack" title={t("discordPlace.showPack")} />
         <DiscordSwitch pref="discordShowElapsed" title={t("discordPlace.showElapsed")} />
       </Group>
       <Group title={t("discordPlace.groupCrew")}>
-        <DiscordSwitch
-          pref="discordShowCrew"
-          title={t("discordPlace.showCrew")}
-          help={t("discordPlace.showCrewHelp")}
-        />
-        <DiscordSwitch
-          pref="discordShowCrewCount"
-          title={t("discordPlace.showCrewCount")}
-          needs={p.discordShowCrew}
-        />
-        <DiscordSwitch
-          pref="discordShowCrewName"
-          title={t("discordPlace.showCrewName")}
-          help={t("discordPlace.showCrewNameHelp")}
-          needs={p.discordShowCrew}
-        />
+        <Nest
+          lead={
+            <DiscordSwitch
+              pref="discordShowCrew"
+              title={t("discordPlace.showCrew")}
+              help={t("discordPlace.showCrewHelp")}
+            />
+          }
+        >
+          <div className={STEP_IN}>
+            <DiscordSwitch
+              pref="discordShowCrewCount"
+              title={t("discordPlace.showCrewCount")}
+              needs={p.discordShowCrew}
+            />
+            <DiscordSwitch
+              pref="discordShowCrewName"
+              title={t("discordPlace.showCrewName")}
+              help={t("discordPlace.showCrewNameHelp")}
+              needs={p.discordShowCrew}
+            />
+          </div>
+        </Nest>
       </Group>
       {p.discordEnabled ? (
         <Group title={t("discordPlace.preview")}>

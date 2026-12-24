@@ -11,7 +11,6 @@
 import { Bell, BellSlash, CaretDown } from "@phosphor-icons/react";
 import {
   Button,
-  cn,
   easeOutExpo,
   IconButton,
   Menu,
@@ -26,7 +25,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCalm } from "@/features/accounts/calm";
 import { announce } from "@/features/accounts/use-accounts";
-import { Row } from "@/features/settings/row";
+import { Group, Row } from "@/features/settings/row";
 import { api } from "@/lib/api";
 import type { CrewMute, CrewNotifications } from "@/lib/api/social-types";
 import { dateTimeFormat } from "@/lib/format";
@@ -330,33 +329,20 @@ function AllMutedLine({ state }: { state: string | null }) {
 /**
  * "Ekip bildirimleri" with "Sessize al" beside it (where the service keeps the crew's settings),
  * what is muted until when, and the switches. The bell's panel and Settings show the same; with
- * several crews the bell's panel is its crew's (`crew`) and Settings' is every crew's.
+ * several crews the bell's panel is its crew's (`crew`) and Settings' (`rows`: a group of the page,
+ * a row for each switch) is every crew's.
  */
-export function CrewNotifyGroup({
-  title,
-  titleClassName,
-  crew,
-  rows = false,
-}: {
-  /** Settings' "Bildirimler" names the group by whose it is ("Ekibin"); the bell says "Ekip bildirimleri". */
-  title?: string;
-  titleClassName: string;
-  crew?: string;
-  /** Settings' look: a row for each switch. */
-  rows?: boolean;
-}) {
+function CrewNotifyGroup({ crew, rows = false }: { crew?: string; rows?: boolean }) {
   const { t } = useTranslation();
   const { reduce } = useSocialMotion();
   const { settings, own, target, all, muted, now } = useCrewMute(crew);
   const state = target
     ? muteState(t, own, now)
     : muteState(t, settings, now, all ? t("crews.mute.allMuted") : undefined);
-  return (
-    <div>
-      <div className="flex min-h-8 items-center gap-3">
-        <p className={cn("min-w-0 flex-1", titleClassName)}>{title ?? t("teams.notify.title")}</p>
-        {target || settings ? <MuteControl muted={muted} crew={target} all={all} /> : null}
-      </div>
+  const mute =
+    target || settings ? <MuteControl muted={muted} crew={target} all={all} /> : undefined;
+  const body = (
+    <>
       <AnimatePresence initial={false}>
         {state ? (
           <motion.p
@@ -375,8 +361,31 @@ export function CrewNotifyGroup({
       <div className={rows ? undefined : "mt-3.5"}>
         <CrewNotifySwitches rows={rows} />
       </div>
+    </>
+  );
+  if (rows) {
+    return (
+      <Group title={t("teams.notify.title")} setting="crew-alerts" action={mute}>
+        {body}
+      </Group>
+    );
+  }
+  return (
+    <div>
+      <div className="flex min-h-8 items-center gap-3">
+        <p className="min-w-0 flex-1 font-display text-[15px] font-semibold text-bone-50">
+          {t("teams.notify.title")}
+        </p>
+        {mute}
+      </div>
+      {body}
     </div>
   );
+}
+
+/** Settings' "Ekip Bildirimleri": every crew's at once. */
+export function CrewNotifySettings() {
+  return <CrewNotifyGroup rows />;
 }
 
 /** The bell in the crew page's header: struck through while muted, its name says until when.
@@ -423,10 +432,7 @@ export function CrewNotifyButton({ crew }: { crew?: string }) {
                 })}
                 exit={calm({ opacity: 0, scale: 0.98, transition: { duration: 0.12 } })}
               >
-                <CrewNotifyGroup
-                  crew={crew}
-                  titleClassName="font-display text-[15px] font-semibold text-bone-50"
-                />
+                <CrewNotifyGroup crew={crew} />
               </motion.div>
             </Popover.Content>
           </Popover.Portal>

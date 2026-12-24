@@ -1,4 +1,6 @@
+import type { TFunction } from "i18next";
 import { describe, expect, it } from "vitest";
+import { type SectionId, sectionTitle } from "@/features/settings/sections";
 import { SETTING_ROWS } from "@/features/settings/setting-rows";
 import type { AfkAccount, AfkState } from "@/lib/api";
 import { en } from "@/locales/en";
@@ -6,17 +8,20 @@ import { tr } from "@/locales/tr";
 import { trHelp } from "@/locales/tr-help";
 import {
   afkPaletteActions,
+  BY_PLACE,
   PALETTE_WORDS,
   type PaletteWords,
   paletteFilter,
   paletteKeywords,
   rankGroups,
+  searchPlaces,
   updateReport,
 } from "./palette-actions";
 
 interface Candidate {
   value: string;
   keywords: string[];
+  places?: string[];
 }
 
 const item = (value: string, label: string, words?: PaletteWords, extra?: string[]): Candidate => ({
@@ -79,12 +84,10 @@ const palette: { id: string; entries: Candidate[] }[] = [
       item("setting:java", tr.tuning.palette.java, PALETTE_WORDS.java),
       item("setting:cleanup", tr.tuning.palette.cleanup, PALETTE_WORDS.cleanup),
       item("setting:support", tr.tuning.palette.support, PALETTE_WORDS.support),
-      ...SETTING_ROWS.map((row) =>
-        item(`setting:${row.id}`, words(row.title), {
-          keywords: row.words,
-          related: row.group ? [words(row.group)] : [],
-        }),
-      ),
+      ...SETTING_ROWS.map((row) => ({
+        ...item(`setting:${row.id}`, words(row.title), { keywords: row.words }),
+        places: [...(row.group ? [words(row.group)] : []), pageName(row.section)],
+      })),
     ],
   },
   {
@@ -111,7 +114,7 @@ const palette: { id: string; entries: Candidate[] }[] = [
       }),
       item("news:ramazan", "Ramazan etkinliği başladı", {
         keywords: ["Etkinlik"],
-        related: ["Bayram boyunca çifte XP."],
+        related: ["Bayram boyunca çifte XP ve yeni özellikler."],
       }),
     ],
   },
@@ -122,7 +125,7 @@ const palette: { id: string; entries: Candidate[] }[] = [
  * group's items by score as cmdk sorts them (ties keep their order), unmatched items hidden.
  */
 function rank(query: string): string[] {
-  return rankGroups(palette, query).flatMap((group) =>
+  return rankGroups(searchPlaces(palette, query), query).flatMap((group) =>
     group.entries
       .map((entry, index) => ({
         entry,
@@ -273,11 +276,9 @@ describe("palette search", () => {
 describe("settings rows", () => {
   it.each(SETTING_ROWS)("$id is found first by its own name", (row) => {
     const found = rank(words(row.title));
-    // Two rows go by "Bildirimler": the computer's own first, then the friends' ones, each with its
-    // page beside it.
-    if (row.id === "friends-notifications") {
-      expect(found.slice(0, 2)).toEqual(["setting:notifications", "setting:friends-notifications"]);
-    } else expect(found[0]).toBe(`setting:${row.id}`);
+    // "Kalite" is the game's graphics first; the share's own, with its heading beside it, follows.
+    if (row.id === "share-quality") expect(found).toContain("setting:share-quality");
+    else expect(found[0]).toBe(`setting:${row.id}`);
   });
 
   it.each(SETTING_ROWS)("$id is found by each of its words", (row) => {
@@ -316,13 +317,36 @@ describe("settings rows", () => {
     ["launcher'ı sıfırla", "setting:launcher-reset"],
     ["telemetri", "setting:usage-data"],
     ["son görülme", "setting:share-last-seen"],
-    ["yayıncı modu", "setting:friends-privacy"],
+    ["yayıncı modu", "setting:streamer"],
+    ["birlikte oynanan süre", "setting:together-time"],
+    ["ekran paylaşımı", "setting:share-quality"],
+    ["ekip bildirimleri", "setting:crew-alerts"],
+    ["sound", "setting:sounds"],
     ["engellenenler", "setting:blocked"],
     // Words with a home of their own keep it.
     ["kaynak paketi", "instance:resource-packs"],
     ["discord", "setting:discord"],
   ])("%s finds %s first", (query, expected) => {
     expect(rank(query)[0]).toBe(expected);
+  });
+
+  it("does not list a page's other rows for a word of its name", () => {
+    expect(rank("ses")).toContain("setting:volume");
+    for (const query of ["ses", "sound"]) {
+      expect(rank(query)).not.toContain("setting:particles");
+      expect(rank(query)).not.toContain("setting:friends-button");
+    }
+    expect(rank("sesli sohbet")).not.toContain("setting:watch-duck");
+  });
+
+  it("finds a page's rows by its heading when nothing goes by the word", () => {
+    // Under a new value: cmdk keeps the words an item came with. An article's text is no name.
+    expect(rank("özellikler")).toEqual([
+      ...["overlay", "emoji", "tooltip-fit", "screenshot-copy", "ias-sync"].map(
+        (id) => `setting:${id}${BY_PLACE}`,
+      ),
+      "news:ramazan",
+    ]);
   });
 });
 
@@ -405,6 +429,11 @@ describe("afkPaletteActions", () => {
 /** A row's Turkish words, by their key. */
 function words(key: string): string {
   return String(lookup(key));
+}
+
+/** A settings page's name, as the palette shows it. */
+function pageName(id: SectionId): string {
+  return sectionTitle(((key: string) => words(key)) as unknown as TFunction, id);
 }
 
 /** Reads a dotted key from the Turkish strings (or `strings`). */

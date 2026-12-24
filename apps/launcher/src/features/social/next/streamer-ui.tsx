@@ -25,6 +25,7 @@ export function StreamerSetting() {
   return (
     <Row
       title={t("socNext.streamer.title")}
+      setting="streamer"
       // Under the line: beside the select the panel would leave it a narrow column.
       under={
         <p className="mt-1 max-w-[64ch] text-[12.5px] text-ash-300">{t("socNext.streamer.help")}</p>

@@ -18,7 +18,7 @@ import { announce, useAccounts } from "@/features/accounts/use-accounts";
 import { AvatarPicker } from "@/features/avatars/avatar-picker";
 import { useHostUi } from "@/features/host/store";
 import { usePlayInstance } from "@/features/settings/graphics-section";
-import { Group, PART_TITLE, Row, WideRow } from "@/features/settings/row";
+import { Group, Row, WideRow } from "@/features/settings/row";
 import { settingId } from "@/features/settings/setting-rows";
 import { api } from "@/lib/api";
 import type { SocialMe, SocialSession } from "@/lib/api/social-types";
@@ -28,7 +28,7 @@ import { wearTag } from "./badge-actions";
 import { tagChoices } from "./badges";
 import { useChatTextSize } from "./chat/text-size";
 import { DEFAULT_TEXT_SIZE, TEXT_SIZES, zoomOf } from "./chat/text-zoom";
-import { CrewNotifyGroup } from "./crew-notify";
+import { CrewNotifySettings } from "./crew-notify";
 import { discordIdOf, newAccount, ownNameOffered } from "./identity";
 import { useMicrosoftOffer } from "./identity-store";
 import { dayMonth, limitOf } from "./limits";
@@ -233,6 +233,7 @@ function TogetherSetting() {
   return (
     <Row
       title={t("crewWave2.together.setting")}
+      setting="together-time"
       help={t("crewWave2.together.settingNote")}
       under={
         <AnimatePresence mode="popLayout" initial={false}>
@@ -492,45 +493,30 @@ function WorldsSection() {
   );
 }
 
-function NotificationSection() {
+/** "Favori Arkadaş Bildirimleri": the heading says whose, so its switches say only when. */
+function FavoriteAlerts() {
   const { t } = useTranslation();
   const online = useSocialPrefs((s) => s.notifyFavoriteOnline);
   const projects = useSocialPrefs((s) => s.notifyFavoriteProjects);
   const set = useSocialPrefs((s) => s.set);
-  // The crew's own group, while the player is in one (the crew page's bell shows it too); with
-  // several crews it mutes all of them at once.
-  const crews = useSocialUi((s) => s.view.teams && s.view.crews.length > 0);
-  // Two parts that say whose, so their switches say only when (CHAT-PROD leftovers).
   return (
-    <Group title={t("social.settings.notifications")} setting="friends-notifications">
-      <div>
-        <h4 className={cn("mt-1", PART_TITLE)}>{t("social.settings.favorites")}</h4>
-        <Row title={t("social.settings.favoriteOnline")}>
-          <Switch
-            checked={online}
-            onCheckedChange={(on) => set("notifyFavoriteOnline", on)}
-            label={t("social.settings.favoriteOnline")}
-            hideLabel
-          />
-        </Row>
-        <Row title={t("social.settings.favoriteProjects")}>
-          <Switch
-            checked={projects}
-            onCheckedChange={(on) => set("notifyFavoriteProjects", on)}
-            label={t("social.settings.favoriteProjects")}
-            hideLabel
-          />
-        </Row>
-      </div>
-      {crews ? (
-        <div className="mt-3">
-          <CrewNotifyGroup
-            title={t("social.settings.crewGroup")}
-            titleClassName={PART_TITLE}
-            rows
-          />
-        </div>
-      ) : null}
+    <Group title={t("social.settings.favorites")} setting="friend-alerts">
+      <Row title={t("social.settings.favoriteOnline")}>
+        <Switch
+          checked={online}
+          onCheckedChange={(on) => set("notifyFavoriteOnline", on)}
+          label={t("social.settings.favoriteOnline")}
+          hideLabel
+        />
+      </Row>
+      <Row title={t("social.settings.favoriteProjects")}>
+        <Switch
+          checked={projects}
+          onCheckedChange={(on) => set("notifyFavoriteProjects", on)}
+          label={t("social.settings.favoriteProjects")}
+          hideLabel
+        />
+      </Row>
     </Group>
   );
 }
@@ -804,22 +790,27 @@ function AccountSection() {
 export function SocialSettings() {
   const me = useSocialUi((s) => s.view.me);
   const offer = useMicrosoftOffer();
+  // The crews' own group, while the player is in one (the crew page's bell shows it too).
+  const inCrew = useSocialUi((s) => s.view.teams && s.view.crews.length > 0);
   if (!me) return null;
   return (
+    // Who the player is, who sees and reaches them, what they hear of, then the account's upkeep
+    // (SET-GROUPS): the parts opened most stand first, leaving and deleting last.
     <div>
       {ownNameOffered(me, offer) ? <ProfileNameSection me={me} /> : null}
       <PictureSection me={me} />
       <BadgesSection me={me} />
       <PrivacySection me={me} />
-      <ChatSection />
-      <WorldsSection />
-      <NotificationSection />
-      <BackupSection me={me} />
-      <LinkedAccountsSection me={me} />
-      <SessionsSection />
       <BlockedSection />
       {/* SOC-NEXT: "Yok saydıkların" beside the blocked list. */}
       <IgnoredSection Section={Section} />
+      <FavoriteAlerts />
+      {inCrew ? <CrewNotifySettings /> : null}
+      <ChatSection />
+      <WorldsSection />
+      <BackupSection me={me} />
+      <LinkedAccountsSection me={me} />
+      <SessionsSection />
       <AccountSection />
     </div>
   );

@@ -31,7 +31,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Slider as RadixSlider } from "radix-ui";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Group, Row, WideRow } from "@/features/settings/row";
+import { Group, Nest, Row, STEP_IN, WideRow } from "@/features/settings/row";
 import { ShareSettingsRows } from "@/features/share/settings";
 import { enter, leave } from "@/features/social/motion";
 import { voiceApi } from "@/lib/api/voice-api";
@@ -483,10 +483,10 @@ export function VoiceSettingsSection() {
               layout={layout ? "position" : false}
               transition={{ layout: glide }}
               // With the first group's own margin, the distance of every other group.
-              className="pt-3.5"
+              className="pt-5.5"
             >
-              {/* By topic (SET-GROUPS): the player's own voice, what they hear, calls and messages. */}
-              <Group title={t("settingGroups.speaking")}>
+              {/* By topic (SET-GROUPS): the microphone, what they hear, calls and messages. */}
+              <Group title={t("settingGroups.microphone")}>
                 <DeviceRow
                   title={t("voice.settings.mic")}
                   setting="voice-mic"
@@ -495,26 +495,33 @@ export function VoiceSettingsSection() {
                   onChange={(inputDevice) => change({ inputDevice })}
                 />
                 <MicTest threshold={meterThreshold(settings)} />
-                <Row title={t("voice.settings.mode")} setting="voice-mode">
-                  <Segmented<VoiceTalkMode>
-                    value={settings.mode}
-                    onValueChange={(mode) => change({ mode })}
-                    label={t("voice.settings.mode")}
-                    options={[
-                      { value: "voice", label: t("voice.settings.modeVoice") },
-                      { value: "pushToTalk", label: t("voice.settings.modePtt") },
-                    ]}
-                  />
-                </Row>
-                {settings.mode === "pushToTalk" || pttRoom ? (
-                  <KeyRow
-                    title={t("voice.settings.pttKey")}
-                    shortcut="pushToTalk"
-                    value={settings.pushToTalkKey}
-                    onPick={(pushToTalkKey) => change({ pushToTalkKey })}
-                    needed
-                  />
-                ) : null}
+                <Nest
+                  lead={
+                    <Row title={t("voice.settings.mode")} setting="voice-mode">
+                      <Segmented<VoiceTalkMode>
+                        value={settings.mode}
+                        onValueChange={(mode) => change({ mode })}
+                        label={t("voice.settings.mode")}
+                        options={[
+                          { value: "voice", label: t("voice.settings.modeVoice") },
+                          { value: "pushToTalk", label: t("voice.settings.modePtt") },
+                        ]}
+                      />
+                    </Row>
+                  }
+                >
+                  {settings.mode === "pushToTalk" || pttRoom ? (
+                    <div className={STEP_IN}>
+                      <KeyRow
+                        title={t("voice.settings.pttKey")}
+                        shortcut="pushToTalk"
+                        value={settings.pushToTalkKey}
+                        onPick={(pushToTalkKey) => change({ pushToTalkKey })}
+                        needed
+                      />
+                    </div>
+                  ) : null}
+                </Nest>
                 <Row title={t("voice.settings.noise")} setting="voice-noise">
                   <Switch
                     checked={settings.noiseSuppression}
@@ -525,7 +532,7 @@ export function VoiceSettingsSection() {
                 </Row>
                 <Advanced settings={settings} change={change} />
               </Group>
-              <Group title={t("settingGroups.listening")}>
+              <Group title={t("settingGroups.headphones")}>
                 <DeviceRow
                   title={t("voice.settings.output")}
                   setting="voice-output"
@@ -588,7 +595,7 @@ export function VoiceSettingsSection() {
                   onPick={(deafenKey) => change({ deafenKey })}
                 />
               </Group>
-              {/* SHARE: "Ekran paylaşımı", what a new share starts with (only while offered). */}
+              {/* SHARE: "Ekran Paylaşımını İzlerken" and "Ekran Paylaşırken" (only while offered). */}
               {shareOffered ? (
                 <ShareSettingsRows
                   value={settings.share}

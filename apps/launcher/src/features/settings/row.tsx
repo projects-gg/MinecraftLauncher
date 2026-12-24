@@ -23,29 +23,36 @@ const LANDING_WAIT_MS = 1500;
 /** The row the page just landed on (`Row`'s `setting`), and when: it lights up once. */
 export const SettingArrival = createContext<{ id: string; at: number } | null>(null);
 
-/** The heading of a group of rows: one look on every page. */
-export const GROUP_TITLE = "font-display text-[14px] font-semibold text-ash-300";
+/**
+ * The heading of a group of rows: one look on every page. Brighter and larger than its rows' help, so
+ * it parts the page, and under the page's own 17 px title.
+ */
+export const GROUP_TITLE = "font-display text-title font-semibold text-bone-100";
 
-/** The name of a part inside a group ("İzlerken", "Paylaşırken"). */
-export const PART_TITLE = "text-[12.5px] font-medium text-ash-300";
+/** The rows that depend on the one above them stand a step in (`Nest`). */
+export const STEP_IN = "ml-5 border-t border-white/6";
 
 /**
  * A long page's rows by topic (SET-GROUPS; the owner, 24 Dec 2026: "ayarlar biraz dağınık"): a small
- * quiet heading over its rows, no box and no line of its own. A real heading, and the group carries
- * its name, so a screen reader says "Sunucu Pencereleri" before "Şifreler Gizlensin". The rows start
+ * heading over its rows, no box and no line of its own. A real heading, and the group carries its
+ * name, so a screen reader says "Sunucu Pencereleri" before "Şifreler Gizlensin". The rows start
  * right under it and the next group keeps its distance; the last row of a group ends without a line.
  * A group whose rows are all away (a feature switched off in Studio) takes its heading with it.
- * `action`: a control at the heading's right end; `setting` names the whole group for a landing. A
- * page of a few rows on one topic needs no group.
+ * There is no smaller heading inside a group: a part that needs a name is a group of its own.
+ * `note`: one line under a heading that does not explain itself; `action`: a control at the
+ * heading's right end; `setting` names the whole group for a landing. A page of a few rows on one
+ * topic needs no group.
  */
 export function Group({
   title,
+  note,
   action,
   setting,
   ref,
   children,
 }: {
   title: string;
+  note?: string;
   action?: ReactNode;
   setting?: string;
   ref?: Ref<HTMLDivElement>;
@@ -58,21 +65,41 @@ export function Group({
       ref={ref}
       role="group"
       aria-labelledby={id}
+      aria-describedby={note ? `${id}-note` : undefined}
       data-setting={setting}
       // Right under the page's title the first group starts closer.
       className={cn(
-        "mt-7 first:mt-3.5 has-[>div:last-child:empty]:hidden [h2+&]:mt-3.5",
+        "mt-9 scroll-mt-4 first:mt-3.5 has-[>div:last-child:empty]:hidden [h2+&]:mt-3.5",
         setting && "relative isolate",
       )}
     >
       <ArrivalPlate setting={setting} />
       <div className="flex min-h-7 items-center justify-between gap-3">
-        <h3 id={id} className={GROUP_TITLE}>
+        <h3 id={id} tabIndex={setting ? -1 : undefined} className={cn(GROUP_TITLE, "outline-none")}>
           {title}
         </h3>
         {action}
       </div>
+      {note ? (
+        <p id={`${id}-note`} className="max-w-[56ch] text-[12.5px] text-ash-300">
+          {note}
+        </p>
+      ) : null}
       <div>{children}</div>
+    </div>
+  );
+}
+
+/**
+ * A row and the rows that depend on it, a step in under it (`STEP_IN`, on the element that holds
+ * them: it may come and go with the row above). The step has its own line and one line ends both.
+ */
+export function Nest({ lead, children }: { lead: ReactNode; children: ReactNode }) {
+  return (
+    // Each `Row` ends its own wrapper, so it draws no line of its own.
+    <div className="border-b border-white/6 last:border-b-0">
+      <div>{lead}</div>
+      {children}
     </div>
   );
 }
@@ -184,15 +211,22 @@ export function WideRow({ setting, children }: { setting?: string; children: Rea
 }
 
 /**
+ * Brings a landing's row to the middle of the page, where the eye is and with its neighbours around
+ * it; a group taller than half the window starts at its heading. Instant under reduced motion.
+ */
+function bringIntoView(row: HTMLElement) {
+  const tall = row.offsetHeight > window.innerHeight / 2;
+  row.scrollIntoView({ block: tall ? "start" : "center", behavior: scrollBehavior() });
+}
+
+/**
  * Keeps `row` in view while its page grows over it (the cleanup's list, the sessions: they load after
  * the landing), until the player scrolls, presses or types. Returns what ends it.
  */
 function keepInView(row: HTMLElement): () => void {
   const page = row.closest(".panel-in");
   if (!page) return () => {};
-  const size = new ResizeObserver(() =>
-    row.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }),
-  );
+  const size = new ResizeObserver(() => bringIntoView(row));
   size.observe(page);
   const acts = ["wheel", "pointerdown", "keydown"] as const;
   const end = () => {
@@ -206,7 +240,7 @@ function keepInView(row: HTMLElement): () => void {
 /**
  * Lands the page on the row `focus` names (`/settings?section=…&focus=…`: the command palette's
  * settings rows, BETA-FB; its Enter flipped Performance mode where the player meant to find it).
- * The row scrolls into view, its control takes the focus (Space flips a switch) and its plate
+ * The row scrolls into view, its control (a group's heading) takes the focus and its plate
  * lights up once; then `done` drops the request from the address. Two frames first: the palette
  * hands the focus back to the page as it closes. A row that waits for its page's data is waited for
  * (`LANDING_WAIT_MS`), and what loads above it does not push it away (`keepInView`). Returns the
@@ -228,9 +262,11 @@ export function useSettingLanding(focus: string | undefined, done: () => void) {
         return;
       }
       if (row) {
-        row.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
+        bringIntoView(row);
+        // A whole group: its heading, so Space flips nothing the player did not ask for.
+        const heading = row.getAttribute("role") === "group" && row.querySelector("h3");
         const control =
-          row.querySelector<HTMLElement>('[role="switch"]') ??
+          (heading || row.querySelector<HTMLElement>('[role="switch"]')) ??
           row.querySelector<HTMLElement>('button, input, select, textarea, [role="slider"]');
         control?.focus({ preventScroll: true });
         release.current?.();

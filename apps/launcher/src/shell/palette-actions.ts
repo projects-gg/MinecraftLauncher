@@ -524,6 +524,47 @@ export function paletteFilter(
 export interface RankedEntry {
   value: string;
   keywords: readonly string[];
+  /** Where the row stands (a setting's heading and page), searched as the last resort. */
+  places?: readonly string[];
+}
+
+/** Ends the `value` of a row found by its place. */
+export const BY_PLACE = "@place";
+
+/**
+ * The groups with their rows' places searched too, when nothing goes by the typed words: "ses" finds
+ * the sound settings by name, not every row of "Görünüm ve Ses" and "Sesli Sohbet", and a page's name
+ * alone still finds its rows. Such a row goes by another `value`: cmdk reads an item's keywords once,
+ * so the palette has to mount it anew.
+ */
+export function searchPlaces<E extends RankedEntry, G extends { entries: readonly E[] }>(
+  groups: readonly G[],
+  search: string,
+): G[] {
+  // A related word (an article's text) does not count: it is no name either.
+  const named = groups.some((group) =>
+    group.entries.some(
+      (e) =>
+        paletteFilter(
+          e.value,
+          search,
+          e.keywords.filter((word) => !word.startsWith(RELATED)),
+        ) > 0,
+    ),
+  );
+  if (named) return [...groups];
+  return groups.map((group) => ({
+    ...group,
+    entries: group.entries.map((e) =>
+      e.places
+        ? {
+            ...e,
+            value: e.value + BY_PLACE,
+            keywords: [...e.keywords, ...e.places.map((p) => RELATED + p)],
+          }
+        : e,
+    ),
+  }));
 }
 
 /**

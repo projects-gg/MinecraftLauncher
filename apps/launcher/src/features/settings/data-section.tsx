@@ -170,9 +170,10 @@ export function DataSection() {
             error={failure(overview.error, t("dataSettings.overviewFailed"))}
           />
         ) : null}
+      </Group>
 
+      <Group title={t("dataSettings.cleanup.title")} setting="cleanup">
         <CleanupCard root={data?.root} />
-
         <motion.div layout={glides} transition={{ layout: glide }} className="mt-2">
           <AutoCleanupRow />
           <TrashRow />
@@ -183,7 +184,7 @@ export function DataSection() {
         layout={glides}
         transition={{ layout: glide }}
         // With the first group's own margin, the distance of every other group.
-        className="pt-3.5"
+        className="pt-5.5"
       >
         <Group title={t("settingGroups.transfer")}>
           <Item
@@ -270,7 +271,8 @@ export function DataSection() {
 
           {/* Usage data (TELEMETRY; only while Studio's flag is on), beside the support bundle. */}
           <UsageDataRow />
-
+        </Group>
+        <Group title={t("settingGroups.reset")}>
           <Item
             title={t("launcherReset.title")}
             help={t("launcherReset.help")}

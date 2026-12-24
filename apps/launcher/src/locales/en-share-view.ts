@@ -70,8 +70,8 @@ export const enShareView = {
     close: "Close Preview",
   },
   settings: {
-    watching: "While Watching",
-    sharing: "While Sharing",
+    watching: "While Watching a Screen",
+    sharing: "While Sharing Your Screen",
     quality: "Stream Quality",
     duck: "Lower the Stream When Someone Talks",
     duckLevel: "Lower By",

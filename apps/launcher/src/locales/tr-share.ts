@@ -175,9 +175,6 @@ export const trShare = {
     windowTitle: "Yayın",
     empty: "Şu an izlediğiniz bir yayın yok.",
   },
-  settings: {
-    title: "Ekran Paylaşımı",
-  },
   who: {
     label: "Kim Paylaşabilir",
     all: "Herkes",

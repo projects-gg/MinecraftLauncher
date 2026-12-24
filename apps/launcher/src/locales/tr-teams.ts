@@ -219,8 +219,8 @@ export const trTeams = {
   },
   notify: {
     title: "Ekip Bildirimleri",
-    // Under that title (the bell's panel) or "Ekibin" (Settings): the group says whose, so the
-    // switches do not say "Ekip" again (CHAT-PROD leftovers).
+    // Under that title in the bell's panel and in Settings: the group says whose, so the switches
+    // do not say "Ekip" again (CHAT-PROD leftovers).
     calls: "Çağrılar",
     projects: "Projects'e Girince",
     crewJoined: "{{name}} Projects'e girdi",
