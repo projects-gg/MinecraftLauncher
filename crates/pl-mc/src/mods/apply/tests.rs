@@ -974,8 +974,9 @@ async fn a_reinstall_stopped_before_the_move_changes_nothing() {
     assert!(Path::new(&g.game.join("kept").join("manual.jar")).is_file());
 }
 
-/// CRASH-2220: a repair the launcher makes by itself fetches the missing library and leaves the
-/// player's other mods alone, also those a repair the player asked for would turn off.
+/// CRASH-2220: a repair the launcher makes by itself leaves the player's other mods alone, also those
+/// a repair the player asked for would turn off; with those in the way the game would not start all
+/// the same, so the library it fetched goes again.
 #[tokio::test]
 async fn an_unasked_repair_only_brings_back_what_is_missing() {
     let files = [
@@ -1016,8 +1017,9 @@ async fn an_unasked_repair_only_brings_back_what_is_missing() {
     let outcome = run_repair(&job, plan, None).await.unwrap();
     assert_eq!(
         status_of(&outcome, "fetch:fabric-api"),
-        (&StepStatus::Done, None)
+        (&StepStatus::Skipped, None)
     );
+    assert!(!g.has("fabric-api-0.100.jar") && !outcome.only_network_failed());
     assert!(
         outcome
             .steps
@@ -1031,6 +1033,179 @@ async fn an_unasked_repair_only_brings_back_what_is_missing() {
     }
     // What is left is the player's to decide.
     assert!(outcome.report.has_blocking());
+}
+
+/// CRASH-2220: an unasked repair that does not work out leaves nothing it added, whatever stopped
+/// it, and says whether the network alone did.
+#[tokio::test]
+async fn an_unasked_repair_that_fails_takes_back_what_it_added() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Broken {
+        Nothing,
+        /// Modrinth does not know the second library.
+        Unknown,
+        /// The second library's file is gone from Modrinth.
+        File,
+        /// The server does not answer the second library's file.
+        Server,
+        /// No server at all.
+        Network,
+        /// The second library's project already has a file here, under another id.
+        Twin,
+    }
+    for broken in [
+        Broken::Nothing,
+        Broken::Unknown,
+        Broken::File,
+        Broken::Server,
+        Broken::Network,
+        Broken::Twin,
+    ] {
+        let user = fabric_jar(
+            "user",
+            "1.0",
+            r#""depends": {"fabric-api": "*", "cloth-config": "*"}"#,
+        );
+        let twin = fabric_jar("renamed", "1.0", "");
+        let mut files = vec![("user.jar", user)];
+        if broken == Broken::Twin {
+            files.push(("renamed.jar", twin.clone()));
+        }
+        let g = game(&files);
+        let api = fabric_jar("fabric-api", "0.100.0", "");
+        let cloth = fabric_jar("cloth-config", "15.0", "");
+        let routes: Routes = Arc::new(move |method, url, host| {
+            let mut known = vec![project("API1", "fabric-api", "Fabric API")];
+            if broken != Broken::Unknown {
+                known.push(project("CLOTH", "cloth-config", "Cloth Config API"));
+            }
+            let api_version = version(host, "a1", "API1", "fabric-api.jar", &api, "0.100.0");
+            let cloth_version = version(host, "c1", "CLOTH", "cloth.jar", &cloth, "15.0");
+            match (method, url.path()) {
+                ("POST", "/v2/version_files") if broken == Broken::Twin => {
+                    let mut found = serde_json::Map::new();
+                    found.insert(
+                        hash_bytes(&twin, HashAlgo::Sha1),
+                        version(host, "c0", "CLOTH", "renamed.jar", &twin, "14.0"),
+                    );
+                    json_body(Value::Object(found))
+                }
+                ("POST", "/v2/version_files") => json_body(json!({})),
+                ("GET", "/v2/projects") => projects_for(url, &known),
+                ("GET", "/v2/project/API1/version") => json_body(json!([api_version])),
+                ("GET", "/v2/project/CLOTH/version") => json_body(json!([cloth_version])),
+                ("GET", "/files/fabric-api.jar") => (200, api.clone()),
+                ("GET", "/files/cloth.jar") if broken == Broken::Server => (503, Vec::new()),
+                ("GET", "/files/cloth.jar") if broken != Broken::File => (200, cloth.clone()),
+                _ => (404, b"{}".to_vec()),
+            }
+        });
+        let server = match broken {
+            Broken::Network => "http://127.0.0.1:9".to_owned(),
+            _ => serve(routes).await,
+        };
+        let host = Host::default();
+        let env = env();
+        let plan = g.plan(&host, &env).await;
+        assert!(plan.steps.iter().all(|s| s.action.only_brings_back()));
+        let mut job = g.job(&host, env, client(&server), None);
+        job.only_bring_back = true;
+        let outcome = run_repair(&job, plan, None).await.unwrap();
+        let worked = broken == Broken::Nothing;
+        assert_eq!(g.has("fabric-api.jar"), worked, "{broken:?}");
+        assert_eq!(g.has("cloth.jar"), worked, "{broken:?}");
+        assert_eq!(outcome.report.has_blocking(), !worked, "{broken:?}");
+        for (name, _) in &files {
+            assert!(g.has(name), "{broken:?}: {name} was touched");
+        }
+        assert_eq!(
+            outcome.only_network_failed(),
+            matches!(broken, Broken::Server | Broken::Network),
+            "{broken:?}: {:#?}",
+            outcome.steps
+        );
+        // A step taken back did not run: it is no try that failed.
+        if matches!(broken, Broken::Unknown | Broken::Twin) {
+            assert_eq!(
+                status_of(&outcome, "fetch:fabric-api"),
+                (&StepStatus::Skipped, None)
+            );
+        }
+    }
+}
+
+/// CRASH-2220: unasked, a damaged mod comes back in the version it had or not at all: a newer one
+/// is the player's to choose.
+#[tokio::test]
+async fn an_unasked_repair_never_changes_a_mods_version() {
+    for unasked in [true, false] {
+        let g = game(&[("lib.jar", b"<html>".to_vec())]);
+        let meta = std::fs::metadata(g.mods.join("lib.jar")).unwrap();
+        let record = |version_id: &str| AddonRecord {
+            size: meta.len(),
+            modified_ms: modified_ms(&meta),
+            sha1: "x".into(),
+            source: Some(AddonSource {
+                project_id: "LIB1".into(),
+                version_id: version_id.into(),
+                ..AddonSource::default()
+            }),
+            looked_up_ms: Some(1),
+        };
+        let plan_with = |version_id: &str| {
+            let mut index = AddonIndex::default();
+            index
+                .files
+                .insert("mods/lib.jar".into(), record(version_id));
+            let snapshot = ModScanner::new().scan_dir(&g.mods);
+            let origins = file_origins(&snapshot, &[], &index);
+            let env = env();
+            let report = check_mods(&snapshot, &env, &origins);
+            let ctx = RepairContext {
+                env: &env,
+                origins: &origins,
+                has_pack: false,
+                pack_upgrades: false,
+                held: HeldFiles::none(),
+            };
+            plan_repair(&ctx, Some(&report), None)
+        };
+        // A file whose version nobody knows is not repaired unasked at all.
+        let unknown = plan_with("");
+        assert!(unknown.steps.iter().any(|s| !s.action.only_brings_back()));
+
+        // Modrinth no longer has the version it had, only a newer one.
+        let newer = fabric_jar("lib", "2.0", "");
+        let whole = newer.clone();
+        let routes: Routes = Arc::new(move |method, url, host| match (method, url.path()) {
+            ("GET", "/v2/versions") => json_body(json!([])),
+            ("GET", "/v2/project/LIB1/version") => json_body(json!([version(
+                host, "V2", "LIB1", "lib.jar", &newer, "2.0"
+            )])),
+            ("GET", "/v2/projects") => projects_for(url, &[project("LIB1", "lib", "Lib")]),
+            ("GET", "/files/lib.jar") => (200, newer.clone()),
+            _ => (404, b"{}".to_vec()),
+        });
+        let server = serve(routes).await;
+        let host = Host::default();
+        let plan = plan_with("V1");
+        assert!(plan.steps.iter().all(|s| s.action.only_brings_back()));
+        let mut job = g.job(&host, env(), client(&server), None);
+        job.only_bring_back = unasked;
+        let outcome = run_repair(&job, plan, None).await.unwrap();
+        let now = std::fs::read(g.mods.join("lib.jar")).unwrap();
+        let (status, note) = status_of(&outcome, "redownload:lib.jar");
+        if unasked {
+            assert_eq!(
+                (status, note),
+                (&StepStatus::Failed, Some(StepNote::NoVersion))
+            );
+            assert_eq!(now, b"<html>");
+        } else {
+            assert_eq!(status, &StepStatus::Done);
+            assert_eq!(now, whole);
+        }
+    }
 }
 
 /// CRASH-2220: a broken mod whose download fails is still there afterwards, under its own name.

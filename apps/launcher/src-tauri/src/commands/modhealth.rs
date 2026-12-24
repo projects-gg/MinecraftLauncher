@@ -29,8 +29,8 @@ use pl_mc::instance::{Instance, KeyBinding, KeyClash, KeyFixPlan, MemorySettings
 use pl_mc::java::JavaSetting;
 use pl_mc::launch::crash::{
     CoverBy, CrashAdvice, CrashDiagnosis, CrashKind, CrashLeft, CrashStep, CrashSuspect,
-    GraphicsVendor, ModAnswer, StepFacts, SuggestedAction, SuspectReason, attribute_crash,
-    checks_files_too, mods_answer, next_step, repairable,
+    CrashTried, GraphicsVendor, ModAnswer, StepFacts, SuggestedAction, SuspectReason,
+    attribute_crash, checks_files_too, mods_answer, repairable, streak::Took,
 };
 use pl_mc::loaders::{LoaderKind, LoaderVersion};
 use pl_mc::mods::apply::{
@@ -85,6 +85,8 @@ pub struct ModHealth {
     /// Such copies to switch back on at the instance's next launch (the "Geri al" came while its
     /// game was starting or running).
     undo_pending: Mutex<HashMap<String, Vec<String>>>,
+    /// Instances whose last launch went on past the check's problems ("Yine de Başlatın").
+    ignored: Mutex<HashSet<String>>,
 }
 
 /// The registry, created on first use.
@@ -1063,6 +1065,12 @@ pub(crate) async fn prelaunch(
     if view.blocking > 0 && !ignore_blocking {
         return Prelaunch::Blocked(view);
     }
+    // CRASH-2220: a crash of this launch is not repaired unasked.
+    if view.blocking > 0 {
+        health(app).ignored.lock().insert(instance.id.clone());
+    } else {
+        health(app).ignored.lock().remove(&instance.id);
+    }
     if let Some(keys) = view.issues.iter().find(|i| i.kind == IssueKind::KeyClash) {
         let asked = health(app)
             .keys_asked
@@ -1582,10 +1590,6 @@ pub(crate) async fn crash_view(
                 name: suspect_name(suspect, &checked.titles),
             })
         };
-        turn_off = answer.turn_off.as_deref().and_then(off_view);
-        if turn_off.is_none() && repeated >= 2 {
-            turn_off = answer.turn_off_weak.as_deref().and_then(off_view);
-        }
         // "Önceki Sürüme Dön" (REPAIR-RB) for a suspect that changed since the last clean game.
         if let (Ok(game_dir), Ok(instance_dir)) = (
             state.instances.game_dir(&instance.id),
@@ -1609,11 +1613,22 @@ pub(crate) async fn crash_view(
             .await;
         }
         // A mod only in the stack trace can still be turned off when going back is not offered.
-        if turn_off.is_none()
-            && let Some((file, name)) = rollback.turn_off.take()
-        {
-            turn_off = Some(TurnOffView { file, name });
-        }
+        let changed = rollback.turn_off.take();
+        turn_off = answer
+            .turns_off(
+                repeated,
+                changed.as_ref().map(|(file, _)| file.as_str()),
+                &checked.snapshot,
+            )
+            .and_then(|file| {
+                off_view(&file).or_else(|| {
+                    let (changed, name) = changed.filter(|(changed, _)| *changed == file)?;
+                    Some(TurnOffView {
+                        file: changed,
+                        name,
+                    })
+                })
+            });
         if crate::commands::crash_heal::on()
             && let Ok(game_dir) = state.instances.game_dir(&instance.id)
         {
@@ -1670,32 +1685,27 @@ pub(crate) async fn crash_view(
         rollback: rollback.offer.is_some(),
         repair,
         repair_sure: answer.repair_sure,
+        issues_ignored: health(app).ignored.lock().contains(&instance.id),
         turn_off: turn_off.is_some(),
         turn_off_needed: answer.turn_off_needed,
         turn_off_weak: answer.turn_off_weak.is_some(),
         one_off: transient
             || diagnosis.kind == CrashKind::CorruptedFiles
             || diagnosis.advice == Some(CrashAdvice::MacWindow),
+        closed: diagnosis.trace.closed,
         reset_args: reset_jvm_args,
         memory: memory.is_some(),
         custom_java: matches!(instance.java, JavaSetting::Custom { .. }),
         options,
-        tried: streak.tried,
+        tried: CrashTried {
+            // CRASH-2220: with `features.crashCover` off every crash is the dialog's.
+            covered: streak.tried.covered || !crate::commands::crash_heal::cover_on(),
+            ..streak.tried
+        },
     };
-    let step = next_step(&facts);
-    // A mod others need goes off only when that is the step: alone it would stop the game.
-    if answer.turn_off_needed && step != CrashStep::TurnOff {
-        turn_off = None;
-    }
-    // CRASH-2220: once until a game works again, whatever crashes next.
-    if matches!(step, CrashStep::Cover { .. }) {
-        crate::commands::crash_heal::took(
-            state,
-            &instance.id,
-            crate::commands::crash_heal::Took::Covered,
-        )
-        .await;
-    }
+    // CRASH-2220: what the launcher answers by itself it does once until a game works again,
+    // whatever crashes next.
+    let step = crate::commands::crash_heal::step_once(state, &instance.id, &facts).await;
     if checks_files_too(&facts, step) {
         crate::commands::crash_heal::check_files_too(state, &instance.id).await;
     }
@@ -1707,12 +1717,7 @@ pub(crate) async fn crash_view(
         }
     ) {
         // Said once: the same crash again goes on to what is left.
-        crate::commands::crash_heal::took(
-            state,
-            &instance.id,
-            crate::commands::crash_heal::Took::Driver,
-        )
-        .await;
+        crate::commands::crash_heal::took(state, &instance.id, Took::Driver).await;
     }
     // Only a crash that came before the game got to play (a start that reaches the title screen
     // then tells it apart), only when nothing more specific answers it (a named mod to turn off, a
@@ -2027,14 +2032,12 @@ pub async fn mods_repair(
         cancelled = outcome.cancelled,
         "mod repair finished"
     );
-    if matches!(scope, RepairScope::Crash | RepairScope::Cover) && !outcome.cancelled {
-        // The same crash again goes on to the next step.
-        crate::commands::crash_heal::took(
-            &state,
-            &instance_id,
-            crate::commands::crash_heal::Took::Repair,
-        )
-        .await;
+    // The same crash again goes on to the next step, unless only the network stopped this one.
+    if matches!(scope, RepairScope::Crash | RepairScope::Cover)
+        && !outcome.cancelled
+        && !outcome.only_network_failed()
+    {
+        crate::commands::crash_heal::took(&state, &instance_id, Took::Repair).await;
     }
     // The view of what is left, with the instance as the repair left it (loader, Java).
     let instance = state
@@ -2065,6 +2068,8 @@ pub async fn mods_repair(
         let entry = attempted.entry(instance_id.clone()).or_default();
         for step in &outcome.steps {
             match step.status {
+                // The network was not there: the step was never tried.
+                StepStatus::Failed if step.note == Some(StepNote::Offline) => {}
                 StepStatus::Failed => {
                     entry.insert(step.key.clone());
                 }

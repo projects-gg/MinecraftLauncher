@@ -48,6 +48,8 @@ pub struct CrashTrace {
     /// replaced by `?` (the system's code page lacks it): no crash to tell or repair, the data
     /// folder has to move (YOL-HARF, CRASH-DIAG).
     pub path_letters: bool,
+    /// Nothing says that the game itself failed: somebody may have closed it ([`closed`]).
+    pub closed: bool,
 }
 
 impl CrashTrace {
@@ -1529,6 +1531,7 @@ pub(super) fn trace(
             opening,
             fault: Some(NativeFault::new(fault_error(log), fault_thread(log))),
             path_letters: false,
+            closed: false,
         };
     }
     if let Some(report) = game_report {
@@ -1553,6 +1556,7 @@ pub(super) fn trace(
             opening,
             fault: None,
             path_letters: false,
+            closed: false,
         };
     }
     CrashTrace {
@@ -1562,7 +1566,38 @@ pub(super) fn trace(
         opening,
         fault: None,
         path_letters: false,
+        closed: false,
     }
+}
+
+/// What a failure leaves at the end of the output: a stack, or the JVM's own words when it could
+/// not start.
+static FAILURE_END: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?:^|\s)at [\w$.<>/@-]+\([^)]*\)|\.\.\. \d+ more\b|\bCaused by: |\bException in thread |^\s*Error: |^\s*Error occurred during ",
+    )
+    .expect("valid regex")
+});
+/// Fabric Loader's words when it does not start the game (its window with them stays open until the
+/// player closes it).
+const LOADER_GAVE_UP: [&str; 2] = ["Incompatible mods found!", "Incompatible mod set!"];
+/// How far from the output's end a failure may stand (a shutdown hook still logs a line or two).
+const FAILURE_END_LINES: usize = 6;
+
+/// Whether the game may have been closed instead of failing (CRASH-2220): it left no crash report
+/// (`reported`), it ended with a code Windows' Task Manager and `taskkill` give a program (`1`; `-1`
+/// from others; `137` for a signal; the one of a window that stopped responding), and its output does
+/// not end in a failure. An error the game logged earlier and lived through says nothing.
+pub(super) fn closed(output: &str, reported: bool, exit_code: Option<i32>) -> bool {
+    !reported
+        && matches!(exit_code, None | Some(-1..=1 | 137 | NOT_RESPONDING_EXIT))
+        && !LOADER_GAVE_UP.iter().any(|said| output.contains(said))
+        && !output
+            .lines()
+            .rev()
+            .filter(|line| !line.trim().is_empty())
+            .take(FAILURE_END_LINES)
+            .any(|line| FAILURE_END.is_match(line))
 }
 
 #[cfg(test)]

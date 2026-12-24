@@ -341,7 +341,8 @@ fn cases() -> Vec<Case> {
             culprit: Some("foo-1.0.jar"),
             splash: false,
             trace: "MissingDependency | exit/1",
-            steps: "cover Repair -> ok",
+            // A mod the launcher does not know by its id: offered, not taken.
+            steps: "Repair -> TurnOff -> ok",
         },
         Case {
             row: "E the sound device",
@@ -431,6 +432,43 @@ fn diagnose(case: &Case, mods: &ModSnapshot) -> (CrashDiagnosis, ModAnswer) {
     (d, answer)
 }
 
+fn facts(
+    case: &Case,
+    d: &CrashDiagnosis,
+    answer: &ModAnswer,
+    repeated: u32,
+    options: CrashOptions,
+    tried: CrashTried,
+) -> StepFacts {
+    StepFacts {
+        kind: d.kind,
+        advice: d.advice,
+        graphics: d.trace.near_graphics(),
+        java_report: d.trace.sig.starts_with("java/"),
+        opening: d.trace.opening,
+        startup: case.startup,
+        repeated,
+        macos: case.macos,
+        modded: true,
+        own_mods: true,
+        search_on: true,
+        rollback: false,
+        repair: answer.repair,
+        repair_sure: answer.repair_sure,
+        issues_ignored: false,
+        turn_off: answer.turn_off.is_some(),
+        turn_off_needed: answer.turn_off_needed,
+        turn_off_weak: answer.turn_off_weak.is_some(),
+        one_off: d.advice == Some(CrashAdvice::MacWindow),
+        closed: d.trace.closed,
+        reset_args: false,
+        memory: false,
+        custom_java: false,
+        options,
+        tried,
+    }
+}
+
 /// What the player gets, crash after crash, when they press the dialog's main button each time and
 /// Modrinth has no newer version of any mod (it has the libraries): the steps up to the one that
 /// ends it (`ok`), at most five.
@@ -459,31 +497,7 @@ fn walk(case: &Case) -> Vec<String> {
                 ..CrashTried::default()
             };
         }
-        let facts = StepFacts {
-            kind: d.kind,
-            advice: d.advice,
-            graphics: d.trace.near_graphics(),
-            java_report: d.trace.sig.starts_with("java/"),
-            opening: d.trace.opening,
-            startup: case.startup,
-            repeated,
-            macos: case.macos,
-            modded: true,
-            own_mods: true,
-            search_on: true,
-            rollback: false,
-            repair: answer.repair,
-            repair_sure: answer.repair_sure,
-            turn_off: answer.turn_off.is_some(),
-            turn_off_needed: answer.turn_off_needed,
-            turn_off_weak: answer.turn_off_weak.is_some(),
-            one_off: d.advice == Some(CrashAdvice::MacWindow),
-            reset_args: false,
-            memory: false,
-            custom_java: false,
-            options,
-            tried,
-        };
+        let facts = facts(case, &d, &answer, repeated, options, tried);
         let step = next_step(&facts);
         if checks_files_too(&facts, step) {
             tried.files = true;
@@ -555,4 +569,172 @@ fn every_crash_of_2_2_19_ends() {
         }
     }
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// A start of a Fabric game with one mod of the player's, `foo`, that needs `needs`.
+fn start(needs: &str, output: &str) -> Case {
+    Case {
+        row: "",
+        output: output.to_owned(),
+        report: None,
+        exit: 1,
+        shown: false,
+        startup: true,
+        macos: false,
+        env: env(LoaderKind::Fabric, "1.21.1"),
+        jars: vec![(
+            "foo-1.0.jar",
+            jar(
+                "foo",
+                "1.0.0",
+                &format!(r#""depends": {{"{needs}": "*"}}"#),
+                &[],
+            ),
+        )],
+        packs: 0,
+        splash: false,
+        culprit: None,
+        trace: "",
+        steps: "",
+    }
+}
+
+fn first_step(case: &Case) -> (ModAnswer, CrashStep) {
+    let (d, answer) = diagnose(case, &folder(case, &[]));
+    let facts = facts(
+        case,
+        &d,
+        &answer,
+        1,
+        CrashOptions::default(),
+        CrashTried::default(),
+    );
+    (answer, next_step(&facts))
+}
+
+const OPENING: &str = "[12:00:01] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.18.4\n[12:00:02] [main/INFO]: Loading 2 mods:\n[12:00:05] [Render thread/INFO]: Setting user: Steve\n";
+
+/// What Fabric Loader leaves when `foo` misses `needs`.
+fn loader_failure(needs: &str) -> String {
+    format!(
+        "[12:00:01] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.18.4\n[12:00:01] [main/ERROR]: Incompatible mods found!\nnet.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!\nA potential solution has been determined, this may resolve your problem:\n\t - Install {needs}, any version.\nMore details:\n\t - Mod 'Foo' (foo) 1.0.0 requires any version of {needs}, which is missing!\n\tat net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:51)\n\tat net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:198)\n\tat net.fabricmc.loader.impl.launch.knot.KnotClient.main(KnotClient.java:23)\n"
+    )
+}
+
+/// A library the launcher knows comes back unasked; an id it does not know could be anybody's mod
+/// on Modrinth, so that repair is offered in the dialog.
+#[test]
+fn only_a_known_library_comes_unasked() {
+    let cover = CrashStep::Cover {
+        by: CoverBy::Repair,
+    };
+    for (needs, step) in [
+        ("cloth-config", cover),
+        ("fabric-events-interaction-v0", cover),
+        ("geckolib", cover),
+        ("somelib", CrashStep::Repair),
+    ] {
+        let (answer, got) = first_step(&start(needs, &loader_failure(needs)));
+        assert!(answer.repair, "{needs}");
+        assert_eq!(answer.repair_sure, step == cover, "{needs}");
+        assert_eq!(got, step, "{needs}");
+    }
+}
+
+/// A game closed in Windows' Task Manager while it opens ends with 1 and says nothing: whatever
+/// the mods folder looks like and whatever the game logged on its way, it does not start again by
+/// itself.
+#[test]
+fn a_game_closed_from_outside_never_starts_again_by_itself() {
+    let lived_through = format!(
+        "[12:00:03] [main/WARN]: Could not load an optional integration\njava.lang.ClassNotFoundException: me.shedaniel.clothconfig2.api.ConfigBuilder\n\tat net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.loadClass(KnotClassDelegate.java:226)\n{}{}",
+        OPENING,
+        "[12:00:06] [Render thread/INFO]: Backend library: LWJGL version 3.3.3\n".repeat(6)
+    );
+    for output in [OPENING, "", &lived_through] {
+        for needs in ["minecraft", "cloth-config"] {
+            let case = start(needs, output);
+            let (d, answer) = diagnose(&case, &folder(&case, &[]));
+            assert!(d.trace.closed, "{needs}: {output}");
+            // The repair is still offered where there is one.
+            assert_eq!(answer.repair, needs == "cloth-config", "{:?}", d.kind);
+            let (_, step) = first_step(&case);
+            assert!(
+                !matches!(step, CrashStep::Cover { .. }),
+                "{needs}: {step:?}"
+            );
+        }
+    }
+    // The same code, but the game said why: with the failure's stack, or in the loader's own words.
+    let said = loader_failure("cloth-config");
+    let (words, _) = said.split_once("\tat ").unwrap();
+    for output in [said.as_str(), words] {
+        let case = start("cloth-config", output);
+        assert!(!diagnose(&case, &folder(&case, &[])).0.trace.closed);
+    }
+}
+
+/// "Bu Modu Kapatın" names a file: never one other mods need, whatever else the crash points at.
+#[test]
+fn the_mod_that_goes_off_is_never_one_others_need() {
+    let snapshot = ModSnapshot::new(
+        "mods",
+        vec![
+            ScannedJar::from_bytes("lib.jar", &jar("lib", "1.0.0", "", &[])),
+            ScannedJar::from_bytes(
+                "user.jar",
+                &jar("user", "1.0.0", r#""depends": {"lib": "*"}"#, &[]),
+            ),
+            ScannedJar::from_bytes("weak.jar", &jar("weak", "1.0.0", "", &[])),
+        ],
+    );
+    let suspect = |id: &str, reason| {
+        let mut suspect = CrashSuspect::new(reason).id(id);
+        suspect.file = Some(format!("{id}.jar"));
+        suspect
+    };
+    let env = env(LoaderKind::Fabric, "1.21.1");
+    let origins = HashMap::new();
+    let held = HeldFiles::default();
+    let ctx = RepairContext {
+        env: &env,
+        origins: &origins,
+        has_pack: false,
+        pack_upgrades: false,
+        held: &held,
+    };
+    let report = check_mods(&snapshot, &env, &origins);
+    let named = |suspects| {
+        let mut d = analyze_crash(&CrashInput {
+            output: OPENING,
+            exit_code: Some(-1),
+            ..CrashInput::default()
+        });
+        d.suspects = suspects;
+        mods_answer(&d, &snapshot, &report, &ctx, &HashSet::new())
+    };
+    let strong = named(vec![
+        suspect("lib", SuspectReason::MixinFailed),
+        suspect("weak", SuspectReason::InStackTrace),
+    ]);
+    assert!(strong.turn_off_needed && strong.turn_off.is_none());
+    for repeated in 1..=3 {
+        for changed in [None, Some("lib.jar"), Some("weak.jar")] {
+            assert_eq!(strong.turns_off(repeated, changed, &snapshot), None);
+        }
+    }
+    let only_weak = named(vec![suspect("weak", SuspectReason::InStackTrace)]);
+    assert_eq!(only_weak.turns_off(1, None, &snapshot), None);
+    assert_eq!(
+        only_weak.turns_off(2, None, &snapshot).as_deref(),
+        Some("weak.jar")
+    );
+    // A mod that changed and cannot go back.
+    assert_eq!(only_weak.turns_off(1, Some("lib.jar"), &snapshot), None);
+    assert_eq!(
+        only_weak
+            .turns_off(1, Some("user.jar"), &snapshot)
+            .as_deref(),
+        Some("user.jar")
+    );
 }

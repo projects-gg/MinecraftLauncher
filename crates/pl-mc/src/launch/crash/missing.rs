@@ -90,6 +90,11 @@ const LIBRARIES: &[(&str, &str, On)] = &[
     ),
 ];
 
+/// The mod id is one of [`LIBRARIES`].
+pub(crate) fn is_library(mod_id: &str) -> bool {
+    LIBRARIES.iter().any(|(_, id, _)| *id == mod_id)
+}
+
 /// The library mod a class belongs to, on this loader.
 fn library_of(class: &str, loader: LoaderKind) -> Option<&'static str> {
     LIBRARIES

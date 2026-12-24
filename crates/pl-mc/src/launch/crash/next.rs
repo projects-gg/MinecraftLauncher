@@ -135,14 +135,20 @@ pub struct StepFacts {
     pub repair: bool,
     /// The repair only brings back what is missing or damaged: nothing of the player's changes.
     pub repair_sure: bool,
+    /// The launch went on past the mod check's problems ("Yine de Başlatın"): the player left
+    /// them as they are, so no repair comes unasked.
+    pub issues_ignored: bool,
     pub turn_off: bool,
-    /// Other mods need that one ([`super::ModAnswer::turn_off_needed`]): the search, which takes
-    /// them along, comes before it.
+    /// Other mods need every mod the crash names ([`super::ModAnswer::turn_off_needed`]): none
+    /// goes off.
     pub turn_off_needed: bool,
     /// A mod only the crash's stack points at can go off ([`super::ModAnswer::turn_off_weak`]).
     pub turn_off_weak: bool,
     /// Mostly a crash of luck, or one the next start repairs by itself.
     pub one_off: bool,
+    /// Nothing says the game itself failed ([`super::CrashTrace::closed`]): the player may have
+    /// closed it, so it does not start again by itself.
+    pub closed: bool,
     pub reset_args: bool,
     /// More or less memory would help, and the computer allows it.
     pub memory: bool,
@@ -308,11 +314,11 @@ fn last_left(f: &StepFacts) -> CrashLeft {
 /// The dialog's next step for the crash (see the module).
 pub fn next_step(f: &StepFacts) -> CrashStep {
     let step = dialog_step(f);
-    if !f.startup || f.tried.covered {
+    if !f.startup || f.closed || f.tried.covered {
         return step;
     }
     match step {
-        CrashStep::Repair if f.repair_sure => CrashStep::Cover {
+        CrashStep::Repair if f.repair_sure && !f.issues_ignored => CrashStep::Cover {
             by: CoverBy::Repair,
         },
         CrashStep::Options {
@@ -351,9 +357,8 @@ fn dialog_step(f: &StepFacts) -> CrashStep {
     if f.repair && !(again && f.tried.repair) {
         return CrashStep::Repair;
     }
-    let search =
-        f.search_on && f.own_mods && f.startup && !f.tried.search && search_answers(f.kind);
-    if (f.turn_off && !(f.turn_off_needed && search)) || (again && f.turn_off_weak) {
+    // Never a mod others need: alone off, it would stop the game for good.
+    if !f.turn_off_needed && (f.turn_off || (again && f.turn_off_weak)) {
         return CrashStep::TurnOff;
     }
     if f.reset_args {
@@ -406,6 +411,8 @@ fn dialog_step(f: &StepFacts) -> CrashStep {
         ))
         && !said_driver(f);
     let mods_first = mods_kind(f.kind);
+    let search =
+        f.search_on && f.own_mods && f.startup && !f.tried.search && search_answers(f.kind);
     if mods_first && search {
         return CrashStep::Search;
     }
@@ -481,10 +488,12 @@ mod tests {
             rollback: false,
             repair: false,
             repair_sure: false,
+            issues_ignored: false,
             turn_off: false,
             turn_off_needed: false,
             turn_off_weak: false,
             one_off: false,
+            closed: false,
             reset_args: false,
             memory: false,
             custom_java: false,
@@ -845,6 +854,60 @@ mod tests {
         assert_eq!(next_step(&f), CrashStep::TurnOff);
     }
 
+    /// A mod other mods need never goes off: the next step comes, also in game and once the search
+    /// ended, where nothing takes them along.
+    #[test]
+    fn a_mod_others_need_never_goes_off() {
+        let start = StepFacts {
+            turn_off: true,
+            turn_off_needed: true,
+            turn_off_weak: true,
+            startup: true,
+            ..cell(K::ModError, true, false)
+        };
+        let in_game = StepFacts {
+            startup: false,
+            java_report: false,
+            ..cell(K::ModCrash, true, false)
+        };
+        let in_game = StepFacts {
+            turn_off: true,
+            turn_off_needed: true,
+            turn_off_weak: true,
+            ..in_game
+        };
+        assert_eq!(
+            walk(start),
+            [
+                CrashStep::PlayAgain { left: None },
+                CrashStep::Search,
+                CrashStep::Files,
+                CrashStep::PlayAgain {
+                    left: Some(CrashLeft::Support)
+                },
+            ]
+        );
+        let ended = StepFacts {
+            repeated: 2,
+            tried: CrashTried {
+                search: true,
+                ..CrashTried::default()
+            },
+            ..start
+        };
+        assert_eq!(next_step(&ended), CrashStep::Files);
+        assert_eq!(
+            walk(in_game),
+            [
+                CrashStep::PlayAgain { left: None },
+                CrashStep::Files,
+                CrashStep::PlayAgain {
+                    left: Some(CrashLeft::OwnMods)
+                },
+            ]
+        );
+    }
+
     /// The launcher answers a start by itself once, only with what is sure and changes nothing the
     /// player chose, and never a crash in game.
     #[test]
@@ -862,6 +925,14 @@ mod tests {
         f.repair_sure = false;
         assert_eq!(next_step(&f), CrashStep::Repair);
         f.repair_sure = true;
+        // "Yine de Başlatın": the player left the mods as they are.
+        f.issues_ignored = true;
+        assert_eq!(next_step(&f), CrashStep::Repair);
+        f.issues_ignored = false;
+        // Nothing says the game failed: the player may have closed it.
+        f.closed = true;
+        assert_eq!(next_step(&f), CrashStep::Repair);
+        f.closed = false;
         f.startup = false;
         assert_eq!(next_step(&f), CrashStep::Repair);
         f.startup = true;

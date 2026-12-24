@@ -618,6 +618,12 @@ pub struct Features {
     /// going on still ends and gives its mods back.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub crash_search: bool,
+    /// CRASH-2220: when a game fails to start and the answer is sure and can be undone (a missing
+    /// library mod, a damaged file, a crash of luck), the desktop launcher does it by itself and
+    /// starts the game again, once until a game works, saying so in one line instead of the crash
+    /// dialog. Off by default; written only when on. Off, every crash opens the dialog.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub crash_cover: bool,
 }
 
 impl Default for Features {
@@ -647,6 +653,7 @@ impl Default for Features {
             mod_rollback: false,
             custom_versions: false,
             crash_search: false,
+            crash_cover: false,
         }
     }
 }
@@ -1145,5 +1152,18 @@ mod tests {
         assert_eq!(rendered.buttons.len(), 1);
         assert_eq!(rendered.buttons[0].url, "https://projects.gg/Projects");
         assert_eq!(fill_placeholders("{a b} {} {", &lookup), "{a b} {} {");
+    }
+
+    #[test]
+    fn crash_cover_is_off_until_turned_on() {
+        let config: LauncherConfig = serde_json::from_str("{}").unwrap();
+        assert!(!config.features.crash_cover);
+        let written = serde_json::to_value(&config).unwrap();
+        assert!(written["features"].get("crashCover").is_none());
+        let on: LauncherConfig =
+            serde_json::from_str(r#"{"features": {"crashCover": true}}"#).unwrap();
+        assert!(on.features.crash_cover);
+        let written = serde_json::to_value(&on).unwrap();
+        assert_eq!(written["features"]["crashCover"], true);
     }
 }

@@ -2195,7 +2195,7 @@ async fn prepare_and_spawn(
                     // REPAIR-RB: the mods of a game that worked (in the background).
                     crate::commands::rollback::game_ended_clean(&app, &id);
                     // CRASH-HEAL: its crash streak is over.
-                    crate::commands::crash_heal::game_ended_clean(&app, &id);
+                    crate::commands::crash_heal::game_ended_clean(&app, &id, exit.on_screen_secs);
                 }
             }
             None => tracing::info!(

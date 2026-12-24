@@ -15,19 +15,45 @@ use crate::mods::scan::{ModSnapshot, RelationKind};
 pub struct ModAnswer {
     /// "Onarın" has something to do.
     pub repair: bool,
-    /// ... and only brings back what is missing or damaged: a library a mod needs, a file whose
-    /// download broke. Nothing the player chose changes.
+    /// ... for this crash, and only brings back what is missing or damaged: a library the launcher
+    /// knows, the very version of a file whose download broke. Nothing the player chose changes.
     pub repair_sure: bool,
-    /// The file "Bu Modu Kapatın" turns off: the mod the crash itself names, one no other mod
-    /// needs first.
+    /// The file "Bu Modu Kapatın" turns off: the mod the crash itself names, never one other mods
+    /// need.
     pub turn_off: Option<String>,
-    /// ... which other mods need all the same: with it alone off, the game would not start.
+    /// Other mods need every mod the crash itself names: with one alone off, the game would not
+    /// start, so nothing goes off.
     pub turn_off_needed: bool,
     /// The mod only the crash's stack points at: it goes off when the crash comes back. Never a
     /// mod other mods need, and never one that only carries their code.
     pub turn_off_weak: Option<String>,
     /// "Yeniden Yükleyin" makes sense.
     pub reinstall: bool,
+}
+
+impl ModAnswer {
+    /// The file "Bu Modu Kapatın" names for a crash that came `repeated` times in a row: the mod
+    /// the crash itself names, from the second time the one only its stack points at, else
+    /// `changed` (a mod that changed since the last game that worked and cannot go back). Never
+    /// one other mods need, and none at all when the crash names only such mods.
+    pub fn turns_off(
+        &self,
+        repeated: u32,
+        changed: Option<&str>,
+        mods: &ModSnapshot,
+    ) -> Option<String> {
+        if self.turn_off_needed {
+            return None;
+        }
+        self.turn_off
+            .clone()
+            .or_else(|| self.turn_off_weak.clone().filter(|_| repeated >= 2))
+            .or_else(|| {
+                changed
+                    .filter(|file| !needed(file, mods))
+                    .map(str::to_owned)
+            })
+    }
 }
 
 /// Steps worth a button: anything beyond the plain pack check, not all tried already.
@@ -37,9 +63,10 @@ pub fn repairable(plan: &RepairPlan, tried: &HashSet<String>) -> bool {
     })
 }
 
-/// Every step only brings back what is missing or damaged.
+/// The crash itself asks for the repair, and every step only brings back what is missing or damaged.
 fn sure(plan: &RepairPlan) -> bool {
-    plan.steps.iter().all(|s| s.action.only_brings_back())
+    plan.steps.iter().any(|s| s.from_crash)
+        && plan.steps.iter().all(|s| s.action.only_brings_back())
 }
 
 /// Reasons strong enough to offer "Bu modu kapat" for the mod. A mod that needs one that is not
@@ -120,7 +147,7 @@ pub fn mods_answer(
         repair,
         repair_sure: repair && sure(&plan),
         turn_off_needed: alone.is_none() && !named.is_empty(),
-        turn_off: alone.or(named.first()).cloned(),
+        turn_off: alone.cloned(),
         turn_off_weak: diagnosis
             .suspects
             .iter()

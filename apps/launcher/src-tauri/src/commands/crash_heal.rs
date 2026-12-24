@@ -32,11 +32,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use pl_lang::pick;
 use pl_mc::instance::Instance;
+use pl_mc::launch::LOADING_GRACE;
+use pl_mc::launch::crash::streak::{self, StreakInfo, Took, shape};
 use pl_mc::launch::crash::{
-    CoverBy, CrashDiagnosis, CrashKind, CrashLeft, CrashStep, CrashTried, search_answers,
+    CoverBy, CrashDiagnosis, CrashKind, CrashLeft, CrashStep, StepFacts, next_step, search_answers,
 };
 use pl_mc::mods::search::{Outcome, Said, Search, search_path};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::commands::versions::refuse_while_running;
@@ -44,10 +46,21 @@ use crate::error::{CmdError, CmdResult};
 use crate::state::AppState;
 
 static FLAG: AtomicBool = AtomicBool::new(false);
+static COVER: AtomicBool = AtomicBool::new(false);
 
 /// The signed config's `features.crashSearch`, from every applied content snapshot.
 pub(crate) fn apply_flag(on: bool) {
     FLAG.store(on, Ordering::Relaxed);
+}
+
+/// The signed config's `features.crashCover`, from every applied content snapshot.
+pub(crate) fn apply_cover_flag(on: bool) {
+    COVER.store(on, Ordering::Relaxed);
+}
+
+/// Whether the launcher may answer a crash by itself (CRASH-2220); off, the dialog comes.
+pub(crate) fn cover_on() -> bool {
+    COVER.load(Ordering::Relaxed)
 }
 
 /// Whether "Sorunlu Modu Bul" is on.
@@ -55,120 +68,16 @@ pub(crate) fn on() -> bool {
     FLAG.load(Ordering::Relaxed)
 }
 
-/// One change of an instance's streak or search at a time.
+/// One change of an instance's search at a time.
 static WRITING: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(Default::default);
 
 // --- the streak ---------------------------------------------------------------------------------
 
-const STREAK_FILE: &str = "crash-streak.json";
 /// The folder a search start plays in, beside the instance's notes.
 const START_FOLDER: &str = "search-start";
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Streak {
-    minecraft: String,
-    signature: String,
-    count: u32,
-    /// The last crash came before the game got to play (it never left its loading).
-    #[serde(default)]
-    startup: bool,
-    /// How long the game had been on screen when it crashed (seconds; 0 before its window).
-    #[serde(default)]
-    on_screen_secs: u64,
-    /// The last crash's kind, error and place ([`shape`]): what a search looks for.
-    #[serde(default)]
-    shape: String,
-    /// CRASH-ENDS: the times in the streak the dialog took a step of its ladder ([`Took`]; 0 for
-    /// not yet): the game files checked, the graphics driver's update said, the search ended.
-    #[serde(default)]
-    files_at: u32,
-    #[serde(default)]
-    driver_at: u32,
-    #[serde(default)]
-    search_at: u32,
-    /// CRASH-2220: a repair of the crash ran.
-    #[serde(default)]
-    repair_at: u32,
-    /// The launcher answered a crash by itself since the last game that worked: kept when another
-    /// crash follows, so two crashes never start the game in turns.
-    #[serde(default)]
-    covered: bool,
-    /// What the dialog offered for the last crash ([`offered`]); empty before it did.
-    #[serde(default)]
-    offered: String,
-}
-
-/// The instance's streak as the crash dialog reads it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct StreakInfo {
-    /// Times in a row (1 for a first one).
-    pub count: u32,
-    /// The crash came before the game got to play.
-    pub startup: bool,
-    /// Steps an earlier crash of the streak took (a search that ended counts at once).
-    pub tried: CrashTried,
-}
-
-/// A step of the crash dialog's ladder the streak remembers (CRASH-ENDS).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Took {
-    /// "Dosyaları Onarın" ([`crash_check_files`]).
-    Files,
-    /// The dialog said to update the graphics driver (or macOS).
-    Driver,
-    /// "Sorunlu Modu Bul" ended with an answer.
-    Search,
-    /// "Onarın" ran for the crash.
-    Repair,
-    /// The launcher answers the crash by itself.
-    Covered,
-}
-
-fn streak_path(instance_dir: &Path) -> PathBuf {
-    instance_dir.join(".launcher").join(STREAK_FILE)
-}
-
 fn start_folder_of(instance_dir: &Path) -> PathBuf {
     instance_dir.join(".launcher").join(START_FOLDER)
-}
-
-async fn load_streak(path: &Path) -> Streak {
-    match tokio::fs::read(path).await {
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
-        Err(_) => Streak::default(),
-    }
-}
-
-/// A crash in closed words: its kind, trace and place, and the first mod it points at. Two
-/// crashes with the same one are the same crash coming back.
-pub(crate) fn signature(diagnosis: &CrashDiagnosis) -> String {
-    let first = diagnosis
-        .suspects
-        .first()
-        .and_then(|s| {
-            s.mod_id
-                .clone()
-                .or_else(|| s.mixin_config.clone())
-                .or_else(|| s.class_name.clone())
-                .or_else(|| s.file.clone())
-        })
-        .unwrap_or_default()
-        .to_lowercase();
-    format!("{}|{first}", shape(diagnosis))
-}
-
-/// A crash's shape for a search: its kind, its error (the trace's first two words:
-/// `java/RuntimeException`, `exit/1`, `native/freetype`) and where the game was. A start that
-/// leaves mods out can change which mod a trace names, never what failed.
-pub(crate) fn shape(diagnosis: &CrashDiagnosis) -> String {
-    let head: Vec<&str> = diagnosis.trace.sig.split('/').take(2).collect();
-    format!(
-        "{:?}|{}|{}",
-        diagnosis.kind,
-        head.join("/"),
-        diagnosis.trace.phase.unwrap_or("")
-    )
 }
 
 /// Counts a crash of the instance's game: one more when it is the same as the last one. `startup`:
@@ -183,113 +92,40 @@ pub(crate) async fn crash_seen(
     let Ok(instance_dir) = state.instances.instance_dir(&instance.id) else {
         return;
     };
-    let path = streak_path(&instance_dir);
-    let signature = signature(diagnosis);
-    let _writing = WRITING.lock().await;
-    let mut streak = load_streak(&path).await;
-    if !streak.offered.is_empty() {
-        crate::telemetry::fix_ended(&streak.offered, false);
-        streak.offered.clear();
-    }
-    if streak.minecraft == instance.mc_version && streak.signature == signature {
-        streak.count = streak.count.saturating_add(1);
-    } else {
-        streak = Streak {
-            minecraft: instance.mc_version.clone(),
-            signature,
-            count: 1,
-            covered: streak.covered,
-            ..Streak::default()
-        };
-    }
-    streak.startup = startup;
-    streak.on_screen_secs = on_screen_secs;
-    streak.shape = shape(diagnosis);
-    let saved = match serde_json::to_vec(&streak) {
-        Ok(bytes) => pl_mc::paths::write_atomic(&path, &bytes).await.err(),
-        Err(_) => None,
-    };
-    if let Some(error) = saved {
-        tracing::debug!(%error, "the crash streak was not saved");
+    let failed = streak::crash_seen(
+        &instance_dir,
+        &instance.mc_version,
+        diagnosis,
+        startup,
+        on_screen_secs,
+    )
+    .await;
+    if let Some(offered) = failed {
+        crate::telemetry::fix_ended(&offered, false);
     }
 }
 
 /// The instance's last crash streak.
 pub(crate) async fn streak(state: &AppState, instance: &Instance) -> StreakInfo {
-    let Ok(instance_dir) = state.instances.instance_dir(&instance.id) else {
-        return StreakInfo {
-            count: 1,
-            startup: false,
-            tried: CrashTried::default(),
-        };
-    };
-    let streak = load_streak(&streak_path(&instance_dir)).await;
-    if streak.minecraft == instance.mc_version {
-        let count = streak.count.max(1);
-        let earlier = |at: u32| at > 0 && at < count;
-        StreakInfo {
-            count,
-            startup: streak.startup,
-            tried: CrashTried {
-                files: earlier(streak.files_at),
-                driver: earlier(streak.driver_at),
-                search: streak.search_at > 0,
-                repair: earlier(streak.repair_at),
-                covered: streak.covered,
-            },
-        }
-    } else {
-        StreakInfo {
-            count: 1,
-            startup: false,
-            tried: CrashTried::default(),
-        }
+    match state.instances.instance_dir(&instance.id) {
+        Ok(instance_dir) => streak::streak(&instance_dir, &instance.mc_version).await,
+        Err(_) => StreakInfo::unknown(),
     }
 }
 
-/// The instance's streak took `step` now: the same crash again goes on to the next one. A view
-/// of the same crash again (the troubleshooter's) still shows it.
+/// The instance's streak took `step` now: the same crash again goes on to the next one.
 pub(crate) async fn took(state: &AppState, instance_id: &str, step: Took) {
-    let Ok(instance_dir) = state.instances.instance_dir(instance_id) else {
-        return;
-    };
-    let _writing = WRITING.lock().await;
-    took_in(&instance_dir, step).await;
+    if let Ok(instance_dir) = state.instances.instance_dir(instance_id) {
+        streak::took(&instance_dir, step).await;
+    }
 }
 
-/// [`took`] with [`WRITING`] held.
-async fn took_in(instance_dir: &Path, step: Took) {
-    let path = streak_path(instance_dir);
-    let mut streak = load_streak(&path).await;
-    let count = streak.count;
-    if count == 0 {
-        return;
-    }
-    let at = match step {
-        Took::Files => &mut streak.files_at,
-        Took::Driver => &mut streak.driver_at,
-        Took::Search => &mut streak.search_at,
-        Took::Repair => &mut streak.repair_at,
-        Took::Covered => {
-            streak.covered = true;
-            save_step(&path, &streak).await;
-            return;
-        }
-    };
-    if *at != 0 {
-        return;
-    }
-    *at = count;
-    save_step(&path, &streak).await;
-}
-
-async fn save_step(path: &Path, streak: &Streak) {
-    let saved = match serde_json::to_vec(streak) {
-        Ok(bytes) => pl_mc::paths::write_atomic(path, &bytes).await.err(),
-        Err(_) => None,
-    };
-    if let Some(error) = saved {
-        tracing::debug!(%error, "the crash streak's step was not saved");
+/// The dialog's next step for the crash of the instance's last game; what the launcher answers by
+/// itself is written to the streak first, or the dialog answers it ([`streak::step_once`]).
+pub(crate) async fn step_once(state: &AppState, instance_id: &str, facts: &StepFacts) -> CrashStep {
+    match state.instances.instance_dir(instance_id) {
+        Ok(instance_dir) => streak::step_once(&instance_dir, facts).await,
+        Err(_) => next_step(facts),
     }
 }
 
@@ -331,18 +167,9 @@ fn step_word(step: CrashStep) -> &'static str {
 
 /// The dialog offers `step` for the instance's last crash: the next game says how it went.
 pub(crate) async fn offered(state: &AppState, instance_id: &str, step: CrashStep) {
-    let Ok(instance_dir) = state.instances.instance_dir(instance_id) else {
-        return;
-    };
-    let path = streak_path(&instance_dir);
-    let _writing = WRITING.lock().await;
-    let mut streak = load_streak(&path).await;
-    // A later look at the same crash (the troubleshooter's) changes nothing.
-    if streak.count == 0 || !streak.offered.is_empty() {
-        return;
+    if let Ok(instance_dir) = state.instances.instance_dir(instance_id) {
+        streak::offered(&instance_dir, step_word(step)).await;
     }
-    step_word(step).clone_into(&mut streak.offered);
-    save_step(&path, &streak).await;
 }
 
 /// The instance's next start checks every game and Java file on its way, without asking
@@ -352,12 +179,15 @@ pub(crate) async fn check_files_too(state: &AppState, instance_id: &str) {
         return;
     };
     crate::commands::instances::request_file_check(&instance_dir);
-    let _writing = WRITING.lock().await;
-    took_in(&instance_dir, Took::Files).await;
+    streak::took(&instance_dir, Took::Files).await;
 }
 
-/// A game of the instance ended without a crash: its streak is over (in the background).
-pub(crate) fn game_ended_clean(app: &AppHandle, instance_id: &str) {
+/// A game of the instance ended without a crash: its streak is over (in the background), when it
+/// was on screen past its loading. One closed sooner says nothing of a crash that comes later.
+pub(crate) fn game_ended_clean(app: &AppHandle, instance_id: &str, on_screen_secs: Option<u64>) {
+    if on_screen_secs.is_none_or(|secs| secs < LOADING_GRACE.as_secs()) {
+        return;
+    }
     let app = app.clone();
     let instance_id = instance_id.to_owned();
     tauri::async_runtime::spawn(async move {
@@ -365,13 +195,9 @@ pub(crate) fn game_ended_clean(app: &AppHandle, instance_id: &str) {
         let Ok(instance_dir) = state.instances.instance_dir(&instance_id) else {
             return;
         };
-        let _writing = WRITING.lock().await;
-        let path = streak_path(&instance_dir);
-        let streak = load_streak(&path).await;
-        if !streak.offered.is_empty() {
-            crate::telemetry::fix_ended(&streak.offered, true);
+        if let Some(offered) = streak::game_worked(&instance_dir).await {
+            crate::telemetry::fix_ended(&offered, true);
         }
-        let _ = tokio::fs::remove_file(path).await;
     });
 }
 
@@ -524,13 +350,12 @@ pub async fn crash_search_start(
     let instance_dir = instance_dir_of(&state, &instance_id)?;
     let path = search_path(&instance_dir);
     let _writing = WRITING.lock().await;
-    let streak = load_streak(&streak_path(&instance_dir)).await;
+    let (last_shape, on_screen_secs) = streak::last_crash(&instance_dir).await;
     let shape = crate::commands::modhealth::last_crash(&app, &instance_id)
         .map(|diagnosis| shape(&diagnosis))
-        .unwrap_or(streak.shape);
+        .unwrap_or(last_shape);
     let (units, _) = crate::commands::modhealth::search_units(&state, &instance).await?;
-    let Some(search) = Search::new(&instance.mc_version, &shape, streak.on_screen_secs, units)
-    else {
+    let Some(search) = Search::new(&instance.mc_version, &shape, on_screen_secs, units) else {
         return Err(CmdError::new(
             "ARAMA-MOD-YOK",
             pick(
@@ -592,7 +417,7 @@ pub async fn crash_search_end(
     remove_start_folder(&instance_dir).await;
     // An answer, kept or not: the same crash again is not offered the search again (CRASH-ENDS).
     if search.is_some_and(|search| search.outcome.is_some()) {
-        took_in(&instance_dir, Took::Search).await;
+        streak::took(&instance_dir, Took::Search).await;
     }
     Ok(turned_off)
 }
@@ -606,8 +431,7 @@ pub async fn crash_check_files(state: State<'_, AppState>, instance_id: String) 
     refuse_while_running(&state, &instance_id)?;
     let instance_dir = instance_dir_of(&state, &instance_id)?;
     crate::commands::instances::request_file_check(&instance_dir);
-    let _writing = WRITING.lock().await;
-    took_in(&instance_dir, Took::Files).await;
+    streak::took(&instance_dir, Took::Files).await;
     tracing::info!(instance = %instance_id, "the crash dialog asked for a file check");
     Ok(())
 }

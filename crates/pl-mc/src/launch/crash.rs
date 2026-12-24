@@ -31,6 +31,7 @@ mod found;
 mod missing;
 mod next;
 mod reload;
+pub mod streak;
 #[cfg(test)]
 mod t2219;
 mod trace;
@@ -38,6 +39,7 @@ mod trace;
 pub use driver::{GraphicsVendor, graphics_vendor};
 pub use found::{ModAnswer, mods_answer, repairable};
 pub use missing::MissingLibrary;
+pub(crate) use missing::is_library;
 pub use next::{
     CoverBy, CrashLeft, CrashStep, CrashTried, StepFacts, checks_files_too, next_step,
     search_answers,
@@ -1139,6 +1141,8 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         !input.window_shown,
     );
     trace.path_letters = path_letters;
+    trace.closed = !window_refused(input.output)
+        && trace::closed(input.output, input.crash_report.is_some(), input.exit_code);
     if let Some(freeze) = freeze {
         trace.at = Some(trace::frozen(freeze));
     } else if trace.sig == "exit/hung" {
