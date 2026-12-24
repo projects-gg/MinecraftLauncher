@@ -6,6 +6,11 @@
 //! files, the graphics driver, "Sorunlu Modu Bul", and at its end a line that says plainly what is
 //! left. A step once taken is not offered again while the same crash keeps coming back: the
 //! options it changed stay changed, and the crash's streak keeps the rest ([`CrashTried`]).
+//!
+//! A mod's crash ends in two (CRASH-2220): "Onarın" that ran and did not help gives way to "Bu
+//! Modu Kapatın" for the same mod, and a mod only the crash's stack points at can go off from the
+//! second time. What is safe, can be undone and is sure to be the answer the launcher does by
+//! itself, once until a game works again ([`CrashStep::Cover`]).
 
 use serde::{Deserialize, Serialize};
 
@@ -22,6 +27,10 @@ pub enum CrashStep {
     Repair,
     /// "Bu Modu Kapatın".
     TurnOff,
+    /// The launcher answers the crash itself and starts the game again, saying so in one line.
+    /// Only for a start, and once until a game works again; when it cannot, the dialog comes with
+    /// what `by` stands for.
+    Cover { by: CoverBy },
     /// "Argümanları Sıfırlayın": the player's own JVM arguments stopped the JVM.
     ResetArgs,
     /// "Belleği Artırın/Düşürün".
@@ -38,6 +47,18 @@ pub enum CrashStep {
     /// Nothing the launcher can change: playing again, and what is left to the player. `None` only
     /// the first time, when the crash's own words say what to do.
     PlayAgain { left: Option<CrashLeft> },
+}
+
+/// How the launcher answers a crash by itself ([`CrashStep::Cover`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CoverBy {
+    /// Starting again is enough: a crash of luck, or damaged game files the next start repairs.
+    Again,
+    /// The mod check's repair, when it only brings back what is missing or damaged.
+    Repair,
+    /// Forge's own loading screen off ([`OptionsFix::Splash`]).
+    Splash,
 }
 
 /// What is left to the player when the launcher has nothing more to change.
@@ -59,6 +80,8 @@ pub enum CrashLeft {
     Programs,
     /// A security program: the launcher in its exceptions.
     Security,
+    /// The sound device does not answer: unplug it, or pick another one.
+    Sound,
     /// Nothing left the launcher can try: the troubleshooter's summary to support.
     Support,
 }
@@ -77,6 +100,12 @@ pub struct CrashTried {
     /// "Sorunlu Modu Bul" reached its end.
     #[serde(default)]
     pub search: bool,
+    /// "Onarın" ran for this crash.
+    #[serde(default)]
+    pub repair: bool,
+    /// The launcher answered a crash by itself ([`CrashStep::Cover`]) and no game worked since.
+    #[serde(default)]
+    pub covered: bool,
 }
 
 /// What [`next_step`] decides from.
@@ -104,7 +133,16 @@ pub struct StepFacts {
     /// One-press fixes the crash's evidence found.
     pub rollback: bool,
     pub repair: bool,
+    /// The repair only brings back what is missing or damaged: nothing of the player's changes.
+    pub repair_sure: bool,
     pub turn_off: bool,
+    /// Other mods need that one ([`super::ModAnswer::turn_off_needed`]): the search, which takes
+    /// them along, comes before it.
+    pub turn_off_needed: bool,
+    /// A mod only the crash's stack points at can go off ([`super::ModAnswer::turn_off_weak`]).
+    pub turn_off_weak: bool,
+    /// Mostly a crash of luck, or one the next start repairs by itself.
+    pub one_off: bool,
     pub reset_args: bool,
     /// More or less memory would help, and the computer allows it.
     pub memory: bool,
@@ -186,7 +224,7 @@ fn driver_left(f: &StepFacts) -> CrashLeft {
 
 /// What the game loads that a crash of this kind can lighten, in order.
 fn lighter(f: &StepFacts, again: bool) -> &'static [OptionsFix] {
-    use OptionsFix::{Mipmaps, Packs, Shader, ViewDistance};
+    use OptionsFix::{Mipmaps, Packs, Shader, SoundDevice, Splash, ViewDistance};
     match f.kind {
         // Memory the computer cannot give more of: the game loads less. The view distance only
         // counts in a world.
@@ -197,6 +235,10 @@ fn lighter(f: &StepFacts, again: bool) -> &'static [OptionsFix] {
         // back and forth).
         CrashKind::MemoryReserve if !f.opening => &[Packs, Shader, ViewDistance],
         CrashKind::TexturesTooLarge => &[Packs, Mipmaps],
+        // The sound device, not what the game draws: back to the system's own.
+        CrashKind::NotResponding if f.advice == Some(CrashAdvice::SoundDevice) => &[SoundDevice],
+        CrashKind::Unknown if f.advice == Some(CrashAdvice::Sound) => &[SoundDevice],
+        CrashKind::Unknown if f.advice == Some(CrashAdvice::MacWindow) => &[Splash],
         CrashKind::NotResponding if again => &[Packs, Shader, ViewDistance],
         CrashKind::NotResponding => &[Shader, ViewDistance],
         CrashKind::GraphicsDriver if again && !f.opening => &[Packs, Shader, ViewDistance],
@@ -265,13 +307,53 @@ fn last_left(f: &StepFacts) -> CrashLeft {
 
 /// The dialog's next step for the crash (see the module).
 pub fn next_step(f: &StepFacts) -> CrashStep {
+    let step = dialog_step(f);
+    if !f.startup || f.tried.covered {
+        return step;
+    }
+    match step {
+        CrashStep::Repair if f.repair_sure => CrashStep::Cover {
+            by: CoverBy::Repair,
+        },
+        CrashStep::Options {
+            fix: OptionsFix::Splash,
+            ..
+        } => CrashStep::Cover {
+            by: CoverBy::Splash,
+        },
+        CrashStep::PlayAgain { left: None } if f.one_off => CrashStep::Cover { by: CoverBy::Again },
+        step => step,
+    }
+}
+
+/// A start that failed without a word and has only another try to offer: the next start checks the
+/// game files on its way, so the same crash again goes straight on to the mods.
+pub fn checks_files_too(f: &StepFacts, step: CrashStep) -> bool {
+    f.startup
+        && !f.tried.files
+        && files_answer(f.kind)
+        && f.advice != Some(CrashAdvice::MacWindow)
+        && step == CrashStep::PlayAgain { left: None }
+}
+
+/// How many times in a row the dialog offers another try for a crash of luck before it sends the
+/// player to support.
+const LUCK_TRIES: u32 = 4;
+
+/// The step the dialog offers.
+fn dialog_step(f: &StepFacts) -> CrashStep {
+    let again = f.repeated >= 2;
     if f.rollback {
         return CrashStep::Rollback;
     }
-    if f.repair {
+    // A repair that ran and did not end the crash has nothing more to give (Modrinth has no newer
+    // version, or that one crashes too): the mod goes off.
+    if f.repair && !(again && f.tried.repair) {
         return CrashStep::Repair;
     }
-    if f.turn_off {
+    let search =
+        f.search_on && f.own_mods && f.startup && !f.tried.search && search_answers(f.kind);
+    if (f.turn_off && !(f.turn_off_needed && search)) || (again && f.turn_off_weak) {
         return CrashStep::TurnOff;
     }
     if f.reset_args {
@@ -283,7 +365,6 @@ pub fn next_step(f: &StepFacts) -> CrashStep {
     if f.custom_java && matches!(f.kind, CrashKind::JavaTooOld | CrashKind::JavaTooNew) {
         return CrashStep::InstallJava;
     }
-    let again = f.repeated >= 2;
     if let Some(offer) = lighter(f, again)
         .iter()
         .find_map(|&fix| f.options.offer(fix))
@@ -298,9 +379,24 @@ pub fn next_step(f: &StepFacts) -> CrashStep {
             left: first_left(f),
         };
     }
+    // Neither files, drivers nor mods are behind these two: another try, and the sound device.
+    match f.advice {
+        Some(CrashAdvice::MacWindow) if f.repeated < LUCK_TRIES => {
+            return CrashStep::PlayAgain { left: None };
+        }
+        Some(CrashAdvice::SoundDevice | CrashAdvice::Sound) if f.repeated == 2 => {
+            return CrashStep::PlayAgain {
+                left: Some(CrashLeft::Sound),
+            };
+        }
+        Some(CrashAdvice::MacWindow | CrashAdvice::SoundDevice) => {
+            return CrashStep::PlayAgain {
+                left: Some(CrashLeft::Support),
+            };
+        }
+        _ => {}
+    }
     // The same crash again, and nothing above answers it.
-    let search =
-        f.search_on && f.own_mods && f.startup && !f.tried.search && search_answers(f.kind);
     let files = !f.tried.files && files_answer(f.kind);
     // A freeze, or textures past what the graphics card says it can hold, may be the driver's.
     let driver = (f.graphics
@@ -334,7 +430,7 @@ mod tests {
     use super::*;
 
     use CrashKind as K;
-    use OptionsFix::{Mipmaps, Packs, Shader, ViewDistance};
+    use OptionsFix::{Mipmaps, Packs, Shader, SoundDevice, Splash, ViewDistance};
 
     const ALL_KINDS: [CrashKind; 18] = [
         K::MemoryReserve,
@@ -384,7 +480,11 @@ mod tests {
             search_on: true,
             rollback: false,
             repair: false,
+            repair_sure: false,
             turn_off: false,
+            turn_off_needed: false,
+            turn_off_weak: false,
+            one_off: false,
             reset_args: false,
             memory: false,
             custom_java: false,
@@ -393,6 +493,7 @@ mod tests {
                 mipmaps: 4,
                 view: 12,
                 shader: modded,
+                ..CrashOptions::default()
             },
             tried: CrashTried::default(),
         }
@@ -402,8 +503,9 @@ mod tests {
     fn take(f: &mut StepFacts, step: CrashStep) {
         match step {
             CrashStep::Rollback => f.rollback = false,
-            CrashStep::Repair => f.repair = false,
-            CrashStep::TurnOff => f.turn_off = false,
+            CrashStep::Repair => f.tried.repair = true,
+            CrashStep::TurnOff => (f.turn_off, f.turn_off_weak) = (false, false),
+            CrashStep::Cover { .. } => f.tried.covered = true,
             CrashStep::ResetArgs => f.reset_args = false,
             CrashStep::Memory => f.memory = false,
             CrashStep::InstallJava => f.custom_java = false,
@@ -412,6 +514,8 @@ mod tests {
                 Mipmaps => f.options.mipmaps = 0,
                 Shader => f.options.shader = false,
                 ViewDistance => f.options.view = count,
+                SoundDevice => f.options.sound = false,
+                Splash => f.options.splash = false,
             },
             CrashStep::Files => f.tried.files = true,
             CrashStep::Search => f.tried.search = true,
@@ -708,5 +812,135 @@ mod tests {
         let mut off = cell(K::ModError, true, false);
         (off.repeated, off.search_on) = (2, false);
         assert_eq!(next_step(&off), CrashStep::Files);
+    }
+
+    /// "Onarın" that ran and did not end the crash gives way to turning the mod off: the same mod's
+    /// crash ends in two (it used to offer the repair for ever).
+    #[test]
+    fn a_repair_that_did_not_help_gives_way_to_turning_the_mod_off() {
+        let mut f = StepFacts {
+            repair: true,
+            turn_off: true,
+            ..cell(K::ModError, true, false)
+        };
+        assert_eq!(next_step(&f), CrashStep::Repair);
+        // The player closed the dialog and played again: the repair still waits.
+        f.repeated = 2;
+        assert_eq!(next_step(&f), CrashStep::Repair);
+        f.tried.repair = true;
+        assert_eq!(next_step(&f), CrashStep::TurnOff);
+        // With no mod to turn off the search answers.
+        f.turn_off = false;
+        assert_eq!(next_step(&f), CrashStep::Search);
+    }
+
+    #[test]
+    fn a_mod_only_the_stack_points_at_goes_off_from_the_second_time() {
+        let mut f = StepFacts {
+            turn_off_weak: true,
+            ..cell(K::ModCrash, true, false)
+        };
+        assert_eq!(next_step(&f), CrashStep::PlayAgain { left: None });
+        f.repeated = 2;
+        assert_eq!(next_step(&f), CrashStep::TurnOff);
+    }
+
+    /// The launcher answers a start by itself once, only with what is sure and changes nothing the
+    /// player chose, and never a crash in game.
+    #[test]
+    fn the_launcher_covers_a_start_once() {
+        let mut f = StepFacts {
+            repair: true,
+            repair_sure: true,
+            turn_off: true,
+            ..cell(K::MissingDependency, true, false)
+        };
+        let repair = CrashStep::Cover {
+            by: CoverBy::Repair,
+        };
+        assert_eq!(next_step(&f), repair);
+        f.repair_sure = false;
+        assert_eq!(next_step(&f), CrashStep::Repair);
+        f.repair_sure = true;
+        f.startup = false;
+        assert_eq!(next_step(&f), CrashStep::Repair);
+        f.startup = true;
+        f.tried.covered = true;
+        assert_eq!(next_step(&f), CrashStep::Repair);
+
+        let mut luck = StepFacts {
+            advice: Some(CrashAdvice::MacWindow),
+            one_off: true,
+            ..cell(K::Unknown, true, true)
+        };
+        luck.startup = true;
+        assert_eq!(next_step(&luck), CrashStep::Cover { by: CoverBy::Again });
+        luck.options.splash = true;
+        assert_eq!(
+            next_step(&luck),
+            CrashStep::Cover {
+                by: CoverBy::Splash
+            }
+        );
+        // Covered already: the dialog says it, and offers the same change.
+        luck.tried.covered = true;
+        assert_eq!(
+            next_step(&luck),
+            CrashStep::Options {
+                fix: Splash,
+                count: 1
+            }
+        );
+        luck.options.splash = false;
+        luck.repeated = 3;
+        assert_eq!(next_step(&luck), CrashStep::PlayAgain { left: None });
+        luck.repeated = 4;
+        assert_eq!(
+            next_step(&luck),
+            CrashStep::PlayAgain {
+                left: Some(CrashLeft::Support)
+            }
+        );
+    }
+
+    #[test]
+    fn a_sound_device_that_does_not_answer_is_not_the_graphics() {
+        let mut f = StepFacts {
+            advice: Some(CrashAdvice::SoundDevice),
+            ..cell(K::NotResponding, true, false)
+        };
+        f.options.sound = true;
+        assert_eq!(
+            next_step(&f),
+            CrashStep::Options {
+                fix: SoundDevice,
+                count: 1
+            }
+        );
+        f.options.sound = false;
+        assert_eq!(next_step(&f), CrashStep::PlayAgain { left: None });
+        f.repeated = 2;
+        assert_eq!(
+            next_step(&f),
+            CrashStep::PlayAgain {
+                left: Some(CrashLeft::Sound)
+            }
+        );
+    }
+
+    #[test]
+    fn a_silent_start_checks_the_files_on_its_way() {
+        let mut f = cell(K::Unknown, true, false);
+        let again = CrashStep::PlayAgain { left: None };
+        assert!(!checks_files_too(&f, next_step(&f)), "a crash in game");
+        f.startup = true;
+        f.java_report = false;
+        assert_eq!(next_step(&f), again);
+        assert!(checks_files_too(&f, again));
+        // The same crash again goes on to the mods.
+        f.tried.files = true;
+        f.repeated = 2;
+        assert_eq!(next_step(&f), CrashStep::Search);
+        assert!(!checks_files_too(&f, again));
     }
 }

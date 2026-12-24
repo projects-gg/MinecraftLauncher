@@ -25,6 +25,7 @@ use crate::launch::freeze::Freeze;
 
 use super::{
     CrashKind, CrashSuspect, PLATFORM_CLASSES, PLATFORM_IDS, SuspectReason, config_mod_name,
+    missing,
 };
 
 /// The coarse trace of one crash (see the module).
@@ -777,6 +778,8 @@ const KNOWN_MODS: &[(&str, &[&str], &[&str])] = &[
 /// Descriptions the game writes in its crash reports (`CrashReport.forThrowable`): one of them
 /// says where the game was when it failed.
 const PHASES: &[&str] = &[
+    // Forge 1.12.2 and older: a mod failed while it loaded.
+    "There was a severe problem during mod loading that has caused the game to fail",
     "Unexpected error",
     "Initializing game",
     "Rendering overlay",
@@ -1053,6 +1056,10 @@ fn root_exception(report: &str) -> Option<String> {
         if let Some(earlier) = EARLIER_INIT_FAILURE.captures(rest).and_then(|c| c.get(1)) {
             class = earlier.as_str();
         }
+    }
+    let below = &stack[root.get(0).map_or(0, |m| m.end())..];
+    if let Some(echoed) = missing::loader_echo(class, below, stack) {
+        class = echoed;
     }
     let simple = class.rsplit('.').next().unwrap_or(class);
     let named = is_named_exception(class)

@@ -1,8 +1,10 @@
 //! One-press repairs of a crash in the game's options (CRASH-JAVA, CRASH-ENDS; TELEM-219): the
 //! player's resource packs off, the mipmap levels down, a shorter view distance (`options.txt`)
-//! and Iris's shader off (`config/iris.properties`). A change to `options.txt` keeps a copy of
+//! and Iris's shader off (`config/iris.properties`), the system's own sound device, and Forge's own
+//! loading screen off (`config/splash.properties`; CRASH-2220). A change to `options.txt` keeps a copy of
 //! the file first, so "Geri Alın" brings back what was there; the copies share the key fixes'
-//! folder and its limit. The shader's "Geri Alın" turns it back on: only that switch changes.
+//! folder and its limit. "Geri Alın" of the shader and of the loading screen turns it back on: only
+//! that switch changes.
 //! Which one a crash gets is [`crate::launch::crash::next_step`]'s choice.
 
 use std::collections::HashMap;
@@ -20,6 +22,12 @@ const INCOMPATIBLE_PACKS: &str = "incompatibleResourcePacks";
 const MIPMAPS: &str = "mipmapLevels";
 const VIEW: &str = "renderDistance";
 const SIMULATION: &str = "simulationDistance";
+/// The sound device picked in the game (1.18 and newer), `""` for the system's own.
+const SOUND: &str = "soundDevice";
+const SYSTEM_SOUND: &[u8] = b"\"\"";
+/// Forge's settings of its own loading screen (1.12.2 and older), read before the window opens.
+const SPLASH_FILE: &str = "config/splash.properties";
+const SPLASH: &str = "enabled";
 /// The view distances a crash repair steps down to, one per press: "Akıcı"'s, then the shortest
 /// the dialog goes. The simulation distance follows when it is longer.
 const VIEW_STEPS: [u32; 2] = [8, 6];
@@ -35,6 +43,10 @@ pub struct CrashOptions {
     pub view: u32,
     /// Iris draws a shader pack ([`shader_state`]).
     pub shader: bool,
+    /// A sound device is picked in the game instead of the system's own.
+    pub sound: bool,
+    /// Forge draws its own loading screen (1.12.2 and older).
+    pub splash: bool,
 }
 
 impl CrashOptions {
@@ -45,6 +57,8 @@ impl CrashOptions {
             OptionsFix::Mipmaps => self.mipmaps,
             OptionsFix::ViewDistance => shorter_view(self.view).unwrap_or(0),
             OptionsFix::Shader => u32::from(self.shader),
+            OptionsFix::SoundDevice => u32::from(self.sound),
+            OptionsFix::Splash => u32::from(self.splash),
         };
         (count > 0).then_some(OptionsFixOffer { fix, count })
     }
@@ -62,6 +76,12 @@ pub enum OptionsFix {
     ViewDistance,
     /// Iris's shader off (CRASH-ENDS).
     Shader,
+    /// The system's own sound device instead of the one picked in the game, which does not answer
+    /// (CRASH-2220).
+    SoundDevice,
+    /// Forge's own loading screen off (1.12.2 and older): it hands the window between two threads
+    /// while the game loads, which LWJGL 2 on macOS may crash in (CRASH-2220).
+    Splash,
 }
 
 impl OptionsFix {
@@ -72,7 +92,8 @@ impl OptionsFix {
             Self::Packs => &[PACKS, INCOMPATIBLE_PACKS],
             Self::Mipmaps => &[MIPMAPS],
             Self::ViewDistance => &[VIEW, SIMULATION],
-            Self::Shader => &[],
+            Self::SoundDevice => &[SOUND],
+            Self::Shader | Self::Splash => &[],
         }
     }
 }
@@ -111,6 +132,9 @@ pub async fn crash_options(game_dir: &Path) -> CrashOptions {
         Err(_) => CrashOptions::default(),
     };
     options.shader = matches!(shader_state(game_dir).await, Ok(Some(state)) if state.on);
+    options.splash = tokio::fs::read(game_dir.join(SPLASH_FILE))
+        .await
+        .is_ok_and(|content| splash_set(&content, false).is_some());
     options
 }
 
@@ -126,6 +150,15 @@ pub async fn apply_options_fix(game_dir: &Path, fix: OptionsFix) -> Result<Optio
         set_shaders(game_dir, false).await?;
         tracing::info!("crash repair turned the shader off");
         return Ok(Some(OptionsFixDone {
+            fix,
+            backup: String::new(),
+            count: 1,
+        }));
+    }
+    if fix == OptionsFix::Splash {
+        let changed = switch_splash(game_dir, false).await?;
+        tracing::info!(changed, "crash repair turned Forge's loading screen off");
+        return Ok(changed.then_some(OptionsFixDone {
             fix,
             backup: String::new(),
             count: 1,
@@ -156,6 +189,11 @@ pub async fn undo_options_fix(game_dir: &Path, fix: OptionsFix, backup: &str) ->
         tracing::info!(back, "crash repair of the shader undone");
         return Ok(back);
     }
+    if fix == OptionsFix::Splash {
+        let back = switch_splash(game_dir, true).await?;
+        tracing::info!(back, "crash repair of Forge's loading screen undone");
+        return Ok(back);
+    }
     let Some(saved) = super::keys::read_backup(game_dir, backup).await? else {
         return Ok(false);
     };
@@ -173,6 +211,44 @@ pub async fn undo_options_fix(game_dir: &Path, fix: OptionsFix, backup: &str) ->
     }
     super::keys::remove_backup(game_dir, backup).await;
     tracing::info!(?fix, backup = %backup, "crash repair of options.txt undone");
+    Ok(true)
+}
+
+/// `splash.properties` with Forge's loading screen on or off; `None` when it is so already, or the
+/// file does not say.
+fn splash_set(content: &[u8], on: bool) -> Option<Vec<u8>> {
+    let mut changed = false;
+    let mut out = Vec::with_capacity(content.len() + 1);
+    for (text, ending) in split_lines(content) {
+        let value = std::str::from_utf8(text)
+            .ok()
+            .and_then(|line| line.split_once('='))
+            .filter(|(key, _)| key.trim() == SPLASH)
+            .map(|(_, value)| value.trim());
+        if value.is_some_and(|value| value.eq_ignore_ascii_case(if on { "false" } else { "true" }))
+        {
+            changed = true;
+            out.extend_from_slice(format!("{SPLASH}={on}").as_bytes());
+        } else {
+            out.extend_from_slice(text);
+        }
+        out.extend_from_slice(ending);
+    }
+    changed.then_some(out)
+}
+
+/// Turns Forge's loading screen on or off; `false` when nothing changed.
+async fn switch_splash(game_dir: &Path, on: bool) -> Result<bool> {
+    let path = game_dir.join(SPLASH_FILE);
+    let content = match tokio::fs::read(&path).await {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(Error::io(&path, error)),
+    };
+    let Some(changed) = splash_set(&content, on) else {
+        return Ok(false);
+    };
+    write_options(&path, changed).await?;
     Ok(true)
 }
 
@@ -194,10 +270,17 @@ fn read_crash_options(content: &[u8]) -> CrashOptions {
             }
             Some((MIPMAPS, value)) => options.mipmaps = number(value),
             Some((VIEW, value)) => options.view = number(value),
+            Some((SOUND, value)) => options.sound = picked_sound(value),
             _ => {}
         }
     }
     options
+}
+
+/// The `soundDevice` option names a device.
+fn picked_sound(value: &[u8]) -> bool {
+    let value = value.trim_ascii();
+    !value.is_empty() && value != SYSTEM_SOUND
 }
 
 fn pack_list(value: &[u8]) -> Option<Vec<String>> {
@@ -263,6 +346,10 @@ fn fixed(content: &[u8], fix: OptionsFix) -> Option<(Vec<u8>, u32)> {
                     format!("{MIPMAPS}:0").into_bytes()
                 })
             }
+            (OptionsFix::SoundDevice, Some((SOUND, value))) => picked_sound(value).then(|| {
+                count = 1;
+                [SOUND.as_bytes(), b":", SYSTEM_SOUND].concat()
+            }),
             (OptionsFix::ViewDistance, Some((key @ (VIEW | SIMULATION), value))) => {
                 (number(value) > view_to).then(|| format!("{key}:{view_to}").into_bytes())
             }
@@ -327,7 +414,7 @@ mod tests {
                 packs: 2,
                 mipmaps: 4,
                 view: 12,
-                shader: false,
+                ..CrashOptions::default()
             }
         );
         // Before 1.13 the list holds only the player's packs.
@@ -471,7 +558,7 @@ mod tests {
                 packs: 2,
                 mipmaps: 4,
                 view: 12,
-                shader: false,
+                ..CrashOptions::default()
             }
         );
         let done = apply_options_fix(&game, OptionsFix::Packs)
@@ -504,6 +591,57 @@ mod tests {
                 .unwrap()
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), OPTIONS);
+    }
+
+    #[test]
+    fn a_picked_sound_device_goes_back_to_the_systems() {
+        let options = b"version:4440\nsoundDevice:\"OpenAL Soft on Headset (Bluetooth)\"\nrenderDistance:12\n";
+        assert!(read_crash_options(options).sound);
+        let (changed, count) = fixed(options, OptionsFix::SoundDevice).unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(
+            changed,
+            b"version:4440\nsoundDevice:\"\"\nrenderDistance:12\n"
+        );
+        assert_eq!(undone(&changed, options, OptionsFix::SoundDevice), options);
+        // The system's own already.
+        assert!(!read_crash_options(&changed).sound);
+        assert!(fixed(&changed, OptionsFix::SoundDevice).is_none());
+    }
+
+    #[tokio::test]
+    async fn turns_forges_loading_screen_off_and_back_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        // No Forge that has one: nothing to offer, nothing written.
+        assert!(!crash_options(game).await.splash);
+        assert_eq!(
+            apply_options_fix(game, OptionsFix::Splash).await.unwrap(),
+            None
+        );
+        assert!(!game.join(SPLASH_FILE).exists());
+
+        std::fs::create_dir_all(game.join("config")).unwrap();
+        let file = game.join(SPLASH_FILE);
+        let before = "#Splash screen properties\r\n#Mon Dec 21\r\nenabled=true\r\nrotate=false\r\nlogoOffset=0\r\n";
+        std::fs::write(&file, before).unwrap();
+        assert!(crash_options(game).await.splash);
+        let done = apply_options_fix(game, OptionsFix::Splash)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((done.count, done.backup.as_str()), (1, ""));
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            before.replace("enabled=true", "enabled=false")
+        );
+        assert!(!crash_options(game).await.splash);
+        assert!(
+            undo_options_fix(game, OptionsFix::Splash, &done.backup)
+                .await
+                .unwrap()
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
     }
 
     #[tokio::test]
