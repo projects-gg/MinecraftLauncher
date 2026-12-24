@@ -148,7 +148,8 @@ describe("Home's picture in a season", () => {
     expect(picture.url).not.toBe(heroArt);
     expect(picture.srcSet).toContain("2560w");
     expect(picture.grade?.map((layer) => layer.blend)).toEqual(["multiply"]);
-    expect(picture.pageGrade).toBeUndefined();
+    // Blurred behind the other pages it needs the season's colour back.
+    expect(picture.pageGrade?.map((layer) => layer.blend)).toEqual(["color"]);
   });
 
   it("is Studio's own art under the season's grade", () => {

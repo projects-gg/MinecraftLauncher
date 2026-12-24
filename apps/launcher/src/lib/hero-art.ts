@@ -29,9 +29,19 @@ export function heroArtSrcSet(url: string): string | undefined {
  * their windows lit (`D:/ProLauncher-build/art/season-2220/`, a 1344x756 master encoded as above).
  * Only the picture in use is ever loaded.
  */
-const PAINTED: Partial<
-  Record<NonNullable<SeasonLook["skin"]>, { url: string; srcSet: string; grade: GradeLayer[] }>
-> = {
+interface Painting {
+  url: string;
+  srcSet: string;
+  /** Shade over it on Home, under the headline. */
+  grade: GradeLayer[];
+  /**
+   * The season's colour over its blurred copy behind the other pages: blurred, a painting is one
+   * grey wash with a brown smear where its windows are.
+   */
+  pageGrade: GradeLayer[];
+}
+
+const PAINTED: Partial<Record<NonNullable<SeasonLook["skin"]>, Painting>> = {
   winter: {
     url: winter1672,
     srcSet: `${winter1672} 1672w, ${winter2560} 2560w`,
@@ -44,13 +54,14 @@ const PAINTED: Partial<
           "radial-gradient(95% 80% at 6% 100%, rgb(74 86 110) 0%, rgb(104 116 140) 50%, white 80%)",
       },
     ],
+    pageGrade: [{ blend: "color", background: "rgb(88 103 125)", opacity: 0.94 }],
   },
 };
 
 export interface SeasonPicture {
   url: string;
   srcSet: string | undefined;
-  /** The season's grade over it, and over its blurred copy; only shade over one painted for it. */
+  /** The season's grade over it, and over its blurred copy; a painting has its own. */
   grade: SeasonLook["grade"];
   pageGrade: SeasonLook["pageGrade"];
 }
@@ -58,6 +69,6 @@ export interface SeasonPicture {
 /** Home's picture in a season: painted for it when it is the bundled one, else graded. */
 export function seasonPicture(url: string, look: SeasonLook): SeasonPicture {
   const painted = url === hero1672 && look.skin ? PAINTED[look.skin] : undefined;
-  if (painted) return { ...painted, pageGrade: undefined };
+  if (painted) return painted;
   return { url, srcSet: heroArtSrcSet(url), grade: look.grade, pageGrade: look.pageGrade };
 }

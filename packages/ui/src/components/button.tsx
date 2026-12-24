@@ -71,6 +71,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         // disabled look fades in and out too (a launch that starts dims "Katıl" at once).
         "transition-[transform,scale,opacity] duration-150 ease-out active:scale-[0.97] focus-visible:outline-none",
         "disabled:pointer-events-none disabled:opacity-45",
+        variant === "primary" && "disabled:season-dusk",
         dims.box,
         dims.cut,
         className,
@@ -100,12 +101,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {/* A season's trim lies on the main action only (seasons.css): behind the label, before it in
           the page, so the words stay on top. */}
       {variant === "primary" ? (
-        <SeasonTrim
-          place="button"
-          seed={trimSeed(children)}
-          cut={dims.cutPx}
-          className="-z-10 group-disabled:snow-shade"
-        />
+        <SeasonTrim place="button" seed={trimSeed(children)} cut={dims.cutPx} className="-z-10" />
       ) : null}
       {/* Icons fade with the label (a ghost button's icon used to snap to bone on hover). */}
       {icon ? (

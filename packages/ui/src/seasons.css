@@ -49,11 +49,26 @@
   --trim-gap: 7px;
 }
 
-/* Settled snow in shade, on a control that is quiet or cannot be pressed. */
+/* Settled snow in shade, on OYNA while it is quiet. */
 @utility snow-shade {
   --snow: #8fa9c6;
   --snow-lip: #7390b1;
   --snow-base: #56739a;
+}
+
+/* A main button that cannot be pressed is see-through as a whole, which left white snow a grey no
+   lighter than its near-white face: in winter both fall into blue shade, the snow the lighter. */
+@utility season-dusk {
+  :root[data-season="winter"] & {
+    --color-gold-200: #bccee1;
+    --color-gold-300: #b4c8dd;
+    --color-gold-400: #abc1d8;
+    --color-gold-500: #a2bad3;
+    --color-gold-600: #98b2cd;
+    --snow: #dbe8f6;
+    --snow-lip: #bcd0e6;
+    --snow-base: #7f9cbd;
+  }
 }
 
 /* A drawing whose golds are its own (the pixel item sprites) keeps them in every season. */
