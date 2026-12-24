@@ -167,7 +167,7 @@ impl Http {
     /// (NET-OFFLINE). Only a failure another host could do better on moves on: no connection, no
     /// answer in time, a transfer that broke, a server error (5xx, 429). Any other answer (a 404)
     /// is the file's own and ends it. The error is the last host's own, whole, so its cause and
-    /// origin stay readable (unlike [`Self::get_bytes_from_mirrors`]'s text). One address keeps the
+    /// origin stay readable (as [`Self::get_bytes_from_mirrors`]'s do). One address keeps the
     /// client's retries; with more, each gets one retry, so a host out of reach gives way quickly.
     pub async fn get_bytes_any(&self, urls: &[String]) -> Result<Bytes> {
         let retries = if urls.len() > 1 {
@@ -203,23 +203,31 @@ impl Http {
     }
 
     /// Try each URL in order and return the first successful body plus its index.
-    /// Each mirror gets a single retry so a dead primary fails over quickly.
+    /// Each mirror gets a single retry so a dead primary fails over quickly. The failure told is
+    /// the last one, but a mirror that does not carry the file (404) never hides why the one
+    /// before it failed (CRASH-2220: no internet read as `http404`).
     pub async fn get_bytes_from_mirrors(&self, urls: &[String]) -> Result<(Bytes, usize)> {
-        let mut last = String::from("no URLs given");
+        let mut last = None;
         for (index, url) in urls.iter().enumerate() {
-            match self.get_with_retries(url, self.retries.min(1)).await {
+            let failed = match self.get_with_retries(url, self.retries.min(1)).await {
                 Ok(resp) => match resp.bytes().await {
                     Ok(bytes) => return Ok((bytes, index)),
-                    Err(e) => last = format!("{url}: {e}"),
+                    Err(source) => NetError::Request {
+                        url: url.clone(),
+                        source,
+                    },
                 },
-                Err(e) => last = e.to_string(),
+                Err(error) => error,
+            };
+            tracing::debug!(%url, error = %failed, "mirror failed, trying next");
+            if last.is_none() || !matches!(failed, NetError::Status { status: 404, .. }) {
+                last = Some(failed);
             }
-            tracing::debug!(%url, error = %last, "mirror failed, trying next");
         }
-        Err(NetError::AllMirrorsFailed {
-            what: urls.first().cloned().unwrap_or_default(),
-            last,
-        })
+        Err(last.unwrap_or_else(|| NetError::AllMirrorsFailed {
+            what: String::new(),
+            last: "no URLs given".to_owned(),
+        }))
     }
 
     pub async fn get_json_from_mirrors<T: DeserializeOwned>(
@@ -606,6 +614,18 @@ mod tests {
             .unwrap_err();
         assert!(error.is_network(), "{error}");
         assert_eq!(error.cause(), "refused", "the last host's own cause");
+        // A mirror without the file does not say why the one before it failed.
+        let error = http
+            .get_bytes_from_mirrors(&[closed.clone(), missing.clone()])
+            .await
+            .unwrap_err();
+        assert_eq!(error.cause(), "refused");
+        assert!(error.is_network(), "{error}");
+        let error = http
+            .get_bytes_from_mirrors(std::slice::from_ref(&missing))
+            .await
+            .unwrap_err();
+        assert_eq!(error.cause(), "http404");
         assert!(matches!(
             http.get_bytes_any(&[]).await,
             Err(NetError::AllMirrorsFailed { .. })
