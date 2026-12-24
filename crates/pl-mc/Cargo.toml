@@ -58,6 +58,8 @@ windows-sys = { version = "0.61", features = [
     # How much memory Windows can still promise (instance::commit).
     "Win32_System_Registry",
     "Win32_System_SystemInformation",
+    # The game's priority while it opens (launch/opening.rs).
+    "Win32_System_Threading",
 ] }
 
 [dev-dependencies]

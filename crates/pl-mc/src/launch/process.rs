@@ -85,6 +85,8 @@ pub struct SpawnOptions {
     /// (PLAY-AGAIN): a crash report or JVM log this run's output does not name could then be the
     /// other game's, so none is taken by its date alone.
     pub shared_folder: Arc<AtomicBool>,
+    /// The game goes first while it opens (Windows; [`super::opening`]).
+    pub goes_first: bool,
 }
 
 /// A crash within this long of the game's window showing is a failed start, not a session: the
@@ -382,7 +384,11 @@ impl GameProcess {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(windows)]
-        cmd.creation_flags(crate::java::detect::CREATE_NO_WINDOW);
+        cmd.creation_flags(if options.goes_first {
+            crate::java::detect::CREATE_NO_WINDOW | super::opening::RAISED
+        } else {
+            crate::java::detect::CREATE_NO_WINDOW
+        });
 
         let shown = command.display_redacted_as(&program);
         let header = format!(
@@ -418,6 +424,15 @@ impl GameProcess {
             started_at,
             on_event,
         });
+        #[cfg(windows)]
+        if options.goes_first {
+            let (window, end) = (Arc::clone(&shared), Arc::clone(&shared));
+            super::opening::watch(
+                &child,
+                move || *window.shown_after.lock(),
+                move || end.ending.load(Ordering::SeqCst),
+            );
+        }
         (shared.on_event)(GameEvent::Started { pid });
 
         let readers: Vec<Output> = [
@@ -472,6 +487,7 @@ impl GameProcess {
         wait: impl std::future::Future<Output = Option<i32>> + Send + 'static,
         kill: impl FnOnce() + Send + 'static,
     ) -> Self {
+        super::opening::hand_back(pid);
         let now = SystemTime::now();
         let elapsed = now.duration_since(started).unwrap_or_default();
         let started_instant = Instant::now()
