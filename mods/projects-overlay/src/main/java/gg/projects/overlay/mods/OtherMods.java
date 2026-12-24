@@ -33,8 +33,8 @@ public final class OtherMods implements IMixinConfigPlugin {
 
     /**
      * ReplayMod's loader threads register the protocols' packets, not only their mapping data ({@link ReplayTables}): so
-     * in 2.6.28 for 26.3. In 2.6.26 for 26.1 the packets are registered before the loaders start, and waiting for those
-     * would only make the first join longer.
+     * in 2.6.28 for 26.2 and 26.3. In 2.6.26 for 26.1 the packets are registered before the loaders start, and waiting
+     * for those would only make the first join longer.
      */
     private static boolean replayRegistersInLoaders(ClassLoader game) {
         try (InputStream file = game.getResourceAsStream(REPLAY_PROTOCOL)) {

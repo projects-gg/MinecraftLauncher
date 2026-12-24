@@ -11,7 +11,7 @@ import org.slf4j.LoggerFactory;
 /**
  * ReplayMod's packet tables, complete before anything reads them (REPLAY-JOIN).
  *
- * <p>ReplayMod records through its own copy of ViaVersion. In 2.6.28 (26.3) that copy's start, the static block of
+ * <p>ReplayMod records through its own copy of ViaVersion. In 2.6.28 (26.2, 26.3) that copy's start, the static block of
  * {@code CustomViaManager}, hands each protocol with mapping data to loader threads, which also register the protocol's
  * packets, and does not wait for them. The static block of {@code PacketTypeRegistry}, the next thing to run, walks those
  * same protocols. When a loader is late (a busy or slow computer, a join straight from the start), it reads a table that
