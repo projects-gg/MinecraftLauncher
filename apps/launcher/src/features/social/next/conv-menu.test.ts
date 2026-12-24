@@ -5,6 +5,7 @@ import {
   liveMarks,
   livePins,
   shownUnread,
+  unreadFrom,
   unreadShownAll,
   withPinsFirst,
 } from "./conv-menu";
@@ -93,6 +94,19 @@ describe("unread with the player's own marks", () => {
     } as ChatState;
     expect(unreadShownAll(chat, { "c:ab": 20 })).toBe(3);
     expect(unreadShownAll(undefined, {})).toBe(0);
+  });
+
+  it("counts one friend's messages for their row in the list", () => {
+    const chat = {
+      conversations: [conv("d:1:2", 2, 10), conv("d:1:3", 0, 30), conv("c:2", 4, 20)],
+    } as ChatState;
+    // The ids of a direct conversation stand in one order, whoever asks.
+    expect(unreadFrom(chat, "2", "1", {})).toBe(2);
+    expect(unreadFrom(chat, "1", "2", {})).toBe(2);
+    expect(unreadFrom(chat, "1", "3", { "d:1:3": 30 })).toBe(1);
+    expect(unreadFrom(chat, "1", "9", {})).toBe(0);
+    expect(unreadFrom(chat, undefined, "2", {})).toBe(0);
+    expect(unreadFrom(undefined, "1", "2", {})).toBe(0);
   });
 
   it("keeps only the marks that still say something", () => {

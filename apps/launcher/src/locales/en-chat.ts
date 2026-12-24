@@ -7,7 +7,9 @@ export const enChat = {
   list: {
     label: "Your messages",
     empty: "No messages yet",
-    emptyBody: 'Press "Message" on a friend\'s card.',
+    emptyBody: "Pick a friend to write to.",
+    emptyNoFriends: "Add a friend first to send messages.",
+    draft: "Draft:",
     you: "You: {{text}}",
     noMessages: "No messages yet",
     failed: "Not sent",

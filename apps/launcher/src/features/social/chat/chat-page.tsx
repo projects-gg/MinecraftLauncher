@@ -3,6 +3,9 @@
 // tooltip; the app when it is installed) and the conversation's menu (mute here, clear the history
 // here, report); the body is the conversation.
 //
+// SOC-QOL: their name opens their card, the one a press on their row in the list opens (join, call,
+// invite, favourite), so nothing about them needs the way back to the list.
+//
 // SOC-NEXT: the header's magnifier opens the search ("Sohbette ara", as Ctrl+F does); a friend
 // with a nickname shows it with the name the service knows small and grey beside it; while the
 // player ignores them the header's second line says so, with "Bırak".
@@ -16,7 +19,7 @@ import {
   SpeakerHigh,
 } from "@phosphor-icons/react";
 import { Button, ContentIcon, cn, Dialog, IconButton, Menu, type MenuItem, toast } from "@pl/ui";
-import { Dialog as RadixDialog } from "radix-ui";
+import { Popover, Dialog as RadixDialog } from "radix-ui";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import discordSymbol from "@/assets/brand/discord-symbol-white.png";
@@ -27,6 +30,8 @@ import { currentLanguage } from "@/lib/i18n";
 import { BadgeChip, useShownBadge } from "../crew-badge";
 import { untilText } from "../crew-notify";
 import { openInDiscord } from "../discord-link";
+import { FriendCardLayer } from "../friend-row";
+import { presenceLine } from "../model";
 import { MUTE_PRESETS, muteUntilFor } from "../mute";
 import { useSocNext } from "../next/flag";
 import { IgnoredLine, useIgnoring } from "../next/ignore-ui";
@@ -175,6 +180,7 @@ export function ChatHeader() {
   const mutes = useSocialPrefs((s) => s.chatMutes);
   const setMute = useSocialPrefs((s) => s.setChatMute);
   const [clearing, setClearing] = useState(false);
+  const [card, setCard] = useState(false);
   const badge = useShownBadge(peer?.badge);
   const next = useSocNext();
   const ignoring = useIgnoring(peer?.id);
@@ -217,93 +223,110 @@ export function ChatHeader() {
       : []),
   ];
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
-      <IconButton
-        label={t("social.actions.back")}
-        icon={<CaretLeft size={18} weight="bold" />}
-        className="-ml-2"
-        onClick={() => back(from === "chat" ? "list" : from)}
-      />
-      {/* The friend's own menu on a right click (FIX2), as wherever they show. */}
-      <PersonContextMenu
-        person={peer ?? { id: peerOf(conv, me) ?? "", name }}
-        place={{ inConversation: true, from: "chat" }}
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <SocialAvatar
-            source={peer ?? { name, avatar: "discord" }}
-            size={32}
-            state={peer?.state}
-            dnd={peer?.dnd}
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-1.5">
-              {/* The tag they wear (TEAM6): a button of its own, outside the title's words. */}
-              {badge && peer ? <BadgeChip badge={badge} wearer={peer.id} mode="button" /> : null}
-              <RadixDialog.Title className="flex min-w-0 items-center gap-1.5 truncate text-[15px] leading-tight font-semibold text-bone-50">
-                <span className="flex min-w-0 items-center gap-1">
-                  <span className="truncate">{name}</span>
-                  {peer?.realName ? (
-                    <span className="min-w-0 shrink truncate text-[12px] font-normal text-ash-400">
-                      {peer.realName}
-                    </span>
-                  ) : null}
-                  {/* Their first badge right of the name (BADGES-UI), in the title's words; its
-                      tooltip names them all (a title line, not a card: no list here). */}
-                  <PersonMark marks={peer?.marks} />
-                </span>
-                {muted ? (
-                  <BellSlash
-                    size={13}
-                    className="shrink-0 text-ash-400"
-                    aria-label={t("chat.list.muted")}
-                  />
-                ) : null}
-              </RadixDialog.Title>
-            </div>
+    <Popover.Root open={card && Boolean(peer)} onOpenChange={setCard}>
+      <Popover.Anchor className="flex min-w-0 flex-1 items-center gap-2">
+        <IconButton
+          label={t("social.actions.back")}
+          icon={<CaretLeft size={18} weight="bold" />}
+          className="-ml-2"
+          onClick={() => back(from === "chat" ? "list" : from)}
+        />
+        {/* The friend's own menu on a right click (FIX2), as wherever they show. */}
+        <PersonContextMenu
+          person={peer ?? { id: peerOf(conv, me) ?? "", name }}
+          place={{ inConversation: true, from: "chat" }}
+        >
+          <div className="relative flex min-w-0 flex-1 items-center gap-2">
             {peer ? (
-              <p className="truncate text-[12px] text-ash-300">
-                {ignoring ? (
-                  <IgnoredLine friend={peer} />
-                ) : (
-                  <PresenceText friend={peer} t={t} played />
-                )}
-              </p>
+              // Under what is a button of its own there (the tag, the badge, "Bırak").
+              <Popover.Trigger
+                type="button"
+                aria-label={`${peer.name}, ${presenceLine(peer, t)}`}
+                className="absolute -inset-x-1.5 -inset-y-1 cursor-pointer rounded-md outline-none transition-colors duration-150 hover:bg-white/[0.045] focus-visible:ring-2 focus-visible:ring-gold-300 data-[state=open]:bg-white/[0.06]"
+              />
             ) : null}
+            <SocialAvatar
+              source={peer ?? { name, avatar: "discord" }}
+              size={32}
+              state={peer?.state}
+              dnd={peer?.dnd}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                {/* The tag they wear (TEAM6): a button of its own, outside the title's words. */}
+                {badge && peer ? (
+                  <span className="relative flex shrink-0">
+                    <BadgeChip badge={badge} wearer={peer.id} mode="button" />
+                  </span>
+                ) : null}
+                <RadixDialog.Title className="flex min-w-0 items-center gap-1.5 truncate text-[15px] leading-tight font-semibold text-bone-50">
+                  <span className="flex min-w-0 items-center gap-1">
+                    <span className="truncate">{name}</span>
+                    {peer?.realName ? (
+                      <span className="min-w-0 shrink truncate text-[12px] font-normal text-ash-400">
+                        {peer.realName}
+                      </span>
+                    ) : null}
+                    {/* Their first badge right of the name (BADGES-UI), in the title's words; its
+                      tooltip names them all (a title line, not a card: no list here). */}
+                    <PersonMark marks={peer?.marks} className="relative" />
+                  </span>
+                  {muted ? (
+                    <BellSlash
+                      size={13}
+                      className="shrink-0 text-ash-400"
+                      aria-label={t("chat.list.muted")}
+                    />
+                  ) : null}
+                </RadixDialog.Title>
+              </div>
+              {peer ? (
+                <p className={cn("truncate text-[12px] text-ash-300", ignoring && "relative")}>
+                  {ignoring ? (
+                    <IgnoredLine friend={peer} />
+                  ) : (
+                    <PresenceText friend={peer} t={t} played />
+                  )}
+                </p>
+              ) : null}
+            </div>
           </div>
-        </div>
-      </PersonContextMenu>
-      {next ? (
-        <IconButton
-          label={t("socNext.search.open")}
-          icon={<MagnifyingGlass size={18} />}
-          className="shrink-0"
-          onClick={() => openChatSearch(conv)}
-        />
-      ) : null}
-      {/* "Ara" (VOICE), as an icon beside the conversation's other actions. */}
-      {peer ? <ChatCallButton friend={peer.id} /> : null}
-      {peer?.discordUrl ? (
-        // Discord's mark alone, its words the tooltip and the name (CHAT-UX: beside the presence
-        // line the words cut it, "Başka sunucuda 1…"); SOC-ID: only for a friend with Discord.
-        <IconButton
-          label={t("chat.actions.discord")}
-          icon={<DiscordGlyph height={14} />}
-          className="shrink-0"
-          onClick={() => void openInDiscord(peer)}
-        />
-      ) : null}
-      <Menu
-        items={items}
-        trigger={
+        </PersonContextMenu>
+        {next ? (
           <IconButton
-            label={t("chat.actions.conversation")}
-            icon={<DotsThree size={20} weight="bold" />}
+            label={t("socNext.search.open")}
+            icon={<MagnifyingGlass size={18} />}
+            className="shrink-0"
+            onClick={() => openChatSearch(conv)}
           />
-        }
-      />
-      <ClearDialog conv={conv} open={clearing} onOpenChange={setClearing} />
-    </div>
+        ) : null}
+        {/* "Ara" (VOICE), as an icon beside the conversation's other actions. */}
+        {peer ? <ChatCallButton friend={peer.id} /> : null}
+        {peer?.discordUrl ? (
+          // Discord's mark alone, its words the tooltip and the name (CHAT-UX: beside the presence
+          // line the words cut it, "Başka sunucuda 1…"); SOC-ID: only for a friend with Discord.
+          <IconButton
+            label={t("chat.actions.discord")}
+            icon={<DiscordGlyph height={14} />}
+            className="shrink-0"
+            onClick={() => void openInDiscord(peer)}
+          />
+        ) : null}
+        <Menu
+          items={items}
+          trigger={
+            <IconButton
+              label={t("chat.actions.conversation")}
+              icon={<DotsThree size={20} weight="bold" />}
+            />
+          }
+        />
+        <ClearDialog conv={conv} open={clearing} onOpenChange={setClearing} />
+      </Popover.Anchor>
+      {peer ? (
+        <FriendCardLayer open={card} friend={peer} inConversation onDone={() => setCard(false)} />
+      ) : null}
+    </Popover.Root>
   );
 }
 

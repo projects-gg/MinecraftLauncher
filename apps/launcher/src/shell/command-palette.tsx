@@ -64,11 +64,15 @@ import type { InstanceTab } from "@/features/library/instance-page";
 import { useProjectsSkinOverview } from "@/features/projects-skin/queries";
 import { type SectionId, sections, sectionTitle } from "@/features/settings/sections";
 import { type RowNeed, SETTING_ROWS } from "@/features/settings/setting-rows";
+import { directConversation } from "@/features/social/chat/conversations";
+import { presenceLine } from "@/features/social/model";
 import { useSocNext } from "@/features/social/next/flag";
+import { SocialAvatar } from "@/features/social/social-face";
 import { useSocialUi } from "@/features/social/store";
 import { useVoiceUi } from "@/features/voice/store";
 import { api, type ServerStatus } from "@/lib/api";
 import { hostApi } from "@/lib/api/host-api";
+import type { Friend } from "@/lib/api/social-types";
 import { copyText } from "@/lib/clipboard";
 import { liveMinecraft, minecraftText } from "@/lib/minecraft";
 import { detectOs } from "@/lib/platform";
@@ -99,6 +103,10 @@ import {
   updateReport,
 } from "./palette-actions";
 import { KeyCaps } from "./shortcut-keys";
+
+/** How many friends a search names: the panel's own search holds them all. */
+const MAX_FRIENDS = 5;
+const NO_FRIENDS: Friend[] = [];
 
 const itemClass =
   "flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-[13.5px] text-bone-100 data-[selected=true]:bg-white/8 data-[selected=true]:text-bone-50";
@@ -226,6 +234,9 @@ export function CommandPalette({ disabled }: { disabled?: boolean }) {
   const openCenter = useAccountsUi((s) => s.openCenter);
   const friendsOn = useSocialUi((s) => s.view.enabled);
   const friendsSignedIn = useSocialUi((s) => s.view.auth === "signedIn");
+  // Read while the palette is open alone: a friend's coming and going never wakes it closed.
+  const friends = useSocialUi((s) => (open ? s.view.friends : NO_FRIENDS));
+  const me = useSocialUi((s) => (s.view.chat ? s.view.me?.id : undefined));
   const projectsSkin = useProjectsSkinOverview().data;
   // The command bar's instance: the one a launch is on its way for, else the selected (with this
   // account's game on screen too: another instance starts beside it, VER-SWITCH).
@@ -298,6 +309,13 @@ export function CommandPalette({ disabled }: { disabled?: boolean }) {
   const openAccounts = (focus: CenterFocus) => afterClose(() => openCenter({ focus }));
   const openFriends = (page: "list" | "add") =>
     afterClose(() => useSocialUi.getState().openPanel({ page }));
+  // A friend found by name: their conversation, or the list where chat is off.
+  const openFriend = (id: string) =>
+    afterClose(() => {
+      const social = useSocialUi.getState();
+      if (me) social.openChat(directConversation(me, id), { from: "list" });
+      else social.openPanel({ page: "list", tab: "friends" });
+    });
   const openSettings = (section: string) => void navigate({ to: "/settings", search: { section } });
   // A setting's own row (BETA-FB: Enter on "performans" flipped Performance mode where the player
   // meant to find it): the page lands on the row, lights it and focuses its switch.
@@ -499,6 +517,29 @@ export function CommandPalette({ disabled }: { disabled?: boolean }) {
               ]
             : [],
       },
+      ...(searching && friendsOn && friendsSignedIn
+        ? [
+            {
+              id: "friends",
+              heading: t("chat.tabs.friends"),
+              entries: friends
+                .map((friend) =>
+                  entry(
+                    `friend:${friend.id}`,
+                    friend.name,
+                    <SocialAvatar source={friend} size={24} />,
+                    () => run(() => openFriend(friend.id)),
+                    {
+                      extra: friend.realName ? [friend.realName] : [],
+                      hint: presenceLine(friend, t),
+                    },
+                  ),
+                )
+                .filter((one) => paletteFilter(one.value, search, [...one.keywords]) > 0)
+                .slice(0, MAX_FRIENDS),
+            },
+          ]
+        : []),
       {
         id: "accounts",
         heading: t("palette.accounts"),

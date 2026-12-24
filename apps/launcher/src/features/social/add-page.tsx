@@ -278,8 +278,8 @@ function FindForm() {
   const inputId = useId();
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  /** The next change comes from a paste: a complete code is looked up at once. */
-  const pasted = useRef(false);
+  /** The code looked up last: its answer is the one that counts, and Enter does not ask twice. */
+  const asked = useRef<string | null>(null);
   const [value, setValue] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [found, setFound] = useState<Found>({ kind: "idle" });
@@ -295,10 +295,12 @@ function FindForm() {
     }
     setInvalid(false);
     setFound({ kind: "looking" });
+    asked.current = code;
     try {
       const lookup = await api.social.lookup(code);
-      setFound({ kind: "found", lookup });
+      if (asked.current === code) setFound({ kind: "found", lookup });
     } catch (error) {
+      if (asked.current !== code) return;
       setFound({
         kind: "error",
         message: friendlyError(error, t("social.actions.failed")).message,
@@ -318,6 +320,7 @@ function FindForm() {
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    if (found.kind === "found" && asked.current === normalizeCode(value)) return;
     void look(value);
   };
 
@@ -334,20 +337,19 @@ function FindForm() {
             autoFocus={!prefill}
             id={inputId}
             value={value}
-            onPaste={() => {
-              pasted.current = true;
-            }}
             onChange={(event) => {
               const formatted = formatCodeInput(event.target.value);
+              // A key the code has no place for changes nothing.
+              if (formatted === value) return;
               setValue(formatted);
               setInvalid(false);
-              const fromPaste = pasted.current;
-              pasted.current = false;
-              if (fromPaste && normalizeCode(formatted)) {
+              // Typed to its end or pasted, a complete code is looked up at once.
+              if (normalizeCode(formatted)) {
                 void look(formatted);
                 return;
               }
-              if (found.kind !== "looking") setFound({ kind: "idle" });
+              asked.current = null;
+              setFound({ kind: "idle" });
             }}
             placeholder="PRJ-XXXX-XXXX"
             spellCheck={false}

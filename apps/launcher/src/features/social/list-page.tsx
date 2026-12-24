@@ -788,12 +788,15 @@ export function ListPage() {
     if (!searchable) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
       const field = searchRef.current;
-      // ↓ from the field goes on to the first friend, like the rows among themselves.
-      if (event.key === "ArrowDown" && field && document.activeElement === field) {
+      // ↓ from the field goes on to the first friend, like the rows among themselves; Enter on
+      // something typed opens the first one's card (SOC-QOL), as a press on the row does.
+      const enter = event.key === "Enter" && !event.isComposing && Boolean(field?.value.trim());
+      if ((event.key === "ArrowDown" || enter) && field && document.activeElement === field) {
         const first = listRef.current?.querySelector<HTMLElement>("[data-friend-row]");
         if (!first) return;
         event.preventDefault();
-        first.focus();
+        if (enter) first.click();
+        else first.focus();
         return;
       }
       // Not with Alt: Windows reports AltGr as Ctrl+Alt (Turkish Q types with it).
