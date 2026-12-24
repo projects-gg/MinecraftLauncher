@@ -713,7 +713,7 @@ function OrderCard({
                   size={14}
                   weight="fill"
                   aria-hidden
-                  className="shrink-0 text-gold-300"
+                  className="shrink-0 text-caution-300"
                 />
                 {t(shown.length > 1 ? "afkPlus.card.answerFirstMany" : "afkPlus.card.answerFirst")}
               </p>
@@ -1152,7 +1152,7 @@ function OrderIntake({
                   size={14}
                   weight="fill"
                   aria-hidden
-                  className="mt-[2px] shrink-0 text-gold-300"
+                  className="mt-[2px] shrink-0 text-caution-300"
                 />
                 <span>
                   {disabledLine ?? t("afkPlus.intake.reject.orders_full", { count: orderMax })}
@@ -1233,7 +1233,7 @@ function OrderIntake({
                       aria-hidden
                       className={cn(
                         "mt-[2px] shrink-0",
-                        ruleLine ? "text-flare-400" : "text-gold-300",
+                        ruleLine ? "text-flare-400" : "text-caution-300",
                       )}
                     />
                     {moneyLine ? (

@@ -683,9 +683,9 @@ function Editor({
           className="m-0 min-h-0 min-w-0 flex-1 overflow-y-auto border-0 px-7 pt-6 pb-8"
         >
           {view.stale ? (
-            <div className="mb-6 flex items-center gap-3 rounded-[var(--radius-panel)] bg-gold-500/10 px-4 py-3 ring-1 ring-gold-400/25">
-              <CloudSlash size={18} className="shrink-0 text-gold-300" />
-              <p className="min-w-0 flex-1 text-[13px] text-gold-200">{t("skins.stale")}</p>
+            <div className="mb-6 flex items-center gap-3 rounded-[var(--radius-panel)] bg-caution-500/10 px-4 py-3 ring-1 ring-caution-400/25">
+              <CloudSlash size={18} className="shrink-0 text-caution-300" />
+              <p className="min-w-0 flex-1 text-[13px] text-caution-200">{t("skins.stale")}</p>
               <Button
                 size="sm"
                 variant="secondary"
@@ -894,7 +894,7 @@ function Editor({
           ) : save.isPending || putting ? (
             <p className="text-ash-300">{t("skins.savingHint")}</p>
           ) : dirty ? (
-            <p className="text-gold-200">{t("skins.dirty")}</p>
+            <p className="text-caution-200">{t("skins.dirty")}</p>
           ) : (
             <p className="text-ash-400">{t("skins.hint")}</p>
           )}

@@ -113,7 +113,7 @@ function Glyph({ state }: { state: Shown }) {
           ) : state === "ok" ? (
             <CheckCircle size={19} weight="fill" className="text-jade-400" />
           ) : state === "warning" ? (
-            <Warning size={19} weight="fill" className="text-gold-400" />
+            <Warning size={19} weight="fill" className="text-caution-400" />
           ) : state === "problem" ? (
             <XCircle size={19} weight="fill" className="text-flare-400" />
           ) : state === "note" ? (
@@ -138,7 +138,7 @@ function VerdictMark({ kind }: { kind: Verdict["kind"] }) {
     ) : kind === "problems" ? (
       <WarningCircle size={22} weight="duotone" className="text-flare-400" />
     ) : (
-      <Warning size={22} weight="duotone" className="text-gold-300" />
+      <Warning size={22} weight="duotone" className="text-caution-300" />
     );
   return (
     <span

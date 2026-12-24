@@ -680,7 +680,7 @@ export function ModFlowDialog() {
                 <Warning
                   size={17}
                   weight="fill"
-                  className="mt-[3px] shrink-0 text-gold-300"
+                  className="mt-[3px] shrink-0 text-caution-300"
                   aria-hidden
                 />
               ) : (
@@ -1319,7 +1319,7 @@ export function ModFlowDialog() {
             {t("modHealth.reinstall.intro", { version: p.minecraft })}
           </Fact>
           {p.resetsSettings ? (
-            <Fact icon={<Warning size={20} weight="fill" className="text-gold-300" />} index={1}>
+            <Fact icon={<Warning size={20} weight="fill" className="text-caution-300" />} index={1}>
               {t("modHealth.reinstall.settings")}
             </Fact>
           ) : null}

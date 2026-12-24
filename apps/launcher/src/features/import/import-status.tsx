@@ -47,7 +47,7 @@ function lineText(
  */
 const TONE_ICON: Record<Tone, { icon: typeof CheckCircle; className: string }> = {
   done: { icon: CheckCircle, className: "text-jade-400" },
-  partial: { icon: Warning, className: "text-gold-300" },
+  partial: { icon: Warning, className: "text-caution-300" },
   failed: { icon: WarningCircle, className: "text-flare-400" },
   skipped: { icon: MinusCircle, className: "text-ash-400" },
 };

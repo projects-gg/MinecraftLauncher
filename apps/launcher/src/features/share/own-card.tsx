@@ -187,7 +187,7 @@ function Picture({
       // The window's own minimise mark (an arrow down read as "download").
       <Minus size={20} weight="bold" className="text-bone-100" />
     ) : lost ? (
-      <Warning size={20} weight="fill" className="text-gold-400" />
+      <Warning size={20} weight="fill" className="text-caution-400" />
     ) : null;
   return (
     <span className="relative block aspect-video w-[112px] shrink-0 overflow-hidden rounded-[6px] bg-obsidian-950/70 ring-1 ring-white/8">

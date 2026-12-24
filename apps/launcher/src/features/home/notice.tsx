@@ -27,10 +27,10 @@ export const NOTICE_ENTER = 0.32;
 type Tone = "maintenance" | HomeStatus["level"];
 
 const tones: Record<Tone, { icon: Icon; className: string; ring?: string }> = {
-  maintenance: { icon: Wrench, className: "text-gold-300" },
+  maintenance: { icon: Wrench, className: "text-caution-300" },
   // Services are down: the one notice in the error colour, with a faint ring.
   outage: { icon: WarningOctagon, className: "text-flare-400", ring: "ring-1 ring-flare-400/30" },
-  degraded: { icon: Warning, className: "text-gold-300" },
+  degraded: { icon: Warning, className: "text-caution-300" },
   notice: { icon: Megaphone, className: "text-gold-300" },
 };
 

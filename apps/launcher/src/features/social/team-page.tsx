@@ -223,11 +223,11 @@ function CrewResetNote({ team }: { team: SocialTeam }) {
   const until = team.textLockedUntil;
   if (!until || until * 1000 <= Date.now()) return null;
   return (
-    <p className="mb-3 flex items-start gap-2.5 rounded-[var(--radius-panel)] bg-gold-500/[0.07] px-3.5 py-3 text-[13px] leading-snug text-bone-100 ring-1 ring-gold-400/20">
+    <p className="mb-3 flex items-start gap-2.5 rounded-[var(--radius-panel)] bg-caution-500/[0.07] px-3.5 py-3 text-[13px] leading-snug text-bone-100 ring-1 ring-caution-400/20">
       <ShieldWarning
         size={17}
         weight="duotone"
-        className="mt-px shrink-0 text-gold-300"
+        className="mt-px shrink-0 text-caution-300"
         aria-hidden
       />
       <span>

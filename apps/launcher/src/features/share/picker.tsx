@@ -538,7 +538,7 @@ export function SharePicker() {
       {list.screens.length ? (
         <Section title={t("share.pick.screens")}>
           <p className="flex items-center gap-1.5 px-1 text-[12.5px] text-bone-100">
-            <Warning size={14} weight="fill" aria-hidden className="shrink-0 text-gold-400" />
+            <Warning size={14} weight="fill" aria-hidden className="shrink-0 text-caution-400" />
             {t("share.pick.screenWarn")}
           </p>
           <div className="grid grid-cols-4 gap-1.5">

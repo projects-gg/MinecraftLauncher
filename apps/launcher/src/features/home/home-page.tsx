@@ -138,7 +138,7 @@ function ConnectionStrip() {
             exit={{ opacity: 0, transform: lift, transition: { duration: 0.22, ease: "easeIn" } }}
           >
             {state === "offline" ? (
-              <WifiSlash size={16} className="text-gold-300" />
+              <WifiSlash size={16} className="text-caution-300" />
             ) : (
               <WifiHigh size={16} className="text-jade-400" />
             )}

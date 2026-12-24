@@ -37,7 +37,7 @@ function Line({ tone, children }: { tone: "error" | "warn" | "info"; children: s
       role={tone === "error" ? "alert" : undefined}
       className={cn(
         "flex items-start gap-2 text-[12.5px] leading-snug",
-        tone === "error" ? "text-flare-400" : tone === "warn" ? "text-gold-200" : "text-ash-400",
+        tone === "error" ? "text-flare-400" : tone === "warn" ? "text-caution-200" : "text-ash-400",
       )}
     >
       {tone === "info" ? null : (

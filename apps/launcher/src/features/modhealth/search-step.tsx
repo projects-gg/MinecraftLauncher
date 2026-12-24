@@ -88,7 +88,7 @@ function lastLine(t: TFunction, last: NonNullable<CrashSearch["last"]>) {
       };
     case "other":
       return {
-        icon: <Warning size={19} weight="fill" className="shrink-0 text-gold-300" />,
+        icon: <Warning size={19} weight="fill" className="shrink-0 text-caution-300" />,
         text: t("crashHeal.search.lastOther"),
       };
     default:

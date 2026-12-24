@@ -80,7 +80,7 @@ function useCurrent(banners: BannerItem[]): BannerItem[] {
 
 const tone = {
   info: { icon: Info, className: "text-ash-300" },
-  warning: { icon: Warning, className: "text-gold-300" },
+  warning: { icon: Warning, className: "text-caution-300" },
   event: { icon: CalendarStar, className: "text-gold-300" },
   critical: { icon: WarningOctagon, className: "text-flare-400" },
 } as const;

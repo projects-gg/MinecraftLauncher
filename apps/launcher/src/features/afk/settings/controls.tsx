@@ -274,7 +274,7 @@ export function Hint({
     >
       <Icon
         size={15}
-        className={cn("mt-px shrink-0", tone === "warn" && "text-gold-300")}
+        className={cn("mt-px shrink-0", tone === "warn" && "text-caution-300")}
         weight={tone === "warn" ? "fill" : "regular"}
       />
       <span>{children}</span>

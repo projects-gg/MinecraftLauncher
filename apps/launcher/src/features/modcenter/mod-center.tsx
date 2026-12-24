@@ -196,7 +196,7 @@ export function ModCenter({
           {...rise(prefs.reduce)}
           className="glass flex items-start gap-3 rounded-[var(--radius-panel)] px-4 py-3.5"
         >
-          <WarningCircle size={20} className="mt-0.5 shrink-0 text-gold-300" />
+          <WarningCircle size={20} className="mt-0.5 shrink-0 text-caution-300" />
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-semibold text-bone-50">{t("modCenter.dropped.title")}</p>
             <p className="mt-0.5 text-[13px] text-ash-300">

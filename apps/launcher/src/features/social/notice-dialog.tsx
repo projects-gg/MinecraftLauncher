@@ -71,7 +71,7 @@ export function NoticeDialog() {
       }}
       title={
         <span className="flex items-center gap-2.5">
-          <ShieldWarning size={20} weight="duotone" className="text-gold-300" aria-hidden />
+          <ShieldWarning size={20} weight="duotone" className="text-caution-300" aria-hidden />
           {title}
         </span>
       }

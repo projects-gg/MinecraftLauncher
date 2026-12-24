@@ -151,7 +151,7 @@ export function PresenceDot({
         kind === "playing" && "bg-jade-400",
         kind === "launcher" &&
           "bg-[color-mix(in_oklab,var(--color-jade-400)_58%,var(--color-obsidian-950))]",
-        kind === "dnd" && "bg-gold-400",
+        kind === "dnd" && "bg-caution-400",
         kind === "invisible" && "bg-ash-500",
         className,
       )}

@@ -657,7 +657,7 @@ function Notices({ room }: { room: VoiceRoomView }) {
     if (room.me.needsKey) {
       notices.push({
         key: "ptt",
-        icon: <Warning size={16} weight="fill" className="text-gold-400" />,
+        icon: <Warning size={16} weight="fill" className="text-caution-400" />,
         text: t("voice.ptt.needsKey"),
         action: {
           label: t("voice.ptt.pick"),
@@ -678,14 +678,14 @@ function Notices({ room }: { room: VoiceRoomView }) {
   if (mic === "denied") {
     notices.push({
       key: "mic",
-      icon: <Warning size={16} weight="fill" className="text-gold-400" />,
+      icon: <Warning size={16} weight="fill" className="text-caution-400" />,
       text: t("voice.mic.denied"),
       action: { label: t("voice.mic.openSettings"), onClick: () => void openMicSettings() },
     });
   } else if (mic === "missing") {
     notices.push({
       key: "mic",
-      icon: <Warning size={16} weight="fill" className="text-gold-400" />,
+      icon: <Warning size={16} weight="fill" className="text-caution-400" />,
       text: t("voice.mic.missing"),
     });
   }

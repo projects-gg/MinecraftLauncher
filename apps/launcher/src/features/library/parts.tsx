@@ -177,7 +177,7 @@ export function InlineNotice({
       className={cn(
         "flex items-center gap-3 rounded-[var(--radius-panel)] px-4 py-2.5 text-[13px]",
         tone === "warn"
-          ? "bg-gold-500/12 text-gold-200 ring-1 ring-inset ring-gold-400/20"
+          ? "bg-caution-500/12 text-caution-200 ring-1 ring-inset ring-caution-400/20"
           : "glass text-ash-300",
         className,
       )}
@@ -191,7 +191,7 @@ export function InlineNotice({
 
 const toggleTones = {
   error: "bg-flare-400/16 text-flare-300",
-  warn: "bg-gold-500/22 text-gold-200",
+  warn: "bg-caution-500/22 text-caution-200",
   info: "bg-white/10 text-bone-100",
   neutral: "bg-white/7 text-ash-300",
   // One choice of several (the console's kind filters): a chosen segment's quiet plate, the gold

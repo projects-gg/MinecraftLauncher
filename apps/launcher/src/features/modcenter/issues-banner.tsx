@@ -54,7 +54,7 @@ export function ModIssuesBanner({
             children && "border-white/6 border-t",
           )}
         >
-          <WarningCircle size={18} className="shrink-0 text-gold-300" aria-hidden />
+          <WarningCircle size={18} className="shrink-0 text-caution-300" aria-hidden />
           {t("modCenter.issues.reset")}
         </motion.p>
       ) : null}

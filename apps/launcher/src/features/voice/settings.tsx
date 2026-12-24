@@ -296,7 +296,7 @@ function KeyRow({
               size={13}
               weight="fill"
               aria-hidden
-              className="mt-[2px] shrink-0 text-gold-400"
+              className="mt-[2px] shrink-0 text-caution-400"
             />
             {line}
           </span>

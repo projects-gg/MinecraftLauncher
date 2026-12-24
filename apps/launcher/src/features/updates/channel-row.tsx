@@ -185,7 +185,7 @@ export function UpdateChannelRow() {
                       size={13}
                       weight="fill"
                       aria-hidden
-                      className="mr-1.5 inline-block align-[-2px] text-gold-300"
+                      className="mr-1.5 inline-block align-[-2px] text-caution-300"
                     />
                   ) : null}
                   <span aria-hidden>{sentence[kind]}</span>

@@ -292,7 +292,7 @@ function FullRows({
             </div>
           ) : full.paused ? (
             <p className="mt-2 flex items-start gap-1.5 text-[12.5px] text-bone-100">
-              <ShieldWarning size={14} aria-hidden className="mt-px shrink-0 text-gold-300" />
+              <ShieldWarning size={14} aria-hidden className="mt-px shrink-0 text-caution-300" />
               {t("cloudAfkAuto.full.paused")}
             </p>
           ) : null}

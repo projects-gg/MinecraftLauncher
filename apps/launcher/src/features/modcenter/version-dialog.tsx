@@ -301,7 +301,7 @@ export function VersionDialog({
     body = (
       <div>
         {gameRunning ? (
-          <p className="mb-3 text-[13px] text-gold-200">{t("modCenter.switch.gameRunning")}</p>
+          <p className="mb-3 text-[13px] text-caution-200">{t("modCenter.switch.gameRunning")}</p>
         ) : null}
         {(versions.data?.options.length ?? 0) > 10 ? (
           <SearchInput
@@ -461,7 +461,7 @@ export function VersionDialog({
             ))}
           </ul>
           {gameRunning ? (
-            <p className="mt-4 text-[13px] text-gold-200">{t("modCenter.switch.gameRunning")}</p>
+            <p className="mt-4 text-[13px] text-caution-200">{t("modCenter.switch.gameRunning")}</p>
           ) : null}
         </div>
       );

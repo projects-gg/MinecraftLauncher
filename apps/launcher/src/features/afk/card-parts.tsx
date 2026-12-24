@@ -67,7 +67,7 @@ export function Stats({ account }: { account: AfkAccount }) {
       key: "food",
       label: t("afk.stats.food"),
       value: account.food,
-      icon: <ForkKnife size={14} weight="fill" className="text-gold-400" />,
+      icon: <ForkKnife size={14} weight="fill" className="text-caution-400" />,
     },
     {
       key: "players",

@@ -509,7 +509,7 @@ export function SettingsTab({ instance }: { instance: InstanceDetail }) {
               {...appear}
               className={cn(
                 "text-[13.5px]",
-                javaBlocked ? "text-flare-300" : barNote ? "text-gold-200" : "text-bone-100",
+                javaBlocked ? "text-flare-300" : barNote ? "text-caution-200" : "text-bone-100",
               )}
             >
               {barNote ?? t("instance.settings.unsaved")}

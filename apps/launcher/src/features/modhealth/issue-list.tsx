@@ -12,7 +12,7 @@ export function SeverityIcon({ severity, size = 18 }: { severity: HealthSeverity
   return severity === "blocking" ? (
     <WarningCircle size={size} weight="fill" className="shrink-0 text-flare-400" aria-hidden />
   ) : (
-    <Warning size={size} weight="fill" className="shrink-0 text-gold-300" aria-hidden />
+    <Warning size={size} weight="fill" className="shrink-0 text-caution-300" aria-hidden />
   );
 }
 

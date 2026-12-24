@@ -40,7 +40,7 @@ export function ModerationLine({ account }: { account: CloudAccount }) {
   return (
     <div className="mt-2 text-[12.5px]">
       <p className="flex min-h-6 items-center gap-2">
-        <ShieldWarning size={15} className="shrink-0 text-gold-300" aria-hidden />
+        <ShieldWarning size={15} className="shrink-0 text-caution-300" aria-hidden />
         <span className="min-w-0 truncate text-bone-100" title={line.text}>
           {line.text}
         </span>
@@ -59,7 +59,7 @@ export function PausedLine({ category, account }: { category: string; account: C
   return (
     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-bone-100">
       <span className="inline-flex items-center gap-1.5">
-        <ShieldWarning size={14} aria-hidden className="shrink-0 text-gold-300" />
+        <ShieldWarning size={14} aria-hidden className="shrink-0 text-caution-300" />
         {t("afkMod.paused.line", { kind: categoryText(category, t) })}
       </span>
       {account.moderation?.appeal.can ? <AppealLink accountId={account.id} /> : null}

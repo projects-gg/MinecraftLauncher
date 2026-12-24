@@ -106,7 +106,7 @@ export function ResetDialog({ open, onClose }: { open: boolean; onClose: () => v
               <Warning
                 size={16}
                 weight="fill"
-                className="mt-px shrink-0 text-gold-400"
+                className="mt-px shrink-0 text-caution-400"
                 aria-hidden
               />
               {t(`${r}.stopAfk`)}

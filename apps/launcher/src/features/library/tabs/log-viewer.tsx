@@ -59,7 +59,7 @@ const levelTone: Record<LogLevel, string> = {
   trace: "text-ash-400",
   debug: "text-ash-400",
   info: "text-ash-300",
-  warn: "text-gold-300 font-semibold",
+  warn: "text-caution-300 font-semibold",
   error: "text-flare-400 font-semibold",
   fatal: "text-flare-400 font-bold",
 };
@@ -68,7 +68,7 @@ const messageTone: Record<LogLevel, string> = {
   trace: "text-ash-400",
   debug: "text-ash-400",
   info: "text-bone-100",
-  warn: "text-gold-200",
+  warn: "text-caution-200",
   error: "text-flare-400",
   fatal: "text-flare-400",
 };
@@ -77,7 +77,7 @@ const rowTint: Record<LogLevel, string> = {
   trace: "",
   debug: "",
   info: "",
-  warn: " bg-gold-400/[0.05]",
+  warn: " bg-caution-400/[0.05]",
   error: " bg-flare-400/[0.07]",
   fatal: " bg-flare-400/[0.12]",
 };

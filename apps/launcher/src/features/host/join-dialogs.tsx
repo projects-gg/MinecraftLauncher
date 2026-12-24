@@ -207,7 +207,7 @@ export function JoinAskDialog() {
               </p>
               {ask.unknown > 0 ? (
                 <p className="flex items-start gap-2.5 text-[12.5px] text-ash-300">
-                  <Warning size={16} className="mt-px shrink-0 text-gold-300" aria-hidden />
+                  <Warning size={16} className="mt-px shrink-0 text-caution-300" aria-hidden />
                   {t("host.join.missing", { count: ask.unknown })}
                 </p>
               ) : null}

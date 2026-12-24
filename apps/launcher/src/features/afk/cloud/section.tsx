@@ -345,7 +345,7 @@ export function CloudSection({
             <WarningCircle
               size={15}
               weight="fill"
-              className="mt-px shrink-0 text-gold-300"
+              className="mt-px shrink-0 text-caution-300"
               aria-hidden
             />
             <span>{maintenance}</span>

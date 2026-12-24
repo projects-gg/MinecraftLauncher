@@ -273,7 +273,7 @@ function AnswerRow({ member, team }: { member: TeamMember; team: SocialTeam }) {
 
 const GROUP_LOOK: Record<PlanAnswer, { icon: typeof Check; tone: string }> = {
   yes: { icon: Check, tone: "text-jade-400" },
-  maybe: { icon: Question, tone: "text-gold-300" },
+  maybe: { icon: Question, tone: "text-caution-300" },
   no: { icon: X, tone: "text-ash-400" },
 };
 
@@ -1038,7 +1038,7 @@ function PlanForm({
 function TakenLine({ text }: { text: string }) {
   const { reduce } = useSocialMotion();
   return (
-    <motion.p role="alert" className="mt-2.5 text-[12.5px] text-gold-200" {...rise(reduce, 4, 0.2)}>
+    <motion.p role="alert" className="mt-2.5 text-[12.5px] text-caution-200" {...rise(reduce, 4, 0.2)}>
       {text}
     </motion.p>
   );

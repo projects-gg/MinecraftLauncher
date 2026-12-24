@@ -295,7 +295,7 @@ function UpdateDialog({
                 </span>
               ) : null}
               {running ? (
-                <span className="text-gold-300">{t("modpack.update.gameRunning")}</span>
+                <span className="text-caution-300">{t("modpack.update.gameRunning")}</span>
               ) : null}
             </div>
           </motion.div>

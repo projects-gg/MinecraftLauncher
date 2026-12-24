@@ -172,8 +172,8 @@ function PreviewCard({
         </div>
       </div>
       {preview.manualFiles > 0 || preview.unsupported.length > 0 ? (
-        <div className="flex gap-2.5 rounded-[var(--radius-panel)] border border-gold-500/25 bg-gold-500/8 px-3.5 py-3 text-[13px] text-bone-100">
-          <Warning size={18} className="mt-px shrink-0 text-gold-300" />
+        <div className="flex gap-2.5 rounded-[var(--radius-panel)] border border-caution-500/25 bg-caution-500/8 px-3.5 py-3 text-[13px] text-bone-100">
+          <Warning size={18} className="mt-px shrink-0 text-caution-300" />
           <div className="space-y-1">
             {preview.manualFiles > 0 ? (
               <p>{t("modpack.import.manual", { count: preview.manualFiles })}</p>
