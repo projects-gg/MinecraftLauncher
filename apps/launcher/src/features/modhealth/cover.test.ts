@@ -73,6 +73,18 @@ describe("coverCrash", () => {
     expect(remove.mock.calls).toEqual([["i1", "mod", "cloth-config.jar"]]);
   });
 
+  it("offers no way back when a file took another's place", async () => {
+    scan.mockResolvedValueOnce(files("foo.jar", "cloth-config-1.jar"));
+    scan.mockResolvedValueOnce(files("foo.jar", "cloth-config-2.jar"));
+    repair.mockResolvedValueOnce({
+      steps: [{ key: "fetch", kind: "fetch", name: "Cloth Config", status: "done" }],
+      check: { blocking: 0 },
+      cancelled: false,
+    });
+    expect(await coverCrash(crash("repair"), host())).toBeNull();
+    expect(told().action).toBeUndefined();
+  });
+
   it("hands a repair that did not help to the dialog, with the mod off when one is named", async () => {
     scan.mockResolvedValue(files("foo.jar"));
     repair.mockResolvedValue({

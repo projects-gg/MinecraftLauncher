@@ -1089,7 +1089,15 @@ export function ModFlowDialog() {
     // The pack's key clash is no mod problem "Onar" leaves: it keeps its own "Düzelt".
     const left: HealthIssue[] = (result?.check.issues ?? []).filter((i) => i.kind !== "keyClash");
     const blockingLeft = (result?.check.blocking ?? 0) > 0;
-    const offAfterRepair = step.scope.kind === "crash" && Boolean(crash?.turnOff) && !turnedOff;
+    // Not when the repair turned that file off or put another version in its place.
+    const named = crash?.turnOff?.file;
+    const changed = result?.steps.some(
+      (s) =>
+        s.status === "done" &&
+        (s.kind === "disable" || s.kind === "disableOld" || s.kind === "update") &&
+        s.key.endsWith(`:${named}`),
+    );
+    const offAfterRepair = step.scope.kind === "crash" && Boolean(named) && !turnedOff && !changed;
     dismissible = !running;
     titleKey = running
       ? "repair:running"

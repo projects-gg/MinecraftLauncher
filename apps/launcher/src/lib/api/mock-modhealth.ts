@@ -6,7 +6,9 @@
 //   "rollback-none" for REPAIR-RB's "Önceki Sürüme Dön"; "repeat" (the same mod error a third time,
 //   "Sorunlu Modu Bul" offered) and "transient" (a one-off native crash while loading) for CRASH-HEAL;
 //   "ends-view", "ends-memory", "ends-files", "ends-driver", "ends-mods" and "ends-support" for
-//   CRASH-ENDS's next steps when the same crash comes back.
+//   CRASH-ENDS's next steps when the same crash comes back; "cover-repair", "cover-splash" and
+//   "cover-again" (the launcher answers it by itself: turn the switch off for the next start) and
+//   "ends-sound" for CRASH-2220.
 // - `localStorage["pl.mock.search"]`: CRASH-HEAL's search as the dialog finds it: "running",
 //   "found", "notInMods" or "unclear"; empty = none until "Başla".
 // - `localStorage["pl.mock.keys"]`: "clash": the official instance's options.txt still has the
@@ -320,7 +322,12 @@ export const mockModHealth: ModHealthApi = {
     }
     if (crash) {
       plan.push({
-        step: { key: "disable:sodium.jar", kind: "disable", name: "Sodium", status: "pending" },
+        step: {
+          key: "disable:sodium-fabric-0.6.0.jar",
+          kind: "disable",
+          name: "Sodium",
+          status: "pending",
+        },
       });
       plan.push({
         step: { key: "fetch:indium", kind: "fetch", name: "Indium", status: "pending" },

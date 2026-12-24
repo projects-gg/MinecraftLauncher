@@ -69,12 +69,15 @@ async function repair(crash: CrashInfo, refresh: () => void): Promise<Covered | 
     const result = await api.modHealth.repair(id, { kind: "crash" }, newJobId(), () => {});
     const done = result.steps.some((s) => s.status === "done" && s.kind !== "verifyPack");
     if (!done || result.cancelled || result.check.blocking > 0) return null;
-    const added = (await modFiles(id)).filter((file) => !before.has(file));
+    const after = await modFiles(id);
+    const added = after.filter((file) => !before.has(file));
+    // A file that took another's place has no way back by leaving: no "Geri Alın" for it.
+    const replaced = [...before].some((file) => !after.includes(file));
     return {
       by: "repair",
       installed: installedNames(result.steps),
       undo:
-        added.length === 0
+        added.length === 0 || replaced
           ? null
           : async () => {
               for (const file of added) await api.content.remove(id, "mod", file);
