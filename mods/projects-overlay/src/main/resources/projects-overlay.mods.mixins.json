@@ -1,0 +1,9 @@
+{
+  "required": false,
+  "package": "gg.projects.overlay.mods.mixin",
+  "plugin": "gg.projects.overlay.mods.OtherMods",
+  "compatibilityLevel": "JAVA_25",
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

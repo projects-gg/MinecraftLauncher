@@ -37,6 +37,10 @@
       "environment": "client"
     },
     {
+      "config": "projects-overlay.mods.mixins.json",
+      "environment": "client"
+    },
+    {
       "config": "projects-overlay.keys.mixins.json",
       "environment": "client"
     },
