@@ -220,8 +220,8 @@ export function EmberField({
   palette?: EmberPalette;
   density?: number;
   /**
-   * Boxes with words in them: what is pale is faint there (a flake beside a word reads as a full
-   * stop, a light on one washes it out). The brand's embers are not.
+   * Boxes with words in them: a season's particles are faint there (a flake beside a word reads as
+   * a full stop, a light on one washes it out). The brand's embers are not.
    */
   calm?: (width: number, height: number) => CalmBox[];
   className?: string;
@@ -259,6 +259,8 @@ export function EmberField({
     const lights = kind === "lights";
     // Lights and an event's glints draw with the pale, bright core.
     const pale = lights || palette === "spark";
+    // A season's own particles keep off the words.
+    const calmed = snow || palette !== "ember";
     // The title bar's height: snow comes in under it.
     let clearTop = 0;
     let boxes: CalmBox[] = [];
@@ -392,7 +394,7 @@ export function EmberField({
             ? 0.7 + Math.sin(p.phase * 1.4) * 0.3
             : 0.75 + Math.sin(p.phase * 3.1) * 0.25;
         const top =
-          (snow ? snowTopFade(p.y, clearTop) : 1) * (snow || pale ? calmFade(p.x, p.y, boxes) : 1);
+          (snow ? snowTopFade(p.y, clearTop) : 1) * (calmed ? calmFade(p.x, p.y, boxes) : 1);
         const alpha = particleFade(kind, t, palette) * flicker * top * strength;
         if (snow) {
           const shine = alpha * (0.5 + p.near * 0.42);
