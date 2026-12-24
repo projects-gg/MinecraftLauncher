@@ -376,6 +376,9 @@ pub struct RepairJob<'a, H: RepairHost> {
     pub downloader: Downloader,
     pub cancel: CancellationToken,
     pub progress: Option<RepairProgressFn>,
+    /// The launcher repairs by itself, unasked: only steps that bring back what is missing or
+    /// damaged run ([`RepairAction::only_brings_back`]), also after the folder was checked again.
+    pub only_bring_back: bool,
 }
 
 /// The stable key of a step (one per file, mod or loader).
@@ -655,6 +658,7 @@ impl<H: RepairHost> Run<'_, '_, H> {
                 return;
             }
         };
+        let mut aside: Vec<(usize, PathBuf, PathBuf)> = Vec::new();
         for &index in &indexes {
             let RepairAction::RedownloadModrinthFile {
                 file,
@@ -681,14 +685,16 @@ impl<H: RepairHost> Run<'_, '_, H> {
                 self.set(index, StepStatus::Failed, Some(StepNote::NoVersion));
                 continue;
             };
-            // The broken copy goes first, or the installer would take it for the version.
+            // The broken copy steps aside first, or the installer would take it for the version.
             let path = self.job.mods_dir.join(&file);
-            if std::fs::symlink_metadata(&path).is_ok()
-                && let Err(error) = self.job.addons.delete_file(&path).await
-            {
-                tracing::warn!(%error, path = %path.display(), "could not remove a broken mod");
-                self.set(index, StepStatus::Failed, Some(StepNote::Busy));
-                continue;
+            if std::fs::symlink_metadata(&path).is_ok() {
+                let kept = self.job.mods_dir.join(format!("{file}.broken"));
+                if let Err(error) = tokio::fs::rename(&path, &kept).await {
+                    tracing::warn!(%error, path = %path.display(), "could not move a broken mod");
+                    self.set(index, StepStatus::Failed, Some(StepNote::Busy));
+                    continue;
+                }
+                aside.push((index, path, kept));
             }
             by_project
                 .entry(version.project_id.clone())
@@ -716,6 +722,20 @@ impl<H: RepairHost> Run<'_, '_, H> {
                 let note = network_note(&error);
                 let all: Vec<usize> = by_project.into_values().flatten().collect();
                 self.set_all(&all, StepStatus::Failed, Some(note));
+            }
+        }
+        // The broken copy goes once its replacement is there; without one it comes back, so the
+        // mod is still in the list (and "Bu Modu Kapatın" finds it).
+        for (index, path, kept) in aside {
+            let result = if self.steps[index].status == StepStatus::Done {
+                self.job.addons.delete_file(&kept).await.map(|_| ())
+            } else {
+                tokio::fs::rename(&kept, &path)
+                    .await
+                    .map_err(|e| Error::io(&path, e))
+            };
+            if let Err(error) = result {
+                tracing::warn!(%error, path = %path.display(), "a broken mod's copy was left aside");
             }
         }
     }
@@ -779,6 +799,7 @@ impl<H: RepairHost> Run<'_, '_, H> {
             .steps
             .into_iter()
             .filter(|s| is_network_step(&s.action) && still_needed(&s.action, &snapshot))
+            .filter(|s| !self.job.only_bring_back || s.action.only_brings_back())
             .collect();
         let wanted_keys: HashSet<String> = wanted.iter().map(|s| step_key(&s.action)).collect();
         // Planned network steps nobody needs any more.
@@ -1276,6 +1297,7 @@ pub async fn run_repair<H: RepairHost>(
         steps: plan
             .steps
             .into_iter()
+            .filter(|step| !job.only_bring_back || step.action.only_brings_back())
             .map(|step| StepState {
                 key: step_key(&step.action),
                 step,

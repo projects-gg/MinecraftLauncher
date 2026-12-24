@@ -39,15 +39,7 @@ pub fn repairable(plan: &RepairPlan, tried: &HashSet<String>) -> bool {
 
 /// Every step only brings back what is missing or damaged.
 fn sure(plan: &RepairPlan) -> bool {
-    plan.steps.iter().all(|s| {
-        matches!(
-            s.action,
-            RepairAction::VerifyPackFiles
-                | RepairAction::RedownloadPackFile { .. }
-                | RepairAction::RedownloadModrinthFile { .. }
-                | RepairAction::FetchDependency { .. }
-        )
-    })
+    plan.steps.iter().all(|s| s.action.only_brings_back())
 }
 
 /// Reasons strong enough to offer "Bu modu kapat" for the mod. A mod that needs one that is not

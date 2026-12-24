@@ -99,6 +99,21 @@ pub enum RepairAction {
     },
 }
 
+impl RepairAction {
+    /// The step only brings back what is missing or damaged: a library a mod needs, a file whose
+    /// download broke. Nothing the player chose changes, so the launcher may take it by itself
+    /// (CRASH-2220).
+    pub fn only_brings_back(&self) -> bool {
+        matches!(
+            self,
+            Self::VerifyPackFiles
+                | Self::RedownloadPackFile { .. }
+                | Self::RedownloadModrinthFile { .. }
+                | Self::FetchDependency { .. }
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RepairStep {
