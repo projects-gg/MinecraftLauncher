@@ -309,22 +309,19 @@ export function tileColumns(
 }
 
 /**
- * A small face's piece of the same pattern: it runs off the whole corner at the top right, as a
- * tiled wall runs on behind a frame, and ends above the label's line and beside its last letter. (A
- * lone star in a corner read as a settings gear.)
+ * A small face's piece of the same pattern: a quarter rosette that grows out of the whole corner at
+ * the top right, as the corner pieces of a tiled panel or a binding do. It ends before the label
+ * does. (A lone star, whole or halved by the edge, read as a settings gear beside the last letter.)
  */
 export function tilePiece(
   motif: TileMotif,
   { width, height }: { width: number; height: number },
 ): TileColumn[] {
-  const [across, up] = motif === "star" ? [height / 4, height / 4] : [height * 0.21, height * 0.27];
-  const tile = (x: number, y: number) =>
-    motif === "star"
-      ? star(x, y, up) + star(x, y, up * 0.42)
-      : ogee(x, y, across, up) + ogee(x, y, across * 0.5, up * 0.56);
-  return [
-    { d: tile(width, 0), opacity: 0.6 },
-    { d: tile(width, up * 2), opacity: 0.42 },
-    { d: tile(width - across * 2, 0), opacity: 0.3 },
-  ];
+  return [0.42, 0.28, 0.14].map((share, i) => ({
+    d:
+      motif === "star"
+        ? star(width, 0, height * share)
+        : ogee(width, 0, height * share, height * share),
+    opacity: 0.6 - i * 0.08,
+  }));
 }

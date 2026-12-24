@@ -68,7 +68,7 @@ export const FEAST_TINT =
 export const FEAST_PAGE_TINT = "rgb(74 106 112)";
 /** Kurban Bayramı's morning: the same, in the cobalt of its tiles. */
 export const SACRIFICE_TINT =
-  "linear-gradient(180deg, rgb(44 84 170) 0%, rgb(44 84 170 / 0.9) 40%, rgb(44 84 170 / 0.42) 68%, rgb(44 84 170 / 0.12) 100%)";
+  "linear-gradient(180deg, rgb(46 90 148) 0%, rgb(46 90 148 / 0.9) 40%, rgb(46 90 148 / 0.42) 68%, rgb(46 90 148 / 0.12) 100%)";
 export const SACRIFICE_PAGE_TINT = "rgb(80 93 126)";
 /** Halloween's ground: witch mist over the forest, under the pumpkin-lit dragon. */
 export const MIST_GRADE =
@@ -128,7 +128,7 @@ export function seasonLook(kind: SeasonKind | undefined, feast?: Feast): SeasonL
           particles: "lights",
           palette: "gold",
           scrim: "6 13 34",
-          grade: [{ blend: "color", background: SACRIFICE_TINT, opacity: 0.9 }],
+          grade: [{ blend: "color", background: SACRIFICE_TINT, opacity: 0.82 }],
           pageGrade: [{ blend: "color", background: SACRIFICE_PAGE_TINT, opacity: 0.94 }],
         };
       }
