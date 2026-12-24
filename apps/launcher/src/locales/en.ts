@@ -74,6 +74,7 @@ import { enReports } from "./en-reports";
 import { enRoomChat } from "./en-room-chat";
 import { enSafety } from "./en-safety";
 import { enServerAccounts } from "./en-server-accounts";
+import { enSettingGroups } from "./en-setting-groups";
 import { enSetup } from "./en-setup";
 import { enShare } from "./en-share";
 import { enShareView } from "./en-share-view";
@@ -393,6 +394,7 @@ export const en: DeepPartial<Strings> = {
   playAgain: enPlayAgain,
   chatProd: enChatProd,
   setup: enSetup,
+  settingGroups: enSettingGroups,
   motion: enMotion,
   launcherReset: enLauncherReset,
   stars: enStars,

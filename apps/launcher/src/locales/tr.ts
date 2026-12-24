@@ -76,6 +76,7 @@ import { trReports } from "./tr-reports";
 import { trRoomChat } from "./tr-room-chat";
 import { trSafety } from "./tr-safety";
 import { trServerAccounts } from "./tr-server-accounts";
+import { trSettingGroups } from "./tr-setting-groups";
 import { trSetup } from "./tr-setup";
 import { trShare } from "./tr-share";
 import { trShareView } from "./tr-share-view";
@@ -185,6 +186,7 @@ export const tr = {
   playAgain: trPlayAgain,
   chatProd: trChatProd,
   setup: trSetup,
+  settingGroups: trSettingGroups,
   motion: trMotion,
   launcherReset: trLauncherReset,
   stars: trStars,
@@ -1105,7 +1107,7 @@ export const tr = {
     general: {
       language: "Dil",
       languageAuto: "Otomatik",
-      onGameStart: "Oyun Açılınca Launcher",
+      onGameStart: "Oyun Açılınca",
       onGameStartHelp: "AFK hesapları çalışırken launcher hiçbir zaman kapanmaz.",
       keep: "Açık Kalsın",
       minimize: "Simge Durumuna Küçülsün",
