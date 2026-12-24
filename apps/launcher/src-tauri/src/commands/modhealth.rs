@@ -1791,6 +1791,8 @@ pub enum RepairScope {
     All,
     /// The check's issues and the last crash's findings.
     Crash,
+    /// The same, unasked (CRASH-2220): only what brings back a missing or damaged file.
+    Cover,
     /// One issue (its offered fix).
     Issue { key: String },
 }
@@ -1961,12 +1963,16 @@ pub async fn mods_repair(
     };
     let tried = tried_for(&app, &instance_id);
     let crash = match &scope {
-        RepairScope::Crash => health(&app).crashes.lock().get(&instance_id).cloned(),
+        RepairScope::Crash | RepairScope::Cover => {
+            health(&app).crashes.lock().get(&instance_id).cloned()
+        }
         _ => None,
     };
     let plan = match &scope {
         RepairScope::All => plan_repair(&ctx, Some(&checked.report), None),
-        RepairScope::Crash => plan_repair(&ctx, Some(&checked.report), crash.as_ref()),
+        RepairScope::Crash | RepairScope::Cover => {
+            plan_repair(&ctx, Some(&checked.report), crash.as_ref())
+        }
         RepairScope::Issue { key } => {
             // A shown issue may stand for several check issues (one cause, see `check_view`).
             let keys: HashSet<&str> = key.split(ISSUE_KEY_JOIN).collect();
@@ -2009,6 +2015,7 @@ pub async fn mods_repair(
         progress: Some(Arc::new(move |p: &RepairProgress| {
             let _ = progress_channel.send(progress_view(p, &progress_titles));
         })),
+        only_bring_back: matches!(scope, RepairScope::Cover),
     };
     let outcome: RepairOutcome = run_repair(&repair, plan, crash.as_ref())
         .await
@@ -2020,7 +2027,7 @@ pub async fn mods_repair(
         cancelled = outcome.cancelled,
         "mod repair finished"
     );
-    if matches!(scope, RepairScope::Crash) && !outcome.cancelled {
+    if matches!(scope, RepairScope::Crash | RepairScope::Cover) && !outcome.cancelled {
         // The same crash again goes on to the next step.
         crate::commands::crash_heal::took(
             &state,

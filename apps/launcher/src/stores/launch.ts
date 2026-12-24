@@ -426,6 +426,9 @@ function tellCrash(crash: CrashInfo) {
   else showCrash(crash);
 }
 
+/** Takes the line of an answered crash away once its next game is on screen (CRASH-2220). */
+let endCover: (() => void) | null = null;
+
 /** The launcher starts the next one by itself: without OYNA's sound. */
 let byItself = false;
 
@@ -463,7 +466,7 @@ async function answerCrash(run: number, crash: CrashInfo, options?: LaunchOption
     return;
   }
   const id = crash.instanceId;
-  const { coverCrash } = await import("@/features/modhealth/cover");
+  const { coverCrash, endCoverLine } = await import("@/features/modhealth/cover");
   const left = await coverCrash(crash, {
     stop: async () => {
       const { progress, instanceId, cancel } = useLaunch.getState();
@@ -471,8 +474,12 @@ async function answerCrash(run: number, crash: CrashInfo, options?: LaunchOption
     },
     refresh: () => modsChanged(id),
   });
-  if (left) tellCrash(left);
-  else if (!useLaunch.getState().progress) await startByItself(id, options);
+  if (left) {
+    tellCrash(left);
+    return;
+  }
+  endCover = endCoverLine;
+  if (!useLaunch.getState().progress) await startByItself(id, options);
 }
 
 /** When a launch last went on by itself after its connection dropped. */
@@ -652,6 +659,8 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
           if (get().progress === 0) set({ followed: run });
           update({ shown: true, since: Date.now(), firstStart: false, account: gameAccount });
           playSound("success");
+          endCover?.();
+          endCover = null;
           void applyGameStartBehavior(run).finally(() => setPageDuty(OPENING_DUTY, false));
           break;
         }

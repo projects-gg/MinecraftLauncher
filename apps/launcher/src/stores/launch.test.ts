@@ -51,7 +51,11 @@ vi.mock("./prefs", () => ({
 
 /** What the launcher did about a crash by itself (cover.ts); the crash for the dialog, or null. */
 const cover = vi.fn(async (_crash: unknown): Promise<unknown> => null);
-vi.mock("@/features/modhealth/cover", () => ({ coverCrash: (crash: unknown) => cover(crash) }));
+const endCoverLine = vi.fn();
+vi.mock("@/features/modhealth/cover", () => ({
+  coverCrash: (crash: unknown) => cover(crash),
+  endCoverLine: () => endCoverLine(),
+}));
 
 const { isOpening, useLaunch } = await import("./launch");
 const { useGameSwitch } = await import("@/features/game-switch/store");
@@ -153,6 +157,12 @@ describe("a crash the launcher answers by itself (CRASH-2220)", () => {
     await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(2));
     expect(launch.mock.calls[1]?.[2]).toEqual(options);
     expect(flowOpen).not.toHaveBeenCalled();
+    // Its line, and the way back in it, go once the game is on screen.
+    const next = launch.mock.calls[1]?.[1] as (event: LaunchEvent) => void;
+    next({ ...started, game: 2 });
+    expect(endCoverLine).not.toHaveBeenCalled();
+    next({ type: "windowShown" } as LaunchEvent);
+    expect(endCoverLine).toHaveBeenCalledTimes(1);
   });
 
   it("shows the dialog when it could not answer it", async () => {

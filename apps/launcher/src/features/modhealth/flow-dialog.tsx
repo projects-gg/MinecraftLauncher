@@ -57,6 +57,7 @@ import {
   DRIVER_PAGES,
   optionsDoneText,
   optionsLabel,
+  repairChanged,
   saysDriver,
   stepHint,
 } from "./crash-steps";
@@ -1091,12 +1092,7 @@ export function ModFlowDialog() {
     const blockingLeft = (result?.check.blocking ?? 0) > 0;
     // Not when the repair turned that file off or put another version in its place.
     const named = crash?.turnOff?.file;
-    const changed = result?.steps.some(
-      (s) =>
-        s.status === "done" &&
-        (s.kind === "disable" || s.kind === "disableOld" || s.kind === "update") &&
-        s.key.endsWith(`:${named}`),
-    );
+    const changed = repairChanged(named, result?.steps);
     const offAfterRepair = step.scope.kind === "crash" && Boolean(named) && !turnedOff && !changed;
     dismissible = !running;
     titleKey = running

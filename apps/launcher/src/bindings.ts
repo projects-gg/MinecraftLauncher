@@ -11250,6 +11250,8 @@ export type RepairScope =
 { kind: "all" } | 
 /**  The check's issues and the last crash's findings. */
 { kind: "crash" } | 
+/**  The same, unasked (CRASH-2220): only what brings back a missing or damaged file. */
+{ kind: "cover" } | 
 /**  One issue (its offered fix). */
 { kind: "issue"; key: string };
 

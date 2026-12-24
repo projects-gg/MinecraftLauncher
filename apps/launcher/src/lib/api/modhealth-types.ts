@@ -149,7 +149,12 @@ export interface RepairResult {
   cancelled: boolean;
 }
 
-export type RepairScope = { kind: "all" } | { kind: "crash" } | { kind: "issue"; key: string };
+export type RepairScope =
+  | { kind: "all" }
+  | { kind: "crash" }
+  /** The crash's repair, unasked: only what brings back a missing or damaged file. */
+  | { kind: "cover" }
+  | { kind: "issue"; key: string };
 
 export type ReinstallPhase = "keepAside" | "trash" | "pack" | "modrinth" | "check";
 

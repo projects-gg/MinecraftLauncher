@@ -312,13 +312,20 @@ export const mockModHealth: ModHealthApi = {
   },
   async repair(instanceId, scope, jobId, onProgress) {
     const crash = scope.kind === "crash";
-    const targets =
-      scope.kind === "issue"
+    const cover = scope.kind === "cover";
+    const targets = cover
+      ? []
+      : scope.kind === "issue"
         ? open(instanceId).filter((i) => i.key === scope.key)
         : open(instanceId);
     const plan: Array<{ step: RepairStep; issue?: string; fails?: boolean }> = [];
     if (scope.kind !== "issue") {
       plan.push({ step: { key: "pack", kind: "verifyPack", name: "", status: "pending" } });
+    }
+    if (cover) {
+      plan.push({
+        step: { key: "fetch:cloth-config", kind: "fetch", name: "Cloth Config", status: "pending" },
+      });
     }
     if (crash) {
       plan.push({

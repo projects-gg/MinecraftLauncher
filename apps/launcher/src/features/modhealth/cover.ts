@@ -47,8 +47,8 @@ export function coverLine(covered: Covered): string {
   }
 }
 
-async function modFiles(instanceId: string): Promise<string[]> {
-  return (await api.content.scan(instanceId, "mod", false)).entries.map((entry) => entry.fileName);
+async function modFiles(instanceId: string) {
+  return (await api.content.scan(instanceId, "mod", false)).entries;
 }
 
 /** What the dialog offers when the repair did not work out: the mod off when one is named. */
@@ -65,14 +65,18 @@ async function repair(crash: CrashInfo, refresh: () => void): Promise<Covered | 
     duration: Number.POSITIVE_INFINITY,
   });
   try {
-    const before = new Set(await modFiles(id));
-    const result = await api.modHealth.repair(id, { kind: "crash" }, newJobId(), () => {});
+    const before = new Set((await modFiles(id)).map((entry) => entry.fileName));
+    const result = await api.modHealth.repair(id, { kind: "cover" }, newJobId(), () => {});
     const done = result.steps.some((s) => s.status === "done" && s.kind !== "verifyPack");
-    if (!done || result.cancelled || result.check.blocking > 0) return null;
+    const failed = result.steps.some((s) => s.status === "failed");
+    if (!done || failed || result.cancelled || result.check.blocking > 0) return null;
     const after = await modFiles(id);
-    const added = after.filter((file) => !before.has(file));
+    // The pack's own files stay the pack's (the mod center turns them off).
+    const added = after
+      .filter((entry) => !before.has(entry.fileName) && !entry.fromPack)
+      .map((entry) => entry.fileName);
     // A file that took another's place has no way back by leaving: no "Geri Alın" for it.
-    const replaced = [...before].some((file) => !after.includes(file));
+    const replaced = [...before].some((file) => !after.some((entry) => entry.fileName === file));
     return {
       by: "repair",
       installed: installedNames(result.steps),
@@ -104,6 +108,11 @@ async function splashOff(crash: CrashInfo): Promise<Covered | null> {
   } catch {
     return null;
   }
+}
+
+/** The game is on screen: its files are in use, so the line goes, with its "Geri Alın". */
+export function endCoverLine() {
+  toast.dismiss(COVER_TOAST);
 }
 
 /** "Geri Alın": the start it began stops, then the change goes. */

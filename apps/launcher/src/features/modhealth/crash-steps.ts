@@ -6,6 +6,7 @@ import type {
   OptionsFix,
   OptionsFixDone,
   OptionsFixOffer,
+  RepairStep,
 } from "@/lib/api/modhealth-types";
 
 /**
@@ -46,6 +47,19 @@ export function saysDriver(
   if (step.kind !== "playAgain") return false;
   if (step.left) return step.left === "driver";
   return kind === "graphicsDriver" || advice === "driverCrash" || advice === "driverOrOverlay";
+}
+
+/** A repair turned `file` off or put another version in its place: it cannot go off any more. */
+export function repairChanged(file: string | undefined, steps: RepairStep[] | undefined): boolean {
+  return Boolean(
+    file &&
+      steps?.some(
+        (s) =>
+          s.status === "done" &&
+          (s.kind === "disable" || s.kind === "disableOld" || s.kind === "update") &&
+          s.key.endsWith(`:${file}`),
+      ),
+  );
 }
 
 /** The button that makes a change to the game's options. */

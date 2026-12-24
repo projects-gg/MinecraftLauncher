@@ -37,7 +37,13 @@ const crash = (by: "again" | "repair" | "splash", more: Partial<CrashInfo> = {})
     ...more,
   }) as unknown as CrashInfo;
 
-const files = (...names: string[]) => ({ entries: names.map((fileName) => ({ fileName })) });
+/** The mods folder; a name that starts with "pack/" is the official pack's. */
+const files = (...names: string[]) => ({
+  entries: names.map((name) => ({
+    fileName: name.replace("pack/", ""),
+    fromPack: name.startsWith("pack/"),
+  })),
+});
 const host = () => ({ stop: vi.fn(async () => {}), refresh: vi.fn() });
 /** The last toast's line and its button. */
 const told = () => {
@@ -53,7 +59,7 @@ beforeEach(() => {
 describe("coverCrash", () => {
   it("installs the missing library, says it in one line and takes it back on Geri Alın", async () => {
     scan.mockResolvedValueOnce(files("foo.jar"));
-    scan.mockResolvedValueOnce(files("foo.jar", "cloth-config.jar"));
+    scan.mockResolvedValueOnce(files("foo.jar", "cloth-config.jar", "pack/fabric-api.jar"));
     repair.mockResolvedValueOnce({
       steps: [
         { key: "pack", kind: "verifyPack", name: "", status: "done" },
@@ -64,7 +70,7 @@ describe("coverCrash", () => {
     });
     const at = host();
     expect(await coverCrash(crash("repair"), at)).toBeNull();
-    expect(repair.mock.calls[0]?.[1]).toEqual({ kind: "crash" });
+    expect(repair.mock.calls[0]?.[1]).toEqual({ kind: "cover" });
     expect(told().line).toBe('crashEnds.cover.installed {"names":"Cloth Config"}');
     expect(at.refresh).toHaveBeenCalled();
     told().action?.onClick();
@@ -102,6 +108,16 @@ describe("coverCrash", () => {
       repairable: true,
       step: { kind: "repair" },
     });
+    // One file came and another did not: the dialog tells it, whatever the check says.
+    repair.mockResolvedValueOnce({
+      steps: [
+        { key: "fetch:a", kind: "fetch", name: "A", status: "done" },
+        { key: "redownload:b", kind: "redownload", name: "B", status: "failed" },
+      ],
+      check: { blocking: 0 },
+      cancelled: false,
+    });
+    expect(await coverCrash(crash("repair"), host())).not.toBeNull();
     // No internet: the same.
     repair.mockRejectedValueOnce(new Error("offline"));
     expect(await coverCrash(crash("repair"), host())).toMatchObject({ step: { kind: "repair" } });

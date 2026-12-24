@@ -1,6 +1,13 @@
 import type { TFunction } from "i18next";
 import { describe, expect, it } from "vitest";
-import { crashStep, optionsDoneText, optionsLabel, saysDriver, stepHint } from "./crash-steps";
+import {
+  crashStep,
+  optionsDoneText,
+  optionsLabel,
+  repairChanged,
+  saysDriver,
+  stepHint,
+} from "./crash-steps";
 
 // The key and its values, as the dialog would look them up.
 const t = ((key: string, values?: Record<string, unknown>) =>
@@ -45,6 +52,25 @@ describe("options", () => {
     expect(optionsDoneText(t, { fix: "shader", backup: "", count: 1 })).toBe(
       "crashEnds.shaderDone",
     );
+  });
+});
+
+describe("repairChanged", () => {
+  const step = (key: string, kind: "disable" | "update" | "redownload", status = "done") =>
+    ({ key, kind, name: "Sodium", status }) as Parameters<typeof repairChanged>[1] extends
+      | (infer Step)[]
+      | undefined
+      ? Step
+      : never;
+
+  it("knows the crash's mod by its file once the repair turned it off or updated it", () => {
+    const file = "sodium.jar";
+    expect(repairChanged(file, [step("disable:sodium.jar", "disable")])).toBe(true);
+    expect(repairChanged(file, [step("update:sodium.jar", "update")])).toBe(true);
+    expect(repairChanged(file, [step("update:sodium.jar", "update", "failed")])).toBe(false);
+    expect(repairChanged(file, [step("redownload:sodium.jar", "redownload")])).toBe(false);
+    expect(repairChanged(file, [step("disable:indium.jar", "disable")])).toBe(false);
+    expect(repairChanged(undefined, [step("disable:sodium.jar", "disable")])).toBe(false);
   });
 });
 
