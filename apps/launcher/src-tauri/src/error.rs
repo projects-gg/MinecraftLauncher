@@ -50,16 +50,19 @@ impl CmdError {
         )
     }
 
-    /// The disk filled up during a download or an install.
+    /// The disk filled up during a download or an install. Usage data tells it from the check
+    /// before a download ([`Self::disk_short`]), which stops in time (CRASH-2220).
     pub fn disk_full(details: impl Into<String>) -> Self {
-        Self::new(
+        let mut error = Self::new(
             Self::DISK_FULL,
             pick(
                 "Diskte yer kalmadı. Biraz yer açıp tekrar deneyin.",
                 "The disk is full. Free up some space and try again.",
             ),
             details,
-        )
+        );
+        error.usage = Some(format!("{}.write", Self::DISK_FULL));
+        error
     }
 
     /// Before a launch downloads anything: the disk cannot hold it (`needed` with the margin).

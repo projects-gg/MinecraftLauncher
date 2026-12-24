@@ -122,6 +122,31 @@ pub(crate) fn pack_error(error: pl_content::Error) -> CmdError {
     }
 }
 
+/// The pack's PAKET-AG while the internet works: its server was out of reach, and the line names it
+/// instead of sending the player to check the connection (NET-OFFLINE; every pack download, not
+/// only a launch's, CRASH-2220).
+pub(crate) async fn service_if_online(state: &AppState, error: CmdError) -> CmdError {
+    if error.code == CmdError::PACK_OFFLINE
+        && crate::commands::launch::internet_up(&state.http).await
+    {
+        tracing::warn!(kind = %error.usage_category(), "the pack's server is out of reach while the internet works");
+        error.service_unreachable(LoaderKind::Vanilla)
+    } else {
+        error
+    }
+}
+
+/// [`pack_error`] of a pack's or a ready-made set's files on their way to the disk.
+pub(crate) async fn pack_download_error(state: &AppState, error: pl_content::Error) -> CmdError {
+    // A disk that fills up on the way says so (and offers "Yer aç").
+    let details = error.to_string();
+    if pl_net::mentions_disk_full(&details) {
+        CmdError::disk_full(details)
+    } else {
+        service_if_online(state, pack_error(error)).await
+    }
+}
+
 pub(crate) fn loader_kind(loader: PackLoader) -> LoaderKind {
     match loader {
         PackLoader::Fabric => LoaderKind::Fabric,
@@ -514,16 +539,8 @@ pub async fn official_instance_ensure(
     minecraft: Option<String>,
 ) -> CmdResult<Option<InstanceView>> {
     let instance = match ensure_official_at(&state, install, minecraft.as_deref()).await {
-        // The pack's server out of reach while the internet works (NET-OFFLINE): the line names
-        // it instead of sending the player to check the connection.
-        Err(error)
-            if error.code == CmdError::PACK_OFFLINE
-                && crate::commands::launch::internet_up(&state.http).await =>
-        {
-            tracing::warn!(kind = %error.usage_category(), "the pack's server is out of reach while the internet works");
-            return Err(error.service_unreachable(LoaderKind::Vanilla));
-        }
-        other => other?,
+        Ok(instance) => instance,
+        Err(error) => return Err(service_if_online(&state, error).await),
     };
     Ok(instance.map(|instance| view(&state, &instance)))
 }

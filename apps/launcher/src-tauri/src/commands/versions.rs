@@ -36,7 +36,9 @@ use crate::commands::modrinth::{
     JobProgressView, addon_index_path, content_error, icon_dir, instance_lock, modrinth_client,
     percent, start_job,
 };
-use crate::commands::official::{cached_or_fresh, instance_family, pack_error, pack_loader};
+use crate::commands::official::{
+    cached_or_fresh, instance_family, pack_download_error, pack_error, pack_loader,
+};
 use crate::error::{CmdError, CmdResult};
 use crate::state::AppState;
 
@@ -287,11 +289,10 @@ async fn switch_target(
                     format!("family {family} has no member for {minecraft}"),
                 )
             })?;
-        let manifest = state
-            .content
-            .pack_manifest(&member)
-            .await
-            .map_err(pack_error)?;
+        let manifest = match state.content.pack_manifest(&member).await {
+            Ok(manifest) => manifest,
+            Err(error) => return Err(pack_download_error(state, error).await),
+        };
         return Ok(SwitchTarget {
             loader: pack_loader(&manifest),
             pack: Some((member, manifest)),
@@ -1077,14 +1078,16 @@ async fn sync_set(
         .await
         .map_err(pack_error)?;
     if !plan.is_noop() {
-        apply_sync(
+        let applied = apply_sync(
             &plan,
             &state.mc.downloader,
             &sync_options(cancel),
             Some(sync_progress(on_progress.clone())),
         )
-        .await
-        .map_err(pack_error)?;
+        .await;
+        if let Err(error) = applied {
+            return Err(pack_download_error(state, error).await);
+        }
         crate::commands::modsets::seed_mod_settings(
             game_dir,
             &plan.placed_mods(&manifest.projects.items),

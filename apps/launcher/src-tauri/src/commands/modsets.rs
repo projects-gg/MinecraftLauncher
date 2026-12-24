@@ -31,7 +31,7 @@ use crate::commands::modcenter::{
 use crate::commands::modrinth::{
     JobProgressView, addon_index_path, content_error, instance_lock, pack_owned, start_job,
 };
-use crate::commands::official::{self, pack_error};
+use crate::commands::official::{self, pack_download_error, pack_error};
 use crate::commands::versions::{ensure_switch_finished, refuse_while_running};
 use crate::error::{CmdError, CmdResult};
 use crate::state::AppState;
@@ -693,7 +693,7 @@ async fn install_set(
         .map(|download| download.size)
         .fold(0, u64::saturating_add);
     pl_mc::install::space::ensure_room(&game_dir, downloads).map_err(CmdError::from)?;
-    let report = apply_set(
+    let applied = apply_set(
         &plan,
         set_id,
         SetChange::Install {
@@ -705,8 +705,11 @@ async fn install_set(
         &sync_options(cancel),
         on_progress.map(sync_progress),
     )
-    .await
-    .map_err(apply_error)?;
+    .await;
+    let report = match applied {
+        Ok(report) => report,
+        Err(error) => return Err(pack_download_error(state, error).await),
+    };
     settle_packs(&game_dir, &report).await;
     seed_mod_settings(&game_dir, &report.new_mods).await;
     tracing::info!(
@@ -747,16 +750,6 @@ pub(crate) async fn install_for_copy(
         if let Err(error) = install_set(app, state, &instance, set_id, None, None, &cancel).await {
             tracing::info!(set = %set_id, ?error, "a friend's ready-made set was not added to the copy");
         }
-    }
-}
-
-fn apply_error(error: pl_content::Error) -> CmdError {
-    // A disk that fills up on the way says so (and offers "Yer aç").
-    let details = error.to_string();
-    if pl_net::mentions_disk_full(&details) {
-        CmdError::disk_full(details)
-    } else {
-        pack_error(error)
     }
 }
 
@@ -890,7 +883,7 @@ pub async fn mod_set_remove(
         .await
         .map_err(pack_error)?;
     keep_shared_files(&mut plan, &states, &set_id);
-    let report = apply_set(
+    let applied = apply_set(
         &plan,
         &set_id,
         SetChange::Remove,
@@ -898,8 +891,11 @@ pub async fn mod_set_remove(
         &sync_options(&job.token),
         Some(sync_progress(on_progress)),
     )
-    .await
-    .map_err(apply_error)?;
+    .await;
+    let report = match applied {
+        Ok(report) => report,
+        Err(error) => return Err(pack_download_error(&state, error).await),
+    };
     settle_packs(&game_dir, &report).await;
     // Another set may have left a mod out because this one brought it: it gets its own now.
     let remaining: Vec<String> = ModSetStates::load(&game_dir)
