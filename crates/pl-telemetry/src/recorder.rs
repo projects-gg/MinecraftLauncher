@@ -308,6 +308,19 @@ impl Recorder {
         });
     }
 
+    /// How a step of the crash dialog ended (CRASH-2220): the next game worked, or it crashed again.
+    /// `step` is the step's own word (`repair`, `turnOff`); no mod, no name, no instance.
+    pub fn fix_ended(&self, step: &str, worked: bool, now_ms: i64) {
+        let end = if worked { "ok" } else { "again" };
+        self.count(now_ms, false, |inner| {
+            inner
+                .stored
+                .ledger
+                .counts
+                .add_fix(scrub::category(&format!("fix.{step}.{end}")));
+        });
+    }
+
     /// A game ended; `aot`: Java's AOT cache in its start. The games that could have a cache, by
     /// what they did with it, are what crashes with each are measured against (TELEM-JVM).
     pub fn game_ran(&self, aot: AotUse, now_ms: i64) {
@@ -611,6 +624,33 @@ mod tests {
         assert_eq!(value["day"]["launches"], 0);
         assert_eq!(value["day"]["crashes"], 0);
         assert_eq!(value["fail"]["update.download"], 2);
+    }
+
+    /// CRASH-2220: the outcomes of the crash dialog's steps go where the day's failures leave room
+    /// among the service's six, and the rest waits for the next batch.
+    #[test]
+    fn outcomes_of_the_crash_steps_never_push_a_failure_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let recorder = on(dir.path());
+        for i in 0..5 {
+            recorder.failed(&format!("E{i}"), 2_000);
+        }
+        for _ in 0..9 {
+            recorder.fix_ended("repair", false, 2_100);
+        }
+        recorder.fix_ended("turnOff", true, 2_200);
+        let sent = |at: i64| -> serde_json::Value {
+            let out = recorder.take_daily(&facts(), at).unwrap();
+            recorder.answered(&out.carried, Answer::Taken, at);
+            let value: serde_json::Value = serde_json::from_slice(&out.json).unwrap();
+            value["fail"].clone()
+        };
+        let first = sent(21 * HOUR_MS);
+        assert_eq!(first.as_object().unwrap().len(), 6);
+        assert_eq!(first["E4"], 1);
+        assert_eq!(first["fix.repair.again"], 9);
+        let second = sent(42 * HOUR_MS);
+        assert_eq!(second, serde_json::json!({"fix.turnOff.ok": 1}));
     }
 
     #[test]

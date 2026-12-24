@@ -15,6 +15,8 @@ use crate::voice::VoiceStay;
 pub const START_SAMPLES: usize = 16;
 /// Failure categories one batch keeps; more add to `other`.
 pub const FAIL_KEYS: usize = 12;
+/// Outcomes of the crash dialog's steps kept apart (the rest is not counted).
+pub const FIX_KEYS: usize = 12;
 /// Distinct crash summaries the file keeps (a batch sends the most frequent [`CRASHES_SENT`]).
 pub const CRASHES_KEPT: usize = 8;
 pub const CRASHES_SENT: usize = 3;
@@ -150,6 +152,10 @@ pub struct Counts {
     pub page_errors: u32,
     /// Failures by category: a launch error's code (`JAVA`), a game crash's kind (`crash.modError`).
     pub fail: BTreeMap<String, u32>,
+    /// How the crash dialog's steps ended (CRASH-2220): `fix.repair.ok` (the next game worked),
+    /// `fix.repair.again` (it crashed again). Kept beside the failures, so they never take a
+    /// failure's place; the batch sends them where failures leave room.
+    pub fix: BTreeMap<String, u32>,
     /// Feature uses by wire name ([`Feature::key`]).
     pub feat: BTreeMap<String, u32>,
     pub voice: VoiceCounts,
@@ -170,6 +176,13 @@ impl Counts {
         *count = count.saturating_add(1);
     }
 
+    pub fn add_fix(&mut self, category: String) {
+        if self.fix.contains_key(&category) || self.fix.len() < FIX_KEYS {
+            let count = self.fix.entry(category).or_default();
+            *count = count.saturating_add(1);
+        }
+    }
+
     pub fn add_feature(&mut self, feature: Feature) {
         let count = self.feat.entry(feature.key().to_owned()).or_default();
         *count = count.saturating_add(1);
@@ -188,6 +201,7 @@ impl Counts {
         self.panics = self.panics.saturating_sub(sent.panics);
         self.page_errors = self.page_errors.saturating_sub(sent.page_errors);
         subtract_map(&mut self.fail, &sent.fail);
+        subtract_map(&mut self.fix, &sent.fix);
         subtract_map(&mut self.feat, &sent.feat);
         let voice = &mut self.voice;
         let gone = &sent.voice;
