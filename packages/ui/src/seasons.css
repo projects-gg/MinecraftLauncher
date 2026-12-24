@@ -75,10 +75,9 @@
   }
 }
 
-/* The feasts: the turquoise of çini tiles, with lamps and tulips in their own colours. Ramazan
-   Bayramı, Kurban Bayramı and any other feast Studio picks share it; only the drawings differ. */
+/* Ramazan Bayramı: the turquoise of çini tiles, with lamps in their own colours. A feast Studio picks
+   outside the two bayrams wears it too, without the crescent. */
 :root[data-season="ramadan"],
-:root[data-season="sacrifice"],
 :root[data-season="holiday"] {
   --color-gold-200: #e6f8f7;
   --color-gold-300: #c0ebec;
@@ -103,14 +102,41 @@
   --socket-rgb: 8 48 56;
 }
 
-/* Halloween: a carved pumpkin, redder than the brand's gold, in an aubergine night. */
+/* Kurban Bayramı: İznik's cobalt on porcelain, with coral tulips. Its foot is as light as its ink
+   needs (4.5:1), its head near white, as the glaze is. */
+:root[data-season="sacrifice"] {
+  --color-gold-200: #edf3ff;
+  --color-gold-300: #c5d7fb;
+  --color-gold-400: #94b4f4;
+  --color-gold-500: #618ce4;
+  --color-gold-600: #4d79d4;
+  --color-gold-700: #203c7c;
+  --color-gold-ink: #040f2a;
+
+  --color-obsidian-950: #060911;
+  --color-obsidian-900: #0b111e;
+  --color-obsidian-850: #0f1727;
+  --color-obsidian-800: #151f35;
+  --color-obsidian-700: #1e2d4c;
+  --color-obsidian-600: #314873;
+
+  --accent-light-rgb: 197 215 251;
+  --accent-mid-rgb: 116 154 236;
+  --accent-rgb: 77 121 212;
+  --accent-sheen-rgb: 248 251 255;
+  --shade-rgb: 3 9 28;
+  --socket-rgb: 14 32 76;
+}
+
+/* Halloween: a carved pumpkin, redder than the brand's gold and well clear of an error's red, in an
+   aubergine night. */
 :root[data-season="halloween"] {
-  --color-gold-200: #ffdcb8;
-  --color-gold-300: #ffbd82;
-  --color-gold-400: #ff9e55;
-  --color-gold-500: #f27f33;
-  --color-gold-600: #d5631f;
-  --color-gold-700: #7d2f0c;
+  --color-gold-200: #ffe0b8;
+  --color-gold-300: #ffc27c;
+  --color-gold-400: #ffa445;
+  --color-gold-500: #f58a22;
+  --color-gold-600: #d86d16;
+  --color-gold-700: #7d380a;
   --color-gold-ink: #1c0716;
 
   --color-obsidian-950: #0a0710;
@@ -120,23 +146,23 @@
   --color-obsidian-700: #2e2242;
   --color-obsidian-600: #463561;
 
-  --accent-light-rgb: 255 189 130;
-  --accent-mid-rgb: 242 127 51;
-  --accent-rgb: 213 99 31;
+  --accent-light-rgb: 255 194 124;
+  --accent-mid-rgb: 245 138 34;
+  --accent-rgb: 216 109 22;
   --accent-sheen-rgb: 255 232 204;
   --shade-rgb: 14 6 22;
   --socket-rgb: 46 14 44;
 }
 
-/* An event: festival rose under paper bunting. */
+/* An event: raspberry under paper bunting. */
 :root[data-season="event"] {
-  --color-gold-200: #ffe9f3;
-  --color-gold-300: #fbc4dc;
-  --color-gold-400: #f59bc5;
-  --color-gold-500: #e673a8;
-  --color-gold-600: #d06096;
-  --color-gold-700: #7c2a53;
-  --color-gold-ink: #2a071d;
+  --color-gold-200: #ffdfeb;
+  --color-gold-300: #faafcc;
+  --color-gold-400: #ee7aaa;
+  --color-gold-500: #de5890;
+  --color-gold-600: #d04f84;
+  --color-gold-700: #7a1f47;
+  --color-gold-ink: #24041a;
 
   --color-obsidian-950: #0d0710;
   --color-obsidian-900: #170d19;
@@ -145,9 +171,9 @@
   --color-obsidian-700: #38213b;
   --color-obsidian-600: #533257;
 
-  --accent-light-rgb: 251 196 220;
-  --accent-mid-rgb: 230 115 168;
-  --accent-rgb: 205 98 149;
+  --accent-light-rgb: 250 175 204;
+  --accent-mid-rgb: 222 88 144;
+  --accent-rgb: 200 74 126;
   --accent-sheen-rgb: 255 244 250;
   --shade-rgb: 22 4 18;
   --socket-rgb: 58 12 42;

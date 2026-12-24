@@ -131,7 +131,7 @@ export {
   swallowDismissClick,
 } from "./layer-dismiss";
 export { cn } from "./lib/cn";
-export { bunting, cornerTiles, lamps, type Stroke, tileColumns, webSwags } from "./lib/ornament";
+export { barWebs, bunting, lamps, type Stroke, tileColumns, tilePiece } from "./lib/ornament";
 export { driftPath, pilesPath } from "./lib/snow";
 export { MORE_BELOW_MASK, useMoreBelow } from "./more-below";
 export * from "./motion";

@@ -188,11 +188,11 @@ export interface CalmBox {
   bottom: number;
 }
 
-/** How much of a flake shows among words, and how far outside their box it is whole again. */
+/** How much of a flake or a light shows among words, and how far outside their box it is whole. */
 const CALM_ALPHA = 0.2;
 const CALM_EDGE = 36;
 
-/** A flake's strength at a place: faint inside a calm box, whole `CALM_EDGE` px outside it. */
+/** A particle's strength at a place: faint inside a calm box, whole `CALM_EDGE` px outside it. */
 export function calmFade(x: number, y: number, boxes: CalmBox[]): number {
   let fade = 1;
   for (const box of boxes) {
@@ -219,7 +219,10 @@ export function EmberField({
   kind?: ParticleKind;
   palette?: EmberPalette;
   density?: number;
-  /** Boxes with words in them: snow is faint there (a flake beside a word reads as a full stop). */
+  /**
+   * Boxes with words in them: a season's particles are faint there (a flake beside a word reads as
+   * a full stop, a light on one washes it out). The brand's embers are not.
+   */
   calm?: (width: number, height: number) => CalmBox[];
   className?: string;
 }) {
@@ -256,6 +259,8 @@ export function EmberField({
     const lights = kind === "lights";
     // Lights and an event's glints draw with the pale, bright core.
     const pale = lights || palette === "spark";
+    // A season's own particles keep off the words.
+    const calmed = snow || palette !== "ember";
     // The title bar's height: snow comes in under it.
     let clearTop = 0;
     let boxes: CalmBox[] = [];
@@ -388,7 +393,8 @@ export function EmberField({
           : lights
             ? 0.7 + Math.sin(p.phase * 1.4) * 0.3
             : 0.75 + Math.sin(p.phase * 3.1) * 0.25;
-        const top = snow ? snowTopFade(p.y, clearTop) * calmFade(p.x, p.y, boxes) : 1;
+        const top =
+          (snow ? snowTopFade(p.y, clearTop) : 1) * (calmed ? calmFade(p.x, p.y, boxes) : 1);
         const alpha = particleFade(kind, t, palette) * flicker * top * strength;
         if (snow) {
           const shine = alpha * (0.5 + p.near * 0.42);

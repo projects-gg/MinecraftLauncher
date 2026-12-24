@@ -19,23 +19,29 @@ const n = (value: number) => Math.round(value * 100) / 100;
 const disc = (x: number, y: number, r: number) =>
   `M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 1 0 ${n(r * 2)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-r * 2)} 0z`;
 
-/** A crescent, open to the right, its tips a little closed as on a finial. */
+/**
+ * A new moon as it stands after sunset, lit from the lower right: `r` px around `x y`, hanging by
+ * its upper tip.
+ */
 const crescent = (x: number, y: number, r: number) => {
-  const [tip, up, down] = [n(x + r * 0.62), n(y - r * 0.78), n(y + r * 0.78)];
-  return `M${tip} ${up}A${n(r)} ${n(r)} 0 1 0 ${tip} ${down}A${n(r * 0.8)} ${n(r * 0.8)} 0 1 1 ${tip} ${up}z`;
+  // The way it opens, up and to the left; its tips lie to either side of that.
+  const [ox, oy] = [-0.8, -0.6];
+  const tip = (m: number) =>
+    `${n(x + r * (0.62 * ox - m * 0.78 * oy))} ${n(y + r * (0.62 * oy + m * 0.78 * ox))}`;
+  const [first, last] = [tip(-1), tip(1)];
+  return `M${first}A${n(r)} ${n(r)} 0 1 0 ${last}A${n(r * 0.8)} ${n(r * 0.8)} 0 1 1 ${first}z`;
 };
 
 /**
- * An Ottoman tulip, upright, `h` px high with its foot at `y`: two dagger petals that part at the
- * tips and the slim one between them.
+ * A glass lantern in the shape of a closed tulip, 18 px from the cord it hangs on: a brass cap and
+ * foot, two coral petals and the flame's light through the one between them.
  */
-const tulip = (x: number, y: number, h: number) => {
-  const p = (dx: number, dy: number) => `${n(x + dx * h)} ${n(y - dy * h)}`;
-  const side = (m: number) =>
-    `M${p(0, 0)}C${p(m * 0.2, 0.02)} ${p(m * 0.31, 0.2)} ${p(m * 0.24, 0.46)}C${p(m * 0.2, 0.64)} ${p(m * 0.24, 0.82)} ${p(m * 0.36, 1)}C${p(m * 0.14, 0.9)} ${p(m * 0.02, 0.66)} ${p(0, 0.4)}z`;
+const tulipLantern = (x: number) => {
+  const p = (dx: number, y: number) => `${n(x + dx)} ${n(y)}`;
   return {
-    sides: side(1) + side(-1),
-    middle: `M${p(0, 0.1)}C${p(0.13, 0.3)} ${p(0.11, 0.66)} ${p(0, 0.96)}C${p(-0.11, 0.66)} ${p(-0.13, 0.3)} ${p(0, 0.1)}z`,
+    brass: `M${p(-2.7, 4)}C${p(-2.7, 2.2)} ${p(-1.3, 1.4)} ${p(0, 0)}C${p(1.3, 1.4)} ${p(2.7, 2.2)} ${p(2.7, 4)}z${disc(x, 16.8, 1.2)}`,
+    petals: `M${p(-2.3, 4)}C${p(-3, 6.4)} ${p(-5.1, 8.6)} ${p(-4.9, 11.6)}C${p(-4.7, 14.4)} ${p(-2.6, 15.9)} ${p(0, 16)}C${p(2.6, 15.9)} ${p(4.7, 14.4)} ${p(4.9, 11.6)}C${p(5.1, 8.6)} ${p(3, 6.4)} ${p(2.3, 4)}z`,
+    flame: `M${p(0, 4.6)}C${p(1.7, 7)} ${p(2.7, 9.2)} ${p(2.6, 11.4)}C${p(2.5, 13.4)} ${p(1.4, 14.8)} ${p(0, 15.2)}C${p(-1.4, 14.8)} ${p(-2.5, 13.4)} ${p(-2.6, 11.4)}C${p(-2.7, 9.2)} ${p(-1.7, 7)} ${p(0, 4.6)}z`,
   };
 };
 
@@ -71,7 +77,7 @@ function cord(length: number, { span, dip, from, inset, paired }: CordShape) {
 /**
  * Mahya: the lamps strung between minarets on feast nights. Glass lamps on a sagging cord, their
  * light drawn as two pale rings. Every other hook holds the feast's own sign: a crescent for
- * Ramazan, a tulip for Kurban.
+ * Ramazan, a tulip lantern for Kurban.
  */
 export function lamps(
   length: number,
@@ -85,34 +91,47 @@ export function lamps(
     );
   const rings = (r: number) => at.map((lamp) => disc(lamp.x, lamp.y, r)).join("");
   const held = hooks.filter((_, i) => i % 2 === 0);
-  const flowers = held.map((x) => tulip(x, 14.5, 13.5));
+  const lanterns = held.map(tulipLantern);
+  const halo = (y: number, r: number) => held.map((x) => disc(x, y, r)).join("");
   return [
     { d, stroke: "#c8a45a", width: 0.8, opacity: 0.85 },
     { d: rings(size * 2.7), fill: "#ffb648", opacity: 0.13 },
     { d: rings(size * 1.7), fill: "#ffc561", opacity: 0.26 },
     { d: rings(size), fill: "#ffe6ae" },
     ...(sign === "crescent"
-      ? [{ d: held.map((x) => crescent(x, 4, 3.8)).join(""), fill: "#f3d48b" }]
+      ? [
+          { d: halo(8.6, 9.6), fill: "#ffd98a", opacity: 0.07 },
+          { d: held.map((x) => `M${n(x)} 0v2`).join(""), stroke: "#c8a45a", width: 0.8 },
+          { d: held.map((x) => crescent(x, 8.6, 6.9)).join(""), fill: "#f8dfa0" },
+        ]
       : []),
     ...(sign === "tulip"
       ? [
-          { d: flowers.map((one) => one.sides).join(""), fill: "#d5533c" },
-          { d: flowers.map((one) => one.middle).join(""), fill: "#f7ab8c" },
+          { d: halo(10.4, 10.6), fill: "#ffb648", opacity: 0.09 },
+          { d: halo(10.4, 7.4), fill: "#ffb648", opacity: 0.15 },
+          { d: lanterns.map((one) => one.petals).join(""), fill: "#dd5d3c" },
+          { d: lanterns.map((one) => one.flame).join(""), fill: "#ffd792" },
+          { d: lanterns.map((one) => one.brass).join(""), fill: "#d8b264" },
         ]
       : []),
   ];
 }
 
-/** An event's paper: cream, coral, teal. */
-const PAPER = ["#fff3c4", "#ff8f6b", "#46c0c4"];
+/** An event's paper: coral, teal and, over a dark ground, cream. */
+const PAPER = { cream: "#fff3c4", coral: "#ff8f6b", teal: "#46c0c4" };
 
-/** Paper pennants on a cord, `flags` between two hooks. */
+/** Paper pennants on a cord, `flags` between two hooks, in the colours of `mix` by turns. */
 export function bunting(
   length: number,
-  { flags, size, ...shape }: CordShape & { flags: number; size: number },
+  {
+    flags,
+    size,
+    mix = ["cream", "coral", "teal"],
+    ...shape
+  }: CordShape & { flags: number; size: number; mix?: (keyof typeof PAPER)[] },
 ): Stroke[] {
   const { hooks, each, d } = cord(length, shape);
-  const paper = PAPER.map(() => "");
+  const paper = mix.map((colour) => ({ fill: PAPER[colour], d: "" }));
   let folds = "";
   let i = 0;
   for (const x of hooks.slice(0, -1)) {
@@ -122,70 +141,104 @@ export function bunting(
       const [y0, y1] = [sag(a, shape.dip), sag(b, shape.dip)];
       const [xm, ym] = [(x0 + x1) / 2, (y0 + y1) / 2];
       const tip = `L${n(xm)} ${n(ym + size)}z`;
-      paper[i % paper.length] += `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}${tip}`;
+      const sheet = paper[i % paper.length];
+      if (sheet) sheet.d += `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}${tip}`;
       // The far half a shade darker: folded paper, not a flat triangle.
       folds += `M${n(xm)} ${n(ym)}L${n(x1)} ${n(y1)}${tip}`;
     }
   }
   return [
-    ...paper.map((path, c) => ({ d: path, fill: PAPER[c] })),
+    ...paper,
     { d: folds, fill: "#3a1430", opacity: 0.2 },
     { d, stroke: "#f6e7c8", width: 0.9, opacity: 0.9 },
   ];
 }
 
-/** Threads sagging along an edge, three deep, tied together: old webs on a beam, whole ones only. */
-export function webSwags(length: number, spans: number[], dip: number, from: number): Stroke[] {
-  const spanAt = (i: number) => spans[i % spans.length] ?? 80;
-  let threads = "";
-  let ties = "";
-  let x = from;
-  for (let i = 0; x + spanAt(i) <= length; i++) {
-    const span = spanAt(i);
-    for (const share of [1, 0.62, 0.3]) {
-      threads += `M${n(x)} 0q${n(span / 2)} ${n(dip * 2 * share)} ${n(span)} 0`;
-    }
-    for (const t of [0.22, 0.42, 0.6, 0.8]) {
-      ties += `M${n(x + span * (0.5 + (t - 0.5) * 0.72))} 0L${n(x + span * t)} ${n(sag(t, dip))}`;
-    }
-    // Every web has bare wood beside it.
-    x += span + spanAt(i + 1) * 1.7;
-  }
-  return [
-    { d: threads, stroke: "#e9e0f2", width: 0.8, opacity: 0.74 },
-    { d: ties, stroke: "#e9e0f2", width: 0.7, opacity: 0.52 },
-  ];
+/** A web's thread from its anchor: from straight down (0) to along the edge (1), and how long. */
+interface Ray {
+  turn: number;
+  reach: number;
 }
 
-/** The web's rays from straight down (0) to along the edge (1): a control is wide and low. */
-const WEB_RAYS = [
+/** A control is wide and low, and so is the web in its corner. */
+const WEB: Ray[] = [
   { turn: 0, reach: 0.72 },
   { turn: 0.24, reach: 0.86 },
   { turn: 0.5, reach: 1 },
   { turn: 0.76, reach: 1.2 },
   { turn: 1, reach: 1.5 },
 ];
+const WEB_RINGS = [0.3, 0.52, 0.76, 0.96];
 
-/** A web in a square corner: 0 0 is the corner, the web lies left of it and below. */
-export function cornerWeb(size: number, stroke: string): Stroke[] {
-  const rays = WEB_RAYS.map(({ turn, reach }) => {
-    const angle = Math.PI / 2 + (turn * Math.PI) / 2;
-    return { x: Math.cos(angle) * size * reach, y: Math.sin(angle) * size * reach };
+/** The threads of a web spun from the anchor `x` 0, `way` 1 to its right and -1 to its left. */
+function spin(x: number, way: number, size: number, web: Ray[], shares: number[]) {
+  const rays = web.map(({ turn, reach }) => {
+    const angle = (turn * Math.PI) / 2;
+    return { x: way * Math.sin(angle) * size * reach, y: Math.cos(angle) * size * reach };
   });
   let rings = "";
-  for (const share of [0.3, 0.52, 0.76, 0.96]) {
-    // A thread between two rays sags towards the corner.
+  for (const share of shares) {
+    // A thread between two rays sags towards the anchor.
     const pull = share * 0.41;
     rays.slice(1).forEach((b, i) => {
       const a = rays[i] ?? b;
-      const sagged = `${n((a.x + b.x) * pull)} ${n((a.y + b.y) * pull)}`;
-      rings += `M${n(a.x * share)} ${n(a.y * share)}Q${sagged} ${n(b.x * share)} ${n(b.y * share)}`;
+      const sagged = `${n(x + (a.x + b.x) * pull)} ${n((a.y + b.y) * pull)}`;
+      rings += `M${n(x + a.x * share)} ${n(a.y * share)}Q${sagged} ${n(x + b.x * share)} ${n(b.y * share)}`;
     });
   }
-  const spokes = rays.map((r) => `M0 0L${n(r.x)} ${n(r.y)}`).join("");
+  return { spokes: rays.map((r) => `M${n(x)} 0L${n(x + r.x)} ${n(r.y)}`).join(""), rings };
+}
+
+/** A web in a square corner: 0 0 is the corner, the web lies left of it and below. */
+export function cornerWeb(size: number, stroke: string): Stroke[] {
+  const { spokes, rings } = spin(0, -1, size, WEB, WEB_RINGS);
   return [
     { d: spokes, stroke, width: 0.9, opacity: 0.6 },
     { d: rings, stroke, width: 0.8, opacity: 0.48 },
+  ];
+}
+
+/** The web of a small corner: three threads and two rings, which stay apart at 100 %. */
+export function smallWeb(size: number, stroke: string): Stroke[] {
+  const rays = WEB.filter((_, i) => i % 2 === 0);
+  const { spokes, rings } = spin(0, -1, size, rays, [0.5, 0.95]);
+  return [{ d: spokes + rings, stroke, width: 0.9, opacity: 0.6 }];
+}
+
+/** A web under a beam: spun to both sides of its anchor, one side the longer. */
+const BEAM: { way: number; web: Ray[] }[] = [
+  {
+    way: -1,
+    web: [
+      { turn: 0.12, reach: 0.74 },
+      { turn: 0.56, reach: 0.8 },
+      { turn: 1, reach: 1 },
+    ],
+  },
+  {
+    way: 1,
+    web: [
+      { turn: -0.12, reach: 0.74 },
+      { turn: 0.34, reach: 0.86 },
+      { turn: 0.68, reach: 1.12 },
+      { turn: 1, reach: 1.7 },
+    ],
+  },
+];
+
+/**
+ * Old webs along the command bar: one in the corner it starts in, and two under its edge at uneven
+ * places, however long it is.
+ */
+export function barWebs(length: number): Stroke[] {
+  const webs = [
+    spin(0, 1, 24, WEB, WEB_RINGS),
+    ...BEAM.map(({ way, web }) => spin(length * 0.46, way, 20, web, WEB_RINGS)),
+    ...BEAM.map(({ way, web }) => spin(length * 0.79, -way, 15, web, WEB_RINGS.slice(1))),
+  ];
+  return [
+    { d: webs.map((web) => web.spokes).join(""), stroke: "#e9e0f2", width: 0.8, opacity: 0.66 },
+    { d: webs.map((web) => web.rings).join(""), stroke: "#e9e0f2", width: 0.7, opacity: 0.5 },
   ];
 }
 
@@ -200,45 +253,78 @@ function star(x: number, y: number, r: number): string {
   return `${d}z`;
 }
 
-/** One column of tile stars and how strongly it is engraved. */
+/** An ogee, the pointed frame of İznik's lattices: `a` px to either side, `b` px up and down. */
+function ogee(x: number, y: number, a: number, b: number): string {
+  const side = (m: number) =>
+    `C${n(x)} ${n(y - m * b * 0.52)} ${n(x + m * a)} ${n(y - m * b * 0.5)} ${n(x + m * a)} ${n(y)}` +
+    `C${n(x + m * a)} ${n(y + m * b * 0.5)} ${n(x)} ${n(y + m * b * 0.52)} ${n(x)} ${n(y + m * b)}`;
+  return `M${n(x)} ${n(y - b)}${side(1)}${side(-1)}z`;
+}
+
+/** An Ottoman tulip in outline, `h` px high around `x y`: two dagger petals and the one between. */
+function tulip(x: number, y: number, h: number): string {
+  const p = (dx: number, dy: number) => `${n(x + dx * h)} ${n(y + (0.5 - dy) * h)}`;
+  const petal = (m: number) =>
+    `M${p(0, 0)}C${p(m * 0.3, 0.04)} ${p(m * 0.34, 0.34)} ${p(m * 0.26, 0.56)}C${p(m * 0.23, 0.7)} ${p(m * 0.27, 0.86)} ${p(m * 0.34, 1)}C${p(m * 0.16, 0.88)} ${p(m * 0.08, 0.68)} ${p(0, 0.46)}`;
+  return petal(1) + petal(-1);
+}
+
+/** What a feast's tiles show: Seljuk stars, or İznik's tulips in a lattice. */
+export type TileMotif = "star" | "tulip";
+
+/** One column of tiles and how strongly it is engraved. */
 export interface TileColumn {
   d: string;
   opacity: number;
 }
 
 /**
- * Stars point to point at one end of a face, `rows` whole ones over its height, so none is cut by
- * an edge; the gaps between them are crosses. Each column is fainter than the one outside it. The
- * star in the face's cut corner is left out.
+ * Whole tiles side by side at one end of a face, `rows` over its height, so none is cut by an edge;
+ * what lies between them completes the pattern. Each column is fainter than the one outside it. The
+ * tile in the face's cut corner is left out.
  */
 export function tileColumns(
   end: "left" | "right",
   face: { width: number; height: number; cut: number },
-  { rows, columns }: { rows: number; columns: number },
+  { motif, rows, columns }: { motif: TileMotif; rows: number; columns: number },
 ): TileColumn[] {
-  const r = face.height / (rows * 2);
+  const up = face.height / (rows * 2);
+  const [across, corner] = motif === "star" ? [up, up * 1.42] : [up * 0.68, up];
   return Array.from({ length: columns }, (_, c) => {
-    const inward = r + c * r * 2;
+    const inward = across * (1 + c * 2);
     const x = end === "left" ? inward : face.width - inward;
     let d = "";
     for (let row = 0; row < rows; row++) {
-      const y = r + row * r * 2;
+      const y = up * (1 + row * 2);
       // The cut corners are the top left and the bottom right.
       const drop = end === "left" ? y : face.height - y;
-      if (inward + drop - r * 1.42 < face.cut) continue;
-      d += star(x, y, r) + star(x, y, r * 0.42);
+      if (inward + drop - corner < face.cut) continue;
+      d +=
+        motif === "star"
+          ? star(x, y, up) + star(x, y, up * 0.42)
+          : ogee(x, y, across, up) + tulip(x, y, up);
     }
     return { d, opacity: 0.5 * (1 - c / columns) };
   });
 }
 
 /**
- * A small face's tiles: one star in each corner that is not cut (top right, bottom left), above
- * and below the line its label stands on. A chain of them at the end crowded the last letter.
+ * A small face's piece of the same pattern: it runs off the whole corner at the top right, as a
+ * tiled wall runs on behind a frame, and ends above the label's line and beside its last letter. (A
+ * lone star in a corner read as a settings gear.)
  */
-export function cornerTiles({ width, height }: { width: number; height: number }): TileColumn[] {
-  const r = height * 0.15;
-  const inward = 3 + r;
-  const d = star(width - inward, inward, r) + star(inward, height - inward, r);
-  return [{ d, opacity: 0.55 }];
+export function tilePiece(
+  motif: TileMotif,
+  { width, height }: { width: number; height: number },
+): TileColumn[] {
+  const [across, up] = motif === "star" ? [height / 4, height / 4] : [height * 0.21, height * 0.27];
+  const tile = (x: number, y: number) =>
+    motif === "star"
+      ? star(x, y, up) + star(x, y, up * 0.42)
+      : ogee(x, y, across, up) + ogee(x, y, across * 0.5, up * 0.56);
+  return [
+    { d: tile(width, 0), opacity: 0.6 },
+    { d: tile(width, up * 2), opacity: 0.42 },
+    { d: tile(width - across * 2, 0), opacity: 0.3 },
+  ];
 }

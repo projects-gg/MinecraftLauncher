@@ -6,6 +6,10 @@ import feast1672 from "@/assets/art/hero-feast-1672.webp";
 import feast2560 from "@/assets/art/hero-feast-2560.webp";
 import halloween1672 from "@/assets/art/hero-halloween-1672.webp";
 import halloween2560 from "@/assets/art/hero-halloween-2560.webp";
+import ramadan1672 from "@/assets/art/hero-ramadan-1672.webp";
+import ramadan2560 from "@/assets/art/hero-ramadan-2560.webp";
+import sacrifice1672 from "@/assets/art/hero-sacrifice-1672.webp";
+import sacrifice2560 from "@/assets/art/hero-sacrifice-2560.webp";
 import winter1672 from "@/assets/art/hero-winter-1672.webp";
 import winter2560 from "@/assets/art/hero-winter-2560.webp";
 import type { GradeLayer, SeasonLook } from "@/lib/season";
@@ -32,7 +36,8 @@ export function heroArtSrcSet(url: string): string | undefined {
 
 /**
  * The bundled art painted anew for a season (SEASON-2220): the same dragon and castle under snow,
- * in glazed turquoise between strings of lamps, in bone above pumpkins, in rose under bunting
+ * in glazed turquoise under a new moon and lanterns, in cobalt and porcelain over terraces of
+ * tulips, in bone above pumpkins, in rose under bunting
  * (`D:/ProLauncher-build/art/season-2220/`, 1344x756 masters encoded as above). Only the picture in
  * use is ever loaded.
  */
@@ -51,13 +56,6 @@ const shade = (near: string, far: string): GradeLayer[] => [
   },
 ];
 
-/** The feasts share one: lamps belong to both, and no moon says which one it is. */
-const FEAST: Painting = {
-  url: feast1672,
-  srcSet: `${feast1672} 1672w, ${feast2560} 2560w`,
-  grade: shade("80 100 108", "120 140 148"),
-};
-
 const PAINTED: Partial<Record<NonNullable<SeasonLook["skin"]>, Painting>> = {
   winter: {
     url: winter1672,
@@ -65,9 +63,23 @@ const PAINTED: Partial<Record<NonNullable<SeasonLook["skin"]>, Painting>> = {
     // Its frozen falls are white where the original's glow was orange, right under the headline.
     grade: shade("74 86 110", "104 116 140"),
   },
-  ramadan: FEAST,
-  sacrifice: FEAST,
-  holiday: FEAST,
+  ramadan: {
+    url: ramadan1672,
+    srcSet: `${ramadan1672} 1672w, ${ramadan2560} 2560w`,
+    grade: shade("80 100 108", "120 140 148"),
+  },
+  sacrifice: {
+    url: sacrifice1672,
+    srcSet: `${sacrifice1672} 1672w, ${sacrifice2560} 2560w`,
+    // A bright morning: its clouds are white beside the headline.
+    grade: shade("66 78 108", "98 112 144"),
+  },
+  // A feast of its own date: lamps on strings alone, no moon and no tulips to say which one it is.
+  holiday: {
+    url: feast1672,
+    srcSet: `${feast1672} 1672w, ${feast2560} 2560w`,
+    grade: shade("80 100 108", "120 140 148"),
+  },
   halloween: {
     url: halloween1672,
     srcSet: `${halloween1672} 1672w, ${halloween2560} 2560w`,
