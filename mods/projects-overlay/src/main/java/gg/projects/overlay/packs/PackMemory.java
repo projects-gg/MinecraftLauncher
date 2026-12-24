@@ -43,8 +43,16 @@ final class PackMemory {
     record Pack(UUID id, HashCode sha1) {
     }
 
-    /** One server's packs, in the order it pushed them, and when (ms) it last had the game apply them. */
-    record Server(String host, String game, long seen, List<Pack> packs) {
+    /**
+     * One server's packs, in the order it pushed them, and when (ms) it last had the game apply them. {@code changed}:
+     * the connection before that one had others, as when a player goes back and forth between a network's servers.
+     * {@code late}: the server took packs loaded as the game joined it away again, so they wait for its push.
+     */
+    record Server(String host, String game, long seen, List<Pack> packs, boolean changed, boolean late) {
+        /** Whether a join can count on the server pushing these packs: they may load before it does. */
+        boolean steady() {
+            return !changed && !late;
+        }
     }
 
     private final Path file;
@@ -97,10 +105,15 @@ final class PackMemory {
             if (host.isBlank() || game.isBlank() || packs.isEmpty() || packs.size() > MAX_PACKS) {
                 return null;
             }
-            return new Server(host, game, seen, List.copyOf(packs));
+            // Not in a file an older jar wrote, which passes over it in turn.
+            return new Server(host, game, seen, List.copyOf(packs), flag(object, "changed"), flag(object, "late"));
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    private static boolean flag(JsonObject object, String name) {
+        return object.has(name) && object.get(name).getAsBoolean();
     }
 
     /** The packs kept for the server at {@code host} on game version {@code game}, if they are recent enough. */
@@ -113,11 +126,20 @@ final class PackMemory {
      * packs, or more than {@link #MAX_PACKS}, keeps nothing: there is nothing to load ahead, or too much.
      */
     void remember(String host, String game, List<Pack> packs, long now) {
+        Optional<Server> before = find(host, game, now);
+        boolean changed = before.map(kept -> !kept.packs().equals(packs)).orElse(false);
+        boolean late = before.map(Server::late).orElse(false);
         forget(host, game);
         if (!packs.isEmpty() && packs.size() <= MAX_PACKS) {
-            servers.add(0, new Server(host, game, now, List.copyOf(packs)));
+            servers.add(0, new Server(host, game, now, List.copyOf(packs), changed, late));
         }
         prune(now);
+    }
+
+    /** The server at {@code host} took packs away that were loaded as the game joined it: they wait for its push. */
+    void waitForPush(String host, String game) {
+        servers.replaceAll(s -> s.host().equals(host) && s.game().equals(game)
+            ? new Server(s.host(), s.game(), s.seen(), s.packs(), s.changed(), true) : s);
     }
 
     /** Nothing is kept for the server at {@code host} on {@code game} any more. */
@@ -146,6 +168,12 @@ final class PackMemory {
                 packs.add(entry);
             }
             object.add("packs", packs);
+            if (server.changed()) {
+                object.addProperty("changed", true);
+            }
+            if (server.late()) {
+                object.addProperty("late", true);
+            }
             list.add(object);
         }
         JsonObject root = new JsonObject();
