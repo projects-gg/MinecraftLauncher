@@ -519,6 +519,7 @@ pub async fn launch_instance(
     // Background preparation stops (what it finished, and its half-done files, are this launch's
     // head start) and a Java runtime update downloading in the background leaves the network to
     // the launch.
+    crate::ahead::launch_starts(&app);
     crate::prepare::yield_to_launch(&app).await;
     crate::commands::java::yield_to_launch(&app).await;
     clock.lap("yield");
@@ -925,18 +926,37 @@ pub(crate) async fn ready_game_files(
     }
     checkpoint(cancel)?;
     lap(clock, "switch");
+    // The player's launch: the mods folder is read while the lists and the game's files are seen to
+    // (the pack sync below waits for what is still being read), and lists their servers confirmed a
+    // moment ago are taken as they are (crate::ahead).
+    let (versions_known, content_known) = if settings.is_some() && !beside {
+        let mods = game_dir.join("mods");
+        drop(tokio::task::spawn_blocking(move || {
+            pl_mc::mods::scan::ModScanner::shared().scan_dir(&mods);
+        }));
+        crate::ahead::confirmed(app, state).await
+    } else {
+        (false, false)
+    };
 
     // 1. Version metadata, falling back to offline mode when the network is gone. The player's
     //    launch of a managed instance refreshes the pack's content at the same time (two round
     //    trips at once, LAUNCH-SPEED); offline, the pack follows the cached content as before.
     let mut offline = false;
     let manifest_step = step(cancel, async {
+        if versions_known
+            && let Ok(saved) = pl_mc::version::manifest::load_manifest(ctx, true).await
+        {
+            return Ok(Ok(saved));
+        }
         Ok(pl_mc::version::manifest::load_manifest(ctx, false).await)
     });
     let (fetched, refreshed) = if settings.is_some() && !beside && instance.managed_pack.is_some() {
         let (fetched, refreshed) = tokio::join!(
             manifest_step,
-            step(cancel, async { Ok(official::latest(state, false).await) }),
+            step(cancel, async {
+                Ok(official::latest(state, content_known).await)
+            }),
         );
         (fetched?, Some(refreshed?))
     } else {
@@ -1941,6 +1961,7 @@ async fn prepare_and_spawn(
             // "Oyunda" once the game's own window is on screen (Windows; elsewhere its log).
             window_probe: pl_desktop::game_window::probe(),
             shared_folder: Arc::clone(&shared_folder),
+            goes_first: crate::ahead::goes_first(),
         },
         on_game,
     )

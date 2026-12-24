@@ -1111,6 +1111,9 @@ struct CacheEntry {
 #[derive(Default)]
 pub struct ModScanner {
     cache: Mutex<HashMap<PathBuf, CacheEntry>>,
+    /// Held while jars are read: a scan that comes meanwhile waits and finds them in the cache
+    /// (OYNA pressed while the launcher reads the mods folder ahead of it, LAUNCH-2220).
+    reading: Mutex<()>,
 }
 
 static SHARED: LazyLock<ModScanner> = LazyLock::new(ModScanner::new);
@@ -1173,7 +1176,7 @@ impl ModScanner {
             });
         }
 
-        let mut contents: Vec<Option<Arc<JarContents>>> = {
+        let known = || -> Vec<Option<Arc<JarContents>>> {
             let cache = self.cache.lock();
             found
                 .iter()
@@ -1185,10 +1188,13 @@ impl ModScanner {
                 })
                 .collect()
         };
-        let misses: Vec<usize> = (0..found.len())
-            .filter(|i| contents[*i].is_none())
-            .collect();
-        if !misses.is_empty() {
+        let mut contents = known();
+        if contents.iter().any(Option::is_none) {
+            let _reading = self.reading.lock();
+            contents = known();
+            let misses: Vec<usize> = (0..found.len())
+                .filter(|i| contents[*i].is_none())
+                .collect();
             let paths: Vec<&Path> = misses.iter().map(|i| found[*i].path.as_path()).collect();
             let read = scan_many(&paths);
             let mut cache = self.cache.lock();
@@ -1673,6 +1679,38 @@ mod tests {
         );
         assert_eq!(snapshot.declaring("other").count(), 1);
         assert_eq!(snapshot.disabled().count(), 1);
+    }
+
+    #[test]
+    fn a_scan_waits_for_the_one_reading_the_same_jars() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("a.jar");
+        std::fs::write(&path, b"not a jar").unwrap();
+        let meta = std::fs::metadata(&path).unwrap();
+        let scanner = ModScanner::new();
+        let reading = scanner.reading.lock();
+        std::thread::scope(|scope| {
+            let second = scope.spawn(|| scanner.scan_dir(tmp.path()));
+            // What the first scan read meanwhile is what the second one gets.
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            scanner.cache.lock().insert(
+                path.clone(),
+                CacheEntry {
+                    size: meta.len(),
+                    modified_ms: modified_ms(&meta),
+                    contents: Arc::new(JarContents {
+                        fml_mod_type: Some("read by the first".to_owned()),
+                        ..JarContents::default()
+                    }),
+                },
+            );
+            drop(reading);
+            let snapshot = second.join().unwrap();
+            assert_eq!(
+                snapshot.jars[0].contents.fml_mod_type.as_deref(),
+                Some("read by the first")
+            );
+        });
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Projects Launcher application shell: window, plugins and the typed command bridge.
 
+mod ahead;
 mod aot;
 mod commands;
 mod error;
@@ -241,6 +242,8 @@ pub fn run() {
             commands::java::start_java_updates(app.handle());
             // The chosen instance's files, downloaded gently while the launcher is idle (prepare).
             prepare::start(app.handle());
+            // OYNA's own first steps, done at the moments before it (ahead).
+            app.manage(ahead::Ahead::default());
             // The selected account's Microsoft session, refreshed now when it expires within
             // hours, so OYNA does not wait for Microsoft (LIGHT, session_warm).
             session_warm::warm(app.handle(), "start");
@@ -452,6 +455,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::launch::game_copy_screenshots,
             prepare::prepare_configure,
             prepare::prepare_status,
+            ahead::launch_ahead,
             // the in-game overlay (Settings → Genel "Oyun içi katman")
             overlay::overlay_configure,
             overlay::overlay_state,

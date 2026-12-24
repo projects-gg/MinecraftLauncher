@@ -305,6 +305,8 @@ pub(crate) fn apply_snapshot(state: &AppState, snapshot: &ContentSnapshot) {
         snapshot.config.features.aot_cache,
         snapshot.config.features.aot_lite,
     );
+    // The game goes first while it opens (LAUNCH-2220): the next launches follow it.
+    crate::ahead::apply_flag(snapshot.config.features.open_first);
     // "Önceki Sürüme Dön" (REPAIR-RB): clean games are recorded and crashes offer it while on.
     crate::commands::rollback::apply_flag(snapshot.config.features.mod_rollback);
     // "Sorunlu Modu Bul" (CRASH-HEAL): repeated crashes offer the search while on.

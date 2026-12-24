@@ -5,10 +5,12 @@
 //!   extracted flat, so they can be found through `java.library.path`.
 //!
 //! `META-INF/` is always skipped. Files already present with the same size and CRC are left
-//! alone, which keeps a running game's locked DLLs untouched.
+//! alone, which keeps a running game's locked DLLs untouched. A launch usually finds all of them so:
+//! they are compared on a few threads first, and nothing is extracted then.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use pl_net::{CancellationToken, HashAlgo, hash_bytes};
 
@@ -120,6 +122,10 @@ pub async fn extract_natives(
         };
         std::fs::create_dir_all(&target).map_err(|e| Error::io(&target, e))?;
         let total = jars.len();
+        if in_place(&jars, &target, &cancel) {
+            on_jar(total, total);
+            return Ok(());
+        }
         for (index, jar) in jars.iter().enumerate() {
             if cancel.is_cancelled() {
                 return Err(Error::Cancelled);
@@ -133,10 +139,78 @@ pub async fn extract_natives(
     .map_err(|e| Error::archive("natives", format!("extraction task failed: {e}")))?
 }
 
-fn extract_jar(jar: &NativeJar, target: &Path) -> Result<()> {
+/// Whether every library of `jars` is extracted already. A jar this cannot read, or two jars that
+/// bring the same file, are left to the extraction.
+fn in_place(jars: &[NativeJar], target: &Path, cancel: &CancellationToken) -> bool {
+    let next = AtomicUsize::new(0);
+    let whole = AtomicBool::new(true);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, usize::from)
+        .clamp(1, 8)
+        .min(jars.len());
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                while whole.load(Ordering::Relaxed)
+                    && let Some(jar) = jars.get(next.fetch_add(1, Ordering::Relaxed))
+                {
+                    if cancel.is_cancelled() || !jar_in_place(jar, target).unwrap_or(false) {
+                        whole.store(false, Ordering::Relaxed);
+                    }
+                }
+            });
+        }
+    });
+    whole.into_inner()
+}
+
+fn jar_in_place(jar: &NativeJar, target: &Path) -> Result<bool> {
+    let mut archive = open_jar(jar)?;
+    for index in 0..archive.len() {
+        let entry = archive
+            .by_index_raw(index)
+            .map_err(|e| Error::archive(&jar.jar, e))?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry.name().map_err(|e| Error::archive(&jar.jar, e))?;
+        if let Some(dest) = destination(jar, &name.replace('\\', "/"), target)?
+            && !same_content(&dest, entry.size(), entry.crc32())
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+type JarArchive = zip::ZipArchive<std::io::BufReader<std::fs::File>>;
+
+fn open_jar(jar: &NativeJar) -> Result<JarArchive> {
     let file = std::fs::File::open(&jar.jar).map_err(|e| Error::io(&jar.jar, e))?;
-    let mut archive = zip::ZipArchive::new(std::io::BufReader::new(file))
-        .map_err(|e| Error::archive(&jar.jar, e))?;
+    zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| Error::archive(&jar.jar, e))
+}
+
+/// Where the file `name` of `jar` is extracted; `None` for one that is not.
+fn destination(jar: &NativeJar, name: &str, target: &Path) -> Result<Option<PathBuf>> {
+    if jar
+        .excludes
+        .iter()
+        .any(|prefix| !prefix.is_empty() && name.starts_with(prefix.as_str()))
+    {
+        return Ok(None);
+    }
+    if !jar.flatten {
+        return Ok(Some(safe_join(target, name)?));
+    }
+    if !is_native_library(name) {
+        return Ok(None);
+    }
+    let file_name = name.rsplit('/').next().unwrap_or(name);
+    Ok(Some(target.join(safe_name(file_name)?)))
+}
+
+fn extract_jar(jar: &NativeJar, target: &Path) -> Result<()> {
+    let mut archive = open_jar(jar)?;
     for index in 0..archive.len() {
         let mut entry = archive
             .by_index(index)
@@ -148,21 +222,8 @@ fn extract_jar(jar: &NativeJar, target: &Path) -> Result<()> {
             .name()
             .map_err(|e| Error::archive(&jar.jar, e))?
             .replace('\\', "/");
-        if jar
-            .excludes
-            .iter()
-            .any(|prefix| !prefix.is_empty() && name.starts_with(prefix.as_str()))
-        {
+        let Some(dest) = destination(jar, &name, target)? else {
             continue;
-        }
-        let dest = if jar.flatten {
-            if !is_native_library(&name) {
-                continue;
-            }
-            let file_name = name.rsplit('/').next().unwrap_or(&name);
-            target.join(safe_name(file_name)?)
-        } else {
-            safe_join(target, &name)?
         };
         if same_content(&dest, entry.size(), entry.crc32()) {
             continue;
@@ -298,6 +359,61 @@ mod tests {
             std::fs::read(natives.join("java/lwjgl.dll")).unwrap(),
             b"modern-dll"
         );
+    }
+
+    #[tokio::test]
+    async fn libraries_in_place_are_compared_not_extracted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let jars: Vec<NativeJar> = (0..12)
+            .map(|i| {
+                let jar = tmp.path().join(format!("{i}.jar"));
+                let name = format!("windows/x64/lib{i}.dll");
+                write_jar(&jar, &[(name.as_str(), b"library"), ("LICENSE", b"no")]);
+                NativeJar {
+                    jar,
+                    excludes: vec!["META-INF/".into()],
+                    flatten: true,
+                }
+            })
+            .collect();
+        let natives = tmp.path().join("natives");
+        let never = CancellationToken::new();
+        let extract = |done: std::sync::Arc<parking_lot::Mutex<Vec<(usize, usize)>>>| {
+            extract_natives(
+                jars.clone(),
+                natives.clone(),
+                None,
+                vec![],
+                CancellationToken::new(),
+                move |now, total| done.lock().push((now, total)),
+            )
+        };
+
+        assert!(!in_place(&jars, &natives, &never));
+        let first = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+        extract(first.clone()).await.unwrap();
+        assert_eq!(first.lock().len(), 12);
+        assert!(in_place(&jars, &natives, &never));
+        let second = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+        extract(second.clone()).await.unwrap();
+        assert_eq!(*second.lock(), [(12, 12)]);
+
+        // Damaged with its size kept, and gone: both are seen and put right.
+        std::fs::write(natives.join("lib7.dll"), b"LIBRARY").unwrap();
+        std::fs::remove_file(natives.join("lib3.dll")).unwrap();
+        assert!(!in_place(&jars, &natives, &never));
+        extract(first).await.unwrap();
+        for i in [3, 7] {
+            let library = std::fs::read(natives.join(format!("lib{i}.dll"))).unwrap();
+            assert_eq!(library, b"library");
+        }
+
+        // A stopped look says nothing, and a jar that is gone is the extraction's to report.
+        let stopped = CancellationToken::new();
+        stopped.cancel();
+        assert!(!in_place(&jars, &natives, &stopped));
+        std::fs::remove_file(&jars[0].jar).unwrap();
+        assert!(!in_place(&jars, &natives, &never));
     }
 
     #[test]
