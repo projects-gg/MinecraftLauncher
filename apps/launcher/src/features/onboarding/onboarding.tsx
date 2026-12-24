@@ -131,6 +131,11 @@ function ImportCardSlot({ hidden }: { hidden: boolean }) {
 const ART_SIZES = "max(100vw, 178vh)";
 const ART = "absolute inset-0 size-full object-cover object-[80%_center]";
 
+/** Where a step's words are: the column at the left (`px-[clamp(32px,7vw,96px)]`, 500 px wide). */
+const stepWords = (width: number, height: number) => [
+  { left: 0, top: 90, right: Math.min(96, Math.max(32, width * 0.07)) + 500, bottom: height - 40 },
+];
+
 /**
  * The art behind the first run. A season's painting fades in over the brand's (SEASON-2220): on a
  * first run the season is known only once the home content is read, and the picture has to load.
@@ -177,6 +182,7 @@ function WelcomeArt() {
         kind={homeParticles(particlesOn, "embers", look)}
         palette={look.palette}
         density={look.density}
+        calm={stepWords}
       />
     </div>
   );
