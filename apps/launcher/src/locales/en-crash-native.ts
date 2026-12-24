@@ -23,6 +23,14 @@ export const enCrashNative = {
     title: "The sound system closed the game",
     hint: "Update your sound driver and open the game again.",
   },
+  soundDevice: {
+    title: "The sound device didn't answer",
+    hint: "The game froze while it waited for your sound device. Play again.",
+  },
+  macWindow: {
+    title: "The game couldn't open its window",
+    hint: "On a Mac this happens now and then with older Minecraft versions. Play again.",
+  },
   freezeMemory: {
     hint: "Your computer ran out of memory for the game. Close other programs like your browser and lower the render distance.",
   },

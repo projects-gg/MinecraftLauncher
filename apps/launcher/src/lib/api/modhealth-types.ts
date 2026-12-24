@@ -149,7 +149,12 @@ export interface RepairResult {
   cancelled: boolean;
 }
 
-export type RepairScope = { kind: "all" } | { kind: "crash" } | { kind: "issue"; key: string };
+export type RepairScope =
+  | { kind: "all" }
+  | { kind: "crash" }
+  /** The crash's repair, unasked: only what brings back a missing or damaged file. */
+  | { kind: "cover" }
+  | { kind: "issue"; key: string };
 
 export type ReinstallPhase = "keepAside" | "trash" | "pack" | "modrinth" | "check";
 
@@ -218,6 +223,8 @@ export interface ModHealthApi {
    * fetches again what is damaged; the crash's streak remembers it was asked.
    */
   crashCheckFiles(instanceId: string): Promise<void>;
+  /** CRASH-2220: whose graphics driver to update; `null` when the computer does not say. */
+  crashDriverVendor(instanceId: string): Promise<GraphicsVendor | null>;
   cancel(jobId: string): Promise<void>;
   /** "Düzelt" for the key clash: backs up `options.txt`, moves only the clashing bindings. */
   fixKeys(instanceId: string): Promise<KeyFix>;
@@ -279,7 +286,18 @@ export type CrashSearchOutcome =
 // --- crashes -----------------------------------------------------------------------------------
 
 /** CRASH-JAVA, CRASH-ENDS: a change to the game's options that answers a crash. */
-export type OptionsFix = "packs" | "mipmaps" | "viewDistance" | "shader";
+export type OptionsFix =
+  | "packs"
+  | "mipmaps"
+  | "viewDistance"
+  | "shader"
+  /** The sound device picked in the game's options back to the default one. */
+  | "soundDevice"
+  /** Forge's own loading screen off (`config/splash.properties`). */
+  | "splash";
+
+/** Whose graphics driver the crash dialog says to update. */
+export type GraphicsVendor = "nvidia" | "amd" | "intel";
 
 export interface OptionsFixOffer {
   fix: OptionsFix;

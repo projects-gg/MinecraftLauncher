@@ -6,13 +6,18 @@
 //   "rollback-none" for REPAIR-RB's "Önceki Sürüme Dön"; "repeat" (the same mod error a third time,
 //   "Sorunlu Modu Bul" offered) and "transient" (a one-off native crash while loading) for CRASH-HEAL;
 //   "ends-view", "ends-memory", "ends-files", "ends-driver", "ends-mods" and "ends-support" for
-//   CRASH-ENDS's next steps when the same crash comes back.
+//   CRASH-ENDS's next steps when the same crash comes back; "cover-repair", "cover-splash" and
+//   "cover-again" (the launcher answers it by itself: turn the switch off for the next start) and
+//   "ends-sound" for CRASH-2220.
+// - `localStorage["pl.mock.crashWith"]`: JSON laid over that crash (`{"reinstall":true}`): any
+//   combination of answers in the dialog's footer.
 // - `localStorage["pl.mock.search"]`: CRASH-HEAL's search as the dialog finds it: "running",
 //   "found", "notInMods" or "unclear"; empty = none until "Başla".
 // - `localStorage["pl.mock.keys"]`: "clash": the official instance's options.txt still has the
 //   pack's clashing mod keys (KEYS2) and an unbound push to talk (KEYS3); the first launch of the
 //   preview asks about them.
 import type { CrashStep } from "@/bindings";
+import { mockBringMod } from "./mock-content";
 import type {
   CrashFileKind,
   CrashKind,
@@ -43,6 +48,15 @@ function flag(key: string): string {
 
 export const mockModsScenario = () => flag("pl.mock.mods");
 export const mockCrashScenario = () => flag("pl.mock.crash");
+
+/** What "pl.mock.crashWith" lays over the scenario's crash. */
+export function mockCrashWith(): Partial<ReturnType<typeof mockCrash>> {
+  try {
+    return JSON.parse(flag("pl.mock.crashWith") || "{}");
+  } catch {
+    return {};
+  }
+}
 
 /** CRASH-HEAL's search in the preview: a start sets aside half of the suspects. */
 const SEARCH_MODS = [
@@ -310,17 +324,29 @@ export const mockModHealth: ModHealthApi = {
   },
   async repair(instanceId, scope, jobId, onProgress) {
     const crash = scope.kind === "crash";
-    const targets =
-      scope.kind === "issue"
+    const cover = scope.kind === "cover";
+    const targets = cover
+      ? []
+      : scope.kind === "issue"
         ? open(instanceId).filter((i) => i.key === scope.key)
         : open(instanceId);
     const plan: Array<{ step: RepairStep; issue?: string; fails?: boolean }> = [];
     if (scope.kind !== "issue") {
       plan.push({ step: { key: "pack", kind: "verifyPack", name: "", status: "pending" } });
     }
+    if (cover) {
+      plan.push({
+        step: { key: "fetch:cloth-config", kind: "fetch", name: "Cloth Config", status: "pending" },
+      });
+    }
     if (crash) {
       plan.push({
-        step: { key: "disable:sodium.jar", kind: "disable", name: "Sodium", status: "pending" },
+        step: {
+          key: "disable:sodium-fabric-0.6.0.jar",
+          kind: "disable",
+          name: "Sodium",
+          status: "pending",
+        },
       });
       plan.push({
         step: { key: "fetch:indium", kind: "fetch", name: "Indium", status: "pending" },
@@ -397,6 +423,7 @@ export const mockModHealth: ModHealthApi = {
         }
       }
     }
+    if (cover && !stopped) mockBringMod(instanceId, "cloth-config");
     emit(undefined, true);
     await delay(420);
     return { steps: steps(), check: check(instanceId), cancelled: stopped };
@@ -459,7 +486,9 @@ export const mockModHealth: ModHealthApi = {
   },
   async crashOptionsFix(_instanceId, fix) {
     await delay(120);
-    const count = { packs: 2, mipmaps: 4, viewDistance: 8, shader: 1 }[fix];
+    const count = { packs: 2, mipmaps: 4, viewDistance: 8, shader: 1, soundDevice: 1, splash: 1 }[
+      fix
+    ];
     return { fix, backup: fix === "shader" ? "" : "options-mock.txt", count };
   },
   async crashOptionsUndo() {
@@ -468,6 +497,10 @@ export const mockModHealth: ModHealthApi = {
   },
   async crashCheckFiles() {
     await delay(120);
+  },
+  async crashDriverVendor() {
+    await delay(60);
+    return "nvidia";
   },
   async cancel(jobId) {
     cancelled.add(jobId);
@@ -575,6 +608,12 @@ export function mockCrash(instanceId: string, scenario: string) {
     "ends-driver": "unknown",
     "ends-mods": "unknown",
     "ends-support": "unknown",
+    // CRASH-2220: the launcher answers a start by itself (a library mod installed, Forge's loading
+    // screen off, only again), and a sound device that does not answer.
+    "cover-repair": "missingDependency",
+    "cover-splash": "unknown",
+    "cover-again": "unknown",
+    "ends-sound": "notResponding",
   };
   const kind = kinds[scenario] ?? "unknown";
   switch (scenario) {
@@ -689,6 +728,43 @@ export function mockCrash(instanceId: string, scenario: string) {
     case "freeze":
     case "overlay":
       return { ...base, kind, title: "", hint: "" };
+    case "cover-repair":
+    case "cover-splash":
+    case "cover-again": {
+      const by = scenario.slice(6) as "repair" | "splash" | "again";
+      return {
+        ...base,
+        kind,
+        title: "",
+        hint: "",
+        suspects:
+          by === "repair"
+            ? [
+                {
+                  name: "Mod Menu",
+                  reason: "requiresMissing" as const,
+                  related: "Cloth Config",
+                  strong: true,
+                },
+              ]
+            : [],
+        repairable: by === "repair",
+        turnOff: by === "repair" ? { file: "modmenu-12.0.0.jar", name: "Mod Menu" } : null,
+        advice: by === "repair" ? null : ("macWindow" as const),
+        optionsFix: by === "splash" ? { fix: "splash" as const, count: 1 } : null,
+        step: { kind: "cover" as const, by },
+      };
+    }
+    case "ends-sound":
+      return {
+        ...base,
+        kind,
+        title: "",
+        hint: "",
+        advice: "soundDevice" as const,
+        repeated: 2,
+        step: { kind: "playAgain" as const, left: "sound" as const },
+      };
     case "ends-view":
     case "ends-memory":
     case "ends-files":

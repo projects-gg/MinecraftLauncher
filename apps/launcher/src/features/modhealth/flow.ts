@@ -132,6 +132,23 @@ export function useModCheck(instanceId: string, enabled = true) {
   });
 }
 
+/**
+ * The mods folder of an instance changed outside React (a crash the launcher answered by itself,
+ * cover.ts): the dialog, always mounted, has the queries and reads them again.
+ */
+let modsChangedListener: ((instanceId: string) => void) | null = null;
+
+export function onModsChanged(listener: (instanceId: string) => void): () => void {
+  modsChangedListener = listener;
+  return () => {
+    if (modsChangedListener === listener) modsChangedListener = null;
+  };
+}
+
+export function modsChanged(instanceId: string) {
+  modsChangedListener?.(instanceId);
+}
+
 /** After a repair or reinstall: everything that shows the mods folder is read again. */
 export function refreshAfterRepair(
   queryClient: ReturnType<typeof useQueryClient>,

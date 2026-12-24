@@ -635,6 +635,17 @@ news feed, the launcher's built-in recommended Minecraft version.
   while it is `false` (or missing) nothing is listed and no such instance is made; instances made
   while it was on still launch. Writers omit it while it is `false`; launchers that do not know the
   field ignore it. Publishing it needs a Studio that knows the field (CUSTOM-VER).
+- `features.crashCover`: the launcher answers a failed start by itself (CRASH-2220): when a game
+  crashes before it got to play and the answer is sure and can be undone, desktop launchers do it
+  and start the game again, saying so in one line instead of the crash dialog: a library mod
+  another mod needs is installed (only libraries the launcher knows by name), a damaged mod file is
+  downloaded again in the same version, Forge's own loading screen is turned off (Mac), or the game
+  just starts again (a crash of luck, damaged game files the start repairs). Once per instance until
+  a game stays on screen for a minute; never when the player launched past the mod check's problems,
+  nor when the game may have been closed from outside (Task Manager). Off by default: while it is
+  `false` (or missing) every crash opens the dialog. Writers omit it while it is `false`; launchers
+  that do not know the field ignore it. Publishing it needs a Studio that knows the field
+  (CRASH-2220).
 - `newsFeed`: the Discord bot's feed ([News feed (Discord bot)](#news-feed-discord-bot)).
   `mirrors`: 1–4 distinct `https://` bases with a host, ending in `/`, without credentials, query
   or fragment. `keys`: 1–4 distinct `{ keyId, publicKey }`, `publicKey` the base64 of a 32-byte

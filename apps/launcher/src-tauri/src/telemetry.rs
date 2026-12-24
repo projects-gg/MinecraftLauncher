@@ -248,6 +248,14 @@ pub fn failed(category: &str) {
     }
 }
 
+/// How a step the crash dialog offered ended (CRASH-2220, `commands::crash_heal`): the next game
+/// worked, or it crashed again.
+pub fn fix_ended(step: &str, worked: bool) {
+    if let Some(recorder) = recorder() {
+        recorder.fix_ended(step, worked, now_ms());
+    }
+}
+
 /// Every voice state (`voice::AppPlatform::state`): a stay's quality is read from them.
 pub fn voice_state(state: &VoiceState) {
     let Some(recorder) = recorder() else {

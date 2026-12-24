@@ -26,7 +26,7 @@ use tauri::{AppHandle, State};
 use crate::commands::modrinth::{
     JobProgressView, content_error, instance_lock, percent, start_job,
 };
-use crate::commands::official::{self, Followed, pack_error};
+use crate::commands::official::{self, Followed, pack_download_error, pack_error};
 use crate::commands::versions::{ensure_switch_finished, refuse_while_running};
 use crate::error::{CmdError, CmdResult};
 use crate::state::AppState;
@@ -678,22 +678,17 @@ pub(crate) async fn apply_selection(
         .map(|download| download.size)
         .fold(0, u64::saturating_add);
     pl_mc::install::space::ensure_room(&game_dir, downloads).map_err(CmdError::from)?;
-    let report = apply_sync(
+    let applied = apply_sync(
         &plan,
         &state.mc.downloader,
         &sync_options(cancel),
         on_progress.map(sync_progress),
     )
-    .await
-    .map_err(|error| {
-        // A disk that fills up on the way says so (and offers "Yer aç").
-        let details = error.to_string();
-        if pl_net::mentions_disk_full(&details) {
-            CmdError::disk_full(details)
-        } else {
-            pack_error(error)
-        }
-    })?;
+    .await;
+    let report = match applied {
+        Ok(report) => report,
+        Err(error) => return Err(pack_download_error(state, error).await),
+    };
     // A mod switched on here gets its first settings now, before the next launch.
     crate::commands::modsets::seed_mod_settings(
         &game_dir,

@@ -22,7 +22,13 @@ import { pick } from "./mock-lang";
 import { mockLaunchStop } from "./mock-launch-stop";
 import { createMockLibrary, mockServers } from "./mock-library";
 import { createMockModCenter } from "./mock-modcenter";
-import { mockAskKeys, mockCrash, mockCrashScenario, mockModHealth } from "./mock-modhealth";
+import {
+  mockAskKeys,
+  mockCrash,
+  mockCrashScenario,
+  mockCrashWith,
+  mockModHealth,
+} from "./mock-modhealth";
 import {
   createMockModSets,
   DEMO_SET_INSTANCE,
@@ -1325,7 +1331,7 @@ export const mockApi: LauncherApi = {
     if (crash) {
       // The game stops while it opens: its window never shows.
       await delay(2600);
-      onEvent({ type: "crashed", ...mockCrash(instanceId, crash) });
+      onEvent({ type: "crashed", ...mockCrash(instanceId, crash), ...mockCrashWith() });
       onEvent({ type: "exited", code: 1, runtimeSecs: 4 });
       return;
     }

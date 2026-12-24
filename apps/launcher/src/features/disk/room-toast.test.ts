@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { roomToast } from "./room-toast";
+import { describe, expect, it, vi } from "vitest";
+import type { RoomAdvice } from "@/lib/api";
+
+const { advise, toastError } = vi.hoisted(() => ({ advise: vi.fn(), toastError: vi.fn() }));
+vi.mock("@/lib/api", () => ({ api: { data: { roomAdvice: advise } } }));
+vi.mock("@pl/ui", () => ({ toast: { error: toastError } }));
+vi.mock("@/lib/i18n", () => ({ default: { t: (key: string) => key } }));
+
+const { roomToast, showRoomToast } = await import("./room-toast");
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -45,6 +52,39 @@ describe("roomToast", () => {
     expect(
       roomToast({ kind: "freeUp", shortBytes: GB, cleanup: false, storageSettings: false }).action,
     ).toBe("makeSpace");
+  });
+
+  it("moves on to the storage settings when a cleanup that frees a part did not end it", () => {
+    const advice = {
+      kind: "freeUp",
+      shortBytes: 3 * GB,
+      cleanup: true,
+      storageSettings: true,
+    } as const;
+    expect(roomToast(advice, true).action).toBe("storageSettings");
+    expect(roomToast({ ...advice, storageSettings: false }, true).action).toBe("makeSpace");
+    // The cleanup that frees all of it stays the answer.
+    expect(roomToast({ kind: "cleanup" }, true).action).toBe("makeSpace");
+  });
+
+  it("moves on only once the player went to that cleanup", async () => {
+    const advice = {
+      kind: "freeUp",
+      shortBytes: 3 * GB,
+      cleanup: true,
+      storageSettings: true,
+    } as unknown as RoomAdvice;
+    advise.mockResolvedValue(advice);
+    const button = async () => {
+      await showRoomToast("m", "DISK-DOLU", "id");
+      return toastError.mock.calls.at(-1)?.[1].action as { label: string; onClick(): void };
+    };
+    // Only seen, twice: still the cleanup.
+    expect((await button()).label).toBe("disk.makeSpace");
+    const offered = await button();
+    expect(offered.label).toBe("disk.makeSpace");
+    offered.onClick();
+    expect((await button()).label).toBe("disk.room.storageSettings");
   });
 
   it("has no second line when the shortfall is unknown", () => {

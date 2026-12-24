@@ -48,11 +48,20 @@ import {
   type RollbackDone,
 } from "@/lib/api";
 import { copyDetails as copySupportText } from "@/lib/clipboard";
+import { openWebLink } from "@/lib/links";
 import { type CrashInfo, useLaunch } from "@/stores/launch";
 import { Checklist, type ChecklistRow } from "./checklist";
 import { adviceHint, adviceKey, adviceTitle } from "./crash-advice";
-import { crashStep, optionsDoneText, optionsLabel, stepHint } from "./crash-steps";
-import { type FlowStep, retryOptions, useModFlow } from "./flow";
+import {
+  crashStep,
+  DRIVER_PAGES,
+  optionsDoneText,
+  optionsLabel,
+  repairChanged,
+  saysDriver,
+  stepHint,
+} from "./crash-steps";
+import { type FlowStep, onModsChanged, refreshAfterRepair, retryOptions, useModFlow } from "./flow";
 import { IssueList } from "./issue-list";
 import { useKeysStep } from "./key-clash";
 import { useSearchStep } from "./search-step";
@@ -187,6 +196,9 @@ export function ModFlowDialog() {
   const open = flow.step !== null;
   const playAfter = flow.origin === "crash" || flow.origin === "blocked";
 
+  // CRASH-2220: a crash the launcher answered by itself changed the mods folder (cover.ts).
+  useEffect(() => onModsChanged((id) => refreshAfterRepair(queryClient, id)), [queryClient]);
+
   // A new flow starts clean.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per flow opened
   useEffect(() => {
@@ -252,6 +264,20 @@ export function ModFlowDialog() {
   const updateSet =
     modCrash && crash && instanceSets.data ? setToUpdate(crash, instanceSets.data.sets) : null;
 
+  // CRASH-2220: told to update the graphics driver, the player gets the card maker's page.
+  const driverTold =
+    step?.kind === "crash" &&
+    Boolean(crash) &&
+    saysDriver(crash?.kind, crashStep(crash ?? {}), crash?.advice);
+  const driverVendor = useQuery({
+    queryKey: ["crash-driver-vendor", instanceId, crash?.repeated],
+    queryFn: () => api.modHealth.crashDriverVendor(instanceId ?? ""),
+    enabled: open && driverTold && Boolean(instanceId),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const driverPage = driverTold && driverVendor.data ? DRIVER_PAGES[driverVendor.data] : null;
+
   const close = () => {
     flow.close();
     dismissCrash();
@@ -277,6 +303,26 @@ export function ModFlowDialog() {
     close();
     if (id) void play(id, options);
   };
+  /** "Bu Modu Kapatın", from the crash itself or once its repair did not help. */
+  const turnOff = async (): Promise<boolean> => {
+    if (!crash?.turnOff || !instanceId) return false;
+    setBusy("turnOff");
+    try {
+      await api.setModEnabled(instanceId, crash.turnOff.file, false);
+      setTurnedOff(crash.turnOff.name);
+      return true;
+    } catch (error) {
+      showError(error);
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+  const turnOffLabel = crash?.turnOff
+    ? crash.suspects.length > 1
+      ? t("modHealth.crash.turnOffNamed", { name: shorten(crash.turnOff.name) })
+      : t("modHealth.crash.turnOff")
+    : "";
   // "Onar" from the mod check or the crash summary: the repair starts at once, and the button
   // stays pressed in until its plan is known (at most REPAIR_HOLD_MS), so "Modlar onarılıyor"
   // opens with its checklist at its height rather than a placeholder that then grows. Meanwhile
@@ -344,11 +390,6 @@ export function ModFlowDialog() {
     // CRASH-ENDS: what the main button does, or what is left to the player.
     const next = crashStep(crash);
     const left = next.kind === "playAgain" ? next.left : null;
-    const turnOffLabel = crash.turnOff
-      ? strong.length > 1
-        ? t("modHealth.crash.turnOffNamed", { name: shorten(crash.turnOff.name) })
-        : t("modHealth.crash.turnOff")
-      : "";
     const memoryLine = crash.memory
       ? t("modHealth.crash.memory", {
           from: formatMemory(crash.memory.currentMb),
@@ -366,18 +407,6 @@ export function ModFlowDialog() {
         crash.crashReport ?? "",
       ];
       void copySupportText(lines.filter(Boolean).join("\n"));
-    };
-    const turnOff = async () => {
-      if (!crash.turnOff || !instanceId) return;
-      setBusy("turnOff");
-      try {
-        await api.setModEnabled(instanceId, crash.turnOff.file, false);
-        setTurnedOff(crash.turnOff.name);
-      } catch (error) {
-        showError(error);
-      } finally {
-        setBusy(null);
-      }
     };
     const applyMemory = async () => {
       if (!crash.memory || !instanceId) return;
@@ -523,6 +552,22 @@ export function ModFlowDialog() {
       !crash.resetJvmArgs &&
       !crash.memory &&
       !javaFix;
+    // At most two answers: the last resort waits while two others are there, and always beside going
+    // back.
+    const mainFix = Boolean(
+      crash.repairable ||
+        crash.resetJvmArgs ||
+        crash.memory ||
+        next.kind === "options" ||
+        next.kind === "files" ||
+        searchInFooter ||
+        helpFirst ||
+        modsFirst,
+    );
+    const answers = [settings && instanceId, crash.turnOff, mainFix, javaFix].filter(
+      Boolean,
+    ).length;
+    const reinstallHere = crash.reinstall && !rollback && answers < 2;
     const shift = (px: number) => (prefs.reduce ? "none" : `translateY(${px}px)`);
     titleKey = `crash:${kind}`;
     title = (
@@ -563,7 +608,7 @@ export function ModFlowDialog() {
           <p className="text-[14.5px] leading-relaxed text-bone-100">
             {crash.transient
               ? t("crashHeal.transient")
-              : (stepHint(t, kind, next) ??
+              : (stepHint(t, kind, next, driverPage?.name) ??
                 (kind === "outOfMemory" && !crash.memory
                   ? t("crashJava.hints.outOfMemoryFull")
                   : adviceHint(t, advice, crashHint(t, kind, crash.hint))))}
@@ -720,7 +765,9 @@ export function ModFlowDialog() {
     );
     const openSearch = () => go({ kind: "search", fresh: true });
     footer = (
-      <div className="flex w-full items-center gap-1.5">
+      // Long names and labels do not all fit beside the small buttons: the answers then take a row
+      // of their own instead of running past the dialog's edge.
+      <div className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-2.5">
         {/* What explains this crash (its report, the JVM's log, else the game's own log of the
             run), opened in the system's viewer; never the launcher's own log (REPAIR-RB). */}
         {crash.openFile && instanceId ? (
@@ -798,9 +845,12 @@ export function ModFlowDialog() {
                 </Button>
               </motion.div>
             ) : (
-              <motion.div key="actions" {...swap(0.2)} className="flex items-center gap-2.5">
-                {/* Beside going back, the last resort waits (the footer has no room for four). */}
-                {crash.reinstall && !rollback ? (
+              <motion.div
+                key="actions"
+                {...swap(0.2)}
+                className="flex flex-wrap items-center justify-end gap-x-2.5 gap-y-2"
+              >
+                {reinstallHere ? (
                   <Button
                     variant="ghost"
                     disabled={busy !== null}
@@ -832,7 +882,7 @@ export function ModFlowDialog() {
                 ) : null}
                 {crash.turnOff ? (
                   <Button
-                    variant={crash.repairable || rollback ? "secondary" : "primary"}
+                    variant={mainFix || rollback ? "secondary" : "primary"}
                     disabled={busy !== null}
                     onClick={() => void turnOff()}
                   >
@@ -905,9 +955,11 @@ export function ModFlowDialog() {
                   </Button>
                 ) : helpFirst ? (
                   <>
-                    <Button variant="ghost" onClick={() => playNow()}>
-                      {t("crashHeal.playAgain")}
-                    </Button>
+                    {reinstallHere || crash.turnOff ? null : (
+                      <Button variant="ghost" onClick={() => playNow()}>
+                        {t("crashHeal.playAgain")}
+                      </Button>
+                    )}
                     <Button
                       variant="primary"
                       onClick={() => {
@@ -918,9 +970,20 @@ export function ModFlowDialog() {
                       {t("crashEnds.openHelp")}
                     </Button>
                   </>
+                ) : driverPage && !crash.turnOff && !javaFix ? (
+                  <>
+                    {reinstallHere || crash.turnOff ? null : (
+                      <Button variant="ghost" onClick={() => playNow()}>
+                        {t("crashHeal.playAgain")}
+                      </Button>
+                    )}
+                    <Button variant="primary" onClick={() => openWebLink(driverPage.url)}>
+                      {t("crashEnds.driverPage")}
+                    </Button>
+                  </>
                 ) : modsFirst ? (
                   <>
-                    {crash.reinstall && !rollback ? null : (
+                    {reinstallHere || crash.turnOff ? null : (
                       <Button variant="ghost" onClick={() => playNow()}>
                         {t("crashHeal.playAgain")}
                       </Button>
@@ -932,7 +995,7 @@ export function ModFlowDialog() {
                 ) : !crash.turnOff && !javaFix ? (
                   <>
                     {/* CRASH-HEAL: not a dead end: playing again is the next step. */}
-                    {crash.reinstall && !rollback ? null : (
+                    {reinstallHere || crash.turnOff ? null : (
                       <Button variant="ghost" onClick={close}>
                         {t("crashHeal.close")}
                       </Button>
@@ -1050,6 +1113,10 @@ export function ModFlowDialog() {
     // The pack's key clash is no mod problem "Onar" leaves: it keeps its own "Düzelt".
     const left: HealthIssue[] = (result?.check.issues ?? []).filter((i) => i.kind !== "keyClash");
     const blockingLeft = (result?.check.blocking ?? 0) > 0;
+    // Not when the repair turned that file off or put another version in its place.
+    const named = crash?.turnOff?.file;
+    const changed = repairChanged(named, result?.steps);
+    const offAfterRepair = step.scope.kind === "crash" && Boolean(named) && !turnedOff && !changed;
     dismissible = !running;
     titleKey = running
       ? "repair:running"
@@ -1171,14 +1238,32 @@ export function ModFlowDialog() {
                   <Button variant="ghost" onClick={close}>
                     {t("modHealth.repair.close")}
                   </Button>
-                  {playAfter ? (
+                  {/* CRASH-2220: the crash's repair did not help: the mod it names goes off. */}
+                  {playAfter && !offAfterRepair ? (
                     <Button variant="secondary" onClick={() => playNow(true)}>
                       {t("modHealth.prelaunch.anyway")}
                     </Button>
                   ) : null}
                   {result?.check.hasMods ? (
-                    <Button variant="primary" onClick={() => go({ kind: "reinstall" })}>
+                    <Button
+                      variant={offAfterRepair ? "secondary" : "primary"}
+                      disabled={busy !== null}
+                      onClick={() => go({ kind: "reinstall" })}
+                    >
                       {t("modHealth.banner.reinstall")}
+                    </Button>
+                  ) : null}
+                  {offAfterRepair ? (
+                    <Button
+                      variant="primary"
+                      disabled={busy !== null}
+                      onClick={() =>
+                        void turnOff().then((off) => {
+                          if (off) back();
+                        })
+                      }
+                    >
+                      {turnOffLabel}
                     </Button>
                   ) : null}
                 </>

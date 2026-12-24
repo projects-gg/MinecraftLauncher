@@ -23,6 +23,8 @@ pub const DAY_GAP_SECS: i64 = 20 * 60 * 60;
 /// Least time between two crash summaries sent on their own.
 pub const CRASH_GAP_SECS: i64 = 60 * 60;
 pub const CRASH_SENDS_PER_DAY: usize = 3;
+/// Failure categories the service keeps of one batch, the most frequent first.
+const FAIL_POINTS: usize = 6;
 /// The longest wait after failed sends.
 pub const RETRY_MAX_SECS: i64 = 24 * 60 * 60;
 
@@ -152,9 +154,23 @@ pub struct Outgoing {
     pub carried: Carried,
 }
 
+/// The outcomes of the crash dialog's steps a batch has room for beside its failures, the most
+/// frequent first: the service keeps [`FAIL_POINTS`] categories, and a failure never gives its
+/// place. The rest waits for a batch with fewer failures.
+fn fixes_that_fit(counts: &Counts) -> BTreeMap<String, u32> {
+    let mut fixes: Vec<(&String, &u32)> = counts.fix.iter().collect();
+    fixes.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    fixes
+        .into_iter()
+        .take(FAIL_POINTS.saturating_sub(counts.fail.len()))
+        .map(|(category, n)| (category.clone(), *n))
+        .collect()
+}
+
 /// The daily batch of `ledger` (whether it is due is [`daily_due`]'s).
 pub fn daily(ledger: &Ledger, facts: &AppFacts) -> Outgoing {
-    let counts = ledger.counts.clone();
+    let mut counts = ledger.counts.clone();
+    counts.fix = fixes_that_fit(&counts);
     let notes = ledger.crashes_to_send();
     let traces = ledger.games_to_send();
     let mut crash = crashes(&notes);
@@ -177,7 +193,12 @@ pub fn daily(ledger: &Ledger, facts: &AppFacts) -> Outgoing {
             aot_off: counts.aot_off_games,
             aot_rec: counts.aot_rec_games,
         }),
-        fail: counts.fail.clone(),
+        fail: counts
+            .fail
+            .iter()
+            .chain(&counts.fix)
+            .map(|(category, n)| (category.clone(), *n))
+            .collect(),
         feat: counts.feat.clone(),
         voice: (!voice.is_empty()).then(|| WireVoice {
             n: voice.stays,

@@ -22,7 +22,7 @@ export const trRepairRb = {
     noOlder: "{{name}} için bu Minecraft sürümünde çalışan daha eski bir sürüm yok.",
     /** The footer's file button (its tooltip): what explains this crash. */
     openReport: "Çökme Raporunu Açın",
-    openLog: "Oyun Kaydını Açın",
+    openLog: "Oyun Günlüğünü Açın",
   },
   /** Note on a mod of the player's held at its version (Modlar, Kendi modların): its version shows. */
   ownHeld: "Yeni sürümü çöktüğü için bu sürümde kalıyor.",

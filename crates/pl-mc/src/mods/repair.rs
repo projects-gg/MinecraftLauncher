@@ -19,7 +19,7 @@ use super::check::{
 };
 use super::rollback::HeldFiles;
 use super::scan::{ModSnapshot, file_stem, strip_disabled};
-use crate::launch::crash::CrashDiagnosis;
+use crate::launch::crash::{CrashDiagnosis, is_library};
 use crate::loaders::LoaderKind;
 
 /// How phase two finds the right file on Modrinth.
@@ -97,6 +97,21 @@ pub enum RepairAction {
         required_by: Vec<String>,
         lookup: ModrinthLookup,
     },
+}
+
+impl RepairAction {
+    /// The step only brings back what is missing or damaged: a library whose Modrinth project the
+    /// launcher knows ([`known_mod`]), the very version of a file whose download broke. Nothing the
+    /// player chose changes and nothing else can come in its place, so the launcher may take it by
+    /// itself (CRASH-2220).
+    pub fn only_brings_back(&self) -> bool {
+        match self {
+            Self::VerifyPackFiles | Self::RedownloadPackFile { .. } => true,
+            Self::RedownloadModrinthFile { version_id, .. } => version_id.is_some(),
+            Self::FetchDependency { mod_id, .. } => known_mod(mod_id),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -867,6 +882,18 @@ const SLUGS: [(&str, &str); 31] = [
     ("yet_another_config_lib", "yacl"),
     ("yet_another_config_lib_v3", "yacl"),
 ];
+
+/// The launcher knows the id's Modrinth project by its own tables, instead of taking the id for the
+/// project's address (where another author's mod may be).
+fn known_mod(mod_id: &str) -> bool {
+    let id = mod_id.trim().to_ascii_lowercase();
+    SLUGS
+        .binary_search_by(|(known, _)| (*known).cmp(id.as_str()))
+        .is_ok()
+        || is_fabric_api_module(&id)
+        || (id.starts_with("quilt_") && id != "quilt_loader")
+        || is_library(&id)
+}
 
 /// Modrinth slugs to try for a mod id, best first: a known mapping (`cloth-config2` →
 /// `cloth-config`, Fabric API modules → `fabric-api`, Quilt standard library modules → `qsl`),

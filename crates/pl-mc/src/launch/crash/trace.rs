@@ -25,6 +25,7 @@ use crate::launch::freeze::Freeze;
 
 use super::{
     CrashKind, CrashSuspect, PLATFORM_CLASSES, PLATFORM_IDS, SuspectReason, config_mod_name,
+    missing,
 };
 
 /// The coarse trace of one crash (see the module).
@@ -47,6 +48,8 @@ pub struct CrashTrace {
     /// replaced by `?` (the system's code page lacks it): no crash to tell or repair, the data
     /// folder has to move (YOL-HARF, CRASH-DIAG).
     pub path_letters: bool,
+    /// Nothing says that the game itself failed: somebody may have closed it ([`closed`]).
+    pub closed: bool,
 }
 
 impl CrashTrace {
@@ -777,6 +780,8 @@ const KNOWN_MODS: &[(&str, &[&str], &[&str])] = &[
 /// Descriptions the game writes in its crash reports (`CrashReport.forThrowable`): one of them
 /// says where the game was when it failed.
 const PHASES: &[&str] = &[
+    // Forge 1.12.2 and older: a mod failed while it loaded.
+    "There was a severe problem during mod loading that has caused the game to fail",
     "Unexpected error",
     "Initializing game",
     "Rendering overlay",
@@ -1053,6 +1058,10 @@ fn root_exception(report: &str) -> Option<String> {
         if let Some(earlier) = EARLIER_INIT_FAILURE.captures(rest).and_then(|c| c.get(1)) {
             class = earlier.as_str();
         }
+    }
+    let below = &stack[root.get(0).map_or(0, |m| m.end())..];
+    if let Some(echoed) = missing::loader_echo(class, below, stack) {
+        class = echoed;
     }
     let simple = class.rsplit('.').next().unwrap_or(class);
     let named = is_named_exception(class)
@@ -1522,6 +1531,7 @@ pub(super) fn trace(
             opening,
             fault: Some(NativeFault::new(fault_error(log), fault_thread(log))),
             path_letters: false,
+            closed: false,
         };
     }
     if let Some(report) = game_report {
@@ -1546,6 +1556,7 @@ pub(super) fn trace(
             opening,
             fault: None,
             path_letters: false,
+            closed: false,
         };
     }
     CrashTrace {
@@ -1555,7 +1566,73 @@ pub(super) fn trace(
         opening,
         fault: None,
         path_letters: false,
+        closed: false,
     }
+}
+
+/// What a failure leaves at the end of the output: a stack, or the JVM's own words when it could
+/// not start.
+static FAILURE_END: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?:^|\s)at [\w$.<>/@-]+\([^)]*\)|\.\.\. \d+ more\b|\bCaused by: |\bException in thread |^\s*Error: |^\s*Error occurred during ",
+    )
+    .expect("valid regex")
+});
+/// The JVM's words for a failure nobody logged: they follow any log line.
+static OWN_WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\bException in thread |^\s*Error: |^\s*Error occurred during ")
+        .expect("valid regex")
+});
+/// Fabric Loader's words when it does not start the game (its window with them stays open until the
+/// player closes it).
+const LOADER_GAVE_UP: [&str; 2] = ["Incompatible mods found!", "Incompatible mod set!"];
+/// How far from the output's end a failure may stand (a shutdown hook still logs a line or two).
+const FAILURE_END_LINES: usize = 6;
+
+/// A log line of a level that says the game went on: a stack below it is only a warning's.
+static LIVED_THROUGH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\[[^\]]*\] \[[^\]]*/(?:WARN|INFO|DEBUG|TRACE)\]").expect("valid regex")
+});
+/// A log line of any level.
+static LOGGED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\[[^\]]*\] \[[^\]]*/[A-Z]+\]").expect("valid regex"));
+
+/// Whether the game may have been closed instead of failing (CRASH-2220): it left no crash report
+/// (`reported`), it ended with a code Windows' Task Manager and `taskkill` give a program (`1`; `-1`
+/// from others; `137` for a signal; the one of a window that stopped responding), and its output does
+/// not end in a failure. An error the game logged earlier and lived through says nothing, nor does
+/// the stack of a warning at the very end (modded starts print many).
+pub(super) fn closed(output: &str, reported: bool, exit_code: Option<i32>) -> bool {
+    !reported
+        && matches!(exit_code, None | Some(-1..=1 | 137 | NOT_RESPONDING_EXIT))
+        && !LOADER_GAVE_UP.iter().any(|said| output.contains(said))
+        && !ends_in_failure(output)
+}
+
+fn ends_in_failure(output: &str) -> bool {
+    let lines: Vec<&str> = output
+        .lines()
+        .rev()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let mut at = 0;
+    while at < lines.len().min(FAILURE_END_LINES) {
+        if !FAILURE_END.is_match(lines[at]) {
+            at += 1;
+            continue;
+        }
+        // Up to the line that logged it; what no log line starts is the JVM's own.
+        let above = &lines[at..];
+        let logged = above.iter().position(|line| LOGGED.is_match(line));
+        let block = &above[..logged.unwrap_or(above.len())];
+        let warned = logged.is_some_and(|i| LIVED_THROUGH.is_match(above[i]))
+            && !block.iter().any(|line| OWN_WORDS.is_match(line));
+        if !warned {
+            return true;
+        }
+        at += block.len() + 1;
+    }
+    false
 }
 
 #[cfg(test)]

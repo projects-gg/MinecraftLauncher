@@ -25,12 +25,25 @@ use crate::mods::check::{CheckEnvironment, DisableReason, ModFix, older_copies};
 use crate::mods::scan::{DeclaredMod, ModSnapshot, ScannedJar};
 use crate::mods::version::{Mismatch, VersionReq, minimum_java};
 
+mod driver;
 mod echo;
+mod found;
+mod missing;
 mod next;
 mod reload;
+pub mod streak;
+#[cfg(test)]
+mod t2219;
 mod trace;
 
-pub use next::{CrashLeft, CrashStep, CrashTried, StepFacts, next_step, search_answers};
+pub use driver::{GraphicsVendor, graphics_vendor};
+pub use found::{ModAnswer, mods_answer, repairable};
+pub use missing::MissingLibrary;
+pub(crate) use missing::is_library;
+pub use next::{
+    CoverBy, CrashLeft, CrashStep, CrashTried, StepFacts, checks_files_too, next_step,
+    search_answers,
+};
 pub use trace::{CrashTrace, FAULT_ERRORS, FAULT_THREADS, NOT_RESPONDING_EXIT, NativeFault};
 
 /// Exits sooner than this count as failed when a crash report was written, even with code 0.
@@ -124,6 +137,13 @@ pub enum CrashAdvice {
     SecurityProgram,
     /// The game's sound library or the system's audio crashed it.
     Sound,
+    /// The game stood still while it opened the sound device: a device or its driver that does not
+    /// answer (a headset that went away, a virtual device).
+    SoundDevice,
+    /// Minecraft 1.12.2 and older on macOS crashed while its window opened (LWJGL 2 hands the
+    /// window to macOS from the wrong thread, so it is a matter of luck): the next start mostly
+    /// works.
+    MacWindow,
     /// A freeze on a computer short of memory: other programs closed, lighter settings, and a
     /// lower heap when it was set above what the computer can spare.
     FreezeMemory,
@@ -158,6 +178,10 @@ pub struct CrashDiagnosis {
     /// The crash's coarse trace for usage data (TELEM-FIX); never shown, never saved.
     #[serde(skip)]
     pub trace: CrashTrace,
+    /// The library mod whose class the crash's stack says is not there: [`attribute_crash`] looks
+    /// for it among the mods. Never saved.
+    #[serde(skip)]
+    pub missing_library: Option<MissingLibrary>,
 }
 
 /// What the logs say a suspected mod did.
@@ -1021,7 +1045,13 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         "encountered an error during the",
         "could not execute entrypoint stage",
         "mixininitialisationerror",
+        // Forge 1.12.2 and older, in the crash report of a mod that failed while it loaded.
+        "severe problem during mod loading that has caused the game to fail",
     ]) || MIXIN_FAILURE_LINE.is_match(&text)
+        // LaunchWrapper (1.12.2 and older) gave up before the game ran: a core mod or a tweaker.
+        || (report.is_none()
+            && missing::wrapper_failure(&text).is_some()
+            && !missing::wrapper_mods(&text).is_empty())
     {
         // Named from the suspects below: the mods whose code failed.
         (CrashKind::ModError, Vec::new(), None)
@@ -1111,6 +1141,8 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         !input.window_shown,
     );
     trace.path_letters = path_letters;
+    trace.closed = !window_refused(input.output)
+        && trace::closed(input.output, input.crash_report.is_some(), input.exit_code);
     if let Some(freeze) = freeze {
         trace.at = Some(trace::frozen(freeze));
     } else if trace.sig == "exit/hung" {
@@ -1135,8 +1167,10 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         kind
     };
     // A start that ended with an error code and nothing understood: which family of failure it
-    // printed, for usage data (a closed list, TELEM-219).
-    if kind == CrashKind::Unknown
+    // printed, for usage data (a closed list, TELEM-219). A core mod's failure has no crash report
+    // either: the mod is known, what failed is not.
+    if (kind == CrashKind::Unknown
+        || (kind == CrashKind::ModError && missing::wrapper_failure(input.output).is_some()))
         && !input.window_shown
         && trace.at.is_none()
         && trace.sig.starts_with("exit/")
@@ -1144,6 +1178,10 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         trace.at = Some(opening_hint(input.output));
     }
     let advice = advice(kind, &trace, input, freeze);
+    let missing_library = links_broken(&trace.sig, "")
+        .then(|| report.map_or(text.as_str(), trace::report_stack))
+        .or_else(|| missing::wrapper_failure(&text))
+        .and_then(missing::missing_library);
     let (mut title_tr, mut hint_tr, mut suggested_actions) = describe(kind, &mods, required, input);
     if path_letters {
         title_tr = "Java klasör yolunu okuyamadı".to_owned();
@@ -1169,8 +1207,22 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         mod_fixes: Vec::new(),
         advice,
         trace,
+        missing_library,
     }
 }
+
+/// The game stood still in the call that opens the sound device (OpenAL's, from the game's sound
+/// engine): the player's sound device or its driver does not answer.
+fn opening_sound(freeze: &Freeze) -> bool {
+    freeze
+        .stack
+        .lines()
+        .take(6)
+        .any(|frame| frame.contains("org.lwjgl.openal.ALC") || frame.contains("blaze3d.audio."))
+}
+
+/// The class of LWJGL 2's macOS window code, in a trace's place.
+const MAC_WINDOW: &str = "MacOSXContextImplementation::";
 
 /// The advice a crash points at beyond its kind's (see [`CrashAdvice`]).
 fn advice(
@@ -1197,6 +1249,19 @@ fn advice(
             Some(CrashAdvice::SecurityProgram)
         }
         CrashKind::Unknown if family.is_some_and(trace::sound_family) => Some(CrashAdvice::Sound),
+        CrashKind::Unknown
+            if input.macos
+                && family.is_some()
+                && trace
+                    .at
+                    .as_deref()
+                    .is_some_and(|at| at.contains(MAC_WINDOW)) =>
+        {
+            Some(CrashAdvice::MacWindow)
+        }
+        CrashKind::NotResponding if freeze.is_some_and(opening_sound) => {
+            Some(CrashAdvice::SoundDevice)
+        }
         CrashKind::NotResponding if short_of_memory(input, freeze) => {
             Some(CrashAdvice::FreezeMemory)
         }
@@ -1303,6 +1368,38 @@ static MAIN_THREAD_ERROR: LazyLock<Regex> = LazyLock::new(|| {
         .expect("valid regex")
 });
 
+static CAUSED_BY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^(?:\s*Caused by: )?(?:[a-z][\w$]*\.)+([A-Z][\w$]*)(?::|[ \t]*\r?$)")
+        .expect("valid regex")
+});
+
+/// Mixin's own errors, as [`last_error`] may name them.
+const MIXIN_ERRORS: [&str; 8] = [
+    "MixinApplyError",
+    "MixinError",
+    "MixinInitialisationError",
+    "MixinPrepareError",
+    "MixinTransformerError",
+    "InvalidInjectionException",
+    "InvalidMixinException",
+    "ReEntrantTransformerError",
+];
+
+/// The innermost error of the last stack in a start's output, from a closed list, else `other`;
+/// `None` when it has none.
+fn last_error(output: &str) -> Option<&'static str> {
+    let named = CAUSED_BY.captures_iter(output).last()?;
+    Some(
+        MAIN_THREAD_ERRORS
+            .iter()
+            .chain(&LINK_ERRORS)
+            .chain(&MIXIN_ERRORS)
+            .find(|known| **known == &named[1])
+            .copied()
+            .unwrap_or("other"),
+    )
+}
+
 /// What a start that ended with an error code printed, when nothing in it was understood: a
 /// closed list (never a name or a path) that tells the next pattern to add.
 fn opening_hint(output: &str) -> String {
@@ -1317,7 +1414,12 @@ fn opening_hint(output: &str) -> String {
     } else if has("glfw error") || has("failed to create the glfw window") {
         "window"
     } else if has("org.spongepowered.asm") {
-        "mixin"
+        return match last_error(output) {
+            Some(error) => format!("mixin {error}"),
+            None => "mixin".to_owned(),
+        };
+    } else if let Some(error) = missing::wrapper_failure(output).and_then(last_error) {
+        return format!("launchwrapper {error}");
     } else if let Some(c) = MAIN_THREAD_ERROR.captures(output) {
         let name = c.get(1).map_or("", |m| m.as_str());
         return match MAIN_THREAD_ERRORS.iter().find(|known| **known == name) {
@@ -2539,6 +2641,9 @@ fn loading_failures(text: &str, found: &mut Suspects) -> Vec<CrashSuspect> {
     for c in ENTRYPOINT_FAILED.captures_iter(text) {
         found.push(CrashSuspect::new(SuspectReason::LoadingFailed).id(&c[1]));
     }
+    for suspect in missing::errored_mods(text) {
+        found.push(suspect);
+    }
     knock_on
 }
 
@@ -2638,6 +2743,7 @@ fn stack_frames(text: &str, found: &mut Suspects) {
             }
             return;
         }
+        None if !missing::wrapper_mods(text).is_empty() => missing::wrapper_mods(text),
         None => text
             .lines()
             .filter(|l| l.trim_start().starts_with("at "))
@@ -2815,6 +2921,7 @@ pub fn attribute_crash(diagnosis: &mut CrashDiagnosis, mods: &ModSnapshot, env: 
         }
     }
     diagnosis.suspects = merged;
+    missing::name_library(diagnosis, mods, env);
     diagnosis.mod_fixes = crash_fixes(diagnosis, mods, env);
     refresh_texts(diagnosis);
 }
@@ -3067,9 +3174,13 @@ fn refresh_texts(d: &mut CrashDiagnosis) {
     let extra: Vec<String> = culprits.filter_map(|s| s.name.clone()).collect();
     mods.extend(extra);
     let mods = dedup_names(mods);
-    if mods == d.mods {
-        return;
+    if mods != d.mods {
+        retitle(d, mods);
     }
+}
+
+/// The kind's texts and actions again, naming `mods`.
+fn retitle(d: &mut CrashDiagnosis, mods: Vec<String>) {
     let had_report = d
         .suggested_actions
         .contains(&SuggestedAction::OpenCrashReport);

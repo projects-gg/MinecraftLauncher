@@ -1,6 +1,13 @@
 import type { TFunction } from "i18next";
 import { describe, expect, it } from "vitest";
-import { crashStep, optionsDoneText, optionsLabel, stepHint } from "./crash-steps";
+import {
+  crashStep,
+  optionsDoneText,
+  optionsLabel,
+  repairChanged,
+  saysDriver,
+  stepHint,
+} from "./crash-steps";
 
 // The key and its values, as the dialog would look them up.
 const t = ((key: string, values?: Record<string, unknown>) =>
@@ -17,6 +24,20 @@ describe("crashStep", () => {
     expect(crashStep({ search: true })).toEqual({ kind: "search" });
     expect(crashStep({})).toEqual({ kind: "playAgain", left: null });
   });
+
+  it("offers as a button what the launcher could not do by itself", () => {
+    expect(crashStep({ step: { kind: "cover", by: "repair" } })).toEqual({ kind: "repair" });
+    expect(
+      crashStep({
+        step: { kind: "cover", by: "splash" },
+        optionsFix: { fix: "splash", count: 1 },
+      }),
+    ).toEqual({ kind: "options", fix: "splash", count: 1 });
+    expect(crashStep({ step: { kind: "cover", by: "again" } })).toEqual({
+      kind: "playAgain",
+      left: null,
+    });
+  });
 });
 
 describe("options", () => {
@@ -30,6 +51,40 @@ describe("options", () => {
     );
     expect(optionsDoneText(t, { fix: "shader", backup: "", count: 1 })).toBe(
       "crashEnds.shaderDone",
+    );
+  });
+});
+
+describe("repairChanged", () => {
+  const step = (key: string, kind: "disable" | "update" | "redownload", status = "done") =>
+    ({ key, kind, name: "Sodium", status }) as Parameters<typeof repairChanged>[1] extends
+      | (infer Step)[]
+      | undefined
+      ? Step
+      : never;
+
+  it("knows the crash's mod by its file once the repair turned it off or updated it", () => {
+    const file = "sodium.jar";
+    expect(repairChanged(file, [step("disable:sodium.jar", "disable")])).toBe(true);
+    expect(repairChanged(file, [step("update:sodium.jar", "update")])).toBe(true);
+    expect(repairChanged(file, [step("update:sodium.jar", "update", "failed")])).toBe(false);
+    expect(repairChanged(file, [step("redownload:sodium.jar", "redownload")])).toBe(false);
+    expect(repairChanged(file, [step("disable:indium.jar", "disable")])).toBe(false);
+    expect(repairChanged(undefined, [step("disable:sodium.jar", "disable")])).toBe(false);
+  });
+});
+
+describe("the graphics driver", () => {
+  it("gets its maker's page where the dialog says to update it", () => {
+    const left = { kind: "playAgain", left: "driver" } as const;
+    const none = { kind: "playAgain", left: null } as const;
+    expect(saysDriver("unknown", left, null)).toBe(true);
+    expect(saysDriver("graphicsDriver", none, null)).toBe(true);
+    expect(saysDriver("unknown", none, "driverOrOverlay")).toBe(true);
+    expect(saysDriver("modCrash", none, null)).toBe(false);
+    expect(saysDriver("graphicsDriver", { kind: "files" }, null)).toBe(false);
+    expect(stepHint(t, "unknown", left, "AMD")).toBe(
+      'crashEnds.drawing crashEnds.driverHow {"vendor":"AMD"}',
     );
   });
 });

@@ -284,6 +284,14 @@ pub struct RepairOutcome {
     pub cancelled: bool,
 }
 
+impl RepairOutcome {
+    /// Steps failed, each only because the network did: the same repair may work in a moment.
+    pub fn only_network_failed(&self) -> bool {
+        let failed = || self.steps.iter().filter(|s| s.status == StepStatus::Failed);
+        failed().next().is_some() && failed().all(|s| s.note == Some(StepNote::Offline))
+    }
+}
+
 // --- the host ----------------------------------------------------------------------------------
 
 /// Changes for one official pack sync of the set.
@@ -376,6 +384,11 @@ pub struct RepairJob<'a, H: RepairHost> {
     pub downloader: Downloader,
     pub cancel: CancellationToken,
     pub progress: Option<RepairProgressFn>,
+    /// The launcher repairs by itself, unasked: only steps that bring back what is missing or
+    /// damaged run ([`RepairAction::only_brings_back`]), also after the folder was checked again.
+    /// A mod whose project already has a file there is left alone, and when the repair does not
+    /// work out, the mods it added go again.
+    pub only_bring_back: bool,
 }
 
 /// The stable key of a step (one per file, mod or loader).
@@ -440,6 +453,8 @@ struct Run<'j, 'a, H: RepairHost> {
     steps: Vec<StepState>,
     percent: Option<f64>,
     checking: bool,
+    /// Files that came in the place of broken ones.
+    replaced: Vec<String>,
 }
 
 impl<H: RepairHost> Run<'_, '_, H> {
@@ -626,7 +641,7 @@ impl<H: RepairHost> Run<'_, '_, H> {
     }
 
     /// Phase 2: Broken Modrinth files: the version the file came from, downloaded again.
-    async fn redownload_phase(&mut self) {
+    async fn redownload_phase(&mut self, origins: &FileOrigins) {
         let indexes = self.pending(|a| matches!(a, RepairAction::RedownloadModrinthFile { .. }));
         if indexes.is_empty() {
             return;
@@ -655,6 +670,7 @@ impl<H: RepairHost> Run<'_, '_, H> {
                 return;
             }
         };
+        let mut aside: Vec<(usize, PathBuf, PathBuf)> = Vec::new();
         for &index in &indexes {
             let RepairAction::RedownloadModrinthFile {
                 file,
@@ -664,31 +680,44 @@ impl<H: RepairHost> Run<'_, '_, H> {
             else {
                 continue;
             };
+            // The installer takes the project's other files out: not unasked.
+            let another = |(name, origin): (&String, &FileOrigin)| {
+                name != strip_disabled(&file)
+                    && matches!(origin, FileOrigin::Modrinth { project_id: id, .. } if *id == project_id)
+            };
+            if self.job.only_bring_back && origins.iter().any(another) {
+                self.set(index, StepStatus::Failed, Some(StepNote::NotPossible));
+                continue;
+            }
             let version = match version_id
                 .as_ref()
                 .and_then(|id| known.iter().find(|v| &v.id == id))
             {
                 Some(version) => Some(version.clone()),
-                None => self
-                    .job
-                    .client
-                    .best_version(&project_id, &target)
-                    .await
-                    .ok()
-                    .flatten(),
+                // Unasked, only the very version that was there.
+                None if self.job.only_bring_back => None,
+                None => match self.job.client.best_version(&project_id, &target).await {
+                    Ok(version) => version,
+                    Err(error) => {
+                        self.set(index, StepStatus::Failed, Some(network_note(&error)));
+                        continue;
+                    }
+                },
             };
             let Some(version) = version else {
                 self.set(index, StepStatus::Failed, Some(StepNote::NoVersion));
                 continue;
             };
-            // The broken copy goes first, or the installer would take it for the version.
+            // The broken copy steps aside first, or the installer would take it for the version.
             let path = self.job.mods_dir.join(&file);
-            if std::fs::symlink_metadata(&path).is_ok()
-                && let Err(error) = self.job.addons.delete_file(&path).await
-            {
-                tracing::warn!(%error, path = %path.display(), "could not remove a broken mod");
-                self.set(index, StepStatus::Failed, Some(StepNote::Busy));
-                continue;
+            if std::fs::symlink_metadata(&path).is_ok() {
+                let kept = self.job.mods_dir.join(format!("{file}.broken"));
+                if let Err(error) = tokio::fs::rename(&path, &kept).await {
+                    tracing::warn!(%error, path = %path.display(), "could not move a broken mod");
+                    self.set(index, StepStatus::Failed, Some(StepNote::Busy));
+                    continue;
+                }
+                aside.push((index, path, kept));
             }
             by_project
                 .entry(version.project_id.clone())
@@ -702,6 +731,8 @@ impl<H: RepairHost> Run<'_, '_, H> {
         match self.install(roots, false).await {
             Ok(report) => {
                 let installed = installed_projects(&report);
+                self.replaced
+                    .extend(report.installed.iter().map(|i| i.file_name.clone()));
                 for (project, indexes) in by_project {
                     let status = if installed.contains(&project) {
                         StepStatus::Done
@@ -716,6 +747,20 @@ impl<H: RepairHost> Run<'_, '_, H> {
                 let note = network_note(&error);
                 let all: Vec<usize> = by_project.into_values().flatten().collect();
                 self.set_all(&all, StepStatus::Failed, Some(note));
+            }
+        }
+        // The broken copy goes once its replacement is there; without one it comes back, so the
+        // mod is still in the list (and "Bu Modu Kapatın" finds it).
+        for (index, path, kept) in aside {
+            let result = if self.steps[index].status == StepStatus::Done {
+                self.job.addons.delete_file(&kept).await.map(|_| ())
+            } else {
+                tokio::fs::rename(&kept, &path)
+                    .await
+                    .map_err(|e| Error::io(&path, e))
+            };
+            if let Err(error) = result {
+                tracing::warn!(%error, path = %path.display(), "a broken mod's copy was left aside");
             }
         }
     }
@@ -779,6 +824,7 @@ impl<H: RepairHost> Run<'_, '_, H> {
             .steps
             .into_iter()
             .filter(|s| is_network_step(&s.action) && still_needed(&s.action, &snapshot))
+            .filter(|s| !self.job.only_bring_back || s.action.only_brings_back())
             .collect();
         let wanted_keys: HashSet<String> = wanted.iter().map(|s| step_key(&s.action)).collect();
         // Planned network steps nobody needs any more.
@@ -887,12 +933,14 @@ impl<H: RepairHost> Run<'_, '_, H> {
 
         // Projects: the file's origin, else Modrinth by SHA-1 (one request), else by slug.
         let mut resolved: HashMap<usize, Resolved> = HashMap::new();
-        let needs_hash = indexes.iter().any(|&i| {
-            matches!(
-                &self.steps[i].step.action,
-                RepairAction::UpdateToCompatible { lookup, .. } if lookup.project_id.is_none()
-            )
-        });
+        // Unasked, a library comes only when no file of its project is there.
+        let needs_hash = self.job.only_bring_back
+            || indexes.iter().any(|&i| {
+                matches!(
+                    &self.steps[i].step.action,
+                    RepairAction::UpdateToCompatible { lookup, .. } if lookup.project_id.is_none()
+                )
+            });
         let mut by_file: HashMap<String, (String, String)> = HashMap::new();
         let origins = match self.scan().await {
             Ok(snapshot) => self.origins(&snapshot).await,
@@ -917,6 +965,10 @@ impl<H: RepairHost> Run<'_, '_, H> {
                 }
                 Ok(_) => {
                     self.set_all(&indexes, StepStatus::Failed, Some(StepNote::Offline));
+                    return;
+                }
+                Err(error) if self.job.only_bring_back => {
+                    self.set_all(&indexes, StepStatus::Failed, Some(network_note(&error)));
                     return;
                 }
                 Err(error) => tracing::debug!(%error, "could not identify mods by hash"),
@@ -1015,6 +1067,12 @@ impl<H: RepairHost> Run<'_, '_, H> {
                 continue;
             }
             match (project, &self.steps[index].step.action) {
+                (Some(project), _)
+                    if self.job.only_bring_back
+                        && by_file.values().any(|(id, _)| *id == project.id) =>
+                {
+                    self.set(index, StepStatus::Failed, Some(StepNote::NotPossible));
+                }
                 (Some(project), _) => {
                     resolved.insert(
                         index,
@@ -1170,6 +1228,41 @@ impl<H: RepairHost> Run<'_, '_, H> {
         }
     }
 
+    /// An unasked repair that did not work out leaves nothing it added: the player's folder is as it
+    /// was, but for broken files that came whole again. Whether anything went.
+    async fn take_back(&mut self, before: &ModSnapshot, after: &ModSnapshot) -> bool {
+        let pack = self.job.host.pack_files().await;
+        let mut went = false;
+        for jar in &after.jars {
+            let name = &jar.file_name;
+            if before.jars.iter().any(|j| j.file_name == *name)
+                || self.replaced.contains(name)
+                || pack
+                    .iter()
+                    .any(|path| pack_file_name(path) == jar.base_name())
+            {
+                continue;
+            }
+            match self.job.addons.delete_file(&jar.path).await {
+                Ok(_) => went = true,
+                Err(error) => {
+                    tracing::warn!(%error, path = %jar.path.display(), "a mod a failed repair added stayed");
+                }
+            }
+        }
+        if went {
+            for step in &mut self.steps {
+                if step.status == StepStatus::Done
+                    && step.note.is_none()
+                    && matches!(step.step.action, RepairAction::FetchDependency { .. })
+                {
+                    step.status = StepStatus::Skipped;
+                }
+            }
+        }
+        went
+    }
+
     async fn install(
         &self,
         roots: Vec<ModrinthVersion>,
@@ -1220,12 +1313,16 @@ fn target_for(env: &CheckEnvironment) -> ModrinthResolveTarget {
 }
 
 fn network_note(error: &Error) -> StepNote {
-    if error.is_offline() || matches!(error, Error::Net(_)) {
-        StepNote::Offline
-    } else if matches!(error, Error::NotFound(_)) {
-        StepNote::NotFound
-    } else {
-        StepNote::Busy
+    match error {
+        _ if error.is_offline() => StepNote::Offline,
+        // The server answered, or the file came: the network is not why.
+        Error::Net(net) => match net.cause() {
+            "http404" => StepNote::NotFound,
+            "checksum" | "size" | "io" => StepNote::Busy,
+            _ => StepNote::Offline,
+        },
+        Error::NotFound(_) => StepNote::NotFound,
+        _ => StepNote::Busy,
     }
 }
 
@@ -1276,6 +1373,7 @@ pub async fn run_repair<H: RepairHost>(
         steps: plan
             .steps
             .into_iter()
+            .filter(|step| !job.only_bring_back || step.action.only_brings_back())
             .map(|step| StepState {
                 key: step_key(&step.action),
                 step,
@@ -1285,6 +1383,7 @@ pub async fn run_repair<H: RepairHost>(
             .collect(),
         percent: None,
         checking: false,
+        replaced: Vec::new(),
     };
     run.emit();
     let snapshot = run.scan().await?;
@@ -1294,7 +1393,7 @@ pub async fn run_repair<H: RepairHost>(
         run.pack_phase(&origins).await;
     }
     if !run.cancelled() {
-        run.redownload_phase().await;
+        run.redownload_phase(&origins).await;
     }
     if !run.cancelled() {
         run.local_phase(&origins).await;
@@ -1315,7 +1414,14 @@ pub async fn run_repair<H: RepairHost>(
     if cancelled {
         run.skip_rest();
     }
-    let (_, _, report) = run.check().await?;
+    let (after, _, mut report) = run.check().await?;
+    let failed = run.steps.iter().any(|s| s.status == StepStatus::Failed);
+    if job.only_bring_back
+        && (cancelled || failed || report.has_blocking())
+        && run.take_back(&snapshot, &after).await
+    {
+        (_, _, report) = run.check().await?;
+    }
     Ok(RepairOutcome {
         steps: run.steps,
         report,
