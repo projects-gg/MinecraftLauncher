@@ -398,6 +398,14 @@ function Appearance() {
         </Row>
         <ReduceMotionRow />
         <ParticlesRow />
+        <Row title={t("season.title")} help={t("season.help")} setting="season">
+          <Switch
+            checked={p.seasonTheme}
+            onCheckedChange={(v) => p.set("seasonTheme", v)}
+            label={t("season.title")}
+            hideLabel
+          />
+        </Row>
         {friendsOn ? <FriendsButtonRow /> : null}
       </Group>
       <Group title={t("settingGroups.sound")}>

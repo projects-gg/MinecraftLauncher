@@ -192,6 +192,13 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     words: ["parçacık", "parçacıklar", "kıvılcım", "kar", "embers", "particles"],
   },
   {
+    id: "season",
+    section: "appearance",
+    title: "season.title",
+    group: "settingGroups.look",
+    words: ["yılbaşı", "bayram", "kış", "cadılar bayramı", "etkinlik teması", "season", "theme"],
+  },
+  {
     id: "friends-button",
     section: "appearance",
     title: "placement.friendsButton",
