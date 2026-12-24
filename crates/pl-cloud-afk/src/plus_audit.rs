@@ -464,9 +464,10 @@ mod tests {
     #[test]
     fn stays_in_its_folder_and_forgets() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
+        // One folder down: what lies beside the temp folder itself is not this test's.
+        let root = &dir.path().join("audit");
         keep(root, "../x", &[entry(1, 1, "offer")], 1).unwrap();
-        assert!(!dir.path().parent().unwrap().join("x").exists());
+        assert!(!dir.path().join("x").exists());
         keep(root, "a_1", &[entry(1, 1, "offer")], 1).unwrap();
         keep(root, "a_2", &[entry(1, 1, "offer")], 1).unwrap();
         forget(root, &["a_2"]);
