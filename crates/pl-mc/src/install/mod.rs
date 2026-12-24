@@ -11,6 +11,7 @@ pub mod bar;
 pub mod context;
 pub mod libraries;
 pub mod natives;
+mod present;
 pub mod space;
 
 #[cfg(test)]
@@ -411,6 +412,22 @@ impl Run<'_> {
                     item.dest.display()
                 )));
             }
+        }
+
+        // A launch usually finds everything in place: the folders' listings say so at once.
+        if present::all_present(&remote, self.verify).await {
+            let bytes = remote.iter().filter_map(|item| item.size).sum();
+            self.report(
+                stage,
+                DownloadProgress {
+                    total_files: remote.len(),
+                    done_files: remote.len(),
+                    total_bytes: bytes,
+                    done_bytes: bytes,
+                    ..DownloadProgress::default()
+                },
+            );
+            return self.check_cancel();
         }
 
         if self.options.offline {
