@@ -78,6 +78,22 @@ pub struct Ahead {
     looked: Mutex<Option<(String, Instant)>>,
 }
 
+/// The applied content's `features.openFirst`.
+static OPEN_FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// From every applied content snapshot.
+pub(crate) fn apply_flag(on: bool) {
+    OPEN_FIRST.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether a game goes first while it opens (`pl_mc::launch::opening`); in debug builds with
+/// `PROJECTS_OPEN_FIRST=1` whatever the config says.
+pub(crate) fn goes_first() -> bool {
+    OPEN_FIRST.load(std::sync::atomic::Ordering::Relaxed)
+        || (cfg!(debug_assertions)
+            && std::env::var("PROJECTS_OPEN_FIRST").is_ok_and(|value| value == "1"))
+}
+
 /// Debug builds (and measurement builds) look ahead only with this set to `1`: a measurement tells
 /// what a launch costs without it.
 const E2E_ENV: &str = "PROJECTS_E2E_AHEAD";

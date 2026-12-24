@@ -1961,6 +1961,7 @@ async fn prepare_and_spawn(
             // "Oyunda" once the game's own window is on screen (Windows; elsewhere its log).
             window_probe: pl_desktop::game_window::probe(),
             shared_folder: Arc::clone(&shared_folder),
+            goes_first: crate::ahead::goes_first(),
         },
         on_game,
     )
