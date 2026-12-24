@@ -54,6 +54,7 @@ import { useIasSyncPush } from "@/features/ias-sync/settings-row";
 import { gameLine } from "@/features/library/custom-version";
 import { sortInstances, useLibraryView } from "@/features/library/library-view";
 import { useOfficialOffer } from "@/features/library/official";
+import { prepareApi } from "@/features/prepare/api";
 import { usePrepareSync } from "@/features/prepare/use-prepare-sync";
 import { ResumeButton, useResumeTarget } from "@/features/resume/resume-button";
 import { useDataMove } from "@/features/settings/data-move";
@@ -984,6 +985,12 @@ export function CommandBar() {
     }
   })();
 
+  const reachPlay = () => {
+    if (selected && (state.kind === "ready" || state.kind === "update")) {
+      prepareApi.ahead(selected.id);
+    }
+  };
+
   return (
     <footer className="glass-strong relative z-20 flex h-commandbar shrink-0 items-center gap-4 border-x-0 border-b-0 pr-4 pl-3">
       <InstancePicker
@@ -997,29 +1004,32 @@ export function CommandBar() {
       <div className={cn("flex min-w-0 flex-1 items-center border-l border-white/8 pl-4")}>
         <StatusArea selected={selected} phase={phase} others={others} />
       </div>
-      <PlayButton
-        state={state}
-        // "Oyunda" takes a press: one more game, after the owner's question (PLAY-AGAIN).
-        runningPressable={state.kind === "running"}
-        onPlay={() => {
-          if (selected) void play(selected.id);
-          // Nothing to play: the offer "Hiç kurulum yok" with "Kur ve oyna" and "Yeni kurulum"
-          // (LIB1). Never an error.
-          else if (!instancesLoading) useOfficialOffer.getState().show({ kind: "play" });
-        }}
-        onCancel={() => void cancel()}
-        // Ctrl+Enter presses it (app-shell.tsx), only when a press starts a game.
-        keyShortcuts={ariaKeyShortcuts("play", detectOs())}
-        labels={{
-          play: t("play.play"),
-          update: t("play.update"),
-          cancel: t("play.cancel"),
-          running: t("play.running"),
-          runningAction: t("playAgain.runningAria"),
-          runningHover: t("playAgain.runningHover"),
-          percentFirst: i18n.language !== "en",
-        }}
-      />
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: OYNA is the control; reaching it only starts the launch's first checks */}
+      <div className="contents" onPointerEnter={reachPlay} onFocus={reachPlay}>
+        <PlayButton
+          state={state}
+          // "Oyunda" takes a press: one more game, after the owner's question (PLAY-AGAIN).
+          runningPressable={state.kind === "running"}
+          onPlay={() => {
+            if (selected) void play(selected.id);
+            // Nothing to play: the offer "Hiç kurulum yok" with "Kur ve oyna" and "Yeni kurulum"
+            // (LIB1). Never an error.
+            else if (!instancesLoading) useOfficialOffer.getState().show({ kind: "play" });
+          }}
+          onCancel={() => void cancel()}
+          // Ctrl+Enter presses it (app-shell.tsx), only when a press starts a game.
+          keyShortcuts={ariaKeyShortcuts("play", detectOs())}
+          labels={{
+            play: t("play.play"),
+            update: t("play.update"),
+            cancel: t("play.cancel"),
+            running: t("play.running"),
+            runningAction: t("playAgain.runningAria"),
+            runningHover: t("playAgain.runningHover"),
+            percentFirst: i18n.language !== "en",
+          }}
+        />
+      </div>
     </footer>
   );
 }

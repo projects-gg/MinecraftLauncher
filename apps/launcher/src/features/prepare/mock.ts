@@ -56,6 +56,7 @@ export const mockPrepare: PrepareApi = {
     // A moment later, like the launcher (the page subscribes first).
     if (enabled && instanceId) setTimeout(() => run(instanceId), 300);
   },
+  ahead() {},
   async status() {
     return current;
   },
