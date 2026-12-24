@@ -47,6 +47,11 @@ pub struct DetachedGame {
     /// A note left by an older launcher has none: its game counts as every account's.
     #[serde(default)]
     pub account: Option<GameAccount>,
+    /// The game went first while it opened and could not be handed back when the launcher quit
+    /// ([`super::opening`]): the next launcher does it. Only then: a priority of a game that is
+    /// not raised by the launcher is the player's own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub raised: bool,
     /// The other games that ran when the launcher quit (PLAY-AGAIN), in the order they started.
     /// Only the note's first game has any; an older launcher ignores them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -153,6 +158,7 @@ mod tests {
                 id: "0b7d6c1e-3f42-4c55-9d1a-2f0e8c4b6a10".into(),
                 name: "EjderAvcisi".into(),
             }),
+            raised: false,
             more: Vec::new(),
         }
     }
@@ -209,6 +215,21 @@ mod tests {
     }
 
     #[test]
+    fn the_note_says_which_game_is_still_raised() {
+        let dir = tempfile::tempdir().unwrap();
+        let calm = game(dir.path());
+        let raised = DetachedGame {
+            pid: 4343,
+            raised: true,
+            ..calm.clone()
+        };
+        save_all(dir.path(), &[calm.clone(), raised.clone()]).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(DETACHED_FILE)).unwrap();
+        assert_eq!(text.matches("raised").count(), 1, "written only when it is");
+        assert_eq!(take_all(dir.path()), vec![calm, raised]);
+    }
+
+    #[test]
     fn a_note_from_an_older_launcher_has_no_account() {
         // PLAY-ACCT added `account`; a game left running by an older launcher is still followed.
         let dir = tempfile::tempdir().unwrap();
@@ -218,6 +239,7 @@ mod tests {
         let read = DetachedGame::take(dir.path()).unwrap();
         assert_eq!(read.instance_id, "projects");
         assert_eq!(read.account, None);
+        assert!(!read.raised);
     }
 
     #[test]

@@ -2499,6 +2499,7 @@ pub(crate) fn detach_running(state: &AppState) {
                     .map(pl_mc::launch::detached::unix_ms),
                 game_dir: game.game_dir.clone(),
                 account: game.account.clone(),
+                raised: game.process.hand_back(),
                 more: Vec::new(),
             })
         })
@@ -2534,6 +2535,11 @@ fn adopt_one(app: &AppHandle, state: &AppState, note: pl_mc::launch::DetachedGam
         return;
     }
     let (pid, process_started) = (note.pid, note.process_started);
+    // The launcher that raised it could not hand it back as it quit. Any other priority is the
+    // player's.
+    if note.raised {
+        pl_mc::launch::opening::hand_back(pid);
+    }
     let wait = async move {
         tauri::async_runtime::spawn_blocking(move || {
             pl_desktop::process::wait_for_exit(pid, process_started)

@@ -17,7 +17,7 @@ pub mod detached;
 pub mod freeze;
 pub mod identity;
 pub mod log;
-mod opening;
+pub mod opening;
 pub mod process;
 pub mod resume;
 pub mod sessions;
