@@ -9,6 +9,7 @@ import {
 import { cn } from "../lib/cn";
 import {
   bunting,
+  cornerTiles,
   cornerWeb,
   lamps,
   type Stroke,
@@ -178,7 +179,7 @@ function hung(skin: SeasonSkin, place: TrimPlace, width: number): Stroke[] {
 }
 
 /** Tile stars at a face's ends: OYNA has room beside its word, a button only its padding. */
-const TILES = { play: { rows: 3, columns: 3 }, button: { rows: 4, columns: 1, pad: 3 } };
+const TILES = { rows: 3, columns: 3 };
 
 const CORNER_WEBS = {
   play: cornerWeb(32, "currentColor"),
@@ -191,11 +192,9 @@ type Face = { tiles: TileColumn[] } | { web: Stroke[] } | null;
 function engraved(skin: SeasonSkin, place: TrimPlace, size: Size, cut: number): Face {
   if (place === "ledge" || skin === "winter" || skin === "event") return null;
   if (skin === "halloween") return { web: CORNER_WEBS[place] };
+  if (place === "button") return { tiles: cornerTiles(size) };
   const face = { ...size, cut };
-  const right = tileColumns("right", face, TILES[place]);
-  return {
-    tiles: place === "play" ? [...tileColumns("left", face, TILES[place]), ...right] : right,
-  };
+  return { tiles: [...tileColumns("left", face, TILES), ...tileColumns("right", face, TILES)] };
 }
 
 function Strokes({ of }: { of: Stroke[] }) {

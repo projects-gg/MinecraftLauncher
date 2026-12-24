@@ -209,26 +209,36 @@ export interface TileColumn {
 /**
  * Stars point to point at one end of a face, `rows` whole ones over its height, so none is cut by
  * an edge; the gaps between them are crosses. Each column is fainter than the one outside it. The
- * star in the face's cut corner is left out. `pad` keeps them off the edges (px); a small star is
- * its outline alone, a second one inside it would be a smudge.
+ * star in the face's cut corner is left out.
  */
 export function tileColumns(
   end: "left" | "right",
   face: { width: number; height: number; cut: number },
-  { rows, columns, pad = 0 }: { rows: number; columns: number; pad?: number },
+  { rows, columns }: { rows: number; columns: number },
 ): TileColumn[] {
-  const r = (face.height - pad * 2) / (rows * 2);
+  const r = face.height / (rows * 2);
   return Array.from({ length: columns }, (_, c) => {
-    const inward = pad + r + c * r * 2;
+    const inward = r + c * r * 2;
     const x = end === "left" ? inward : face.width - inward;
     let d = "";
     for (let row = 0; row < rows; row++) {
-      const y = pad + r + row * r * 2;
+      const y = r + row * r * 2;
       // The cut corners are the top left and the bottom right.
       const drop = end === "left" ? y : face.height - y;
       if (inward + drop - r * 1.42 < face.cut) continue;
-      d += star(x, y, r) + (r > 6 ? star(x, y, r * 0.42) : "");
+      d += star(x, y, r) + star(x, y, r * 0.42);
     }
     return { d, opacity: 0.5 * (1 - c / columns) };
   });
+}
+
+/**
+ * A small face's tiles: one star in each corner that is not cut (top right, bottom left), above
+ * and below the line its label stands on. A chain of them at the end crowded the last letter.
+ */
+export function cornerTiles({ width, height }: { width: number; height: number }): TileColumn[] {
+  const r = height * 0.15;
+  const inward = 3 + r;
+  const d = star(width - inward, inward, r) + star(inward, height - inward, r);
+  return [{ d, opacity: 0.55 }];
 }

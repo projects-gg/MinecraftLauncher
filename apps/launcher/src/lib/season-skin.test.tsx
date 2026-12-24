@@ -8,6 +8,7 @@ import {
   Button,
   bunting,
   calmFade,
+  cornerTiles,
   driftPath,
   lamps,
   PlayButton,
@@ -201,14 +202,26 @@ describe("strung ornaments and tiles", () => {
         expect(corner).toBeGreaterThanOrEqual(face.cut - 1);
       }
     }
-    // A button's own edging: four small stars in its padding.
-    const [edging] = tileColumns(
-      "right",
-      { width: 130, height: 32, cut: 6 },
-      { rows: 4, columns: 1, pad: 3 },
-    );
-    expect(starts(edging?.d)).toHaveLength(4);
-    expect(Math.min(...points(edging?.d ?? "").map((p) => p.x))).toBeGreaterThan(130 - 14);
+  });
+
+  it("sit in a small button's two whole corners, clear of its label", () => {
+    for (const [width, height] of [
+      [92, 28],
+      [130, 32],
+      [220, 40],
+    ] as const) {
+      const [corners] = cornerTiles({ width, height });
+      const drawn = points(corners?.d ?? "");
+      expect(starts(corners?.d)).toHaveLength(2);
+      const label = { left: 14, right: width - 14, top: height / 2 - 4, bottom: height / 2 + 4 };
+      for (const { x, y } of drawn) {
+        expect(Math.min(x, y, width - x, height - y)).toBeGreaterThanOrEqual(2.9);
+        const over = x > label.left && x < label.right && y > label.top && y < label.bottom;
+        expect(over).toBe(false);
+      }
+      // Top right and bottom left: the two corners the chamfer leaves whole.
+      expect(drawn.every(({ x, y }) => x > width / 2 === y < height / 2)).toBe(true);
+    }
   });
 });
 
