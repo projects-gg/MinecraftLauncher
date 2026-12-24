@@ -296,6 +296,8 @@ pub async fn instance_delete(
     let Ok(_guard) = lock.try_lock() else {
         return Err(busy("the instance is busy"));
     };
+    // What the launcher reads of it ahead of OYNA lets its files go.
+    crate::ahead::let_go(&app, &state, &id).await;
     // Every instance can go, the official one too; deleting the last official instance is
     // remembered, so nothing makes it again by itself (LIB1). Until it is recorded, nothing
     // creates the official instance.

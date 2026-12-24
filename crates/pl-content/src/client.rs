@@ -1063,6 +1063,81 @@ mod tests {
         assert_eq!(server.hits("/v1/index.json.sig"), 1);
     }
 
+    /// LAUNCH-2220: the look ahead of OYNA asks for the content and its request stalls. The launch
+    /// waits a moment, stops it and gets an answer of its own, not after the look's time-out behind
+    /// the refresh lock.
+    #[tokio::test]
+    async fn a_stalled_refresh_ahead_does_not_hold_up_the_launch() {
+        let server = TestServer::start().await;
+        let signer = key(1);
+        let published = Publish::new(1).put(&server, &signer);
+        let dir = tempfile::tempdir().unwrap();
+        let content = client(&[server.base()], dir.path(), &signer)
+            .with_request_timeout(Duration::from_secs(30));
+        let index = server.url("/v1/index.json");
+        server.hold(&index);
+
+        let ahead = pl_net::Early::default();
+        let launch = async {
+            while server.hits("/v1/index.json") == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            server.release(&index);
+            let start = std::time::Instant::now();
+            assert!(!ahead.join(Duration::from_millis(100)).await);
+            let snapshot = content.refresh().await.unwrap();
+            assert!(!snapshot.from_cache);
+            assert_eq!(snapshot.index, published.index);
+            assert!(start.elapsed() < Duration::from_secs(10));
+        };
+        let (asked, ()) = tokio::join!(ahead.ask(Duration::ZERO, content.refresh()), launch);
+        assert!(asked.is_none());
+        assert_eq!(server.hits("/v1/index.json"), 2);
+    }
+
+    /// LAUNCH-2220: a launch took the content a look ahead confirmed, and the network went since:
+    /// the pack's sync is the first to find out. Its error says so (the launch then goes on
+    /// offline), and asked again the content comes from the cache, offline.
+    #[tokio::test]
+    async fn a_network_gone_after_the_content_was_confirmed_reads_as_offline() {
+        let server = TestServer::start().await;
+        let signer = key(1);
+        let mut publish = Publish::new(1);
+        publish.pack = Some(crate::testutil::sample_manifest(
+            &server,
+            &[("mods/a.jar", b"one")],
+        ));
+        publish.put(&server, &signer);
+        let dir = tempfile::tempdir().unwrap();
+        let content = client(&[server.base()], dir.path(), &signer);
+        let snapshot = content.refresh().await.unwrap();
+        let pack = snapshot.index.pack("projects").unwrap();
+        let manifest = content.pack_manifest(pack).await.unwrap();
+        drop(server);
+
+        let game = tempfile::tempdir().unwrap();
+        let plan = crate::plan_sync(
+            &manifest,
+            game.path(),
+            None,
+            None,
+            &crate::SyncPolicy::default(),
+        )
+        .await
+        .unwrap();
+        let error = crate::apply_sync(
+            &plan,
+            &Downloader::new(test_http()),
+            &DownloadOptions::default(),
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert!(error.is_offline(), "{error}");
+        let again = content.refresh().await.unwrap();
+        assert!(again.offline && again.from_cache);
+    }
+
     #[tokio::test]
     async fn new_index_replaces_cache() {
         let server = TestServer::start().await;

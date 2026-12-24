@@ -590,6 +590,11 @@ pub struct Features {
     /// written only when on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub open_first: bool,
+    /// The launcher does the first steps of a launch just before OYNA is pressed (LAUNCH-2220):
+    /// it asks for the version and pack lists, reads the mods folder and looks at the game's files
+    /// (the launcher's `ahead`). On by default; written only when off, to stop it everywhere.
+    #[serde(skip_serializing_if = "is_on")]
+    pub launch_ahead: bool,
     /// "Sunucu Hesapları" (SRV-ACC): the account center offers the player's accounts on the
     /// Projects server's site as username accounts, in one press (inside the friends feature: the
     /// friends service asks the site for the signed-in player). Off by default until the site's
@@ -625,6 +630,11 @@ pub struct Features {
     pub crash_search: bool,
 }
 
+/// Skips a flag that is on by default while it is on.
+fn is_on(flag: &bool) -> bool {
+    *flag
+}
+
 impl Default for Features {
     fn default() -> Self {
         Self {
@@ -648,6 +658,7 @@ impl Default for Features {
             aot_cache: false,
             aot_lite: false,
             open_first: false,
+            launch_ahead: true,
             server_accounts: false,
             ias_sync: false,
             mod_rollback: false,
@@ -966,6 +977,23 @@ mod tests {
         let on: LauncherConfig =
             serde_json::from_str(r#"{"features": {"openFirst": true}}"#).unwrap();
         assert!(on.features.open_first);
+    }
+
+    #[test]
+    fn launch_ahead_is_on_until_turned_off() {
+        let config: LauncherConfig = serde_json::from_str("{}").unwrap();
+        assert!(config.features.launch_ahead);
+        let written = serde_json::to_value(&config).unwrap();
+        assert!(written["features"].get("launchAhead").is_none());
+        // A config that names other flags only leaves it on.
+        let other: LauncherConfig =
+            serde_json::from_str(r#"{"features": {"openFirst": true}}"#).unwrap();
+        assert!(other.features.launch_ahead);
+        let off: LauncherConfig =
+            serde_json::from_str(r#"{"features": {"launchAhead": false}}"#).unwrap();
+        assert!(!off.features.launch_ahead);
+        let written = serde_json::to_value(&off).unwrap();
+        assert_eq!(written["features"]["launchAhead"], false);
     }
 
     #[test]
