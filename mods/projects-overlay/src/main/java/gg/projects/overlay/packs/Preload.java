@@ -48,11 +48,12 @@ import org.slf4j.LoggerFactory;
  * server takes them away as the game takes any server's packs.
  *
  * <p>A player who joins from the menus gets the same without a longer start (PACK-2220): once the game has reached a
- * server whose packs are kept and begins to log in, their reload starts then, while the login, the server's
- * configuration and a network's lobby still run, not when the server gets to push them. A push that comes while they
+ * server whose packs are kept, their files are checked beside the login, and their reload starts as soon as the server
+ * let the player in, while its configuration and a network's lobby still run, not when the server gets to push them. A push that comes while they
  * load takes the pack that is loading: accepted and downloaded at once, applied (or failed) when the reload ends, as
- * the game answers a pack it had in its cache. Nothing is loaded for a server that does not answer, and the title
- * screen never gets a server's packs: a join given up or refused lets them go.
+ * the game answers a pack it had in its cache. Nothing is loaded for a server that does not answer or refuses the login,
+ * and the title screen never gets a server's packs: one that turns the player away later lets them go, and its next join
+ * waits for the push.
  *
  * <p>The game's first load is what applies them at the start. The packs go into the game's pack list as packs the server pushed,
  * the player accepted and the game downloaded, with a reload of the game's own kind pending ({@link StartupReload}):
@@ -106,8 +107,10 @@ public final class Preload {
     private int confirmed;
     /** They load as the game joins their server, not with its first load. */
     private boolean atJoin;
-    /** The packs to load as the game joins: the join is under way, the game not ready for them yet; null: none. */
+    /** The packs to load as the game joins: the server has not let it in, or its list is not empty, yet; null: none. */
     private JoinLoad waiting;
+    /** The server that turned the game away after it let it in: its next join waits for the push; null: none. */
+    private String refused;
     /** The last login the game began (render thread). */
     private ClientHandshakePacketListenerImpl login;
     private StartupReload reload;
@@ -279,7 +282,7 @@ public final class Preload {
     /**
      * The game has reached a server and begins to log in (render thread). When that server's packs are kept and may load
      * ahead, on the same terms as {@link #start} (the player takes its packs without asking, each file is in the game's
-     * cache, whole), their files are checked beside the login and their load starts.
+     * cache, whole), their files are checked beside the login; they load once the server lets the player in.
      */
     private static void loggingIn(Minecraft minecraft, ClientHandshakePacketListenerImpl login) {
         Preload preload = game;
@@ -310,7 +313,7 @@ public final class Preload {
     /** The packs kept for the server at {@code key} that may load as the game joins it now; empty: none. */
     synchronized List<PackMemory.Pack> keptForJoin(String key, boolean takenWithoutAsking, long now) {
         // A connection the game has not left goes on in a transfer: its packs stay as the server it came from had them.
-        if (!takenWithoutAsking || connection != null || stage != Stage.DONE) {
+        if (!takenWithoutAsking || connection != null || stage != Stage.DONE || key.equals(refused)) {
             return List.of();
         }
         // Packs the server does not push this time cost a whole reload here; with the game's start, next to nothing.
@@ -345,8 +348,9 @@ public final class Preload {
     }
 
     /**
-     * Starts the load that waits for the join, once the game's pack list is empty: the packs of the server the player
-     * just left go first, as in the game. A join that ended or a push that came meanwhile leaves the packs to the game.
+     * Starts the load that waits for the join, once the server's configuration began (a refused login loads nothing) and
+     * the game's pack list is empty: the packs of the server the player just left go first, as in the game. A join that
+     * ended or a push that came meanwhile leaves the packs to the game.
      */
     private void loadForJoin(Minecraft minecraft) {
         StartupReload pending;
@@ -382,17 +386,15 @@ public final class Preload {
             waiting = null;
             return null;
         }
-        StartupReload pending = install(load.key(), load.packs(), load.files());
+        StartupReload pending = connection == null ? null : install(load.key(), load.packs(), load.files());
         if (pending == null) {
             return null;
         }
         waiting = null;
         atJoin = true;
-        if (connection != null) {
-            // The configuration began while they waited: it is judged when they are loaded, or at the server's push.
-            claimPending = true;
-            claimHost = current;
-        }
+        // The configuration is judged when they are loaded, or at the server's push.
+        claimPending = true;
+        claimHost = current;
         return pending;
     }
 
@@ -451,6 +453,11 @@ public final class Preload {
         if (preload != null) {
             ServerData data = cookie.serverData();
             preload.configuring(connection, data == null ? null : PackMemory.host(data.ip));
+            // The packs that wait for it go in before the server's first push, which the render thread takes after this.
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft != null) {
+                minecraft.execute(() -> preload.loadForJoin(minecraft));
+            }
         }
     }
 
@@ -774,6 +781,9 @@ public final class Preload {
     synchronized void configurationFinished(long now) {
         settleClaim();
         configuringNow = false;
+        if (current != null && current.equals(refused)) {
+            refused = null;
+        }
         if (pushed) {
             pushesEnded(now);
         }
@@ -861,6 +871,9 @@ public final class Preload {
         settleClaim();
         if (stage == Stage.PROVISIONAL || stage == Stage.CLAIMED || (stage == Stage.LOADING && atJoin)) {
             stage = Stage.DONE;
+        }
+        if (configuringNow && atJoin && host.equals(current)) {
+            refused = current;
         }
         waiting = null;
         pushSeen = false;

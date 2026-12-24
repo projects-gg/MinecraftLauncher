@@ -61,11 +61,14 @@ class JoinPreloadTest {
         return new Preload.JoinLoad(HOST, List.of(packs), List.of(packs).stream().map(JoinPreloadTest::cached).toList());
     }
 
-    /** The game begins to log in to the server and the load of its kept packs starts; that load. */
+    /** The game logs in to the server, which lets it in, and the load of its kept packs starts; that load. */
     private Preload.StartupReload joining(PackMemory.Pack... packs) throws Exception {
         memory.remember(HOST, GAME, List.of(packs), NOW - 1000);
         assertEquals(List.of(packs), preload.keptForJoin(HOST, true, NOW));
         preload.joinReady(load(packs));
+        // The login may still be refused: nothing loads yet.
+        assertNull(preload.takeWaiting(true));
+        preload.configuring(connection, HOST);
         Preload.StartupReload reload = preload.takeWaiting(true);
         assertNotNull(reload);
         return reload;
@@ -100,8 +103,7 @@ class JoinPreloadTest {
     @Test
     void aPushAfterTheLoadIsAnsweredAtOnce() throws Exception {
         loaded(joining(KEPT));
-        assertEquals(Preload.Stage.PROVISIONAL, preload.stage());
-        preload.configuring(connection, HOST);
+        assertEquals(Preload.Stage.CLAIMED, preload.stage());
         game.push(PACK, SHA1);
         assertEquals(List.of("pack ACCEPTED", "pack DOWNLOADED", "pack APPLIED"), game.said);
         assertTrue(game.asked.isEmpty());
@@ -167,6 +169,7 @@ class JoinPreloadTest {
         game.left();
         preload.disconnected();
         preload.joinReady(load(KEPT));
+        preload.configuring(connection, HOST);
         // The reload that takes them out runs: the game's list still has them.
         assertNull(preload.takeWaiting(true));
         game.reloaded();
@@ -178,16 +181,29 @@ class JoinPreloadTest {
     void aJoinGivenUpLeavesNothing() throws Exception {
         memory.remember(HOST, GAME, List.of(KEPT), NOW);
         preload.joinReady(load(KEPT));
-        // Before the load could start: it never does.
+        // Refused at the login, or cancelled: the load never starts, not at another join either.
         assertNull(preload.takeWaiting(false));
+        preload.configuring(connection, HOST);
         assertNull(preload.takeWaiting(true));
+        assertTrue(game.reloads.isEmpty());
+        assertEquals(Preload.Stage.DONE, preload.stage());
+    }
 
-        // While it ran: once it is done the packs go, and the title screen does not keep them.
+    @Test
+    void aServerThatTurnsTheGameAwayIsWaitedForNextTime() throws Exception {
         Preload.StartupReload reload = joining(KEPT);
+        // Let in, then turned away before the world: the game takes every pack away.
+        preload.disconnected();
+        game.left();
         loaded(reload);
-        preload.idle(true, true, false);
-        game.manager.tick();
         assertEquals(List.of(), game.loading());
+        assertEquals(List.of(), preload.keptForJoin(HOST, true, NOW));
+
+        // Joined at last, its packs load ahead again.
+        preload.configuring(new Object(), HOST);
+        preload.configurationFinished(NOW);
+        preload.disconnected();
+        assertEquals(List.of(KEPT), preload.keptForJoin(HOST, true, NOW));
         assertTrue(game.said.isEmpty());
     }
 
