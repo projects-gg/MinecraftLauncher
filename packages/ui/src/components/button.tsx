@@ -80,7 +80,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {/* Hollow, so a ghost or tinted fill keeps its label (a filled layer turned it solid gold). */}
       <span
         aria-hidden
-        className="chamfer-ring absolute -z-20 bg-gold-300 opacity-0 transition-opacity group-focus-visible:opacity-100"
+        className={cn(
+          "chamfer-ring absolute -z-20 bg-gold-300 opacity-0 transition-opacity group-focus-visible:opacity-100",
+          // Outside a season's snow (seasons.css), which would swallow it.
+          variant === "primary" && "[--chamfer-ring-gap:var(--trim-gap)]",
+        )}
       />
       <span
         aria-hidden
@@ -96,7 +100,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {/* A season's trim lies on the main action only (seasons.css): behind the label, before it in
           the page, so the words stay on top. */}
       {variant === "primary" ? (
-        <SeasonTrim place="button" seed={trimSeed(children)} cut={dims.cutPx} className="-z-10" />
+        <SeasonTrim
+          place="button"
+          seed={trimSeed(children)}
+          cut={dims.cutPx}
+          className="-z-10 group-disabled:snow-shade"
+        />
       ) : null}
       {/* Icons fade with the label (a ghost button's icon used to snap to bone on hover). */}
       {icon ? (

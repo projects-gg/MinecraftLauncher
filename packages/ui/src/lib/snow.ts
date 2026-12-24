@@ -1,8 +1,8 @@
 /**
- * The outline of settled snow (SEASON-2220), drawn by number rather than traced: a drift lies over
- * an edge at y 0, rising above it in slow mounds and hanging over it in uneven tongues. The same
- * seed always draws the same drift, so nothing changes between renders, and a long one is simply
- * clipped to the control's width: no tile, so no repeat to notice.
+ * The outline of settled snow (SEASON-2220), drawn by number rather than traced: it lies over an
+ * edge at y 0, rising above it in slow mounds and hanging over it in uneven tongues. The same seed
+ * always draws the same snow, so nothing changes between renders, and it is drawn to the control's
+ * own width, so both ends are always round.
  */
 
 /** A small seeded random (mulberry32): 0 to 1. */
@@ -17,22 +17,23 @@ export function seeded(seed: number): () => number {
   };
 }
 
-export interface DriftShape {
-  /** How high the mounds stand above the edge (px): lowest, highest. */
-  rise: [number, number];
-  /** How far the snow hangs over the edge (px): thinnest, longest tongue. */
-  hang: [number, number];
-  /** Distance between two mounds (px). */
-  mound: [number, number];
-  /** Half the width of a tongue (px). */
-  tongue: [number, number];
-}
+type Range = [min: number, max: number];
 
-export interface PileShape {
-  rise: [number, number];
-  mound: [number, number];
-  /** The bare stretch between two piles (px). */
-  gap: [number, number];
+export interface DriftShape {
+  /** How high the mounds stand above the edge (px). */
+  rise: Range;
+  /** Distance between two mounds. */
+  mound: Range;
+  /** One mound that stands clear of the others, on a small control. */
+  peak?: number;
+  /** How far the snow hangs over the edge: its thinnest and its longest tongue. */
+  hang: Range;
+  /** Half the width of a tongue. */
+  tongue: Range;
+  /** On a small control the hem stays near `hang` and a drip runs from it now and then. */
+  drip?: { apart: Range; depth: Range; half: number };
+  /** The mound that rounds the right end: how far before the edge it stands, how high, how low. */
+  end: { reach: number; rise: number; hang: number };
 }
 
 interface Point {
@@ -41,6 +42,7 @@ interface Point {
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
+const at = ({ x, y }: Point) => `${round(x)} ${round(y)}`;
 
 /** Cubic curves through `points`, level at each one: rounded crests and rounded hollows. */
 function levelCurve(points: Point[]): string {
@@ -49,14 +51,53 @@ function levelCurve(points: Point[]): string {
     const a = points[i - 1] as Point;
     const b = points[i] as Point;
     const pull = (b.x - a.x) * 0.46;
-    d += `C${round(a.x + pull)} ${round(a.y)} ${round(b.x - pull)} ${round(b.y)} ${round(b.x)} ${round(b.y)}`;
+    d += `C${round(a.x + pull)} ${round(a.y)} ${round(b.x - pull)} ${round(b.y)} ${at(b)}`;
   }
   return d;
 }
 
+type Between = (range: Range, bias?: number) => number;
+
+/** The hem of a large control, from its right end back: most tongues short, a few long. */
+function tongues(
+  shape: DriftShape,
+  random: () => number,
+  between: Between,
+  end: Point,
+  to: number,
+) {
+  const hem: Point[] = [end];
+  let deep = true;
+  let x = end.x;
+  while (x > to + shape.tongue[1]) {
+    deep = !deep;
+    x -= between(shape.tongue);
+    hem.push({ x, y: deep ? between(shape.hang, 2.4) : shape.hang[0] * (0.7 + random() * 0.6) });
+  }
+  return hem;
+}
+
+/** The hem of a small control: a calm edge with a drip here and there, from its right end back. */
+function drips(shape: DriftShape, between: Between, end: Point, to: number): Point[] {
+  const { apart, depth, half } = shape.drip as NonNullable<DriftShape["drip"]>;
+  const hem: Point[] = [{ x: to + 2, y: between(shape.hang) }];
+  let x = to + between([10, 24]);
+  while (x < end.x - half * 3.4) {
+    hem.push({ x: x - half * 1.5, y: between(shape.hang) });
+    hem.push({ x, y: between(depth) });
+    hem.push({ x: x + half * 1.3, y: between(shape.hang) });
+    const next = x + between(apart);
+    // The edge between two drips is not a ruler either.
+    if (next < end.x - half * 3.4) hem.push({ x: (x + next) / 2, y: between(shape.hang) });
+    x = next;
+  }
+  hem.push({ x: end.x - half * 1.6, y: between(shape.hang) }, end);
+  return hem.reverse();
+}
+
 /**
- * A drift from `from` to `to` (px). `lip` rounds its left end down the control's cut corner by
- * that many px (0: the snow runs off the edge, for a ledge as wide as the window).
+ * A drift over a control's top edge from `from` (where its cut corner ends) to `to` (its right
+ * edge). `lip` rounds the left end down the cut corner by that many px.
  */
 export function driftPath(
   shape: DriftShape,
@@ -66,101 +107,114 @@ export function driftPath(
   lip: number,
 ): string {
   const random = seeded(seed);
-  const between = ([min, max]: [number, number], bias = 1) => min + (max - min) * random() ** bias;
+  const between: Between = ([min, max], bias = 1) => min + (max - min) * random() ** bias;
+  const { end } = shape;
 
-  const crest: Point[] = [{ x: from + (lip > 0 ? lip * 1.6 : 0), y: -between(shape.rise) }];
-  while ((crest[crest.length - 1] as Point).x < to) {
-    const last = crest[crest.length - 1] as Point;
-    crest.push({ x: last.x + between(shape.mound), y: -between(shape.rise) });
+  const crest: Point[] = [{ x: from + lip * 1.6, y: -between(shape.rise) }];
+  const crown: Point = { x: to - end.reach, y: -end.rise };
+  for (;;) {
+    const x = (crest[crest.length - 1] as Point).x + between(shape.mound);
+    if (x > crown.x - shape.mound[0] * 0.7) break;
+    crest.push({ x, y: -between(shape.rise) });
   }
-  const end = (crest[crest.length - 1] as Point).x;
+  if (shape.peak) {
+    const middle = from + (crown.x - from) * (0.3 + random() * 0.3);
+    const near = crest.reduce((a, b) => (Math.abs(b.x - middle) < Math.abs(a.x - middle) ? b : a));
+    near.y = -shape.peak;
+  }
+  crest.push(crown);
 
-  // Tongues and the hollows between them, from the right end back. Most tongues are short and a
-  // few are long (the bias), as snow lets go of an edge.
-  const hem: Point[] = [{ x: end, y: shape.hang[0] }];
-  let hollow = false;
-  while ((hem[hem.length - 1] as Point).x > from + lip + shape.tongue[1]) {
-    const last = hem[hem.length - 1] as Point;
-    hollow = !hollow;
-    const y = hollow ? between(shape.hang, 2.4) : shape.hang[0] * (0.7 + random() * 0.6);
-    hem.push({ x: last.x - between(shape.tongue), y });
-  }
+  // Past the corner by a little, down the side and back under the crown.
+  const tail: Point = { x: to - end.reach * 0.4, y: end.hang };
+  const side = to + 1.3;
+  const cap =
+    `C${round(crown.x + end.reach * 0.62)} ${round(crown.y)} ${round(side)} ${round(crown.y * 0.55)} ${round(side)} ${round(end.hang * 0.2)}` +
+    `C${round(side)} ${round(end.hang * 0.75)} ${round(to - end.reach * 0.1)} ${round(tail.y)} ${at(tail)}`;
+
+  const hem = shape.drip
+    ? drips(shape, between, tail, from + lip)
+    : tongues(shape, random, between, tail, from + lip);
 
   const start = crest[0] as Point;
   const last = hem[hem.length - 1] as Point;
-  const toe: Point = lip > 0 ? { x: from - lip * 0.55, y: lip * 0.62 } : { x: from, y: 0 };
+  const toe: Point = { x: from - lip * 0.55, y: lip * 0.62 };
   return (
-    `M${round(toe.x)} ${round(toe.y)}` +
-    `C${round(toe.x)} ${round(toe.y - lip * 0.5)} ${round(from + lip * 0.35)} ${round(start.y)} ${round(start.x)} ${round(start.y)}` +
+    `M${at(toe)}` +
+    `C${round(toe.x)} ${round(toe.y - lip * 0.5)} ${round(from + lip * 0.35)} ${round(start.y)} ${at(start)}` +
     levelCurve(crest) +
-    `L${round(end)} ${round(shape.hang[0])}` +
+    cap +
     levelCurve(hem) +
-    `C${round((last.x + from) / 2)} ${round(last.y)} ${round(from + lip * 0.2)} ${round(toe.y + lip * 0.55)} ${round(toe.x)} ${round(toe.y)}Z`
+    `C${round((last.x + from) / 2)} ${round(last.y)} ${round(from + lip * 0.2)} ${round(toe.y + lip * 0.55)} ${at(toe)}Z`
   );
 }
 
+export interface PileShape {
+  /** The highest mound of a pile. */
+  rise: Range;
+  /** How far a pile hangs over the edge. */
+  hang: Range;
+  /** The width of a pile of one, two and three mounds. */
+  widths: [Range, Range, Range];
+  /** The bare stretch between two piles. */
+  gap: Range;
+}
+
 /**
- * Wind-blown piles along a ledge from `from` to `to` (px), bare stretches between them: a line of
- * snow of one height across the window reads as a border. They lie flat on the edge and run out to
- * nothing at both ends.
+ * Piles along a ledge `length` px long, the first one `from` px in, bare stretches between them: one
+ * line of snow across the window reads as a border. Only whole piles: each runs out to nothing at
+ * both ends, and one that would not fit is left out.
  */
-export function pilesPath(
-  { rise, mound, gap }: PileShape,
-  seed: number,
-  from: number,
-  to: number,
-): string {
+export function pilesPath(shape: PileShape, seed: number, from: number, length: number): string {
   const random = seeded(seed);
-  const between = ([min, max]: [number, number]) => min + (max - min) * random();
+  const between: Between = ([min, max]) => min + (max - min) * random();
   let d = "";
   let x = from;
-  while (x < to) {
-    // One to three mounds make a pile; a small pile is also a low one.
+  while (x < length) {
     const mounds = 1 + Math.floor(random() * 3);
-    d += `M${round(x)} 0`;
-    const crest: Point[] = [{ x, y: 0 }];
-    for (let i = 0; i < mounds; i++) {
-      x += between(mound);
-      const y = -between(rise) * (0.55 + 0.45 * (mounds / 3));
-      crest.push({ x, y });
-      if (i < mounds - 1) {
-        // A saddle, not a gap: the next mound leans on this one.
-        x += between(mound) * 0.6;
-        crest.push({ x, y: y * (0.45 + random() * 0.25) });
-      }
-    }
-    x += between(mound) * 1.3;
-    // The ends meet the edge at an angle, as a heap does; level ones ran out into a long thin line.
-    const first = crest[0] as Point;
-    const second = crest[1] as Point;
-    const last = crest[crest.length - 1] as Point;
-    const near = second.x - first.x;
-    const far = x - last.x;
-    d +=
-      `C${round(first.x + near * 0.2)} ${round(second.y * 0.62)} ${round(second.x - near * 0.42)} ${round(second.y)} ${round(second.x)} ${round(second.y)}` +
-      levelCurve(crest.slice(1)) +
-      `C${round(last.x + far * 0.42)} ${round(last.y)} ${round(x - far * 0.2)} ${round(last.y * 0.5)} ${round(x)} 0` +
-      `v1H${round(first.x)}Z`;
-    x += between(gap);
+    const width = between(shape.widths[mounds - 1] as Range);
+    const pile = pilePath(shape, between, x, width, mounds);
+    if (x + width <= length) d += pile;
+    x += width + between(shape.gap);
   }
   return d;
 }
 
-/**
- * The mound that closes a drift at a square right corner (x 0 is the control's right edge): it
- * rises out of the drift, rounds the corner a little past the edge and hangs down the side. Laid
- * over the clipped drift in the same colour, so wherever the control ends the snow ends round.
- */
-export function cornerMound({ rise, hang }: DriftShape): string {
-  const top = -(rise[1] + 0.3);
-  const low = hang[0] + (hang[1] - hang[0]) * 0.78;
-  const w = hang[1] * 3.6;
+function pilePath(shape: PileShape, between: Between, x: number, width: number, mounds: number) {
+  const toe: Point = { x, y: 0.5 };
+  const heel: Point = { x: x + width, y: 0.5 };
+  // A small pile is also a low one.
+  const top = between(shape.rise) * (0.62 + 0.38 * (mounds / 3));
+  const crest: Point[] = [];
+  for (let i = 0; i < mounds; i++) {
+    const middle = x + (width * (i + 0.5)) / mounds + width * (between([0, 0.08]) - 0.04);
+    const y = -top * (i === mounds >> 1 ? 1 : between([0.55, 0.85]));
+    const before = crest[crest.length - 1];
+    // A saddle, not a gap: the next mound leans on this one.
+    if (before) {
+      const low = Math.max(before.y, y) * between([0.5, 0.75]);
+      crest.push({ x: (before.x + middle) / 2, y: low });
+    }
+    crest.push({ x: middle, y });
+  }
+  const first = crest[0] as Point;
+  const last = crest[crest.length - 1] as Point;
+  const near = first.x - toe.x;
+  const far = heel.x - last.x;
+
+  const hem: Point[] = [heel];
+  let deep = false;
+  let back = heel.x - between([7, 12]);
+  while (back > toe.x + 7) {
+    deep = !deep;
+    hem.push({ x: back, y: deep ? between(shape.hang) : shape.hang[0] * 0.55 });
+    back -= between([6, 13]);
+  }
+  hem.push(toe);
   return (
-    `M${round(-w)} 0` +
-    `C${round(-w * 0.75)} ${round(top * 0.5)} ${round(-w * 0.6)} ${round(top)} ${round(-w * 0.36)} ${round(top)}` +
-    `C${round(-w * 0.12)} ${round(top)} 1.6 ${round(top * 0.55)} 1.6 ${round(low * 0.3)}` +
-    `C1.6 ${round(low * 0.8)} ${round(-w * 0.04)} ${round(low)} ${round(-w * 0.12)} ${round(low)}` +
-    `C${round(-w * 0.24)} ${round(low)} ${round(-w * 0.26)} ${round(hang[0] * 1.1)} ${round(-w * 0.42)} ${round(hang[0] * 1.1)}` +
-    `C${round(-w * 0.62)} ${round(hang[0] * 1.1)} ${round(-w * 0.8)} ${round(hang[0] * 0.6)} ${round(-w)} 0Z`
+    `M${at(toe)}` +
+    `C${round(toe.x + near * 0.3)} ${round(first.y * 0.3)} ${round(first.x - near * 0.45)} ${round(first.y)} ${at(first)}` +
+    levelCurve(crest) +
+    `C${round(last.x + far * 0.45)} ${round(last.y)} ${round(heel.x - far * 0.3)} ${round(last.y * 0.3)} ${at(heel)}` +
+    `${levelCurve(hem)}Z`
   );
 }

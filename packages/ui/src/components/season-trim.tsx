@@ -1,137 +1,160 @@
-import { useMemo } from "react";
+import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "../lib/cn";
-import { cornerMound, type DriftShape, driftPath, type PileShape, pilesPath } from "../lib/snow";
+import { type DriftShape, driftPath, type PileShape, pilesPath } from "../lib/snow";
 import { useSeasonSkin } from "../season";
 
 /** Where a trim lies: over OYNA, over a primary button, along the command bar's top edge. */
 type TrimPlace = "play" | "button" | "ledge";
 
 const DRIFTS: Record<Exclude<TrimPlace, "ledge">, DriftShape> = {
-  play: { rise: [1.8, 6.4], hang: [2.4, 8.6], mound: [13, 32], tongue: [5, 14] },
-  button: { rise: [1.1, 3.4], hang: [1.6, 4.8], mound: [11, 26], tongue: [4, 11] },
+  play: {
+    rise: [1.8, 6.4],
+    mound: [13, 32],
+    hang: [2.4, 8.6],
+    tongue: [5, 14],
+    end: { reach: 15, rise: 6.7, hang: 7.2 },
+  },
+  button: {
+    rise: [1.3, 2.6],
+    mound: [14, 26],
+    peak: 4.8,
+    hang: [1.3, 2.5],
+    tongue: [8, 14],
+    drip: { apart: [44, 78], depth: [4.8, 6.4], half: 3.3 },
+    end: { reach: 8, rise: 3.2, hang: 3.3 },
+  },
 };
 
-/** The command bar's piles: low, wide and apart. */
-const PILES: PileShape = { rise: [3.4, 8.6], mound: [14, 44], gap: [110, 330] };
+/** The command bar's piles: low, wide and apart, hanging a little over its line. */
+const PILES: PileShape = {
+  rise: [5, 9],
+  hang: [1.4, 3.4],
+  widths: [
+    [44, 70],
+    [84, 128],
+    [128, 186],
+  ],
+  gap: [90, 250],
+};
+/** Bare wall between the rail and the first pile. */
+const LEDGE_START = 16;
 
-/** Wider than any control or window; what is past the edge is clipped. */
-const LENGTH: Record<TrimPlace, number> = { play: 420, button: 720, ledge: 3900 };
-
-/** The drift stops this far short of the right edge, under the mound that rounds the corner. */
-const TUCK = 11;
+/** A trim's width until it is measured (before the first paint; tests have no layout). */
+const NOMINAL: Record<TrimPlace, number> = { play: 204, button: 130, ledge: 984 };
 
 interface Layer {
   x: number;
   y: number;
   fill: string;
   opacity?: number;
-  /** Nothing of this copy below here (px): the piles' shaded foot. */
-  foot?: number;
 }
 
 /**
- * One drift is five flat copies of the same outline, from the shadow it throws on the face up to its
- * sunlit top: the lower copies show as a cool lip under every tongue, which gives the snow its
- * thickness without a filter or a gradient, crisp at any scale. A pile on the command bar is the
- * same copies cut off lower and lower, so its foot is shaded and its ends run out in the shade.
+ * Snow is flat copies of one outline, from the shadow it throws up to its sunlit top: the lower
+ * copies show as a cool lip under every tongue, which gives it its thickness without a filter or a
+ * gradient, crisp at any scale. The same material lies everywhere. On a quiet or disabled button it
+ * lies in blue shade (`snow-shade`, seasons.css): see-through white turned to concrete.
  */
 const LAYERS: Record<TrimPlace, Layer[]> = {
   play: [
-    { x: 0.8, y: 3.4, fill: "#0b2444", opacity: 0.12 },
-    { x: 0.4, y: 1.7, fill: "#0b2444", opacity: 0.26 },
-    { x: 0, y: 0, fill: "#9dbddb" },
-    { x: 0, y: -1, fill: "#d3e5f5" },
-    { x: 0, y: -2.1, fill: "#ffffff" },
+    { x: 0.8, y: 3.4, fill: "#0b2444", opacity: 0.13 },
+    { x: 0.4, y: 1.7, fill: "#0b2444", opacity: 0.28 },
+    { x: 0, y: 0, fill: "var(--snow-base,#93b5d6)" },
+    { x: 0, y: -1, fill: "var(--snow-lip,#cfe2f3)" },
+    { x: 0, y: -2.1, fill: "var(--snow,#ffffff)" },
   ],
   button: [
-    { x: 0.5, y: 2, fill: "#0b2444", opacity: 0.12 },
-    { x: 0.2, y: 1, fill: "#0b2444", opacity: 0.24 },
-    { x: 0, y: 0, fill: "#9dbddb" },
-    { x: 0, y: -0.7, fill: "#d9e9f7" },
-    { x: 0, y: -1.4, fill: "#ffffff" },
+    { x: 0.5, y: 2, fill: "#0b2444", opacity: 0.13 },
+    { x: 0.2, y: 1, fill: "#0b2444", opacity: 0.26 },
+    { x: 0, y: 0, fill: "var(--snow-base,#93b5d6)" },
+    { x: 0, y: -0.7, fill: "var(--snow-lip,#d3e5f5)" },
+    { x: 0, y: -1.4, fill: "var(--snow,#ffffff)" },
   ],
   ledge: [
-    { x: 0, y: 0, fill: "#7f9cbd", foot: 1 },
-    { x: 0, y: 0, fill: "#b3cae1", foot: -0.6 },
-    { x: 0, y: 0, fill: "#dfebf7", foot: -1.8 },
+    { x: 0.6, y: 2.4, fill: "#01060f", opacity: 0.5 },
+    { x: 0, y: 0, fill: "var(--snow-base,#93b5d6)" },
+    { x: 0, y: -0.7, fill: "var(--snow-lip,#d3e5f5)" },
+    { x: 0, y: -1.4, fill: "var(--snow,#ffffff)" },
   ],
 };
 
-/** Room above and below the edge inside the clip. */
-const REACH = 24;
-
-const drawn = new Map<string, { body: string; corner: string | null }>();
-
-/** The outline for a place and seed, drawn once. */
-function drift(place: TrimPlace, seed: number, cut: number) {
-  const key = `${place} ${seed} ${cut}`;
-  let found = drawn.get(key);
-  if (!found) {
-    if (place === "ledge") {
-      found = { body: pilesPath(PILES, seed, -30, LENGTH.ledge), corner: null };
-    } else {
-      const shape = DRIFTS[place];
-      found = {
-        body: driftPath(shape, seed, cut, LENGTH[place], cut * 0.55),
-        corner: cornerMound(shape),
-      };
-    }
-    drawn.set(key, found);
-  }
-  return found;
+function snowPath(place: TrimPlace, seed: number, cut: number, width: number): string {
+  if (place === "ledge") return pilesPath(PILES, seed, LEDGE_START, width);
+  return driftPath(DRIFTS[place], seed, cut, width, cut * 0.55);
 }
 
-function Snow({ place, seed, cut }: { place: TrimPlace; seed: number; cut: number }) {
-  const { body, corner } = useMemo(() => drift(place, seed, cut), [place, seed, cut]);
+function Snow({
+  place,
+  seed,
+  cut,
+  width,
+}: {
+  place: TrimPlace;
+  seed: number;
+  cut: number;
+  width: number;
+}) {
+  const d = useMemo(() => snowPath(place, seed, cut, width), [place, seed, cut, width]);
   return LAYERS[place].map((layer) => (
-    <g
-      key={`${layer.y} ${layer.foot}`}
+    <path
+      key={layer.y}
+      d={d}
       transform={`translate(${layer.x} ${layer.y})`}
       fill={layer.fill}
       opacity={layer.opacity}
-    >
-      {/* The drift, clipped at the control's right edge, whatever its width. */}
-      <svg
-        aria-hidden="true"
-        x={corner ? -TUCK : 0}
-        y={-REACH}
-        width="100%"
-        height={REACH + (layer.foot ?? REACH)}
-        overflow="hidden"
-      >
-        <path d={body} transform={`translate(${corner ? TUCK : 0} ${REACH})`} />
-      </svg>
-      {corner ? (
-        <svg aria-hidden="true" x="100%" y="0" width="1" height="1" overflow="visible">
-          <path d={corner} />
-        </svg>
-      ) : null}
-    </g>
+      className="transition-[fill] duration-300"
+    />
   ));
 }
 
 /**
- * What a season lays on a main button or along the command bar (SEASON-2220): settled snow in
- * winter. Drawn, still and out of the pointer's way; nothing at all without a skin. It sits on the
- * control's top edge, outside its clipped face, so it moves and dims with the control.
+ * The width of the control a trim lies on, in layout pixels (a press or a dialog's entrance scales
+ * the button, not its drawing), read before the first paint and again when the control resizes. A
+ * drawing made to that width has both its ends; one clipped to it ended in a wall.
  */
-export function SeasonTrim({
-  place,
-  seed = 1,
-  cut = 0,
-  className,
-}: {
+function useControlWidth(place: TrimPlace): [RefObject<SVGSVGElement | null>, number] {
+  const ref = useRef<SVGSVGElement>(null);
+  const [width, setWidth] = useState(NOMINAL[place]);
+  useLayoutEffect(() => {
+    const control = ref.current?.parentElement;
+    if (!control) return;
+    const read = () => {
+      if (control.offsetWidth > 0) setWidth(control.offsetWidth);
+    };
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(read);
+    observer.observe(control);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
+}
+
+interface SeasonTrimProps {
   place: TrimPlace;
   /** Another drift for another control, so two buttons side by side never match. */
   seed?: number;
   /** The control's cut corner (px): the snow starts where the edge does. */
   cut?: number;
   className?: string;
-}) {
+}
+
+/**
+ * What a season lays on a main button or along the command bar (SEASON-2220): settled snow in
+ * winter. Drawn, still and out of the pointer's way; nothing at all, and nothing measured, without
+ * a skin. It sits on the control's top edge, outside its clipped face, so it moves and dims with
+ * the control.
+ */
+export function SeasonTrim(props: SeasonTrimProps) {
   const skin = useSeasonSkin();
-  if (skin !== "winter") return null;
+  return skin === "winter" ? <Trim {...props} /> : null;
+}
+
+function Trim({ place, seed = 1, cut = 0, className }: SeasonTrimProps) {
+  const [ref, width] = useControlWidth(place);
   return (
     <svg
+      ref={ref}
       aria-hidden="true"
       data-season-trim=""
       className={cn(
@@ -139,7 +162,7 @@ export function SeasonTrim({
         className,
       )}
     >
-      <Snow place={place} seed={seed} cut={cut} />
+      <Snow place={place} seed={seed} cut={cut} width={width} />
     </svg>
   );
 }

@@ -180,6 +180,29 @@ export function emberStrength(strength: number, dtMs: number, on: boolean, resti
   return Math.max(0, strength - dtMs / (resting ? EMBER_REST_FADE_MS : EMBER_FADE_OUT_MS));
 }
 
+/** A box with words in it, in the field's pixels. */
+export interface CalmBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** How much of a flake shows among words, and how far outside their box it is whole again. */
+const CALM_ALPHA = 0.2;
+const CALM_EDGE = 36;
+
+/** A flake's strength at a place: faint inside a calm box, whole `CALM_EDGE` px outside it. */
+export function calmFade(x: number, y: number, boxes: CalmBox[]): number {
+  let fade = 1;
+  for (const box of boxes) {
+    const away = Math.max(box.left - x, x - box.right, box.top - y, y - box.bottom);
+    if (away >= CALM_EDGE) continue;
+    fade = Math.min(fade, CALM_ALPHA + (1 - CALM_ALPHA) * (Math.max(0, away) / CALM_EDGE));
+  }
+  return fade;
+}
+
 /**
  * Rising ember particles on a single canvas. Runs outside React state; draws only while ambient
  * motion may run (not under reduced motion, in Performance mode, with the window hidden, while
@@ -190,11 +213,14 @@ export function EmberField({
   kind = "embers",
   palette = "ember",
   density = 1,
+  calm,
   className,
 }: {
   kind?: ParticleKind;
   palette?: EmberPalette;
   density?: number;
+  /** Boxes with words in them: snow is faint there (a flake beside a word reads as a full stop). */
+  calm?: (width: number, height: number) => CalmBox[];
   className?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -232,6 +258,7 @@ export function EmberField({
     const pale = lights || palette === "spark";
     // The title bar's height: snow comes in under it.
     let clearTop = 0;
+    let boxes: CalmBox[] = [];
 
     const resize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -242,6 +269,7 @@ export function EmberField({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       clearTop =
         Number.parseFloat(getComputedStyle(canvas).getPropertyValue("--spacing-titlebar")) || 0;
+      boxes = calm?.(width, height) ?? [];
     };
 
     const target = () =>
@@ -360,7 +388,7 @@ export function EmberField({
           : lights
             ? 0.7 + Math.sin(p.phase * 1.4) * 0.3
             : 0.75 + Math.sin(p.phase * 3.1) * 0.25;
-        const top = snow ? snowTopFade(p.y, clearTop) : 1;
+        const top = snow ? snowTopFade(p.y, clearTop) * calmFade(p.x, p.y, boxes) : 1;
         const alpha = particleFade(kind, t, palette) * flicker * top * strength;
         if (snow) {
           const shine = alpha * (0.5 + p.near * 0.42);
@@ -411,7 +439,7 @@ export function EmberField({
       // Gone with its page, or a new kind of particles or palette (a season began): at once.
       if (running) stop();
     };
-  }, [kind, density, palette]);
+  }, [kind, density, palette, calm]);
 
   useEffect(() => {
     wish.current = { on, resting, reduce };

@@ -9,8 +9,11 @@ import { isWindowAway, onWindowAwayChange } from "@/lib/window-away";
 
 /** One layer a season lays over the art: a background and how it blends with the picture. */
 export interface GradeLayer {
-  /** `color`: the art takes this hue and keeps its light. `soft-light`: it darkens or lifts it. */
-  blend: "color" | "soft-light";
+  /**
+   * `color`: the art takes this hue and keeps its light. `soft-light`: it darkens or lifts it.
+   * `multiply`: shade over a part of it.
+   */
+  blend: "color" | "soft-light" | "multiply";
   background: string;
   opacity?: number;
 }
@@ -51,8 +54,9 @@ export const NIGHT_GRADE =
   "linear-gradient(180deg, rgb(14 12 22) 0%, rgb(40 36 48) 60%, rgb(70 66 78) 100%)";
 
 /**
- * Winter's moonlight: the art keeps its light and loses its fire, so the brand's dragon turns to
- * ice. A seventh of its own colour stays, or the picture reads as a blue photograph.
+ * Winter's moonlight over Studio's own art (the bundled one has a winter painting, hero-art.ts): the
+ * picture keeps its light and loses its fire. A fifth of its own colour stays, so lit windows are
+ * still warm and the whole does not read as a blue photograph.
  */
 export const WINTER_TINT = "rgb(90 132 188)";
 /** The same behind the other pages, greyer: blurred, the colour fills the screen and turns electric. */
@@ -74,7 +78,7 @@ export function seasonLook(kind: SeasonKind | undefined): SeasonLook {
         particles: "snow",
         palette: "ember",
         scrim: "6 13 28",
-        grade: [{ blend: "color", background: WINTER_TINT, opacity: 0.86 }],
+        grade: [{ blend: "color", background: WINTER_TINT, opacity: 0.78 }],
         pageGrade: [{ blend: "color", background: WINTER_PAGE_TINT, opacity: 0.94 }],
       };
     case "holiday":

@@ -1,5 +1,8 @@
 import hero1672 from "@/assets/art/hero-dragon-1.webp";
 import hero2560 from "@/assets/art/hero-dragon-2560.webp";
+import winter1672 from "@/assets/art/hero-winter-1672.webp";
+import winter2560 from "@/assets/art/hero-winter-2560.webp";
+import type { GradeLayer, SeasonLook } from "@/lib/season";
 
 /**
  * The bundled key art and its larger copy (HERO-SHARP). The master is only 1672x941
@@ -19,4 +22,42 @@ const HERO_SRCSET = `${hero1672} 1672w, ${hero2560} 2560w`;
 /** The larger copy, only for the bundled art (art from Studio is a single file). */
 export function heroArtSrcSet(url: string): string | undefined {
   return url === hero1672 ? HERO_SRCSET : undefined;
+}
+
+/**
+ * The bundled art painted anew for a season (SEASON-2220): the same dragon and castle under snow,
+ * their windows lit (`D:/ProLauncher-build/art/season-2220/`, a 1344x756 master encoded as above).
+ * Only the picture in use is ever loaded.
+ */
+const PAINTED: Partial<
+  Record<NonNullable<SeasonLook["skin"]>, { url: string; srcSet: string; grade: GradeLayer[] }>
+> = {
+  winter: {
+    url: winter1672,
+    srcSet: `${winter1672} 1672w, ${winter2560} 2560w`,
+    // Its frozen falls are white where the original's glow was orange, right under Home's headline:
+    // night over that corner keeps the words above 3:1 at every window size.
+    grade: [
+      {
+        blend: "multiply",
+        background:
+          "radial-gradient(95% 80% at 6% 100%, rgb(74 86 110) 0%, rgb(104 116 140) 50%, white 80%)",
+      },
+    ],
+  },
+};
+
+export interface SeasonPicture {
+  url: string;
+  srcSet: string | undefined;
+  /** The season's grade over it, and over its blurred copy; only shade over one painted for it. */
+  grade: SeasonLook["grade"];
+  pageGrade: SeasonLook["pageGrade"];
+}
+
+/** Home's picture in a season: painted for it when it is the bundled one, else graded. */
+export function seasonPicture(url: string, look: SeasonLook): SeasonPicture {
+  const painted = url === hero1672 && look.skin ? PAINTED[look.skin] : undefined;
+  if (painted) return { ...painted, pageGrade: undefined };
+  return { url, srcSet: heroArtSrcSet(url), grade: look.grade, pageGrade: look.pageGrade };
 }

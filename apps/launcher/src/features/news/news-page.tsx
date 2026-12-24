@@ -7,7 +7,10 @@ import { type ReactNode, type Ref, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type MinecraftNewsItem, type NewsCategory, type NewsItem } from "@/lib/api";
 import { formatRelative } from "@/lib/format";
+import { heroArt, seasonPicture } from "@/lib/hero-art";
 import { liveMinecraft } from "@/lib/minecraft";
+import { SeasonGrade } from "@/shell/season-grade";
+import { useSeason } from "@/shell/use-season";
 import { isNewsNew, newestPublished, useNewsSeen } from "@/stores/news-seen";
 import { CoverImage } from "./cover-image";
 import { MinecraftLabel, useMinecraftText } from "./minecraft";
@@ -31,20 +34,32 @@ interface CardFace {
   quiet?: boolean;
 }
 
+/**
+ * The large card at the top. When its cover is Home's own picture it is the season's version of it
+ * (SEASON-2220): the same dragon in fire here and in ice on Home read as a mistake.
+ */
 function Featured({ face }: { face: CardFace }) {
+  const { look, heroUrl } = useSeason();
+  const ours =
+    face.coverUrl === heroArt || face.coverUrl === heroUrl
+      ? seasonPicture(face.coverUrl, look)
+      : undefined;
   return (
     <Link
       to="/news"
       search={{ news: face.id }}
       className="group relative block overflow-hidden rounded-[14px] outline-none focus-visible:ring-2 focus-visible:ring-gold-300"
     >
-      <CoverImage
-        src={face.coverUrl}
-        blurhash={face.coverBlurhash}
-        className="h-[clamp(200px,38vh,320px)] w-full overflow-hidden bg-obsidian-800"
-        imgClassName="group-hover:scale-[1.03]"
-        zoomMs={700}
-      />
+      <div className="relative isolate">
+        <CoverImage
+          src={ours?.url ?? face.coverUrl}
+          blurhash={face.coverBlurhash}
+          className="h-[clamp(200px,38vh,320px)] w-full overflow-hidden bg-obsidian-800"
+          imgClassName="group-hover:scale-[1.03]"
+          zoomMs={700}
+        />
+        {ours ? <SeasonGrade layers={ours.grade} /> : null}
+      </div>
       <div className="absolute inset-0 bg-[linear-gradient(to_top,rgb(10_9_12/0.92),rgb(10_9_12/0.25)_55%,transparent)]" />
       <div className="absolute inset-x-0 bottom-0 p-5">
         <div className="text-shadow-art flex items-center gap-1.5 text-[12.5px] text-bone-100/90">

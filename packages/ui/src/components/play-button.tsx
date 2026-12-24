@@ -126,6 +126,8 @@ export function playPress(
  * with `easeOutExpo` the gold was gone in 70 ms and "Açılıyor" → "Oyunda" read as a cut.
  */
 const FACE_S = 0.34;
+/** How long the fill takes to its next step. */
+const FILL_S = 0.35;
 const FACE_EASE = [0.33, 1, 0.68, 1] as const;
 
 /**
@@ -396,14 +398,14 @@ export function PlayButton({
           "disabled:cursor-default",
         )}
       >
-        {/* The keyboard's ring lies against the gold face; a season's pale face and trim would
-            swallow it there, so a skin draws it outside the socket, over the trim. */}
+        {/* The keyboard's ring lies against the gold face; a season's face and trim would swallow it
+            there, so a skin draws it outside the socket, and winter outside the snow as well. */}
         <span
           aria-hidden
           className={cn(
             "opacity-0 transition-opacity group-focus-visible:opacity-100",
             skin
-              ? "chamfer-ring absolute z-10 bg-gold-200 [--chamfer-ring-gap:5px] [--cut:12px]"
+              ? "chamfer-ring absolute z-10 bg-gold-200 [--chamfer-ring-gap:max(5px,calc(var(--trim-gap)+2px))] [--cut:12px]"
               : "chamfer absolute -inset-[4px] bg-gold-200 [--cut:14px]",
           )}
         />
@@ -444,7 +446,7 @@ export function PlayButton({
             initial={false}
             animate={{ transform: `translateX(${fillPercent - 100}%)`, opacity: fillOpacity }}
             transition={{
-              transform: { duration: fillJumps ? 0 : 0.35, ease: easeOutExpo },
+              transform: { duration: fillJumps ? 0 : FILL_S, ease: easeOutExpo },
               opacity: face,
             }}
           >
@@ -478,7 +480,15 @@ export function PlayButton({
             />
           </motion.span>
         </span>
-        <SeasonTrim place="play" seed={4} cut={12} />
+        {/* A quiet face ("Oyunda", unavailable) keeps its trim quiet too. */}
+        <SeasonTrim
+          place="play"
+          seed={4}
+          cut={12}
+          className={
+            state.kind === "running" || state.kind === "unavailable" ? "snow-shade" : undefined
+          }
+        />
         <span className="relative z-10 flex size-full flex-col items-center justify-center">
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
@@ -501,7 +511,7 @@ export function PlayButton({
                 isGold && "text-[23px] text-gold-ink",
                 !isGold && "text-[19px]",
                 key === "cancel" && "text-flare-400",
-                key === "percent" && "text-bone-50 tabular-nums",
+                key === "percent" && "absolute inset-0 tabular-nums",
                 key === "opening" && "text-gold-ink",
                 key === "running" && "text-jade-400",
                 // What a press does is an action: the face's bone, not the state's jade (§2).
@@ -509,12 +519,58 @@ export function PlayButton({
                 state.kind === "unavailable" && "text-[14px] text-ash-300",
               )}
             >
-              {text}
+              {key === "percent" ? (
+                <SplitLabel percent={fillPercent} jump={fillJumps}>
+                  {text}
+                </SplitLabel>
+              ) : (
+                text
+              )}
             </motion.span>
           </AnimatePresence>
         </span>
       </button>
     </div>
+  );
+}
+
+/**
+ * The percent over the fill: ink on the filled part, bone on the dark one, parted at the fill's edge
+ * (bone alone was 2.1:1 on gold). Two copies of the words, each in a window that moves with the
+ * fill while the words inside it stay where they are; transforms only, on the fill's own timing.
+ */
+function SplitLabel({
+  percent,
+  jump,
+  children,
+}: {
+  percent: number;
+  jump: boolean;
+  children: ReactNode;
+}) {
+  const transition = { duration: jump ? 0 : FILL_S, ease: easeOutExpo };
+  const part = (offset: number, ink: string) => (
+    <motion.span
+      className="absolute inset-0 overflow-hidden"
+      initial={false}
+      animate={{ transform: `translateX(${offset}%)` }}
+      transition={transition}
+    >
+      <motion.span
+        className={cn("flex size-full items-center justify-center", ink)}
+        initial={false}
+        animate={{ transform: `translateX(${-offset}%)` }}
+        transition={transition}
+      >
+        {children}
+      </motion.span>
+    </motion.span>
+  );
+  return (
+    <>
+      {part(percent - 100, "text-gold-ink")}
+      {part(percent, "text-bone-50")}
+    </>
   );
 }
 

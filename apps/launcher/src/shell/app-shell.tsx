@@ -23,16 +23,9 @@ import {
   WhatsNew,
 } from "@/features/updates/update-ui";
 import { api } from "@/lib/api";
-import { heroArt, heroArtSrcSet } from "@/lib/hero-art";
+import { seasonPicture } from "@/lib/hero-art";
 import { detectOs } from "@/lib/platform";
-import {
-  firstSeason,
-  homeParticles,
-  pageClock,
-  seasonLook,
-  startSeasonClock,
-  wearSeason,
-} from "@/lib/season";
+import { homeParticles, pageClock, startSeasonClock, wearSeason } from "@/lib/season";
 import {
   hasOpenOverlay,
   isBrowserKey,
@@ -51,6 +44,7 @@ import { NavRail } from "./nav-rail";
 import { TitleBar } from "./title-bar";
 import { useDesktopEvents } from "./use-desktop-events";
 import { usePresenceSync } from "./use-presence";
+import { useSeason } from "./use-season";
 import { useTaskbarProgress } from "./use-taskbar";
 import { useTrayInGame } from "./use-tray-in-game";
 
@@ -146,7 +140,6 @@ export function AppShell() {
   const newsId = useSearch({ strict: false, select: (s) => (s as { news?: string }).news });
   const navigate = useNavigate();
   const { data } = useQuery({ queryKey: ["home-content"], queryFn: () => api.homeContent() });
-  const heroUrl = data?.hero.imageUrl ?? heroArt;
   const home = pathname === "/";
   const migrationOpen = useUi((s) => s.migrationOpen);
   const setMigrationOpen = useUi((s) => s.setMigrationOpen);
@@ -154,7 +147,8 @@ export function AppShell() {
   const onboarding = shouldShowOnboarding(usePrefs((s) => s.onboarded));
   const particlesOn = usePrefs((s) => s.particles);
   // The last run's season until the home content is read, so the first paint is already dressed.
-  const season = seasonLook(data ? data.season?.kind : firstSeason);
+  const { look: season, heroUrl } = useSeason();
+  const picture = seasonPicture(heroUrl, season);
   const loaded = data !== undefined;
   const seasonKind = data?.season?.kind;
   const seasonUntil = data?.season?.until;
@@ -178,14 +172,14 @@ export function AppShell() {
       <EventReminders />
       <SeasonClock until={data?.season?.until} />
       <Backdrop
-        imageUrl={heroUrl}
-        srcSet={heroArtSrcSet(heroUrl)}
+        imageUrl={picture.url}
+        srcSet={picture.srcSet}
         variant={home ? "home" : "page"}
         particles={homeParticles(particlesOn, data?.hero.particles ?? "embers", season)}
         palette={season.palette}
         scrim={season.scrim}
-        grade={season.grade}
-        pageGrade={season.pageGrade}
+        grade={picture.grade}
+        pageGrade={picture.pageGrade}
         density={season.density}
       />
       <NavRail />

@@ -31,6 +31,8 @@ export {
   type DropZoneVariant,
 } from "./components/drop-zone";
 export {
+  type CalmBox,
+  calmFade,
   EmberField,
   type EmberPalette,
   emberHue,
@@ -129,6 +131,7 @@ export {
   swallowDismissClick,
 } from "./layer-dismiss";
 export { cn } from "./lib/cn";
+export { driftPath, pilesPath } from "./lib/snow";
 export { MORE_BELOW_MASK, useMoreBelow } from "./more-below";
 export * from "./motion";
 export {

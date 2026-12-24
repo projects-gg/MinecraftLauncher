@@ -4,9 +4,20 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { Button, PlayButton, SeasonTrim, seasonSkin, setSeasonSkin } from "@pl/ui";
+import {
+  Button,
+  calmFade,
+  driftPath,
+  PlayButton,
+  pilesPath,
+  SeasonTrim,
+  seasonSkin,
+  setSeasonSkin,
+} from "@pl/ui";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { heroArt, seasonPicture } from "./hero-art";
+import { seasonLook } from "./season";
 
 const root = document.documentElement;
 const labels = { play: "Oyna", update: "Güncelle", cancel: "İptal", running: "Oyunda" };
@@ -63,6 +74,113 @@ describe("a season's skin", () => {
     expect(paths("Kaydedin")).toBe(paths("Kaydedin"));
     expect(paths("Kaydedin")).not.toBe(paths("Kurun"));
     expect(paths("Kaydedin")).not.toContain("NaN");
+  });
+});
+
+/** Every point a path names, control points too. */
+function points(d: string): { x: number; y: number }[] {
+  const numbers = (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+  return numbers.flatMap((x, i) => (i % 2 === 0 ? [{ x, y: numbers[i + 1] ?? 0 }] : []));
+}
+
+describe("settled snow", () => {
+  const drift = {
+    rise: [1.3, 2.6],
+    mound: [14, 26],
+    peak: 4.8,
+    hang: [1.3, 2.5],
+    tongue: [8, 14],
+    drip: { apart: [44, 78], depth: [4.8, 6.4], half: 3.3 },
+    end: { reach: 8, rise: 3.2, hang: 3.3 },
+  } satisfies Parameters<typeof driftPath>[0];
+  const piles = {
+    rise: [5, 9],
+    hang: [1.4, 3.4],
+    widths: [
+      [44, 70],
+      [84, 128],
+      [128, 186],
+    ],
+    gap: [90, 250],
+  } satisfies Parameters<typeof pilesPath>[0];
+
+  it("ends round just past a button of any width, and stays off its words", () => {
+    for (let width = 64; width <= 420; width += 7) {
+      for (const seed of [1, 40, 903]) {
+        const all = points(driftPath(drift, seed, 6, width, 3.3));
+        expect(all.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
+        expect(Math.max(...all.map((p) => p.x))).toBeCloseTo(width + 1.3, 1);
+        expect(Math.min(...all.map((p) => p.x))).toBeGreaterThan(0);
+        // The words of a 32 px button start 10 px down.
+        expect(Math.max(...all.map((p) => p.y))).toBeLessThan(7);
+      }
+    }
+  });
+
+  it("lies along the bar in whole piles that run out at both ends, clear of the rail", () => {
+    for (const width of [728, 984, 1070, 1144, 1624, 2264]) {
+      const each = pilesPath(piles, 11, 16, width).split("M").filter(Boolean);
+      expect(each.length).toBeGreaterThan(1);
+      for (const pile of each) {
+        const all = points(pile);
+        const [first] = all;
+        const right = all.reduce((a, b) => (b.x > a.x ? b : a));
+        expect(first?.x).toBeGreaterThanOrEqual(16);
+        expect(right.x).toBeLessThanOrEqual(width);
+        expect([first?.y, right.y]).toEqual([0.5, 0.5]);
+      }
+    }
+  });
+
+  it("is faint among Home's words and whole beside them", () => {
+    const words = [{ left: 60, top: 400, right: 640, bottom: 700 }];
+    expect(calmFade(300, 500, words)).toBeCloseTo(0.2);
+    expect(calmFade(658, 500, words)).toBeCloseTo(0.6);
+    expect(calmFade(800, 500, words)).toBe(1);
+  });
+});
+
+describe("Home's picture in a season", () => {
+  const winter = seasonLook("winter");
+
+  it("is the winter painting for the bundled art, shaded but never tinted", () => {
+    const picture = seasonPicture(heroArt, winter);
+    expect(picture.url).not.toBe(heroArt);
+    expect(picture.srcSet).toContain("2560w");
+    expect(picture.grade?.map((layer) => layer.blend)).toEqual(["multiply"]);
+    expect(picture.pageGrade).toBeUndefined();
+  });
+
+  it("is Studio's own art under the season's grade", () => {
+    const own = "https://cdn.projects.gg/hero.webp";
+    expect(seasonPicture(own, winter)).toMatchObject({ url: own, grade: winter.grade });
+  });
+
+  it("is the bundled art as it is outside a season", () => {
+    const picture = seasonPicture(heroArt, seasonLook(undefined));
+    expect(picture.url).toBe(heroArt);
+    expect(picture.grade).toBeUndefined();
+  });
+});
+
+describe("OYNA's percent", () => {
+  it("is ink on the filled part and bone on the rest, with one name for the button", () => {
+    const state = { kind: "working", label: "Oyun dosyaları indiriliyor", percent: 42 } as const;
+    render(<PlayButton state={state} onPlay={() => {}} labels={labels} />);
+    const button = screen.getByRole("button", { name: /42/ });
+    const [ink, bone] = ["text-gold-ink", "text-bone-50"].map((c) => button.querySelector(`.${c}`));
+    expect(ink?.textContent).toContain("42");
+    expect(bone?.textContent).toContain("42");
+    // The windows move with the fill, the words in them do not: the offsets cancel out.
+    const shift = (el: Element | null | undefined) => (el as HTMLElement | null)?.style.transform;
+    expect([shift(ink?.parentElement), shift(ink)]).toEqual([
+      "translateX(-58%)",
+      "translateX(58%)",
+    ]);
+    expect([shift(bone?.parentElement), shift(bone)]).toEqual([
+      "translateX(42%)",
+      "translateX(-42%)",
+    ]);
   });
 });
 
