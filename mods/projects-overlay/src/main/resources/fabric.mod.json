@@ -33,6 +33,10 @@
       "environment": "client"
     },
     {
+      "config": "projects-overlay.fonts.mixins.json",
+      "environment": "client"
+    },
+    {
       "config": "projects-overlay.keys.mixins.json",
       "environment": "client"
     },

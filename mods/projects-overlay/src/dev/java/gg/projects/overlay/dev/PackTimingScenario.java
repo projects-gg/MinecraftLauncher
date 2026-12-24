@@ -1,17 +1,28 @@
 package gg.projects.overlay.dev;
 
 import gg.projects.overlay.compat.Compat;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.IntList;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.font.FontManager;
+import net.minecraft.client.gui.font.FontSet;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -28,7 +39,7 @@ import org.slf4j.LoggerFactory;
  * player can play (in the world, no screen, no loading overlay). The game's own lines give the rest ("Reloading
  * ResourceManager", a pack's answers to the server). A harness drives it through the command file named by
  * {@code -Dprojects.overlay.dev.cmd=}: one command a line, each line run once ({@code connect <host:port>},
- * {@code disconnect}, {@code shot <name>}, {@code mem}, {@code stop}). It works in a real installation too, beside the
+ * {@code disconnect}, {@code shot <name>}, {@code mem}, {@code fonts}, {@code stop}). It works in a real installation too, beside the
  * player's other mods ({@code gradlew devJar}).
  */
 public final class PackTimingScenario implements ClientModInitializer {
@@ -122,9 +133,51 @@ public final class PackTimingScenario implements ClientModInitializer {
                 long heap = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
                 mark("heapMB", String.valueOf(heap >> 20));
             }
+            case "fonts" -> fonts(mc);
             case "stop" -> mc.stop();
             default -> LOG.warn("unknown command {}", line);
         }
+    }
+
+    /** Every font as the reload left it against what the game itself works out for it now. */
+    private static void fonts(Minecraft mc) {
+        try {
+            Object manager = value(Minecraft.class, "fontManager", mc);
+            Map<?, ?> sets = (Map<?, ?>) value(FontManager.class, "fontSets", manager);
+            Method options = FontManager.class.getDeclaredMethod("getFontOptions", Options.class);
+            options.setAccessible(true);
+            Method select = FontSet.class.getDeclaredMethod("selectProviders", List.class, Set.class);
+            select.setAccessible(true);
+            int glyphs = 0;
+            int different = 0;
+            for (Object set : sets.values()) {
+                List<?> active = (List<?>) value(FontSet.class, "activeProviders", set);
+                @SuppressWarnings("unchecked")
+                Int2ObjectMap<IntList> byWidth = (Int2ObjectMap<IntList>) value(FontSet.class, "glyphsByWidth", set);
+                Map<Integer, Set<Integer>> before = widths(byWidth);
+                byWidth.clear();
+                List<?> again = (List<?>) select.invoke(set, value(FontSet.class, "allProviders", set), options.invoke(null, mc.options));
+                glyphs += before.values().stream().mapToInt(Set::size).sum();
+                if (!again.equals(active) || !widths(byWidth).equals(before)) {
+                    different++;
+                }
+            }
+            mark("fonts", sets.size() + " sets, " + glyphs + " glyphs, " + different + " different");
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.warn("fonts could not be compared", e);
+        }
+    }
+
+    private static Object value(Class<?> owner, String field, Object of) throws ReflectiveOperationException {
+        Field found = owner.getDeclaredField(field);
+        found.setAccessible(true);
+        return found.get(of);
+    }
+
+    private static Map<Integer, Set<Integer>> widths(Int2ObjectMap<IntList> byWidth) {
+        Map<Integer, Set<Integer>> widths = new HashMap<>();
+        byWidth.forEach((width, glyphs) -> widths.put(width, new HashSet<>(glyphs)));
+        return widths;
     }
 
     /** The server as the player's list holds it (its answer to resource packs), else one that takes them. */
