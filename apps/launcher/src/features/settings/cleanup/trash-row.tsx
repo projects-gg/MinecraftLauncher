@@ -10,6 +10,7 @@ import { enter, fade, glide, swap, useMotionPrefs } from "@/features/modcenter/m
 import { api, type TrashedFile, type TrashedInstance, type TrashedSet } from "@/lib/api";
 import { formatBytes, formatCount, formatRelative } from "@/lib/format";
 import { ErrorLine, failure } from "../failure";
+import { WideRow } from "../row";
 import { cleanupQueryKeys } from "./cleanup-dialog";
 
 const c = "dataSettings.cleanup.trash";
@@ -155,10 +156,10 @@ export function TrashRow() {
         : t(`${c}.purgeBody`);
 
   return (
-    <div className="border-b border-white/6 py-4">
+    <WideRow setting="trash">
       <div className="flex items-center justify-between gap-8">
         <div className="min-w-0">
-          <p className="text-[14px] font-medium text-bone-50">{t(`${c}.title`)}</p>
+          <p className="text-[13.5px] font-medium text-bone-50">{t(`${c}.title`)}</p>
           <div className="relative mt-0.5 h-[19px]">
             {trash.isPending ? (
               <Skeleton className="mt-1 h-3 w-28" />
@@ -167,7 +168,7 @@ export function TrashRow() {
                 <motion.p
                   key={summary ?? "none"}
                   {...swap(0.18)}
-                  className="text-[12.5px] text-ash-400 tabular-nums"
+                  className="text-[12.5px] text-ash-300 tabular-nums"
                 >
                   {summary}
                 </motion.p>
@@ -284,7 +285,7 @@ export function TrashRow() {
           <ErrorLine className="mt-4" error={failure(empty.error, t(`${c}.failed`))} />
         ) : null}
       </Dialog>
-    </div>
+    </WideRow>
   );
 }
 

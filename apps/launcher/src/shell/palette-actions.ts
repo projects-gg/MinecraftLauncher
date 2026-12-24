@@ -256,7 +256,6 @@ export const PALETTE_WORDS = {
       "disk",
       "yer",
       "çöp",
-      "çöp kutusu",
       "alan",
       "depolama",
       "boşalt",

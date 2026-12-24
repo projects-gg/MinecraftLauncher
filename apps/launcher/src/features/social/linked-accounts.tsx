@@ -10,15 +10,7 @@
 import { LockSimple, WarningCircle } from "@phosphor-icons/react";
 import { Button, Dialog, Field, Input, toast } from "@pl/ui";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  type FormEvent,
-  type ReactNode,
-  type Ref,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { announce } from "@/features/accounts/use-accounts";
 import { MicrosoftMark } from "@/features/settings/microsoft-mark";
@@ -46,24 +38,8 @@ import { MergeCard } from "./merge-card";
 import { rise, useSocialMotion } from "./motion";
 import { nameError } from "./name-step";
 import { ProviderTile } from "./provider-mark";
+import { Section } from "./settings-part";
 import { useSocialUi } from "./store";
-
-function Section({
-  title,
-  children,
-  sectionRef,
-}: {
-  title: string;
-  children: ReactNode;
-  sectionRef?: Ref<HTMLElement>;
-}) {
-  return (
-    <section ref={sectionRef} className="border-b border-white/7 py-5 first:pt-2 last:border-b-0">
-      <h3 className="mb-3 font-display text-[15px] font-semibold text-bone-50">{title}</h3>
-      {children}
-    </section>
-  );
-}
 
 /** "Profil adı": the name friends see, changed in place (three changes a day). */
 export function ProfileNameSection({ me }: { me: SocialMe }) {
@@ -270,7 +246,7 @@ export function LinkedAccountsSection({ me }: { me: SocialMe }) {
     provider: "microsoft",
   });
   const [busy, setBusy] = useState(false);
-  const section = useRef<HTMLElement>(null);
+  const section = useRef<HTMLDivElement>(null);
   const ways = identitiesOf(me);
   // Discord is always offered; Microsoft while the service signs in with it.
   const linkable = linkableOf(me, offer === "none" ? ["discord"] : ["discord", "microsoft"]);
@@ -315,7 +291,7 @@ export function LinkedAccountsSection({ me }: { me: SocialMe }) {
   };
 
   return (
-    <Section title={t("identity.settings.linked")} sectionRef={section}>
+    <Section title={t("identity.settings.linked")} ref={section}>
       <div className="divide-y divide-white/6">
         {ways.map((way) => (
           <IdentityRow

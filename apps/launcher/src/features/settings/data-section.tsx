@@ -24,6 +24,7 @@ import { TrashRow } from "./cleanup/trash-row";
 import { useDataMove } from "./data-move";
 import { ErrorLine, type Failure, failure } from "./failure";
 import { ResetDialog } from "./reset/reset-dialog";
+import { Group, WideRow } from "./row";
 
 /**
  * One setting, laid out like the settings `Row` (title and help on the left, actions on the
@@ -32,31 +33,35 @@ import { ResetDialog } from "./reset/reset-dialog";
 function Item({
   title,
   help,
+  setting,
   actions,
   children,
 }: {
   title: string;
   help?: string;
+  /** Its name for a landing (`Row`'s `setting`). */
+  setting: string;
   actions: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <div className="border-b border-white/6 py-4 last:border-b-0">
+    <WideRow setting={setting}>
       <div className="flex items-center justify-between gap-8">
         <div className="min-w-0">
-          <p className="text-[14px] font-medium text-bone-50">{title}</p>
-          {help ? <p className="mt-0.5 max-w-[56ch] text-[12.5px] text-ash-400">{help}</p> : null}
+          <p className="text-[13.5px] font-medium text-bone-50">{title}</p>
+          {help ? <p className="mt-0.5 max-w-[56ch] text-[12.5px] text-ash-300">{help}</p> : null}
         </div>
         <div className="flex shrink-0 gap-2">{actions}</div>
       </div>
       {children}
-    </div>
+    </WideRow>
   );
 }
 
 /**
- * Settings → Veri: the data folder, cleanup, the launcher trash, support bundle, the imports and,
- * last, "Launcher'ı sıfırla".
+ * Settings → Veri, by topic (SET-GROUPS): what the launcher keeps on the disk (the data folder,
+ * cleanup, the trash), the imports, then help (the support bundle, usage data) and, last, "Launcher'ı
+ * sıfırla".
  */
 export function DataSection() {
   const { t } = useTranslation();
@@ -103,169 +108,185 @@ export function DataSection() {
 
   return (
     <>
-      <Item
-        title={t("dataSettings.folder")}
-        help={t("dataSettings.folderHelp")}
-        actions={
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<FolderOpen size={15} />}
-              onClick={() => openFolder.mutate()}
-            >
-              {t("dataSettings.open")}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<ArrowsLeftRight size={15} />}
-              disabled={!data?.movable || pick.isPending}
-              onClick={() => pick.mutate()}
-            >
-              {t("dataSettings.move")}
-            </Button>
-          </>
-        }
-      >
-        {data ? (
-          <p className="mt-3 rounded-md bg-obsidian-950/45 px-3 py-2 text-[12.5px] break-all text-bone-100 ring-1 ring-white/6 select-text">
-            {data.root}
-          </p>
-        ) : loading ? (
-          <Skeleton className="mt-3 h-[34px] w-full" />
-        ) : null}
-        {data && !data.movable ? (
-          <p className="mt-2 text-[12.5px] text-ash-400">{t("dataSettings.pinned")}</p>
-        ) : null}
-        {data?.unreachable ? (
-          <div
-            role="alert"
-            className="mt-3 flex items-start gap-2.5 rounded-[10px] bg-flare-400/8 px-3.5 py-2.5 ring-1 ring-flare-400/25"
-          >
-            <WarningCircle size={17} weight="fill" className="mt-px shrink-0 text-flare-400" />
-            <p className="min-w-0 text-[13px] break-words text-bone-100">
-              {t("dataSettings.unreachable", { path: data.unreachable })}
-            </p>
-          </div>
-        ) : null}
-        {folderError ? (
-          <ErrorLine
-            className="mt-3"
-            error={failure(folderError, t("dataSettings.folderFailed"))}
-          />
-        ) : null}
-      </Item>
-
-      {overview.isError ? (
-        <ErrorLine
-          className="mt-3"
-          error={failure(overview.error, t("dataSettings.overviewFailed"))}
-        />
-      ) : null}
-
-      <CleanupCard root={data?.root} />
-
-      <motion.div layout={glides} transition={{ layout: glide }} className="mt-2">
-        <AutoCleanupRow />
-        <TrashRow />
-
+      <Group title={t("settingGroups.storage")}>
         <Item
-          title={t("dataSettings.support")}
-          help={t("dataSettings.supportHelp")}
+          title={t("dataSettings.folder")}
+          help={t("dataSettings.folderHelp")}
+          setting="data-folder"
           actions={
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Lifebuoy size={15} />}
-              disabled={bundle.isPending}
-              onClick={() => bundle.mutate()}
-            >
-              {bundle.isPending
-                ? t("dataSettings.supportCreating")
-                : t("dataSettings.supportCreate")}
-            </Button>
-          }
-        >
-          {bundle.data ? (
-            <div className="mt-3 flex items-center gap-3 rounded-[10px] bg-jade-400/8 px-3.5 py-2.5 ring-1 ring-jade-400/20">
-              <CheckCircle size={19} weight="fill" className="shrink-0 text-jade-400" />
-              <p className="min-w-0 flex-1 text-[13px] text-bone-100" aria-live="polite">
-                {t("dataSettings.supportSaved", {
-                  place: t(`dataSettings.supportPlaces.${bundle.data.folder}`),
-                })}
-              </p>
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<FolderOpen size={15} />}
+                onClick={() => openFolder.mutate()}
+              >
+                {t("dataSettings.open")}
+              </Button>
               <Button
                 variant="secondary"
                 size="sm"
-                icon={<FolderOpen size={15} />}
-                onClick={() => bundle.data && reveal.mutate(bundle.data.path)}
+                icon={<ArrowsLeftRight size={15} />}
+                disabled={!data?.movable || pick.isPending}
+                onClick={() => pick.mutate()}
               >
-                {t("dataSettings.reveal")}
+                {t("dataSettings.move")}
               </Button>
-            </div>
-          ) : bundle.error ? (
-            <ErrorLine
-              className="mt-3"
-              error={failure(bundle.error, t("dataSettings.supportFailed"))}
-            />
+            </>
+          }
+        >
+          {data ? (
+            <p className="mt-3 rounded-md bg-obsidian-950/45 px-3 py-2 text-[12.5px] break-all text-bone-100 ring-1 ring-white/6 select-text">
+              {data.root}
+            </p>
+          ) : loading ? (
+            <Skeleton className="mt-3 h-[34px] w-full" />
           ) : null}
-          {reveal.error ? (
+          {data && !data.movable ? (
+            <p className="mt-2 text-[12.5px] text-ash-400">{t("dataSettings.pinned")}</p>
+          ) : null}
+          {data?.unreachable ? (
+            <div
+              role="alert"
+              className="mt-3 flex items-start gap-2.5 rounded-[10px] bg-flare-400/8 px-3.5 py-2.5 ring-1 ring-flare-400/25"
+            >
+              <WarningCircle size={17} weight="fill" className="mt-px shrink-0 text-flare-400" />
+              <p className="min-w-0 text-[13px] break-words text-bone-100">
+                {t("dataSettings.unreachable", { path: data.unreachable })}
+              </p>
+            </div>
+          ) : null}
+          {folderError ? (
             <ErrorLine
               className="mt-3"
-              error={failure(reveal.error, t("dataSettings.folderFailed"))}
+              error={failure(folderError, t("dataSettings.folderFailed"))}
             />
           ) : null}
         </Item>
 
-        {/* Usage data (TELEMETRY; only while Studio's flag is on), beside the support bundle. */}
-        <UsageDataRow />
+        {overview.isError ? (
+          <ErrorLine
+            className="mt-3"
+            error={failure(overview.error, t("dataSettings.overviewFailed"))}
+          />
+        ) : null}
 
-        <Item
-          title={t("dataSettings.legacy")}
-          help={t("dataSettings.legacyHelp")}
-          actions={
-            // "Aktar" with the download mark, as the dialog it opens says (IMPORT-POLISH).
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<DownloadSimple size={15} />}
-              onClick={() => useUi.getState().setMigrationOpen(true)}
-            >
-              {t("dataSettings.import")}
-            </Button>
-          }
-        />
+        <CleanupCard root={data?.root} />
 
-        <Item
-          title={t("import.settings.title")}
-          help={t("import.settings.help")}
-          actions={
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<DownloadSimple size={15} />}
-              onClick={() => useImportJob.getState().setDialogOpen(true)}
-            >
-              {t("import.settings.action")}
-            </Button>
-          }
-        />
+        <motion.div layout={glides} transition={{ layout: glide }} className="mt-2">
+          <AutoCleanupRow />
+          <TrashRow />
+        </motion.div>
+      </Group>
 
-        <Item
-          title={t("launcherReset.title")}
-          help={t("launcherReset.help")}
-          actions={
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<ArrowCounterClockwise size={15} />}
-              onClick={() => setResetOpen(true)}
-            >
-              {t("launcherReset.action")}
-            </Button>
-          }
-        />
+      <motion.div
+        layout={glides}
+        transition={{ layout: glide }}
+        // With the first group's own margin, the distance of every other group.
+        className="pt-3.5"
+      >
+        <Group title={t("settingGroups.transfer")}>
+          <Item
+            title={t("dataSettings.legacy")}
+            help={t("dataSettings.legacyHelp")}
+            setting="import-legacy"
+            actions={
+              // "Aktar" with the download mark, as the dialog it opens says (IMPORT-POLISH).
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<DownloadSimple size={15} />}
+                onClick={() => useUi.getState().setMigrationOpen(true)}
+              >
+                {t("dataSettings.import")}
+              </Button>
+            }
+          />
+          <Item
+            title={t("import.settings.title")}
+            help={t("import.settings.help")}
+            setting="import-launcher"
+            actions={
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<DownloadSimple size={15} />}
+                onClick={() => useImportJob.getState().setDialogOpen(true)}
+              >
+                {t("import.settings.action")}
+              </Button>
+            }
+          />
+        </Group>
+        <Group title={t("settingGroups.support")}>
+          <Item
+            title={t("dataSettings.support")}
+            help={t("dataSettings.supportHelp")}
+            setting="support-bundle"
+            actions={
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Lifebuoy size={15} />}
+                disabled={bundle.isPending}
+                onClick={() => bundle.mutate()}
+              >
+                {bundle.isPending
+                  ? t("dataSettings.supportCreating")
+                  : t("dataSettings.supportCreate")}
+              </Button>
+            }
+          >
+            {bundle.data ? (
+              <div className="mt-3 flex items-center gap-3 rounded-[10px] bg-jade-400/8 px-3.5 py-2.5 ring-1 ring-jade-400/20">
+                <CheckCircle size={19} weight="fill" className="shrink-0 text-jade-400" />
+                <p className="min-w-0 flex-1 text-[13px] text-bone-100" aria-live="polite">
+                  {t("dataSettings.supportSaved", {
+                    place: t(`dataSettings.supportPlaces.${bundle.data.folder}`),
+                  })}
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<FolderOpen size={15} />}
+                  onClick={() => bundle.data && reveal.mutate(bundle.data.path)}
+                >
+                  {t("dataSettings.reveal")}
+                </Button>
+              </div>
+            ) : bundle.error ? (
+              <ErrorLine
+                className="mt-3"
+                error={failure(bundle.error, t("dataSettings.supportFailed"))}
+              />
+            ) : null}
+            {reveal.error ? (
+              <ErrorLine
+                className="mt-3"
+                error={failure(reveal.error, t("dataSettings.folderFailed"))}
+              />
+            ) : null}
+          </Item>
+
+          {/* Usage data (TELEMETRY; only while Studio's flag is on), beside the support bundle. */}
+          <UsageDataRow />
+
+          <Item
+            title={t("launcherReset.title")}
+            help={t("launcherReset.help")}
+            setting="launcher-reset"
+            actions={
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<ArrowCounterClockwise size={15} />}
+                onClick={() => setResetOpen(true)}
+              >
+                {t("launcherReset.action")}
+              </Button>
+            }
+          />
+        </Group>
       </motion.div>
 
       <MoveDialog

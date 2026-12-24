@@ -26,6 +26,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCalm } from "@/features/accounts/calm";
 import { announce } from "@/features/accounts/use-accounts";
+import { Row } from "@/features/settings/row";
 import { api } from "@/lib/api";
 import type { CrewMute, CrewNotifications } from "@/lib/api/social-types";
 import { dateTimeFormat } from "@/lib/format";
@@ -200,9 +201,29 @@ function MuteControl({ muted, crew, all }: { muted: boolean; crew?: string; all?
   );
 }
 
+/** One notification: its switch beside its words in the bell's panel, a row of the page in Settings. */
+function NotifySwitch({
+  row,
+  label,
+  checked,
+  onChange,
+}: {
+  row: boolean;
+  label: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  if (!row) return <Switch checked={checked} onCheckedChange={onChange} label={label} />;
+  return (
+    <Row title={label}>
+      <Switch checked={checked} onCheckedChange={onChange} label={label} hideLabel />
+    </Row>
+  );
+}
+
 /** The crew's own switches: crew calls (the service's where it keeps them) and crewmates joining
- * Projects (this computer's). */
-export function CrewNotifySwitches() {
+ * Projects (this computer's). `rows`: as Settings' rows. */
+export function CrewNotifySwitches({ rows = false }: { rows?: boolean }) {
   const { t } = useTranslation();
   const localCalls = useSocialPrefs((s) => s.notifyCrewCalls);
   const projects = useSocialPrefs((s) => s.notifyCrewProjects);
@@ -234,37 +255,42 @@ export function CrewNotifySwitches() {
     if (done === undefined) setPending(null);
   };
   return (
-    <div className="space-y-3.5">
+    <div className={rows ? undefined : "space-y-3.5"}>
       {offersCalls ? (
-        <Switch
+        <NotifySwitch
+          row={rows}
           checked={calls}
-          onCheckedChange={(on) => void setCalls(on)}
+          onChange={(on) => void setCalls(on)}
           label={t("teams.notify.calls")}
         />
       ) : null}
-      <Switch
+      <NotifySwitch
+        row={rows}
         checked={projects}
-        onCheckedChange={(on) => set("notifyCrewProjects", on)}
+        onChange={(on) => set("notifyCrewProjects", on)}
         label={t("teams.notify.projects")}
       />
       {chat ? (
-        <Switch
+        <NotifySwitch
+          row={rows}
           checked={crewChat}
-          onCheckedChange={(on) => set("notifyCrewChat", on)}
+          onChange={(on) => set("notifyCrewChat", on)}
           label={t("chat.settings.crewChat")}
         />
       ) : null}
       {offersRequests ? (
-        <Switch
+        <NotifySwitch
+          row={rows}
           checked={joinRequests}
-          onCheckedChange={(on) => set("notifyJoinRequests", on)}
+          onChange={(on) => set("notifyJoinRequests", on)}
           label={t("crewWave2.notify.requests")}
         />
       ) : null}
       {offersPlans ? (
-        <Switch
+        <NotifySwitch
+          row={rows}
           checked={planReminders}
-          onCheckedChange={(on) => set("notifyPlans", on)}
+          onChange={(on) => set("notifyPlans", on)}
           label={t("crewWave2.notify.plans")}
         />
       ) : null}
@@ -310,11 +336,14 @@ export function CrewNotifyGroup({
   title,
   titleClassName,
   crew,
+  rows = false,
 }: {
   /** Settings' "Bildirimler" names the group by whose it is ("Ekibin"); the bell says "Ekip bildirimleri". */
   title?: string;
   titleClassName: string;
   crew?: string;
+  /** Settings' look: a row for each switch. */
+  rows?: boolean;
 }) {
   const { t } = useTranslation();
   const { reduce } = useSocialMotion();
@@ -343,8 +372,8 @@ export function CrewNotifyGroup({
       {target ? (
         <AllMutedLine state={muteState(t, settings, now, t("crews.mute.allMuted"))} />
       ) : null}
-      <div className="mt-3.5">
-        <CrewNotifySwitches />
+      <div className={rows ? undefined : "mt-3.5"}>
+        <CrewNotifySwitches rows={rows} />
       </div>
     </div>
   );

@@ -11,7 +11,7 @@ import { cn, Segmented, Slider, Switch, useMotionPrefs } from "@pl/ui";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Row } from "@/features/settings/row";
+import { Group, PART_TITLE, Row } from "@/features/settings/row";
 import { useVoicePrefs } from "@/features/voice/prefs";
 import { formatPercent } from "@/lib/format";
 import { DUCK_LEVEL_MAX, DUCK_LEVEL_MIN } from "@/share/stream-audio";
@@ -31,7 +31,7 @@ const SAVE_AFTER_MS = 250;
 const VIEW_KEYS = ["viewQuality", "duck", "duckLevel", "duckSelf"] as const;
 
 /** A part's heading under "Ekran Paylaşımı". */
-const partHeading = "mt-4 mb-0 text-[12px] font-medium text-ash-400";
+const partHeading = `mt-4 mb-0 first:mt-1 ${PART_TITLE}`;
 
 /** A sub-part that opens under its switch: it fades where it is. */
 function useFold() {
@@ -94,12 +94,9 @@ export function ShareSettingsRows({
   useEffect(() => () => clearTimeout(levelTimer.current), []);
 
   return (
-    <>
-      <h3 className="mt-5 mb-0.5 text-[12.5px] font-semibold text-ash-300">
-        {t("share.settings.title")}
-      </h3>
+    <Group title={t("share.settings.title")}>
       <h4 className={partHeading}>{t("shareView.settings.watching")}</h4>
-      <Row title={t("shareView.settings.quality")}>
+      <Row title={t("shareView.settings.quality")} setting="watch-quality">
         <Segmented
           label={t("shareView.settings.quality")}
           value={share.viewQuality}
@@ -107,7 +104,7 @@ export function ShareSettingsRows({
           options={VIEW_QUALITIES.map((q) => ({ value: q, label: t(`shareView.quality.${q}`) }))}
         />
       </Row>
-      <Row title={t("shareView.settings.duck")}>
+      <Row title={t("shareView.settings.duck")} setting="watch-duck">
         <Switch
           checked={share.duck}
           onCheckedChange={(on) => set("duck", on)}
@@ -148,7 +145,7 @@ export function ShareSettingsRows({
         ) : null}
       </AnimatePresence>
       {canShare ? <SharingRows share={share} set={set} /> : null}
-    </>
+    </Group>
   );
 }
 
@@ -161,7 +158,7 @@ function SharingRows({ share, set }: { share: VoiceShareSettings; set: SetShare 
   return (
     <>
       <h4 className={partHeading}>{t("shareView.settings.sharing")}</h4>
-      <Row title={t("share.quality.label")}>
+      <Row title={t("share.quality.label")} setting="share-quality">
         <Segmented
           label={t("share.quality.label")}
           value={share.quality}
@@ -169,7 +166,7 @@ function SharingRows({ share, set }: { share: VoiceShareSettings; set: SetShare 
           options={PRESETS.map((p) => ({ value: p, label: t(`share.quality.${p}`) }))}
         />
       </Row>
-      <Row title={t("share.audio.label")}>
+      <Row title={t("share.audio.label")} setting="share-audio">
         <Switch
           checked={share.audio}
           onCheckedChange={(on) => set("audio", on)}

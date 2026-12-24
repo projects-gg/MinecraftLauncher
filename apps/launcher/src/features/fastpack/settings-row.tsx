@@ -50,7 +50,11 @@ export function FastPackRow() {
     // line after both. Each `Row` ends its own wrapper, so it draws no line of its own.
     <div className="border-b border-white/6 last:border-b-0">
       <div>
-        <Row title={t("fastPack.setting")} help={t(row.help, { version: row.version })}>
+        <Row
+          title={t("fastPack.setting")}
+          help={t(row.help, { version: row.version })}
+          setting="fast-packs"
+        >
           <Switch
             checked={row.checked}
             onCheckedChange={(v) => set("fastPacks", v)}
@@ -69,7 +73,11 @@ export function FastPackRow() {
             animate={{ opacity: 1, transition: enter(0.2) }}
             exit={{ opacity: 0, transition: leave(0.14) }}
           >
-            <Row title={t("fastPack.remember")} help={t("fastPack.rememberHelp")}>
+            <Row
+              title={t("fastPack.remember")}
+              help={t("fastPack.rememberHelp")}
+              setting="pack-memory"
+            >
               <Switch
                 checked={memory.checked}
                 onCheckedChange={(v) => set("packMemory", v)}

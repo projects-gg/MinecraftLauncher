@@ -36,7 +36,7 @@ export function IasSyncRow() {
   const { data } = useQuery({ queryKey: ["home-content"], queryFn: () => api.homeContent() });
   if (!data?.iasSync) return null;
   return (
-    <Row title={t("iasSync.setting")} help={t("iasSync.help")}>
+    <Row title={t("iasSync.setting")} help={t("iasSync.help")} setting="ias-sync">
       <Switch
         checked={on}
         onCheckedChange={(value) => set("iasSync", value)}

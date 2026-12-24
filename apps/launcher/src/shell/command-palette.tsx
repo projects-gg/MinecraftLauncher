@@ -13,6 +13,7 @@ import {
   Gauge,
   Gear,
   House,
+  type Icon,
   ImageSquare,
   Images,
   Keyboard,
@@ -57,10 +58,14 @@ import { foldedIds } from "@/features/afk/cloud/twins";
 import { CLOUD_KEY, useConnectAll } from "@/features/afk/cloud/use-cloud";
 import { runAfk } from "@/features/afk/errors";
 import { showError } from "@/features/content/jobs";
+import { fastPackStateQuery } from "@/features/fastpack/api";
 import { useHostUi } from "@/features/host/store";
 import type { InstanceTab } from "@/features/library/instance-page";
 import { useProjectsSkinOverview } from "@/features/projects-skin/queries";
+import { type SectionId, sections, sectionTitle } from "@/features/settings/sections";
+import { type RowNeed, SETTING_ROWS } from "@/features/settings/setting-rows";
 import { useSocialUi } from "@/features/social/store";
+import { useVoiceUi } from "@/features/voice/store";
 import { api, type ServerStatus } from "@/lib/api";
 import { hostApi } from "@/lib/api/host-api";
 import { copyText } from "@/lib/clipboard";
@@ -110,6 +115,12 @@ interface Entry {
   opens?: boolean;
   onSelect: () => void;
 }
+
+/** A setting's row carries its page's mark. */
+const SECTION_ICONS = Object.fromEntries(sections.map((s) => [s.id, s.icon])) as Record<
+  SectionId,
+  Icon
+>;
 
 interface Group {
   id: string;
@@ -218,6 +229,20 @@ export function CommandPalette({ disabled }: { disabled?: boolean }) {
     (onItsWay ? instances.find((i) => i.id === launchId) : undefined) ??
     instances.find((i) => i.id === selectedId) ??
     instances[0];
+  // Which of Settings' rows are on their pages now (SET-GROUPS): the palette names only those.
+  const voiceOffered = useVoiceUi((s) => s.state.available);
+  const { data: fastPacks } = useQuery({
+    ...fastPackStateQuery(selected?.id ?? null),
+    enabled: open && searching,
+  });
+  const has: Record<RowNeed, boolean> = {
+    friends: friendsOn,
+    signedIn: friendsOn && friendsSignedIn,
+    voice: voiceOffered,
+    fastPacks: fastPacks?.shown === true,
+    iasSync: home?.iasSync === true,
+    notMac: detectOs() !== "macos",
+  };
   // World sharing (HOST1): the open world's sheet, else the Worlds tab of the command bar's
   // instance while it may share its worlds (asked at every opening, like the AFK accounts).
   const worldsOn = useHostUi((s) => s.view.enabled) && friendsSignedIn;
@@ -636,6 +661,19 @@ export function CommandPalette({ disabled }: { disabled?: boolean }) {
                   () => run(() => openSettings("data")),
                   { words: PALETTE_WORDS.support },
                 ),
+                // Every other row of Settings by its name, old and new (SET-GROUPS). Beside it,
+                // where it is: its heading where the name needs it, else its page.
+                ...SETTING_ROWS.filter((row) => !row.needs || has[row.needs]).map((row) => {
+                  const place = row.group ? t(row.group) : sectionTitle(t, row.section);
+                  const Mark = SECTION_ICONS[row.section];
+                  return entry(
+                    `setting:${row.id}`,
+                    t(row.title),
+                    <Mark size={18} />,
+                    () => run(() => openSetting(row.section, row.id)),
+                    { words: { keywords: row.words, related: [place] }, hint: place },
+                  );
+                }),
               ]
             : []),
         ],

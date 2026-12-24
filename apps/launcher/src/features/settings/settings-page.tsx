@@ -1,22 +1,4 @@
-import {
-  AppWindow,
-  ArrowsClockwise,
-  ChatsCircle,
-  Coffee,
-  DownloadSimple,
-  GameController,
-  Gear,
-  GithubLogo,
-  HardDrives,
-  Headset,
-  Info,
-  Lifebuoy,
-  Mountains,
-  PaintBrush,
-  SidebarSimple,
-  UserCircle,
-  UsersThree,
-} from "@phosphor-icons/react";
+import { AppWindow, GithubLogo, SidebarSimple } from "@phosphor-icons/react";
 import {
   Button,
   cn,
@@ -82,45 +64,12 @@ import { AccountsSection } from "./accounts-section";
 import { DataSection } from "./data-section";
 import { GraphicsSection } from "./graphics-section";
 import { JavaSection } from "./java-section";
-import { Row, SettingArrival, SwapLine, useSettingLanding } from "./row";
-
-const sections = [
-  { id: "general", icon: Gear },
-  // "Grafik ve FPS": second, where players looking for FPS find it first (HOME1).
-  { id: "graphics", icon: Mountains },
-  { id: "appearance", icon: PaintBrush },
-  { id: "game", icon: GameController },
-  { id: "java", icon: Coffee },
-  { id: "accounts", icon: UserCircle },
-  // Only while the friends feature is on.
-  { id: "friends", icon: UsersThree },
-  // "Sesli sohbet" (VOICE): only while voice chat is offered (the room panel's gear leads here).
-  { id: "voice", icon: Headset },
-  { id: "downloads", icon: DownloadSimple },
-  { id: "updates", icon: ArrowsClockwise },
-  { id: "discord", icon: ChatsCircle },
-  { id: "data", icon: HardDrives },
-  // "Sorun yardımcısı" (HELP1): at the end, where help sits in most apps, before Hakkında.
-  { id: "help", icon: Lifebuoy },
-  { id: "about", icon: Info },
-] as const;
-
-type SectionId = (typeof sections)[number]["id"];
+import { Group, Row, SettingArrival, SwapLine, useSettingLanding, WideRow } from "./row";
+import { type SectionId, sections, sectionTitle } from "./sections";
 
 /** The section list's room above its first row (the focus ring) and its fade at the bottom, px. */
 const LIST_TOP = 5;
 const LIST_FADE = 28;
-
-/**
- * A section's name: "Grafik ve FPS" and "Sorun yardımcısı" keep their words in their own modules
- * (locales/tr-fps.ts, tr-help.ts).
- */
-function sectionTitle(t: TFunction, id: SectionId): string {
-  if (id === "graphics") return t("fps.title");
-  if (id === "help") return t("help.title");
-  if (id === "voice") return t("voice.settings.title");
-  return t(`settings.sections.${id}`);
-}
 
 /**
  * "Otomatik" says what it gives on this computer (Turkish in Turkey or on a Turkish system,
@@ -137,7 +86,7 @@ function LanguageRow() {
   const automatic = useMemo(() => automaticLanguage(), []);
   const warm = () => void loadEnglish().catch(() => {});
   return (
-    <Row title={t("settings.general.language")}>
+    <Row title={t("settings.general.language")} setting="language">
       <Segmented<LanguageChoice>
         value={choice}
         onValueChange={(v) => {
@@ -164,7 +113,7 @@ function LanguageRow() {
 /**
  * What the close button does (TRAY1): quit unless a game or AFK accounts keep the launcher (a job
  * the player started finishes first), or always stay in the tray, for friends' notifications. Next
- * to "Oyun açılınca launcher", worded the same way. macOS has no such row: its red button only
+ * to "Oyun Açılınca", worded the same way. macOS has no such row: its red button only
  * hides the window (shell::close_requested).
  */
 function CloseBehaviorRow() {
@@ -174,7 +123,7 @@ function CloseBehaviorRow() {
   const mac = useMemo(() => detectOs() === "macos", []);
   if (mac) return null;
   return (
-    <Row title={t("tray.closeSetting")}>
+    <Row title={t("tray.closeSetting")} setting="close-window">
       <div className="w-64">
         <Select<CloseBehavior>
           value={choice}
@@ -190,7 +139,8 @@ function CloseBehaviorRow() {
   );
 }
 
-function General() {
+/** The launcher itself: its language, its window, its start with the computer, its notifications. */
+function LauncherRows() {
   const { t } = useTranslation();
   const p = usePrefs();
   return (
@@ -200,6 +150,7 @@ function General() {
           AFK rule. Both share one cell, so nothing moves when the choice changes. */}
       <Row
         title={t("settings.general.onGameStart")}
+        setting="game-start"
         help={
           <SwapLine
             lines={[t("settings.general.onGameStartHelp"), t("small7.gameStart.closeHelp")]}
@@ -223,36 +174,7 @@ function General() {
         </div>
       </Row>
       <CloseBehaviorRow />
-      {/* Next to the two rows about the launcher during a game: "Kapansın" above is what stops it. */}
-      <OverlayRow />
-      {/* The same mod's emoji picker in the game's chat (CHAT-EMOJI), right under its switch. */}
-      <EmojiRow />
-      {/* The same mod's client tweaks (DIALOG-FOCUS): not under the overlay's switch, so a player
-          with the panel off keeps them. */}
-      <DialogFocusRow />
-      {/* Its newer tweaks right under the first: passwords and tooltips (TIP-EYE), then the wheel
-          (DIALOG-WHEEL; not a third "Sunucu Pencerelerinde" row in a row). */}
-      <PasswordEyeRow />
-      <TooltipFitRow />
-      <DialogWheelRow />
-      {/* The official pack's other launcher-owned mods (FASTPACK; only while Studio's flag is on). */}
-      <FastPackRow />
-      {/* The launcher's username accounts in the official pack's account switcher mod (SRV-ACC; only
-          while Studio's flag is on). */}
-      <IasSyncRow />
-      <Row title={t("shotCopy.setting")} help={t("shotCopy.settingHelp")}>
-        <Switch
-          checked={p.copyScreenshots}
-          onCheckedChange={(v) => {
-            p.set("copyScreenshots", v);
-            // A game that runs now follows the switch at once; the next launch brings it anyway.
-            void api.setScreenshotCopy(v).catch(() => {});
-          }}
-          label={t("shotCopy.setting")}
-          hideLabel
-        />
-      </Row>
-      <Row title={t("settings.general.startOnBoot")}>
+      <Row title={t("settings.general.startOnBoot")} setting="start-on-boot">
         <Switch
           checked={p.startOnBoot}
           onCheckedChange={(v) => {
@@ -266,7 +188,7 @@ function General() {
           hideLabel
         />
       </Row>
-      <Row title={t("settings.general.notifications")}>
+      <Row title={t("settings.general.notifications")} setting="notifications">
         <Switch
           checked={p.desktopNotifications}
           onCheckedChange={(v) => p.set("desktopNotifications", v)}
@@ -274,6 +196,63 @@ function General() {
           hideLabel
         />
       </Row>
+    </>
+  );
+}
+
+/** Screenshots taken in the game on the clipboard too. */
+function ScreenshotCopyRow() {
+  const { t } = useTranslation();
+  const p = usePrefs();
+  return (
+    <Row title={t("shotCopy.setting")} help={t("shotCopy.settingHelp")} setting="screenshot-copy">
+      <Switch
+        checked={p.copyScreenshots}
+        onCheckedChange={(v) => {
+          p.set("copyScreenshots", v);
+          // A game that runs now follows the switch at once; the next launch brings it anyway.
+          void api.setScreenshotCopy(v).catch(() => {});
+        }}
+        label={t("shotCopy.setting")}
+        hideLabel
+      />
+    </Row>
+  );
+}
+
+/**
+ * Genel, by topic (SET-GROUPS): the launcher, then what it adds to the game. The game's part stays on
+ * this page, the one Settings opens on: a page of its own cost a click and a fifteenth row in the list.
+ */
+function General() {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Group title={t("settingGroups.launcher")}>
+        <LauncherRows />
+      </Group>
+      <Group title={t("settingGroups.inGame")}>
+        <OverlayRow />
+        {/* The same mod's emoji picker in the game's chat (CHAT-EMOJI), right under its switch. */}
+        <EmojiRow />
+        <TooltipFitRow />
+        <ScreenshotCopyRow />
+        {/* The launcher's username accounts in the official pack's account switcher mod (SRV-ACC; only
+            while Studio's flag is on). */}
+        <IasSyncRow />
+      </Group>
+      {/* The overlay mod's client tweaks for a server's windows (DIALOG-FOCUS, TIP-EYE,
+          DIALOG-WHEEL): not under the overlay's switch, so a player with the panel off keeps them. */}
+      <Group title={t("settingGroups.serverWindows")}>
+        <DialogFocusRow />
+        <PasswordEyeRow />
+        <DialogWheelRow />
+      </Group>
+      {/* The official pack's other launcher-owned mods (FASTPACK; only while Studio's flag is on).
+          Last: they come once their state is read, and nothing under them moves. */}
+      <Group title={t("settingGroups.packs")}>
+        <FastPackRow />
+      </Group>
     </>
   );
 }
@@ -296,7 +275,7 @@ function FriendsButtonRow() {
   const place = usePlace("friends");
   const move = usePlacement((s) => s.move);
   return (
-    <Row title={t("placement.friendsButton")}>
+    <Row title={t("placement.friendsButton")} setting="friends-button">
       <Segmented<Place>
         value={place}
         onValueChange={(v) => move("friends", v)}
@@ -376,6 +355,7 @@ function ParticlesRow() {
       help={
         p.performanceMode ? t("motion.embersPerf") : reduced ? t("motion.embersReduced") : undefined
       }
+      setting="particles"
     >
       <Switch
         checked={p.particles && !held}
@@ -394,45 +374,49 @@ function Appearance() {
   const friendsOn = useSocialUi((s) => s.view.enabled);
   return (
     <>
-      <Row
-        title={t("settings.appearance.performance")}
-        help={t("settings.appearance.performanceHelp")}
-        setting="performance"
-      >
-        <Switch
-          checked={p.performanceMode}
-          onCheckedChange={p.setPerformanceMode}
-          label={t("settings.appearance.performance")}
-          hideLabel
-        />
-      </Row>
-      <ReduceMotionRow />
-      <ParticlesRow />
-      <Row title={t("settings.appearance.sounds")}>
-        <Switch
-          checked={p.sounds}
-          onCheckedChange={(v) => p.set("sounds", v)}
-          label={t("settings.appearance.sounds")}
-          hideLabel
-        />
-      </Row>
-      {/* Always there (dimmed while sounds are off), so nothing below jumps. */}
-      <div className={cn("py-4", friendsOn && "border-b border-white/6")}>
-        <Slider
-          label={t("settings.appearance.volume")}
-          value={p.soundVolume}
-          onValueChange={(v) => {
-            p.set("soundVolume", v);
-            previewVolume();
-          }}
-          min={0}
-          max={100}
-          step={5}
-          format={formatPercent}
-          disabled={!p.sounds}
-        />
-      </div>
-      {friendsOn ? <FriendsButtonRow /> : null}
+      <Group title={t("settingGroups.look")}>
+        <Row
+          title={t("settings.appearance.performance")}
+          help={t("settings.appearance.performanceHelp")}
+          setting="performance"
+        >
+          <Switch
+            checked={p.performanceMode}
+            onCheckedChange={p.setPerformanceMode}
+            label={t("settings.appearance.performance")}
+            hideLabel
+          />
+        </Row>
+        <ReduceMotionRow />
+        <ParticlesRow />
+        {friendsOn ? <FriendsButtonRow /> : null}
+      </Group>
+      <Group title={t("settingGroups.sound")}>
+        <Row title={t("settings.appearance.sounds")} setting="sounds">
+          <Switch
+            checked={p.sounds}
+            onCheckedChange={(v) => p.set("sounds", v)}
+            label={t("settings.appearance.sounds")}
+            hideLabel
+          />
+        </Row>
+        {/* Always there (dimmed while sounds are off), so nothing jumps. */}
+        <WideRow setting="volume">
+          <Slider
+            label={t("settings.appearance.volume")}
+            value={p.soundVolume}
+            onValueChange={(v) => {
+              p.set("soundVolume", v);
+              previewVolume();
+            }}
+            min={0}
+            max={100}
+            step={5}
+            format={formatPercent}
+            disabled={!p.sounds}
+          />
+        </WideRow>
+      </Group>
     </>
   );
 }
@@ -442,7 +426,7 @@ function Downloads() {
   const p = usePrefs();
   return (
     <>
-      <div className="border-b border-white/6 py-4">
+      <WideRow setting="concurrent-downloads">
         <Slider
           label={t("settings.downloads.concurrent")}
           value={p.concurrentDownloads}
@@ -451,9 +435,13 @@ function Downloads() {
           max={48}
           step={4}
         />
-        <p className="mt-2 text-[12.5px] text-ash-400">{t("settings.downloads.concurrentHelp")}</p>
-      </div>
-      <Row title={t("settings.downloads.verify")} help={t("settings.downloads.verifyHelp")}>
+        <p className="mt-2 text-[12.5px] text-ash-300">{t("settings.downloads.concurrentHelp")}</p>
+      </WideRow>
+      <Row
+        title={t("settings.downloads.verify")}
+        help={t("settings.downloads.verifyHelp")}
+        setting="verify-files"
+      >
         <Switch
           checked={p.verifyOnLaunch}
           onCheckedChange={(v) => p.set("verifyOnLaunch", v)}
@@ -461,7 +449,7 @@ function Downloads() {
           hideLabel
         />
       </Row>
-      <Row title={t("prepare.setting")} help={t("prepare.settingHelp")}>
+      <Row title={t("prepare.setting")} help={t("prepare.settingHelp")} setting="prepare">
         <Switch
           checked={p.backgroundPrepare}
           onCheckedChange={(v) => p.set("backgroundPrepare", v)}
@@ -481,7 +469,7 @@ function Updates() {
     <>
       {/* BETA-GATE: Beta asks first; a no says why under the title. */}
       <UpdateChannelRow />
-      <Row title={t("settings.updates.autoDownload")}>
+      <Row title={t("settings.updates.autoDownload")} setting="update-download">
         <Switch
           checked={p.autoDownloadUpdates}
           onCheckedChange={(v) => p.set("autoDownloadUpdates", v)}
@@ -507,7 +495,7 @@ function Discord() {
   const p = usePrefs();
   return (
     <>
-      <Row title={t("discordPlace.enabled")}>
+      <Row title={t("discordPlace.enabled")} setting="discord">
         <Switch
           checked={p.discordEnabled}
           onCheckedChange={(v) => p.set("discordEnabled", v)}
@@ -517,38 +505,40 @@ function Discord() {
       </Row>
       {/* RPC-PLUS: what does a player no social harm is on by default; another server's address
           stays the player's to share. */}
-      <h3 className="mt-5 mb-0.5 text-[12.5px] font-semibold text-ash-300">
-        {t("discordPlace.groupGame")}
-      </h3>
-      <DiscordSwitch pref="discordShowServer" title={t("discordPlace.showPlace")} />
-      <DiscordSwitch
-        pref="discordShowAddress"
-        title={t("discordPlace.showAddress")}
-        help={t("discordPlace.showAddressHelp")}
-        needs={p.discordShowServer}
-      />
-      <DiscordSwitch pref="discordShowPack" title={t("discordPlace.showPack")} />
-      <DiscordSwitch pref="discordShowElapsed" title={t("discordPlace.showElapsed")} />
-      <h3 className="mt-5 mb-0.5 text-[12.5px] font-semibold text-ash-300">
-        {t("discordPlace.groupCrew")}
-      </h3>
-      <DiscordSwitch
-        pref="discordShowCrew"
-        title={t("discordPlace.showCrew")}
-        help={t("discordPlace.showCrewHelp")}
-      />
-      <DiscordSwitch
-        pref="discordShowCrewCount"
-        title={t("discordPlace.showCrewCount")}
-        needs={p.discordShowCrew}
-      />
-      <DiscordSwitch
-        pref="discordShowCrewName"
-        title={t("discordPlace.showCrewName")}
-        help={t("discordPlace.showCrewNameHelp")}
-        needs={p.discordShowCrew}
-      />
-      {p.discordEnabled ? <DiscordPreview /> : null}
+      <Group title={t("discordPlace.groupGame")}>
+        <DiscordSwitch pref="discordShowServer" title={t("discordPlace.showPlace")} />
+        <DiscordSwitch
+          pref="discordShowAddress"
+          title={t("discordPlace.showAddress")}
+          help={t("discordPlace.showAddressHelp")}
+          needs={p.discordShowServer}
+        />
+        <DiscordSwitch pref="discordShowPack" title={t("discordPlace.showPack")} />
+        <DiscordSwitch pref="discordShowElapsed" title={t("discordPlace.showElapsed")} />
+      </Group>
+      <Group title={t("discordPlace.groupCrew")}>
+        <DiscordSwitch
+          pref="discordShowCrew"
+          title={t("discordPlace.showCrew")}
+          help={t("discordPlace.showCrewHelp")}
+        />
+        <DiscordSwitch
+          pref="discordShowCrewCount"
+          title={t("discordPlace.showCrewCount")}
+          needs={p.discordShowCrew}
+        />
+        <DiscordSwitch
+          pref="discordShowCrewName"
+          title={t("discordPlace.showCrewName")}
+          help={t("discordPlace.showCrewNameHelp")}
+          needs={p.discordShowCrew}
+        />
+      </Group>
+      {p.discordEnabled ? (
+        <Group title={t("discordPlace.preview")}>
+          <DiscordPreview />
+        </Group>
+      ) : null}
     </>
   );
 }
@@ -561,6 +551,17 @@ type DiscordPref =
   | "discordShowCrew"
   | "discordShowCrewCount"
   | "discordShowCrewName";
+
+/** Their names for a landing (`Row`'s `setting`). */
+const DISCORD_ROWS: Record<DiscordPref, string> = {
+  discordShowServer: "discord-place",
+  discordShowAddress: "discord-address",
+  discordShowPack: "discord-pack",
+  discordShowElapsed: "discord-elapsed",
+  discordShowCrew: "discord-crew",
+  discordShowCrewCount: "discord-crew-count",
+  discordShowCrewName: "discord-crew-name",
+};
 
 /** One of the Discord section's switches; off with the status, and with the one it depends on. */
 function DiscordSwitch({
@@ -576,7 +577,7 @@ function DiscordSwitch({
 }) {
   const p = usePrefs();
   return (
-    <Row title={title} help={help}>
+    <Row title={title} help={help} setting={DISCORD_ROWS[pref]}>
       <Switch
         checked={p[pref]}
         onCheckedChange={(v) => p.set(pref, v)}
@@ -604,8 +605,7 @@ function DiscordPreview() {
     : null;
   const pack = p.discordShowPack ? t("discordPlace.version") : null;
   return (
-    <div className="mt-5">
-      <p className="mb-2 text-[12px] text-ash-400">{t("discordPlace.preview")}</p>
+    <div className="mt-2">
       {p.discordShowServer ? (
         <div className="flex flex-wrap gap-3">
           <DiscordCard
@@ -777,6 +777,7 @@ function GameDefaults() {
       <Row
         title={t("settings.game.memory")}
         help={auto ? t("settings.game.memoryAutoHelp") : t("settings.game.memoryHelp")}
+        setting="default-memory"
       >
         <Segmented
           value={auto ? "auto" : "custom"}
@@ -815,7 +816,7 @@ function GameDefaults() {
         layout={glides ? "position" : false}
         transition={{ layout: { duration: 0.3, ease: easeOutExpo } }}
       >
-        <Row title={t("settings.game.showSnapshots")}>
+        <Row title={t("settings.game.showSnapshots")} setting="snapshots">
           <Switch
             checked={p.showSnapshots}
             onCheckedChange={(v) => p.set("showSnapshots", v)}
@@ -823,7 +824,7 @@ function GameDefaults() {
             hideLabel
           />
         </Row>
-        <div className="py-4">
+        <WideRow setting="jvm-args">
           <Field
             label={t("settings.game.jvmArgs")}
             help={t("settings.game.jvmArgsHelp")}
@@ -837,7 +838,7 @@ function GameDefaults() {
               autoComplete="off"
             />
           </Field>
-        </div>
+        </WideRow>
       </motion.div>
     </>
   );

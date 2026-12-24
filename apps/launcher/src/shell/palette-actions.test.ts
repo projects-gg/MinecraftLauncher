@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { SETTING_ROWS } from "@/features/settings/setting-rows";
 import type { AfkAccount, AfkState } from "@/lib/api";
+import { en } from "@/locales/en";
 import { tr } from "@/locales/tr";
 import { trHelp } from "@/locales/tr-help";
 import {
@@ -77,6 +79,12 @@ const palette: { id: string; entries: Candidate[] }[] = [
       item("setting:java", tr.tuning.palette.java, PALETTE_WORDS.java),
       item("setting:cleanup", tr.tuning.palette.cleanup, PALETTE_WORDS.cleanup),
       item("setting:support", tr.tuning.palette.support, PALETTE_WORDS.support),
+      ...SETTING_ROWS.map((row) =>
+        item(`setting:${row.id}`, words(row.title), {
+          keywords: row.words,
+          related: row.group ? [words(row.group)] : [],
+        }),
+      ),
     ],
   },
   {
@@ -262,6 +270,62 @@ describe("palette search", () => {
   });
 });
 
+describe("settings rows", () => {
+  it.each(SETTING_ROWS)("$id is found first by its own name", (row) => {
+    const found = rank(words(row.title));
+    // Two rows go by "Bildirimler": the computer's own first, then the friends' ones, each with its
+    // page beside it.
+    if (row.id === "friends-notifications") {
+      expect(found.slice(0, 2)).toEqual(["setting:notifications", "setting:friends-notifications"]);
+    } else expect(found[0]).toBe(`setting:${row.id}`);
+  });
+
+  it.each(SETTING_ROWS)("$id is found by each of its words", (row) => {
+    for (const word of row.words) expect(rank(word), word).toContain(`setting:${row.id}`);
+  });
+
+  it("has a name in English too", () => {
+    for (const row of SETTING_ROWS) {
+      expect(lookup(row.title, en), row.title).toBeTypeOf("string");
+      if (row.group) expect(lookup(row.group, en), row.group).toBeTypeOf("string");
+    }
+  });
+
+  it.each([
+    // The names the rows had before their headings (SET-GROUPS).
+    ["Oyun Açılınca Launcher", "setting:game-start"],
+    ["Pencereyi Kapatınca Launcher", "setting:close-window"],
+    ["Sunucu Pencerelerinde İlk Yazı Kutusu Seçilsin", "setting:dialogFocus"],
+    ["Sunucu Pencerelerinde Şifreler Gizlensin", "setting:passwordEye"],
+    ["Sunucu Pencerelerinde Fare Tekerleği Çalışsın", "setting:dialogWheel"],
+    // What players type.
+    ["emoji", "setting:emoji"],
+    ["katman", "setting:overlay"],
+    ["overlay", "setting:overlay"],
+    ["f7", "setting:overlay"],
+    ["bildirimleri kapat", "setting:notifications"],
+    ["tepsi", "setting:close-window"],
+    ["windows açılınca", "setting:start-on-boot"],
+    ["şifre gizle", "setting:passwordEye"],
+    ["hızlı kaynak paketi", "setting:fast-packs"],
+    ["ses seviyesi", "setting:volume"],
+    ["bas konuş", "setting:voice-mode"],
+    ["mikrofon", "setting:voice-mic"],
+    ["snapshot", "setting:snapshots"],
+    ["tlauncher", "setting:import-launcher"],
+    ["launcher'ı sıfırla", "setting:launcher-reset"],
+    ["telemetri", "setting:usage-data"],
+    ["son görülme", "setting:shareLastSeen"],
+    ["yayıncı modu", "setting:friends-privacy"],
+    ["engellenenler", "setting:blocked"],
+    // Words with a home of their own keep it.
+    ["kaynak paketi", "instance:resource-packs"],
+    ["discord", "setting:discord"],
+  ])("%s finds %s first", (query, expected) => {
+    expect(rank(query)[0]).toBe(expected);
+  });
+});
+
 describe("rankGroups", () => {
   it("leads with the group holding the best match, not the first one that matches", () => {
     // The instance group matches too (memory knows "kasıyor") and comes first in the list.
@@ -338,14 +402,19 @@ describe("afkPaletteActions", () => {
   });
 });
 
-/** Reads a dotted key from the Turkish strings. */
-function lookup(key: string): unknown {
+/** A row's Turkish words, by their key. */
+function words(key: string): string {
+  return String(lookup(key));
+}
+
+/** Reads a dotted key from the Turkish strings (or `strings`). */
+function lookup(key: string, strings: unknown = tr): unknown {
   return key
     .split(".")
     .reduce<unknown>(
       (node, part) =>
         node && typeof node === "object" ? (node as Record<string, unknown>)[part] : undefined,
-      tr,
+      strings,
     );
 }
 

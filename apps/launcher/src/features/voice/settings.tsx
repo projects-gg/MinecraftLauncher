@@ -31,7 +31,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Slider as RadixSlider } from "radix-ui";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Row } from "@/features/settings/row";
+import { Group, Row, WideRow } from "@/features/settings/row";
 import { ShareSettingsRows } from "@/features/share/settings";
 import { enter, leave } from "@/features/social/motion";
 import { voiceApi } from "@/lib/api/voice-api";
@@ -223,11 +223,13 @@ function SensitivityMeter({
 
 function DeviceRow({
   title,
+  setting,
   devices,
   value,
   onChange,
 }: {
   title: string;
+  setting: string;
   devices: VoiceDevice[];
   value: string | null;
   onChange: (id: string | null) => void;
@@ -236,7 +238,7 @@ function DeviceRow({
   // A device that is gone (unplugged) plays through the default: the select says so.
   const shown = value && devices.some((d) => d.id === value) ? value : SYSTEM_DEVICE;
   return (
-    <Row title={title}>
+    <Row title={title} setting={setting}>
       <div className="w-64">
         <Select<string>
           value={shown}
@@ -285,6 +287,7 @@ function KeyRow({
   return (
     <Row
       title={title}
+      setting={`voice-key-${shortcut}`}
       // A real state, so the small gold triangle before a bone sentence (design.md §2).
       help={
         line ? (
@@ -318,7 +321,7 @@ function MicTest({ threshold }: { threshold: number | null }) {
   const { t } = useTranslation();
   const testing = useVoiceUi((s) => s.state.testing);
   return (
-    <Row title={t("voice.settings.test")} help={t("voice.settings.testHelp")}>
+    <Row title={t("voice.settings.test")} help={t("voice.settings.testHelp")} setting="voice-test">
       <div className="flex items-center gap-3">
         <LevelBar threshold={threshold} />
         <Button size="sm" variant="secondary" onClick={() => void voiceApi.testMic(!testing)}>
@@ -337,7 +340,7 @@ function Advanced({ settings, change }: { settings: VoiceSettings; change: Chang
   const [open, setOpen] = useState(false);
   const auto = settings.sensitivity === null;
   return (
-    <div className="mt-2 border-t border-white/8 pt-1">
+    <div className="pt-1">
       <button
         type="button"
         aria-expanded={open}
@@ -454,7 +457,11 @@ export function VoiceSettingsSection() {
 
   return (
     <>
-      <Row title={t("voice.settings.enabled")} help={t("voice.settings.enabledHelp")}>
+      <Row
+        title={t("voice.settings.enabled")}
+        help={t("voice.settings.enabledHelp")}
+        setting="voice"
+      >
         <Switch
           checked={settings.enabled}
           onCheckedChange={(on) => change({ enabled: on })}
@@ -472,103 +479,115 @@ export function VoiceSettingsSection() {
           >
             <DiscordInline />
             {/* The rows glide (transform) as Discord's card comes and goes above them. */}
-            <motion.div layout={layout ? "position" : false} transition={{ layout: glide }}>
-              <DeviceRow
-                title={t("voice.settings.mic")}
-                devices={devices.inputs}
-                value={settings.inputDevice}
-                onChange={(inputDevice) => change({ inputDevice })}
-              />
-              <MicTest threshold={meterThreshold(settings)} />
-              <DeviceRow
-                title={t("voice.settings.output")}
-                devices={devices.outputs}
-                value={settings.outputDevice}
-                onChange={(outputDevice) => change({ outputDevice })}
-              />
-              {/* Everyone at once (VOICE-CALL), on top of each person's own volume. */}
-              <div className="py-3">
-                <Slider
-                  label={t("voice.level.output")}
-                  value={Math.min(settings.outputVolume, volumeMax)}
-                  min={0}
-                  max={volumeMax}
-                  step={5}
-                  onValueChange={(outputVolume) => change({ outputVolume }, true)}
-                  format={formatPercent}
+            <motion.div
+              layout={layout ? "position" : false}
+              transition={{ layout: glide }}
+              // With the first group's own margin, the distance of every other group.
+              className="pt-3.5"
+            >
+              {/* By topic (SET-GROUPS): the player's own voice, what they hear, calls and messages. */}
+              <Group title={t("settingGroups.speaking")}>
+                <DeviceRow
+                  title={t("voice.settings.mic")}
+                  setting="voice-mic"
+                  devices={devices.inputs}
+                  value={settings.inputDevice}
+                  onChange={(inputDevice) => change({ inputDevice })}
                 />
-              </div>
-              <Row title={t("voice.settings.mode")}>
-                <Segmented<VoiceTalkMode>
-                  value={settings.mode}
-                  onValueChange={(mode) => change({ mode })}
-                  label={t("voice.settings.mode")}
-                  options={[
-                    { value: "voice", label: t("voice.settings.modeVoice") },
-                    { value: "pushToTalk", label: t("voice.settings.modePtt") },
-                  ]}
+                <MicTest threshold={meterThreshold(settings)} />
+                <Row title={t("voice.settings.mode")} setting="voice-mode">
+                  <Segmented<VoiceTalkMode>
+                    value={settings.mode}
+                    onValueChange={(mode) => change({ mode })}
+                    label={t("voice.settings.mode")}
+                    options={[
+                      { value: "voice", label: t("voice.settings.modeVoice") },
+                      { value: "pushToTalk", label: t("voice.settings.modePtt") },
+                    ]}
+                  />
+                </Row>
+                {settings.mode === "pushToTalk" || pttRoom ? (
+                  <KeyRow
+                    title={t("voice.settings.pttKey")}
+                    shortcut="pushToTalk"
+                    value={settings.pushToTalkKey}
+                    onPick={(pushToTalkKey) => change({ pushToTalkKey })}
+                    needed
+                  />
+                ) : null}
+                <Row title={t("voice.settings.noise")} setting="voice-noise">
+                  <Switch
+                    checked={settings.noiseSuppression}
+                    onCheckedChange={(on) => change({ noiseSuppression: on })}
+                    label={t("voice.settings.noise")}
+                    hideLabel
+                  />
+                </Row>
+                <Advanced settings={settings} change={change} />
+              </Group>
+              <Group title={t("settingGroups.listening")}>
+                <DeviceRow
+                  title={t("voice.settings.output")}
+                  setting="voice-output"
+                  devices={devices.outputs}
+                  value={settings.outputDevice}
+                  onChange={(outputDevice) => change({ outputDevice })}
                 />
-              </Row>
-              {settings.mode === "pushToTalk" || pttRoom ? (
+                {/* Everyone at once (VOICE-CALL), on top of each person's own volume. */}
+                <WideRow setting="voice-volume">
+                  <Slider
+                    label={t("voice.level.output")}
+                    value={Math.min(settings.outputVolume, volumeMax)}
+                    min={0}
+                    max={volumeMax}
+                    step={5}
+                    onValueChange={(outputVolume) => change({ outputVolume }, true)}
+                    format={formatPercent}
+                  />
+                </WideRow>
+                {/* The same choice "Katılma ve ayrılma sesleri" was, for all of voice chat's sounds. */}
+                <Row title={t("voice.sounds.title")} setting="voice-sounds">
+                  <Switch
+                    checked={settings.sounds}
+                    onCheckedChange={(on) => change({ sounds: on })}
+                    label={t("voice.sounds.title")}
+                    hideLabel
+                  />
+                </Row>
+              </Group>
+              <Group title={t("settingGroups.callsAndMessages")}>
+                <Row title={t("voice.call.askFirst")} setting="voice-ask">
+                  <Switch
+                    checked={settings.askBeforeCall}
+                    onCheckedChange={(on) => change({ askBeforeCall: on })}
+                    label={t("voice.call.askFirst")}
+                    hideLabel
+                  />
+                </Row>
+                {/* SQOL-U3: the room chat's previews over the stream's stage. */}
+                <Row title={t("roomChat.settings.peek")} setting="voice-peek">
+                  <Switch
+                    checked={peekOf(settings)}
+                    onCheckedChange={(on) => change({ peek: on })}
+                    label={t("roomChat.settings.peek")}
+                    hideLabel
+                  />
+                </Row>
+              </Group>
+              <Group title={t("voice.settings.shortcuts")}>
                 <KeyRow
-                  title={t("voice.settings.pttKey")}
-                  shortcut="pushToTalk"
-                  value={settings.pushToTalkKey}
-                  onPick={(pushToTalkKey) => change({ pushToTalkKey })}
-                  needed
+                  title={t("voice.settings.muteKey")}
+                  shortcut="mute"
+                  value={settings.muteKey}
+                  onPick={(muteKey) => change({ muteKey })}
                 />
-              ) : null}
-              <Row title={t("voice.settings.noise")}>
-                <Switch
-                  checked={settings.noiseSuppression}
-                  onCheckedChange={(on) => change({ noiseSuppression: on })}
-                  label={t("voice.settings.noise")}
-                  hideLabel
+                <KeyRow
+                  title={t("voice.settings.deafenKey")}
+                  shortcut="deafen"
+                  value={settings.deafenKey}
+                  onPick={(deafenKey) => change({ deafenKey })}
                 />
-              </Row>
-              {/* Above "Kısayollar": under it the switch read as one more shortcut. The same
-                  choice "Katılma ve ayrılma sesleri" was, for all of voice chat's sounds now. */}
-              <Row title={t("voice.sounds.title")}>
-                <Switch
-                  checked={settings.sounds}
-                  onCheckedChange={(on) => change({ sounds: on })}
-                  label={t("voice.sounds.title")}
-                  hideLabel
-                />
-              </Row>
-              <Row title={t("voice.call.askFirst")}>
-                <Switch
-                  checked={settings.askBeforeCall}
-                  onCheckedChange={(on) => change({ askBeforeCall: on })}
-                  label={t("voice.call.askFirst")}
-                  hideLabel
-                />
-              </Row>
-              {/* SQOL-U3: the room chat's previews over the stream's stage. */}
-              <Row title={t("roomChat.settings.peek")}>
-                <Switch
-                  checked={peekOf(settings)}
-                  onCheckedChange={(on) => change({ peek: on })}
-                  label={t("roomChat.settings.peek")}
-                  hideLabel
-                />
-              </Row>
-              <h3 className="mt-5 mb-0.5 text-[12.5px] font-semibold text-ash-300">
-                {t("voice.settings.shortcuts")}
-              </h3>
-              <KeyRow
-                title={t("voice.settings.muteKey")}
-                shortcut="mute"
-                value={settings.muteKey}
-                onPick={(muteKey) => change({ muteKey })}
-              />
-              <KeyRow
-                title={t("voice.settings.deafenKey")}
-                shortcut="deafen"
-                value={settings.deafenKey}
-                onPick={(deafenKey) => change({ deafenKey })}
-              />
-              <Advanced settings={settings} change={change} />
+              </Group>
               {/* SHARE: "Ekran paylaşımı", what a new share starts with (only while offered). */}
               {shareOffered ? (
                 <ShareSettingsRows

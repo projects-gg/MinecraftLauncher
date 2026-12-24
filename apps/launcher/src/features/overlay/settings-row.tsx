@@ -76,18 +76,17 @@ export function EmojiRow() {
 }
 
 /**
- * Settings → Genel "Sunucu Pencerelerinde İlk Yazı Kutusunu Seç" (DIALOG-FOCUS, on by default),
- * right under the emoji picker's switch: the first of the mod's client tweaks. A server window with
- * a text box opens with its first box ready to type in. Not under "Oyun içi katman": a player with
- * the panel off keeps it.
+ * Settings → Genel, "Sunucu Pencereleri" → "İlk Yazı Kutusu Seçilsin" (DIALOG-FOCUS, on by default):
+ * the first of the mod's client tweaks. A server window with a text box opens with its first box
+ * ready to type in. Not under "Oyun İçi Katman": a player with the panel off keeps it.
  */
 export function DialogFocusRow() {
   return <TweakSwitchRow tweak="dialogFocus" />;
 }
 
 /**
- * Settings → Genel "Sunucu Pencerelerinde Şifreleri Gizle" (TIP-EYE, on by default), right under
- * the first tweak: a server window's text box under a text that asks for a password shows dots,
+ * Settings → Genel, "Sunucu Pencereleri" → "Şifreler Gizlensin" (TIP-EYE, on by default): a server
+ * window's text box under a text that asks for a password shows dots,
  * with an eye beside it that shows what was typed.
  */
 export function PasswordEyeRow() {
@@ -95,7 +94,7 @@ export function PasswordEyeRow() {
 }
 
 /**
- * Settings → Genel "İpuçlarını Ekrana Sığdır" (TIP-EYE, on by default), under the password one: a
+ * Settings → Genel "İpuçları Ekrana Sığsın" (TIP-EYE, on by default), with the in-game features: a
  * tooltip that would run off the top of the screen (Minecraft 26.2+, with room below) stays
  * readable on it.
  */
@@ -104,8 +103,8 @@ export function TooltipFitRow() {
 }
 
 /**
- * Settings → Genel "Sunucu Pencerelerinde Fare Tekerleği Çalışsın" (DIALOG-WHEEL, on by default),
- * under the tooltip one: in a server window whose list scrolls with arrows (ProLib's
+ * Settings → Genel, "Sunucu Pencereleri" → "Fare Tekerleği Çalışsın" (DIALOG-WHEEL, on by default):
+ * in a server window whose list scrolls with arrows (ProLib's
  * dialog menus mark them), a wheel notch does what one click on the arrow does.
  */
 export function DialogWheelRow() {
@@ -144,7 +143,7 @@ function TweakSwitchRow({ tweak }: { tweak: TweakKey }) {
   });
   const title = t(`tweaks.${tweak}`);
   return (
-    <Row title={title}>
+    <Row title={title} setting={tweak}>
       <Switch
         checked={row.checked}
         onCheckedChange={(v) => set(tweak, v)}
@@ -306,7 +305,7 @@ function ModSwitchRow({ which }: { which: "overlay" | "emoji" }) {
       );
     }
     if (kind === "closes") {
-      // "Oyun açılınca launcher" one row up goes back to its default; the line follows it.
+      // "Oyun Açılınca" goes back to its default; the line follows it.
       return (
         <LineAction
           shown={active}
@@ -343,6 +342,7 @@ function ModSwitchRow({ which }: { which: "overlay" | "emoji" }) {
   return (
     <Row
       title={title}
+      setting={which}
       help={
         <>
           {/* Heard when the switch, the close choice, the pack or the install changes the line;
