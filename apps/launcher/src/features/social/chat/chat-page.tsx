@@ -237,20 +237,21 @@ export function ChatHeader() {
           place={{ inConversation: true, from: "chat" }}
         >
           <div className="relative flex min-w-0 flex-1 items-center gap-2">
-            {peer ? (
-              // Under what is a button of its own there (the tag, the badge, "Bırak").
-              <Popover.Trigger
-                type="button"
-                aria-label={`${peer.name}, ${presenceLine(peer, t)}`}
-                className="absolute -inset-x-1.5 -inset-y-1 cursor-pointer rounded-md outline-none transition-colors duration-150 hover:bg-white/[0.045] focus-visible:ring-2 focus-visible:ring-gold-300 data-[state=open]:bg-white/[0.06]"
-              />
-            ) : null}
             <SocialAvatar
               source={peer ?? { name, avatar: "discord" }}
               size={32}
               state={peer?.state}
               dnd={peer?.dnd}
             />
+            {peer ? (
+              // Over the picture and the words, under what is a button of its own there (the tag,
+              // the badge, "Bırak").
+              <Popover.Trigger
+                type="button"
+                aria-label={`${peer.name}, ${presenceLine(peer, t)}`}
+                className="absolute -inset-x-1.5 -inset-y-1 cursor-pointer rounded-md outline-none transition-colors duration-150 hover:bg-white/[0.045] focus-visible:ring-2 focus-visible:ring-gold-300 data-[state=open]:bg-white/[0.06]"
+              />
+            ) : null}
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-1.5">
                 {/* The tag they wear (TEAM6): a button of its own, outside the title's words. */}

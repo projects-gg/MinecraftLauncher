@@ -77,6 +77,7 @@ import { isJoinable, notifiesOnline, presenceLine } from "./model";
 import { rise, swap, useSocialMotion } from "./motion";
 import { type UnreadMarks, unreadFrom } from "./next/conv-menu";
 import { useSocNext } from "./next/flag";
+import { useIgnoring } from "./next/ignore-ui";
 import { useSocNextPrefs } from "./next/prefs";
 import { CardNote } from "./note/note-ui";
 import { useShownNote } from "./note/notes";
@@ -643,11 +644,17 @@ export function FriendCardLayer({
 const ON_HOVER =
   "opacity-0 transition-opacity duration-150 group-hover/friend:opacity-100 focus-visible:opacity-100";
 
-/** Unread messages in the player's conversation with this friend, as "Mesajlar" counts them. */
+/** Unread messages from this friend, none while they are muted or ignored here. */
 function useUnreadFrom(id: string): number {
   const marks = useSocNextPrefs((s) => s.unreadMarks);
   const next = useSocNext();
-  return useSocialUi((s) => unreadFrom(s.view.chat, s.view.me?.id, id, next ? marks : NO_MARKS));
+  const mutes = useSocialPrefs((s) => s.chatMutes);
+  const ignoring = useIgnoring(id);
+  return useSocialUi((s) =>
+    ignoring
+      ? 0
+      : unreadFrom(s.view.chat, s.view.me?.id, id, next ? marks : NO_MARKS, mutes, Date.now()),
+  );
 }
 
 const NO_MARKS: UnreadMarks = {};

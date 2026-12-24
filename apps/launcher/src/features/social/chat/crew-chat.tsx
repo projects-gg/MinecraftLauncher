@@ -69,6 +69,7 @@ export function CrewChatHeader({ team }: { team: SocialTeam }) {
       />
       <ContextMenu items={items}>
         <div className="relative flex min-w-0 flex-1 items-center gap-2.5">
+          <CrewMark look={team} size={32} />
           <button
             type="button"
             aria-label={`${team.name}, ${t("teams.open")}`}
@@ -78,7 +79,6 @@ export function CrewChatHeader({ team }: { team: SocialTeam }) {
             }}
             className="absolute -inset-x-1.5 -inset-y-1 cursor-pointer rounded-md outline-none transition-colors duration-150 hover:bg-white/[0.045] focus-visible:ring-2 focus-visible:ring-gold-300 active:bg-white/[0.06]"
           />
-          <CrewMark look={team} size={32} />
           <div className="min-w-0 flex-1">
             <RadixDialog.Title className="flex min-w-0 items-center gap-1.5 text-[15px] leading-tight font-semibold text-bone-50">
               <span className="truncate">{team.name}</span>

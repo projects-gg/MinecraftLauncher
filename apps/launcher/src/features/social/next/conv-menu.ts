@@ -4,7 +4,7 @@
 // counts one message until the player reads it, marks it read, or a newer message comes (then the
 // service's count says what is unread, or the player wrote there themself).
 import type { ChatState, Conversation } from "@/lib/api/social-types";
-import { directConversation } from "../chat/conversations";
+import { type ChatMutes, chatMutedNow, directConversation } from "../chat/conversations";
 import type { Plan } from "../menus";
 import { MAX_PINNED } from "./prefs";
 
@@ -52,15 +52,21 @@ export function shownUnread(
   return mark !== undefined && conv.last !== undefined && conv.last.at <= mark ? 1 : 0;
 }
 
-/** Unread messages from one friend: their row in the friends list says so too (SOC-QOL). */
+/**
+ * Unread messages from one friend, for their row in the friends list (SOC-QOL). As on the friends
+ * entry (`unreadDirect`), a conversation muted here says nothing: only "Mesajlar" counts it.
+ */
 export function unreadFrom(
   chat: ChatState | undefined,
   me: string | undefined,
   friend: string,
   marks: UnreadMarks,
+  mutes: ChatMutes,
+  nowMs: number,
 ): number {
   if (!chat || !me) return 0;
   const id = directConversation(me, friend);
+  if (chatMutedNow(id, mutes, nowMs)) return 0;
   const conv = chat.conversations.find((one) => one.id === id);
   return conv ? shownUnread(conv, marks) : 0;
 }
