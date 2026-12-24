@@ -433,6 +433,8 @@ mod platform {
         );
         // The player is back, likely to play: a session about to expire is refreshed now.
         crate::session_warm::warm(&app, "back");
+        // And OYNA's own first steps are done ahead of it.
+        crate::ahead::moment(&app, crate::ahead::Moment::Back);
     }
 
     /// Rests the page `after` from now if the window is still out of sight from the same absence.

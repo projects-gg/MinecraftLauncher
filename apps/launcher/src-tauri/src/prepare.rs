@@ -281,8 +281,9 @@ pub fn prepare_configure(
         enabled,
         instance_id,
     };
-    let (changed, chosen, stop) = {
+    let (changed, chosen, first, stop) = {
         let mut inner = prepare.inner.lock();
+        let first = inner.version.is_none();
         let changed = inner.config != config;
         // The first call after the start only tells what the start already looks at.
         let version_changed = inner.version.is_some() && inner.version != version;
@@ -295,7 +296,7 @@ pub fn prepare_configure(
                 !enabled || config.instance_id.as_deref() != Some(run.instance_id.as_str())
             })
             .map(|run| run.cancel.clone());
-        (changed, changed || version_changed, stop)
+        (changed, changed || version_changed, first, stop)
     };
     if let Some(stop) = stop {
         tracing::info!("background preparation stopped: the choice changed");
@@ -306,6 +307,12 @@ pub fn prepare_configure(
     }
     if chosen && enabled && config.instance_id.is_some() {
         trigger(&app, Trigger::Chosen);
+    }
+    // What OYNA does first is done before it (crate::ahead).
+    if first {
+        crate::ahead::moment(&app, crate::ahead::Moment::Ready);
+    } else if chosen {
+        crate::ahead::moment(&app, crate::ahead::Moment::Chosen);
     }
 }
 
@@ -349,7 +356,7 @@ async fn scheduler(app: AppHandle) {
 }
 
 /// What the launcher and the system say now.
-fn conditions(app: &AppHandle, state: &AppState) -> Conditions {
+pub(crate) fn conditions(app: &AppHandle, state: &AppState) -> Conditions {
     let enabled = app.try_state::<Prepare>().is_some_and(|prepare| {
         let inner = prepare.inner.lock();
         inner.config.enabled && inner.config.instance_id.is_some()
@@ -365,6 +372,16 @@ fn conditions(app: &AppHandle, state: &AppState) -> Conditions {
         power_saver: background::power_saver(),
         network: background::network_hint(),
     }
+}
+
+/// The instance the command bar shows.
+pub(crate) fn chosen(app: &AppHandle) -> Option<String> {
+    app.try_state::<Prepare>()?
+        .inner
+        .lock()
+        .config
+        .instance_id
+        .clone()
 }
 
 fn still_chosen(app: &AppHandle, instance_id: &str) -> bool {
@@ -546,7 +563,7 @@ fn keep_notice(app: &AppHandle, instance_id: &str, notice: LaunchEventView) {
     kept.push(notice);
 }
 
-fn window_on_screen(app: &AppHandle) -> bool {
+pub(crate) fn window_on_screen(app: &AppHandle) -> bool {
     app.get_webview_window("main").is_some_and(|window| {
         window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
     })
