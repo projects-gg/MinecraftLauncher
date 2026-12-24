@@ -32,7 +32,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use pl_lang::pick;
 use pl_mc::instance::Instance;
-use pl_mc::launch::LOADING_GRACE;
 use pl_mc::launch::crash::streak::{self, StreakInfo, Took, shape};
 use pl_mc::launch::crash::{
     CoverBy, CrashDiagnosis, CrashKind, CrashLeft, CrashStep, StepFacts, next_step, search_answers,
@@ -183,11 +182,8 @@ pub(crate) async fn check_files_too(state: &AppState, instance_id: &str) {
 }
 
 /// A game of the instance ended without a crash: its streak is over (in the background), when it
-/// was on screen past its loading. One closed sooner says nothing of a crash that comes later.
+/// worked ([`streak::game_worked`]).
 pub(crate) fn game_ended_clean(app: &AppHandle, instance_id: &str, on_screen_secs: Option<u64>) {
-    if on_screen_secs.is_none_or(|secs| secs < LOADING_GRACE.as_secs()) {
-        return;
-    }
     let app = app.clone();
     let instance_id = instance_id.to_owned();
     tauri::async_runtime::spawn(async move {
@@ -195,7 +191,7 @@ pub(crate) fn game_ended_clean(app: &AppHandle, instance_id: &str, on_screen_sec
         let Ok(instance_dir) = state.instances.instance_dir(&instance_id) else {
             return;
         };
-        if let Some(offered) = streak::game_worked(&instance_dir).await {
+        if let Some(offered) = streak::game_worked(&instance_dir, on_screen_secs).await {
             crate::telemetry::fix_ended(&offered, true);
         }
     });

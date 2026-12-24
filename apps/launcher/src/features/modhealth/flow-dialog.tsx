@@ -554,9 +554,7 @@ export function ModFlowDialog() {
       !javaFix;
     // At most two answers: the last resort waits while two others are there, and always beside going
     // back.
-    const answers = [
-      settings && instanceId,
-      crash.turnOff,
+    const mainFix = Boolean(
       crash.repairable ||
         crash.resetJvmArgs ||
         crash.memory ||
@@ -565,8 +563,10 @@ export function ModFlowDialog() {
         searchInFooter ||
         helpFirst ||
         modsFirst,
-      javaFix,
-    ].filter(Boolean).length;
+    );
+    const answers = [settings && instanceId, crash.turnOff, mainFix, javaFix].filter(
+      Boolean,
+    ).length;
     const reinstallHere = crash.reinstall && !rollback && answers < 2;
     const shift = (px: number) => (prefs.reduce ? "none" : `translateY(${px}px)`);
     titleKey = `crash:${kind}`;
@@ -845,7 +845,11 @@ export function ModFlowDialog() {
                 </Button>
               </motion.div>
             ) : (
-              <motion.div key="actions" {...swap(0.2)} className="flex items-center gap-2.5">
+              <motion.div
+                key="actions"
+                {...swap(0.2)}
+                className="flex flex-wrap items-center justify-end gap-x-2.5 gap-y-2"
+              >
                 {reinstallHere ? (
                   <Button
                     variant="ghost"
@@ -878,7 +882,7 @@ export function ModFlowDialog() {
                 ) : null}
                 {crash.turnOff ? (
                   <Button
-                    variant={crash.repairable || rollback ? "secondary" : "primary"}
+                    variant={mainFix || rollback ? "secondary" : "primary"}
                     disabled={busy !== null}
                     onClick={() => void turnOff()}
                   >

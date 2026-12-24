@@ -1578,26 +1578,61 @@ static FAILURE_END: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("valid regex")
 });
+/// The JVM's words for a failure nobody logged: they follow any log line.
+static OWN_WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\bException in thread |^\s*Error: |^\s*Error occurred during ")
+        .expect("valid regex")
+});
 /// Fabric Loader's words when it does not start the game (its window with them stays open until the
 /// player closes it).
 const LOADER_GAVE_UP: [&str; 2] = ["Incompatible mods found!", "Incompatible mod set!"];
 /// How far from the output's end a failure may stand (a shutdown hook still logs a line or two).
 const FAILURE_END_LINES: usize = 6;
 
+/// A log line of a level that says the game went on: a stack below it is only a warning's.
+static LIVED_THROUGH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\[[^\]]*\] \[[^\]]*/(?:WARN|INFO|DEBUG|TRACE)\]").expect("valid regex")
+});
+/// A log line of any level.
+static LOGGED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\[[^\]]*\] \[[^\]]*/[A-Z]+\]").expect("valid regex"));
+
 /// Whether the game may have been closed instead of failing (CRASH-2220): it left no crash report
 /// (`reported`), it ended with a code Windows' Task Manager and `taskkill` give a program (`1`; `-1`
 /// from others; `137` for a signal; the one of a window that stopped responding), and its output does
-/// not end in a failure. An error the game logged earlier and lived through says nothing.
+/// not end in a failure. An error the game logged earlier and lived through says nothing, nor does
+/// the stack of a warning at the very end (modded starts print many).
 pub(super) fn closed(output: &str, reported: bool, exit_code: Option<i32>) -> bool {
     !reported
         && matches!(exit_code, None | Some(-1..=1 | 137 | NOT_RESPONDING_EXIT))
         && !LOADER_GAVE_UP.iter().any(|said| output.contains(said))
-        && !output
-            .lines()
-            .rev()
-            .filter(|line| !line.trim().is_empty())
-            .take(FAILURE_END_LINES)
-            .any(|line| FAILURE_END.is_match(line))
+        && !ends_in_failure(output)
+}
+
+fn ends_in_failure(output: &str) -> bool {
+    let lines: Vec<&str> = output
+        .lines()
+        .rev()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let mut at = 0;
+    while at < lines.len().min(FAILURE_END_LINES) {
+        if !FAILURE_END.is_match(lines[at]) {
+            at += 1;
+            continue;
+        }
+        // Up to the line that logged it; what no log line starts is the JVM's own.
+        let above = &lines[at..];
+        let logged = above.iter().position(|line| LOGGED.is_match(line));
+        let block = &above[..logged.unwrap_or(above.len())];
+        let warned = logged.is_some_and(|i| LIVED_THROUGH.is_match(above[i]))
+            && !block.iter().any(|line| OWN_WORDS.is_match(line));
+        if !warned {
+            return true;
+        }
+        at += block.len() + 1;
+    }
+    false
 }
 
 #[cfg(test)]

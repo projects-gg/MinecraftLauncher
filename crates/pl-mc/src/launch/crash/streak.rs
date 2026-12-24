@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use super::next::{CrashStep, CrashTried, StepFacts, next_step};
 use super::{CrashDiagnosis, trace::CrashTrace};
+use crate::launch::LOADING_GRACE;
 use crate::paths::write_atomic;
 
 const STREAK_FILE: &str = "crash-streak.json";
@@ -284,8 +285,13 @@ pub async fn offered(instance_dir: &Path, word: &str) {
     save(&path, &streak).await;
 }
 
-/// A game of the instance worked: its streak is over. Returns what the dialog had offered.
-pub async fn game_worked(instance_dir: &Path) -> Option<String> {
+/// A game of the instance ended without a crash. One that was on screen past its loading worked: its
+/// streak is over, and what the dialog had offered comes back. One closed sooner says nothing of a
+/// crash that comes later.
+pub async fn game_worked(instance_dir: &Path, on_screen_secs: Option<u64>) -> Option<String> {
+    if on_screen_secs.is_none_or(|secs| secs < LOADING_GRACE.as_secs()) {
+        return None;
+    }
     let _writing = WRITING.lock().await;
     COVERED.lock().remove(instance_dir);
     let path = streak_path(instance_dir);
@@ -410,7 +416,7 @@ mod tests {
             assert!(info.tried.covered);
             assert_ne!(step_once(dir, &facts(info)).await, AGAIN);
         }
-        game_worked(dir).await;
+        game_worked(dir, Some(60)).await;
         crash_seen(dir, MINECRAFT, &crash(false), true, 0).await;
         let info = streak(dir, MINECRAFT).await;
         assert_eq!(step_once(dir, &facts(info)).await, AGAIN);
@@ -441,7 +447,7 @@ mod tests {
         drop(held);
         assert!(!load(&streak_path(dir)).await.covered);
         assert!(streak(dir, MINECRAFT).await.tried.covered);
-        game_worked(dir).await;
+        game_worked(dir, Some(60)).await;
         assert!(!streak(dir, MINECRAFT).await.tried.covered);
     }
 
@@ -486,7 +492,7 @@ mod tests {
         COVERED.lock().insert(dir.to_owned());
         crash_seen(dir, MINECRAFT, &crash(false), true, 0).await;
         assert!(streak(dir, MINECRAFT).await.tried.covered);
-        game_worked(dir).await;
+        game_worked(dir, Some(60)).await;
     }
 
     /// What the dialog offered for a start failed when the next start crashed, not when the game
@@ -510,8 +516,25 @@ mod tests {
         assert_eq!(seen(false).await, None);
         assert_eq!(seen(true).await, None, "that offer was for a crash in game");
         offered(dir, "search").await;
-        assert_eq!(game_worked(dir).await.as_deref(), Some("search"));
-        assert_eq!(game_worked(dir).await, None);
+        assert_eq!(game_worked(dir, Some(60)).await.as_deref(), Some("search"));
+        assert_eq!(game_worked(dir, Some(60)).await, None);
+    }
+
+    /// A game closed on its loading screen, or whose window never came, did not work.
+    #[tokio::test]
+    async fn only_a_minute_on_screen_ends_the_streak() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        crash_seen(dir, MINECRAFT, &crash(false), true, 0).await;
+        let info = streak(dir, MINECRAFT).await;
+        assert_eq!(step_once(dir, &facts(info)).await, AGAIN);
+        offered(dir, "files").await;
+        for soon in [None, Some(0), Some(59)] {
+            assert_eq!(game_worked(dir, soon).await, None);
+            assert!(streak(dir, MINECRAFT).await.tried.covered, "{soon:?}");
+        }
+        assert_eq!(game_worked(dir, Some(60)).await.as_deref(), Some("files"));
+        assert!(!streak(dir, MINECRAFT).await.tried.covered);
     }
 
     #[tokio::test]

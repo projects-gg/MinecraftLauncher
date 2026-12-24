@@ -651,7 +651,11 @@ fn a_game_closed_from_outside_never_starts_again_by_itself() {
         OPENING,
         "[12:00:06] [Render thread/INFO]: Backend library: LWJGL version 3.3.3\n".repeat(6)
     );
-    for output in [OPENING, "", &lived_through] {
+    // Killed right after a warning with its stack: modded starts print many.
+    let warned = format!(
+        "{OPENING}[12:00:07] [Worker-Main-3/WARN]: Could not load an optional integration\njava.lang.ClassNotFoundException: me.shedaniel.clothconfig2.api.ConfigBuilder\n\tat net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.loadClass(KnotClassDelegate.java:226)\n\tat net.fabricmc.loader.impl.launch.knot.KnotClassLoader.loadClass(KnotClassLoader.java:119)\nCaused by: java.io.IOException: gone\n\t... 9 more\n"
+    );
+    for output in [OPENING, "", &lived_through, &warned] {
         for needs in ["minecraft", "cloth-config"] {
             let case = start(needs, output);
             let (d, answer) = diagnose(&case, &folder(&case, &[]));
@@ -668,7 +672,11 @@ fn a_game_closed_from_outside_never_starts_again_by_itself() {
     // The same code, but the game said why: with the failure's stack, or in the loader's own words.
     let said = loader_failure("cloth-config");
     let (words, _) = said.split_once("\tat ").unwrap();
-    for output in [said.as_str(), words] {
+    // The JVM's own words follow whatever was logged last, also a warning's stack.
+    let uncaught = format!(
+        "{warned}Exception in thread \"main\" java.lang.NoClassDefFoundError: me/shedaniel/clothconfig2/api/ConfigBuilder\n\tat foo.Main.main(Main.java:3)\n"
+    );
+    for output in [said.as_str(), words, &uncaught] {
         let case = start("cloth-config", output);
         assert!(!diagnose(&case, &folder(&case, &[])).0.trace.closed);
     }
