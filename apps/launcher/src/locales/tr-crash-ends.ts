@@ -12,9 +12,14 @@ export const trCrashEnds = {
   /** CRASH-2220: a crash the launcher answers by itself, in one line. */
   cover: {
     again: "Oyun açılamadı, yeniden açılıyor.",
+    /** Its window had shown. */
+    closed: "Oyun kapandı, yeniden açılıyor.",
     files: "Bozuk oyun dosyaları onarılıyor, oyun yeniden açılıyor.",
     repairing: "Oyun açılamadı, eksik modlar kuruluyor.",
+    repairingFiles: "Modlar onarılıyor.",
     installed: "{{names}} kuruldu, oyun yeniden açılıyor.",
+    /** Once that game has ended, with "Geri Alın". */
+    added: "{{names}} kuruldu.",
     repaired: "Bozuk mod dosyaları yenilendi, oyun yeniden açılıyor.",
     splash: "Forge yükleme ekranı kapatıldı, oyun yeniden açılıyor.",
     undo: "Geri Alın",

@@ -9,12 +9,15 @@
 //   CRASH-ENDS's next steps when the same crash comes back; "cover-repair", "cover-splash" and
 //   "cover-again" (the launcher answers it by itself: turn the switch off for the next start) and
 //   "ends-sound" for CRASH-2220.
+// - `localStorage["pl.mock.crashWith"]`: JSON laid over that crash (`{"reinstall":true}`): any
+//   combination of answers in the dialog's footer.
 // - `localStorage["pl.mock.search"]`: CRASH-HEAL's search as the dialog finds it: "running",
 //   "found", "notInMods" or "unclear"; empty = none until "Başla".
 // - `localStorage["pl.mock.keys"]`: "clash": the official instance's options.txt still has the
 //   pack's clashing mod keys (KEYS2) and an unbound push to talk (KEYS3); the first launch of the
 //   preview asks about them.
 import type { CrashStep } from "@/bindings";
+import { mockBringMod } from "./mock-content";
 import type {
   CrashFileKind,
   CrashKind,
@@ -45,6 +48,15 @@ function flag(key: string): string {
 
 export const mockModsScenario = () => flag("pl.mock.mods");
 export const mockCrashScenario = () => flag("pl.mock.crash");
+
+/** What "pl.mock.crashWith" lays over the scenario's crash. */
+export function mockCrashWith(): Partial<ReturnType<typeof mockCrash>> {
+  try {
+    return JSON.parse(flag("pl.mock.crashWith") || "{}");
+  } catch {
+    return {};
+  }
+}
 
 /** CRASH-HEAL's search in the preview: a start sets aside half of the suspects. */
 const SEARCH_MODS = [
@@ -411,6 +423,7 @@ export const mockModHealth: ModHealthApi = {
         }
       }
     }
+    if (cover && !stopped) mockBringMod(instanceId, "cloth-config");
     emit(undefined, true);
     await delay(420);
     return { steps: steps(), check: check(instanceId), cancelled: stopped };

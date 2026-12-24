@@ -12,9 +12,12 @@ export const enCrashEnds = {
   /** CRASH-2220: a crash the launcher answers by itself, in one line. */
   cover: {
     again: "The game couldn't start. Starting it again.",
+    closed: "The game closed. Starting it again.",
     files: "Repairing damaged game files and starting the game again.",
     repairing: "The game couldn't start. Installing the missing mods.",
+    repairingFiles: "Repairing the mods.",
     installed: "Installed {{names}}. Starting the game again.",
+    added: "Installed {{names}}.",
     repaired: "Replaced damaged mod files. Starting the game again.",
     splash: "Turned off Forge's loading screen. Starting the game again.",
     undo: "Undo",

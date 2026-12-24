@@ -27,7 +27,7 @@ export const trCrashNative = {
   },
   soundDevice: {
     title: "Ses aygıtı yanıt vermedi",
-    hint: "Oyun açılırken ses aygıtınızı beklerken dondu. Tekrar oynayın.",
+    hint: "Oyun, ses aygıtınızı beklerken dondu. Tekrar oynayın.",
   },
   macWindow: {
     title: "Oyun penceresini açamadı",

@@ -552,6 +552,22 @@ export function ModFlowDialog() {
       !crash.resetJvmArgs &&
       !crash.memory &&
       !javaFix;
+    // At most two answers: the last resort waits while two others are there, and always beside going
+    // back.
+    const answers = [
+      settings && instanceId,
+      crash.turnOff,
+      crash.repairable ||
+        crash.resetJvmArgs ||
+        crash.memory ||
+        next.kind === "options" ||
+        next.kind === "files" ||
+        searchInFooter ||
+        helpFirst ||
+        modsFirst,
+      javaFix,
+    ].filter(Boolean).length;
+    const reinstallHere = crash.reinstall && !rollback && answers < 2;
     const shift = (px: number) => (prefs.reduce ? "none" : `translateY(${px}px)`);
     titleKey = `crash:${kind}`;
     title = (
@@ -749,7 +765,9 @@ export function ModFlowDialog() {
     );
     const openSearch = () => go({ kind: "search", fresh: true });
     footer = (
-      <div className="flex w-full items-center gap-1.5">
+      // Long names and labels do not all fit beside the small buttons: the answers then take a row
+      // of their own instead of running past the dialog's edge.
+      <div className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-2.5">
         {/* What explains this crash (its report, the JVM's log, else the game's own log of the
             run), opened in the system's viewer; never the launcher's own log (REPAIR-RB). */}
         {crash.openFile && instanceId ? (
@@ -828,8 +846,7 @@ export function ModFlowDialog() {
               </motion.div>
             ) : (
               <motion.div key="actions" {...swap(0.2)} className="flex items-center gap-2.5">
-                {/* Beside going back, the last resort waits (the footer has no room for four). */}
-                {crash.reinstall && !rollback ? (
+                {reinstallHere ? (
                   <Button
                     variant="ghost"
                     disabled={busy !== null}
@@ -934,9 +951,11 @@ export function ModFlowDialog() {
                   </Button>
                 ) : helpFirst ? (
                   <>
-                    <Button variant="ghost" onClick={() => playNow()}>
-                      {t("crashHeal.playAgain")}
-                    </Button>
+                    {reinstallHere || crash.turnOff ? null : (
+                      <Button variant="ghost" onClick={() => playNow()}>
+                        {t("crashHeal.playAgain")}
+                      </Button>
+                    )}
                     <Button
                       variant="primary"
                       onClick={() => {
@@ -949,7 +968,7 @@ export function ModFlowDialog() {
                   </>
                 ) : driverPage && !crash.turnOff && !javaFix ? (
                   <>
-                    {crash.reinstall && !rollback ? null : (
+                    {reinstallHere || crash.turnOff ? null : (
                       <Button variant="ghost" onClick={() => playNow()}>
                         {t("crashHeal.playAgain")}
                       </Button>
@@ -960,7 +979,7 @@ export function ModFlowDialog() {
                   </>
                 ) : modsFirst ? (
                   <>
-                    {crash.reinstall && !rollback ? null : (
+                    {reinstallHere || crash.turnOff ? null : (
                       <Button variant="ghost" onClick={() => playNow()}>
                         {t("crashHeal.playAgain")}
                       </Button>
@@ -972,7 +991,7 @@ export function ModFlowDialog() {
                 ) : !crash.turnOff && !javaFix ? (
                   <>
                     {/* CRASH-HEAL: not a dead end: playing again is the next step. */}
-                    {crash.reinstall && !rollback ? null : (
+                    {reinstallHere || crash.turnOff ? null : (
                       <Button variant="ghost" onClick={close}>
                         {t("crashHeal.close")}
                       </Button>

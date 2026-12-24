@@ -1,19 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CrashInfo } from "@/stores/launch";
 
-const { repair, scan, remove, optionsFix, optionsUndo, toast, showError } = vi.hoisted(() => ({
-  repair: vi.fn(),
-  scan: vi.fn(),
-  remove: vi.fn(async (..._args: unknown[]) => {}),
-  optionsFix: vi.fn(),
-  optionsUndo: vi.fn(async (..._args: unknown[]) => true),
-  toast: Object.assign(vi.fn(), { success: vi.fn(), dismiss: vi.fn() }),
-  showError: vi.fn(),
-}));
+const { repair, scan, remove, stopRepair, optionsFix, optionsUndo, toast, showError } = vi.hoisted(
+  () => ({
+    stopRepair: vi.fn(async (..._args: unknown[]) => {}),
+    repair: vi.fn(),
+    scan: vi.fn(),
+    remove: vi.fn(async (..._args: unknown[]) => {}),
+    optionsFix: vi.fn(),
+    optionsUndo: vi.fn(async (..._args: unknown[]) => true),
+    toast: Object.assign(vi.fn(), { success: vi.fn(), dismiss: vi.fn() }),
+    showError: vi.fn(),
+  }),
+);
 vi.mock("@/lib/api", () => ({
   api: {
     content: { scan, remove },
-    modHealth: { repair, crashOptionsFix: optionsFix, crashOptionsUndo: optionsUndo },
+    modHealth: {
+      repair,
+      cancel: stopRepair,
+      crashOptionsFix: optionsFix,
+      crashOptionsUndo: optionsUndo,
+    },
   },
 }));
 vi.mock("@pl/ui", () => ({ toast }));
@@ -26,12 +34,14 @@ vi.mock("@/lib/i18n", () => ({
 }));
 
 const { coverCrash } = await import("./cover");
+type CoverHost = import("./cover").CoverHost;
 
 const crash = (by: "again" | "repair" | "splash", more: Partial<CrashInfo> = {}) =>
   ({
     instanceId: "i1",
     kind: "missingDependency",
     repairable: by === "repair",
+    suspects: [],
     turnOff: null,
     step: { kind: "cover", by },
     ...more,
@@ -44,7 +54,38 @@ const files = (...names: string[]) => ({
     fromPack: name.startsWith("pack/"),
   })),
 });
-const host = () => ({ stop: vi.fn(async () => {}), refresh: vi.fn() });
+/** The launch the crash came from; `stop()` is the player's "İptal". */
+function host(shown = false) {
+  let going = true;
+  let then: (() => void) | null = null;
+  return {
+    shown,
+    going: () => going,
+    whenStopped: (f: () => void) => {
+      then = f;
+      return () => {
+        then = null;
+      };
+    },
+    stop: vi.fn(async () => {}),
+    refresh: vi.fn(),
+    cancel() {
+      going = false;
+      then?.();
+    },
+  } satisfies CoverHost & { cancel(): void };
+}
+/** What the dialog shows, or null when the launcher answered the crash. */
+async function left(crash: CrashInfo, at: CoverHost) {
+  const answer = await coverCrash(crash, at);
+  return "dialog" in answer ? answer.dialog : null;
+}
+/** The line of an answered crash. */
+async function answered(crash: CrashInfo, at: CoverHost) {
+  const answer = await coverCrash(crash, at);
+  if ("dialog" in answer) throw new Error("not answered");
+  return answer.line;
+}
 /** The last toast's line and its button. */
 const told = () => {
   const [line, options] = toast.mock.calls.at(-1) as [string, { action?: { onClick(): void } }];
@@ -69,8 +110,9 @@ describe("coverCrash", () => {
       cancelled: false,
     });
     const at = host();
-    expect(await coverCrash(crash("repair"), at)).toBeNull();
+    expect(await left(crash("repair"), at)).toBeNull();
     expect(repair.mock.calls[0]?.[1]).toEqual({ kind: "cover" });
+    expect(toast.mock.calls[0]?.[0]).toBe("crashEnds.cover.repairing");
     expect(told().line).toBe('crashEnds.cover.installed {"names":"Cloth Config"}');
     expect(at.refresh).toHaveBeenCalled();
     told().action?.onClick();
@@ -87,7 +129,7 @@ describe("coverCrash", () => {
       check: { blocking: 0 },
       cancelled: false,
     });
-    expect(await coverCrash(crash("repair"), host())).toBeNull();
+    expect(await left(crash("repair"), host())).toBeNull();
     expect(told().action).toBeUndefined();
   });
 
@@ -98,13 +140,13 @@ describe("coverCrash", () => {
       check: { blocking: 1 },
       cancelled: false,
     });
-    const named = await coverCrash(
+    const named = await left(
       crash("repair", { turnOff: { file: "foo.jar", name: "Foo" } }),
       host(),
     );
     expect(named).toMatchObject({ repairable: false, step: { kind: "turnOff" } });
     expect(toast.dismiss).toHaveBeenCalledWith("crash-cover");
-    expect(await coverCrash(crash("repair"), host())).toMatchObject({
+    expect(await left(crash("repair"), host())).toMatchObject({
       repairable: true,
       step: { kind: "repair" },
     });
@@ -117,24 +159,132 @@ describe("coverCrash", () => {
       check: { blocking: 0 },
       cancelled: false,
     });
-    expect(await coverCrash(crash("repair"), host())).not.toBeNull();
-    // No internet: the same.
+    expect(await left(crash("repair"), host())).not.toBeNull();
+  });
+
+  it("keeps Onarın when only the network was missing", async () => {
+    const named = crash("repair", { turnOff: { file: "foo.jar", name: "Foo" } });
+    const step = (note?: string) => ({
+      key: "fetch",
+      kind: "fetch",
+      name: "Cloth Config",
+      status: "failed",
+      note,
+    });
+    scan.mockResolvedValue(files("foo.jar"));
+    repair.mockResolvedValueOnce({
+      steps: [step("offline")],
+      check: { blocking: 1 },
+      cancelled: false,
+    });
+    const offline = { repairable: true, step: { kind: "repair" }, turnOff: { name: "Foo" } };
+    expect(await left(named, host())).toMatchObject(offline);
+    // The command itself could not go on: nothing says the repair would not help.
     repair.mockRejectedValueOnce(new Error("offline"));
-    expect(await coverCrash(crash("repair"), host())).toMatchObject({ step: { kind: "repair" } });
+    expect(await left(named, host())).toMatchObject(offline);
+    // One of the two is not to be had at all.
+    repair.mockResolvedValueOnce({
+      steps: [step("offline"), step("notFound")],
+      check: { blocking: 1 },
+      cancelled: false,
+    });
+    expect(await left(named, host())).toMatchObject({ repairable: false });
+  });
+
+  it("leaves nothing a repair that did not help brought", async () => {
+    scan.mockResolvedValueOnce(files("foo.jar"));
+    scan.mockResolvedValueOnce(files("foo.jar", "cloth-config.jar", "pack/fabric-api.jar"));
+    repair.mockResolvedValueOnce({
+      steps: [
+        { key: "fetch:a", kind: "fetch", name: "Cloth Config", status: "done" },
+        { key: "fetch:b", kind: "fetch", name: "B", status: "failed" },
+      ],
+      check: { blocking: 1 },
+      cancelled: false,
+    });
+    expect(await left(crash("repair"), host())).not.toBeNull();
+    expect(remove.mock.calls).toEqual([["i1", "mod", "cloth-config.jar"]]);
+  });
+
+  it("says Modlar onarılıyor over a damaged file, and never that a game on screen did not open", async () => {
+    scan.mockResolvedValue(files("foo.jar"));
+    repair.mockResolvedValue({
+      steps: [{ key: "redownload:foo.jar", kind: "redownload", name: "Foo", status: "done" }],
+      check: { blocking: 0 },
+      cancelled: false,
+    });
+    await left(crash("repair", { kind: "corruptedFiles" }), host());
+    expect(toast.mock.calls[0]?.[0]).toBe("crashEnds.cover.repairingFiles");
+    toast.mockClear();
+    await left(crash("repair"), host(true));
+    expect(toast.mock.calls[0]?.[0]).toBe("crashEnds.cover.repairingFiles");
+  });
+
+  it("stops with the launch, and tells what changed all the same", async () => {
+    scan.mockResolvedValueOnce(files("foo.jar"));
+    scan.mockResolvedValueOnce(files("foo.jar", "cloth-config.jar"));
+    const at = host();
+    repair.mockImplementationOnce(async () => {
+      at.cancel();
+      return {
+        steps: [{ key: "fetch", kind: "fetch", name: "Cloth Config", status: "done" }],
+        check: { blocking: 0 },
+        cancelled: false,
+      };
+    });
+    expect(await left(crash("repair"), at)).toBeNull();
+    expect(stopRepair).toHaveBeenCalledWith("job");
+    expect(told().line).toBe('crashEnds.cover.added {"names":"Cloth Config"}');
+    expect(told().action).toBeDefined();
+  });
+
+  it("takes the line away on screen and brings it back, with Geri Alın, when that game ends", async () => {
+    const install = async () => {
+      scan.mockResolvedValueOnce(files("foo.jar"));
+      scan.mockResolvedValueOnce(files("foo.jar", "cloth-config.jar"));
+      repair.mockResolvedValueOnce({
+        steps: [{ key: "fetch", kind: "fetch", name: "Cloth Config", status: "done" }],
+        check: { blocking: 0 },
+        cancelled: false,
+      });
+      return answered(crash("repair"), host());
+    };
+    const line = await install();
+    toast.mockClear();
+    line.onScreen();
+    expect(toast.dismiss).toHaveBeenCalledWith("crash-cover");
+    expect(toast).not.toHaveBeenCalled();
+    line.ended();
+    expect(told().line).toBe('crashEnds.cover.added {"names":"Cloth Config"}');
+    told().action?.onClick();
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith("i1", "mod", "cloth-config.jar"));
+    // Undone while the game opened: nothing to tell at its end.
+    const undone = await install();
+    told().action?.onClick();
+    toast.mockClear();
+    undone.ended();
+    expect(toast).not.toHaveBeenCalled();
+    // Only started again: nothing changed.
+    const again = await answered(crash("again", { kind: "unknown" }), host());
+    toast.mockClear();
+    again.ended();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("turns Forge's loading screen off with its way back", async () => {
     optionsFix.mockResolvedValueOnce({ fix: "splash", backup: "b", count: 1 });
-    expect(await coverCrash(crash("splash", { kind: "unknown" }), host())).toBeNull();
+    expect(await left(crash("splash", { kind: "unknown" }), host())).toBeNull();
     expect(told().line).toBe("crashEnds.cover.splash");
     told().action?.onClick();
     await vi.waitFor(() => expect(optionsUndo).toHaveBeenCalledWith("i1", "splash", "b"));
   });
 
   it("only starts again with nothing to undo", async () => {
-    expect(await coverCrash(crash("again", { kind: "unknown" }), host())).toBeNull();
+    expect(await left(crash("again", { kind: "unknown" }), host())).toBeNull();
     expect(told()).toEqual({ line: "crashEnds.cover.again", action: undefined });
-    await coverCrash(crash("again", { kind: "corruptedFiles" }), host());
+    await left(crash("again", { kind: "unknown" }), host(true));
+    expect(told().line).toBe("crashEnds.cover.closed");
+    await left(crash("again", { kind: "corruptedFiles" }), host());
     expect(told().line).toBe("crashEnds.cover.files");
   });
 });

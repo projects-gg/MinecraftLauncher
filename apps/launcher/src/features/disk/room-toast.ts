@@ -30,12 +30,12 @@ export interface RoomToast {
 
 /** How long a cleanup that could not free enough counts as tried. */
 const CLEANED_MS = 30 * 60_000;
-/** When a toast last offered such a cleanup. */
+/** When the player last went to such a cleanup. */
 let partCleanupAt: number | null = null;
 
 /**
- * `again` (CRASH-2220: one computer met the full disk five times): the cleanup that only frees a
- * part was offered a moment ago and the disk is still full, so Windows' storage settings come.
+ * `again` (CRASH-2220: one computer met the full disk five times): the player went to the cleanup
+ * that only frees a part a moment ago and the disk is still full, so Windows' storage settings come.
  */
 export function roomToast(advice: RoomAdvice | null, again = false): RoomToast {
   if (!advice || advice.kind === "cleanup") return { action: "makeSpace" };
@@ -90,7 +90,7 @@ export async function showRoomToast(
   const shown = roomToast(advice, again);
   const time = timing?.();
   if (time === null) return;
-  if (advice && advice.kind !== "cleanup" && shown.action === "makeSpace") partCleanupAt = now;
+  const partOnly = advice !== null && advice.kind !== "cleanup" && shown.action === "makeSpace";
   const t = i18n.t.bind(i18n);
   const action =
     shown.action === "moveData" && shown.target
@@ -112,7 +112,13 @@ export async function showRoomToast(
                 );
             },
           }
-        : { label: t("disk.makeSpace"), onClick: openMakeSpace };
+        : {
+            label: t("disk.makeSpace"),
+            onClick: () => {
+              if (partOnly) partCleanupAt = Date.now();
+              openMakeSpace();
+            },
+          };
   toast.error(message, {
     id,
     duration: time?.duration ?? (shown.line ? 15_000 : 10_000),
