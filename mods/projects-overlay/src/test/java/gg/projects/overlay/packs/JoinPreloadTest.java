@@ -11,10 +11,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.hash.HashCode;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,9 +70,9 @@ class JoinPreloadTest {
         assertEquals(List.of(packs), preload.keptForJoin(HOST, true, NOW));
         preload.joinReady(load(packs));
         // The login may still be refused: nothing loads yet.
-        assertNull(preload.takeWaiting(true));
+        assertNull(preload.takeWaiting(true, NOW));
         preload.configuring(connection, HOST);
-        Preload.StartupReload reload = preload.takeWaiting(true);
+        Preload.StartupReload reload = preload.takeWaiting(true, NOW);
         assertNotNull(reload);
         return reload;
     }
@@ -171,10 +174,10 @@ class JoinPreloadTest {
         preload.joinReady(load(KEPT));
         preload.configuring(connection, HOST);
         // The reload that takes them out runs: the game's list still has them.
-        assertNull(preload.takeWaiting(true));
+        assertNull(preload.takeWaiting(true, NOW));
         game.reloaded();
-        assertNotNull(preload.takeWaiting(true));
-        assertNull(preload.takeWaiting(true));
+        assertNotNull(preload.takeWaiting(true, NOW));
+        assertNull(preload.takeWaiting(true, NOW));
     }
 
     @Test
@@ -182,11 +185,112 @@ class JoinPreloadTest {
         memory.remember(HOST, GAME, List.of(KEPT), NOW);
         preload.joinReady(load(KEPT));
         // Refused at the login, or cancelled: the load never starts, not at another join either.
-        assertNull(preload.takeWaiting(false));
+        assertNull(preload.takeWaiting(false, NOW));
         preload.configuring(connection, HOST);
-        assertNull(preload.takeWaiting(true));
+        assertNull(preload.takeWaiting(true, NOW));
         assertTrue(game.reloads.isEmpty());
         assertEquals(Preload.Stage.DONE, preload.stage());
+    }
+
+    @Test
+    void aJoinCancelledWhileTheServerConfiguresLeavesNothing() throws Exception {
+        // The game's cancel button closes the connection and leaves its screen; nothing else hears of it.
+        for (boolean loadEnded : List.of(false, true)) {
+            Connection server = new Connection(PacketFlow.CLIENTBOUND);
+            EmbeddedChannel wire = new EmbeddedChannel(server);
+            memory.remember(HOST, GAME, List.of(KEPT), NOW - 1000);
+            preload.configuring(server, HOST);
+            preload.joinReady(load(KEPT));
+            Preload.StartupReload reload = preload.takeWaiting(true, NOW);
+            if (loadEnded) {
+                loaded(reload);
+                assertEquals(Preload.Stage.CLAIMED, preload.stage());
+            }
+            assertFalse(preload.givenUp(true, false));
+            assertFalse(preload.givenUp(false, false), "the server is still there");
+            wire.close();
+            assertFalse(preload.givenUp(true, false), "the game's own screen sees to it");
+            assertFalse(preload.givenUp(false, true));
+
+            assertTrue(preload.givenUp(false, false));
+            preload.disconnected();
+            game.left();
+            if (!loadEnded) {
+                loaded(reload);
+            }
+            // One reload takes them out of the game.
+            assertEquals(List.of(), game.loading());
+            game.reloaded();
+            assertEquals(Preload.Stage.DONE, preload.stage());
+            assertFalse(preload.givenUp(false, false));
+            // The player's doing, not the server's: its packs load ahead at the next join too.
+            assertEquals(List.of(KEPT), preload.keptForJoin(HOST, true, NOW));
+        }
+
+        // The next server is one of its own, not one the cancelled connection moved on to.
+        preload.configuring(new Object(), ELSEWHERE);
+        game.manager.allowServerPacks();
+        game.push(OTHER, NEWER);
+        game.downloaded();
+        game.reloaded();
+        preload.configurationFinished(NOW);
+        assertEquals(List.of(SECOND), memory.find(ELSEWHERE, GAME, NOW).orElseThrow().packs());
+        assertEquals(List.of(KEPT), memory.find(HOST, GAME, NOW).orElseThrow().packs());
+    }
+
+    @Test
+    void aVisitWithoutAPushForgetsThePacks() throws Exception {
+        loaded(joining(KEPT));
+        preload.configurationFinished(NOW);
+        game.ticks(60);
+        preload.disconnected();
+        assertTrue(memory.find(HOST, GAME, NOW).isEmpty());
+    }
+
+    @Test
+    void aVisitThatGoesOnFromTheLobbyKeepsThePacks() throws Exception {
+        loaded(joining(KEPT));
+        preload.configurationFinished(NOW);
+        // The network moves the player to the server that has the pack.
+        preload.configuring(connection, HOST);
+        game.push(PACK, SHA1);
+        preload.configurationFinished(NOW + 5);
+        preload.disconnected();
+        assertEquals(List.of(KEPT), memory.find(HOST, GAME, NOW).orElseThrow().packs());
+    }
+
+    @Test
+    void aPopOfOneTakesTheOthersTheServerDidNotSend() throws Exception {
+        loaded(joining(KEPT, SECOND));
+        assertEquals(Preload.Stage.CLAIMED, preload.stage());
+        game.pop(PACK);
+        game.ticks(60);
+        assertEquals(Preload.Stage.DONE, preload.stage());
+        // One reload, without either.
+        assertEquals(List.of(), game.loading());
+    }
+
+    @Test
+    void packsThatWaitDoNotOutliveAJoinElsewhere() throws Exception {
+        memory.remember(HOST, GAME, List.of(KEPT), NOW);
+        preload.joinReady(load(KEPT));
+        preload.configuring(connection, ELSEWHERE);
+        assertNull(preload.takeWaiting(true, NOW));
+        preload.disconnected();
+        preload.configuring(new Object(), HOST);
+        assertNull(preload.takeWaiting(true, NOW));
+    }
+
+    @Test
+    void filesCheckedLongAfterTheJoinDoNotLoad() throws Exception {
+        memory.remember(HOST, GAME, List.of(KEPT), NOW);
+        preload.configuring(connection, HOST);
+        preload.configurationFinished(NOW);
+        preload.joinReady(load(KEPT));
+        assertNull(preload.takeWaiting(false, NOW + Preload.LATE_MS + 1));
+        // A little late is still in time: the lobby has just begun.
+        preload.joinReady(load(KEPT));
+        assertNotNull(preload.takeWaiting(false, NOW + Preload.LATE_MS));
     }
 
     @Test
@@ -240,7 +344,7 @@ class JoinPreloadTest {
         game.push(PACK, SHA1);
         // The files were still being checked.
         preload.joinReady(load(KEPT));
-        assertNull(preload.takeWaiting(true));
+        assertNull(preload.takeWaiting(true, NOW));
         game.downloaded();
         assertEquals(1, game.reloads.size());
     }

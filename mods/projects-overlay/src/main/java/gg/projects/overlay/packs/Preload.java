@@ -49,21 +49,22 @@ import org.slf4j.LoggerFactory;
  *
  * <p>A player who joins from the menus gets the same without a longer start (PACK-2220): once the game has reached a
  * server whose packs are kept, their files are checked beside the login, and their reload starts as soon as the server
- * let the player in, while its configuration and a network's lobby still run, not when the server gets to push them. A push that comes while they
- * load takes the pack that is loading: accepted and downloaded at once, applied (or failed) when the reload ends, as
- * the game answers a pack it had in its cache. Nothing is loaded for a server that does not answer or refuses the login,
- * and the title screen never gets a server's packs: one that turns the player away later lets them go, and its next join
- * waits for the push.
+ * let the player in, while its configuration and a network's lobby still run, not when the server gets to push them. A
+ * push that comes while they load takes the pack that is loading: accepted and downloaded at once, applied (or failed)
+ * when the reload ends, as the game answers a pack it had in its cache. Nothing is loaded for a server that does not
+ * answer or refuses the login, and the title screen never gets a server's packs: one that turns the player away later
+ * lets them go, and its next join waits for the push; a player who cancels lets them go too.
  *
- * <p>The game's first load is what applies them at the start. The packs go into the game's pack list as packs the server pushed,
- * the player accepted and the game downloaded, with a reload of the game's own kind pending ({@link StartupReload}):
- * the first load. Should that load fail, the game recovers without them the way it drops a server pack that failed,
+ * <p>The game's first load is what applies them at the start. The packs go into the game's pack list as packs the
+ * server pushed, the player accepted and the game downloaded, with the first load pending as a reload of the game's
+ * own kind ({@link StartupReload}). Should it fail, the game recovers without them as it drops a server pack that failed,
  * the memory forgets them, and the player's own packs, which the game's recovery deselects, come back after it.
  *
  * <p>What is remembered: for each connection to a server, the packs applied by its first pushes, once they are over
  * and applied (on a network, the first server the player went to from the lobby; with the launcher's auto-join, that
  * server). That is what the next join is likeliest to push first. A transfer goes on with the connection it left: the
- * game keeps the first server's address and packs through it. Packs the server did not push again are never kept.
+ * game keeps the first server's address and packs through it. Packs the server did not push again are never kept, and a
+ * whole visit without a push forgets the server's.
  *
  * <p>On only while the launcher passes {@code -Dprojects.overlay.packmemory=on} (its switch and the fast-pack one on)
  * and {@link SamePack} is on; {@code off} deletes what was kept. The game keeps its pack state private: it is read
@@ -75,6 +76,8 @@ public final class Preload {
 
     /** Client ticks without a push after which pushes after the join are over (2 seconds). */
     static final int SETTLE_TICKS = 40;
+    /** Past this, after the server's configuration ended, packs do not start to load for its join any more. */
+    static final long LATE_MS = 3000;
 
     private static final Logger LOG = LoggerFactory.getLogger("Projects Overlay");
 
@@ -130,6 +133,8 @@ public final class Preload {
     private boolean freezeOnReload;
     /** A configuration with the server is under way. */
     private boolean configuringNow;
+    /** When the connection's last configuration ended (epoch ms); 0: none did, the server has not let the player in. */
+    private long configuredAt;
     /** Client ticks left before pushes after the join are over; 0: none under way. */
     private int quiet;
 
@@ -355,7 +360,7 @@ public final class Preload {
     private void loadForJoin(Minecraft minecraft) {
         StartupReload pending;
         try {
-            pending = takeWaiting(joining(minecraft));
+            pending = takeWaiting(joining(minecraft), System.currentTimeMillis());
         } catch (ReflectiveOperationException | RuntimeException e) {
             PackAccess.broken(e);
             return;
@@ -377,12 +382,14 @@ public final class Preload {
     }
 
     /** The packs that wait for the join go into the game's list; their reload, or null when they cannot go in (yet). */
-    synchronized StartupReload takeWaiting(boolean connecting) throws ReflectiveOperationException {
+    synchronized StartupReload takeWaiting(boolean connecting, long now) throws ReflectiveOperationException {
         JoinLoad load = waiting;
         if (load == null) {
             return null;
         }
-        if (stage != Stage.DONE || (connection == null && !connecting)) {
+        // Not for a join that ended or went elsewhere, nor for one long over, whose player already plays (a slow disk).
+        if (stage != Stage.DONE || (connection == null ? !connecting : !load.key().equals(current))
+            || (configuredAt != 0 && now - configuredAt > LATE_MS)) {
             waiting = null;
             return null;
         }
@@ -419,6 +426,20 @@ public final class Preload {
         }
     }
 
+    /**
+     * The player cancelled the join while the server was still configuring the game (render thread): its connection is
+     * closed, and neither its screen nor a world is there to notice. Its packs would stay, on the menus and in the next
+     * world, and the next server would count as one this connection moved on to. True once: the caller lets them go.
+     */
+    synchronized boolean givenUp(boolean connecting, boolean inWorld) {
+        if (connecting || inWorld || !(connection instanceof Connection held) || held.isConnected()) {
+            return false;
+        }
+        // The player's doing: the server did not turn the game away.
+        configuringNow = false;
+        return true;
+    }
+
     /** The client tick, while the memory is on. */
     private static void tick(Minecraft minecraft) {
         Preload preload = game;
@@ -426,6 +447,10 @@ public final class Preload {
             return;
         }
         preload.confirmFirstLoad(minecraft);
+        if (preload.givenUp(preload.joining(minecraft), minecraft.player != null)) {
+            // The game itself does not: its cancel button only closes the connection, and nothing tells its packs.
+            minecraft.getDownloadedPackSource().cleanupAfterDisconnect();
+        }
         preload.idle(minecraft.isGameLoadFinished(), !Compat.overlayShowing(minecraft), preload.joining(minecraft));
         preload.loadForJoin(minecraft);
         preload.ticked(System.currentTimeMillis());
@@ -565,11 +590,12 @@ public final class Preload {
         if (!atJoin || stage == Stage.DONE || packs.stream().noneMatch(pack -> entries.stream().anyMatch(entry -> entry == pack))) {
             return;
         }
-        stage = Stage.DONE;
         if (confirmed == 0) {
             memory.waitForPush(host, version);
             save();
         }
+        // With one of them gone the others are watched no more: what the server has not pushed goes with it.
+        dropFrom(confirmed, "their server took one away");
     }
 
     synchronized Stage stage() {
@@ -634,6 +660,7 @@ public final class Preload {
                 frozen = false;
                 freezeOnReload = false;
                 pushSeen = false;
+                configuredAt = 0;
             }
         }
         configuringNow = true;
@@ -781,6 +808,7 @@ public final class Preload {
     synchronized void configurationFinished(long now) {
         settleClaim();
         configuringNow = false;
+        configuredAt = now;
         if (current != null && current.equals(refused)) {
             refused = null;
         }
@@ -869,6 +897,11 @@ public final class Preload {
     /** The player left: the game takes every server pack away now, the start's ones with them. */
     synchronized void disconnected() {
         settleClaim();
+        if (stage == Stage.CLAIMED && confirmed == 0 && !pushSeen && configuredAt != 0) {
+            // A whole visit without a push: the server sends no packs any more, or the player only saw the lobby.
+            memory.forget(host, version);
+            save();
+        }
         if (stage == Stage.PROVISIONAL || stage == Stage.CLAIMED || (stage == Stage.LOADING && atJoin)) {
             stage = Stage.DONE;
         }
@@ -877,6 +910,7 @@ public final class Preload {
         }
         waiting = null;
         pushSeen = false;
+        configuredAt = 0;
         connection = null;
         current = null;
         pushed = false;

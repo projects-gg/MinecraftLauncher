@@ -35,10 +35,15 @@ import org.slf4j.LoggerFactory;
  */
 public final class FontAhead {
     private static final Logger LOG = LoggerFactory.getLogger("projects-overlay");
-    /** The answers not taken yet, by the font's own list of providers (that very list). */
-    private static final Map<List<GlyphProvider.Conditional>, Selection> READY = new MapMaker().weakKeys().makeMap();
-    /** The glyphs of the providers of the reload under way, by the provider itself. */
+    /**
+     * The answers not taken yet, by the font's own list of providers (that very list). No value here holds its
+     * key, so what a reload that failed left goes when the next one sorts its fonts.
+     */
+    private static final Map<List<GlyphProvider.Conditional>, Ahead> READY = new MapMaker().weakKeys().makeMap();
+    /** The glyphs of the providers of the reloads under way, by the provider itself. */
     private static final Map<GlyphProvider, Glyphs> GLYPHS = new MapMaker().weakKeys().makeMap();
+    /** The providers of the answers taken since a reload's fonts were last in place (render thread). */
+    private static final List<GlyphProvider> TAKEN = new ArrayList<>();
     private static volatile boolean broken;
 
     private FontAhead() {
@@ -46,6 +51,10 @@ public final class FontAhead {
 
     /** What the game works out for one font under {@code options}: the providers it uses, and its glyphs by width. */
     public record Selection(Set<FontOption> options, List<GlyphProvider> providers, Int2ObjectMap<IntList> glyphsByWidth) {
+    }
+
+    /** An answer and the providers it asked. */
+    private record Ahead(Selection selection, List<GlyphProvider> asked) {
     }
 
     /**
@@ -57,18 +66,16 @@ public final class FontAhead {
         private static final int NONE = Integer.MIN_VALUE + 1;
         private static final int WITHOUT_WIDTH = Integer.MIN_VALUE + 2;
 
-        private final GlyphProvider provider;
         private final int[] codepoints;
         private final int[] widths;
 
         Glyphs(GlyphProvider provider) {
-            this.provider = provider;
             codepoints = provider.getSupportedGlyphs().toIntArray();
             widths = new int[codepoints.length];
             Arrays.fill(widths, UNASKED);
         }
 
-        private int width(int index) {
+        private int width(GlyphProvider provider, int index) {
             int width = widths[index];
             if (width == UNASKED) {
                 width = widthOf(provider.getGlyph(codepoints[index]));
@@ -95,14 +102,23 @@ public final class FontAhead {
             return false;
         }
         try {
-            Function<GlyphProvider, Glyphs> glyphs = provider -> GLYPHS.computeIfAbsent(provider, Glyphs::new);
-            READY.put(providers, select(Lists.reverse(providers), options(minecraft.options), glyphs));
+            keep(providers, options(minecraft.options));
             return true;
         } catch (RuntimeException e) {
             broken = true;
             LOG.warn("A font's glyphs could not be sorted ahead; the game does it.", e);
             return false;
         }
+    }
+
+    /** Works out the answer for {@code providers} (lowest first) and keeps it until the game takes it. */
+    static void keep(List<GlyphProvider.Conditional> providers, Set<FontOption> options) {
+        List<GlyphProvider> asked = new ArrayList<>();
+        Selection selection = select(Lists.reverse(providers), options, provider -> {
+            asked.add(provider);
+            return GLYPHS.computeIfAbsent(provider, Glyphs::new);
+        });
+        READY.put(providers, new Ahead(selection, asked));
     }
 
     /** Whether the answer for {@code providers} (lowest first) waits. */
@@ -113,14 +129,23 @@ public final class FontAhead {
     /** The answer for {@code providers} (highest first, as the game asks), once; null: the game works it out. */
     public static Selection take(List<GlyphProvider.Conditional> providers, Set<FontOption> options) {
         // The game reverses the font's list for this, and reversing that view gives the list itself again.
-        Selection ready = READY.isEmpty() ? null : READY.remove(Lists.reverse(providers));
-        return ready != null && ready.options().equals(options) ? ready : null;
+        Ahead ready = READY.isEmpty() ? null : READY.remove(Lists.reverse(providers));
+        if (ready == null) {
+            return null;
+        }
+        TAKEN.addAll(ready.asked());
+        return ready.selection().options().equals(options) ? ready.selection() : null;
     }
 
-    /** The reload's fonts are in place: nothing of it is kept. */
+    /** A reload's fonts are in place: nothing of it is kept. Another one's, still loading, stay. */
     public static void applied() {
-        READY.clear();
-        GLYPHS.clear();
+        TAKEN.forEach(GLYPHS::remove);
+        TAKEN.clear();
+    }
+
+    /** Tests: how many providers' glyphs are kept. */
+    static int kept() {
+        return GLYPHS.size();
     }
 
     /** The options fonts depend on, as the game reads them ({@code FontManager.getFontOptions}). */
@@ -160,7 +185,7 @@ public final class FontAhead {
                 if (found.get(codepoint)) {
                     continue;
                 }
-                int width = glyphs.width(i);
+                int width = glyphs.width(provider, i);
                 if (width == Glyphs.NONE) {
                     missing.set(codepoint);
                     continue;

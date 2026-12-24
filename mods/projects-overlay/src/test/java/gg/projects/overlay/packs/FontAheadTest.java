@@ -1,7 +1,10 @@
 package gg.projects.overlay.packs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import com.mojang.blaze3d.font.GlyphInfo;
@@ -10,6 +13,7 @@ import com.mojang.blaze3d.font.UnbakedGlyph;
 import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -176,6 +180,52 @@ class FontAheadTest {
                 same(Lists.reverse(providers), options);
             }
         }
+    }
+
+    @Test
+    void aReloadLeavesWhatTheNextOneHasReady() {
+        Set<FontOption> options = EnumSet.noneOf(FontOption.class);
+        Provider shared = new Provider().with('a', 5);
+        List<GlyphProvider.Conditional> first = new ArrayList<>(List.of(always(new AllMissingGlyphProvider()), always(shared)));
+        List<GlyphProvider.Conditional> second = new ArrayList<>(List.of(always(new Provider().with('b', 6)), always(shared)));
+        List<GlyphProvider.Conditional> next = new ArrayList<>(List.of(always(new Provider().with('c', 7))));
+        int before = FontAhead.kept();
+        FontAhead.keep(first, options);
+        FontAhead.keep(second, options);
+        // The next reload's fonts are being sorted while this one's go in place.
+        FontAhead.keep(next, options);
+        assertEquals(before + 4, FontAhead.kept());
+        assertNotNull(FontAhead.take(Lists.reverse(first), options));
+        assertNull(FontAhead.take(Lists.reverse(second), EnumSet.of(FontOption.UNIFORM)), "sorted for other options");
+        FontAhead.applied();
+        assertEquals(before + 1, FontAhead.kept());
+        assertTrue(FontAhead.ready(next));
+        assertNotNull(FontAhead.take(Lists.reverse(next), options));
+        FontAhead.applied();
+        assertEquals(before, FontAhead.kept());
+    }
+
+    @Test
+    void aFailedReloadsFontsGoWithTheNextReload() throws InterruptedException {
+        WeakReference<Provider> font = failed();
+        for (int i = 0; i < 100 && font.get() != null; i++) {
+            System.gc();
+            Thread.sleep(20);
+            // The next one (the game's recovery) has fonts to sort; it need not end well either.
+            for (int j = 0; j < 20; j++) {
+                FontAhead.keep(new ArrayList<>(List.of(always(new Provider().with('b', 6)))), EnumSet.noneOf(FontOption.class));
+            }
+        }
+        assertNull(font.get());
+    }
+
+    /** A font sorted for a reload that never put it in place. */
+    private static WeakReference<Provider> failed() {
+        Provider provider = new Provider().with('a', 5);
+        List<GlyphProvider.Conditional> providers = new ArrayList<>(List.of(always(provider)));
+        FontAhead.keep(providers, EnumSet.noneOf(FontOption.class));
+        assertTrue(FontAhead.ready(providers));
+        return new WeakReference<>(provider);
     }
 
     @Test

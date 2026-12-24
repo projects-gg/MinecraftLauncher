@@ -517,7 +517,8 @@ news feed, the launcher's built-in recommended Minecraft version.
   packs. Overlay jars since PACK-2220 also load them when one of those servers lets a game in that
   joins it from the menu, and answer the server's push of the same packs when that load is done; only
   for a server that kept its packs on the last visit (the optional `changed` and `late` of a server in
-  that file, `true` when it sent other packs or took loaded ones away; older jars ignore both). With
+  that file, `true` when it sent other packs or took loaded ones away; older jars ignore both). A whole visit in
+  which the server sent no pack forgets its packs, so the next join loads none ahead. With
   `fastpacks=on` they also sort the glyphs of a reload's fonts on its worker threads; the game did it
   on the render thread at the end. Off by default, outside the friends feature. While it is `false` (or missing) launchers
   show no switch, pass only `-Dprojects.overlay.packmemory=off` (as while either switch is off: the

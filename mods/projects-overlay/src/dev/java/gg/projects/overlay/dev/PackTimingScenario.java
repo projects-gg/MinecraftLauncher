@@ -23,15 +23,23 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectio
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.font.FontManager;
 import net.minecraft.client.gui.font.FontSet;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.server.packs.FilePackResources;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,7 +50,8 @@ import org.slf4j.LoggerFactory;
  * player can play (in the world, no screen, no loading overlay). The game's own lines give the rest ("Reloading
  * ResourceManager", a pack's answers to the server). A harness drives it through the command file named by
  * {@code -Dprojects.overlay.dev.cmd=}: one command a line, each line run once ({@code connect <host:port>},
- * {@code disconnect}, {@code shot <name>}, {@code mem}, {@code fonts}, {@code stop}). It works in a real installation too, beside the
+ * {@code disconnect}, {@code cancel}, {@code world <folder>}, {@code leaveworld}, {@code shot <name>}, {@code mem},
+ * {@code fonts}, {@code packs}, {@code stop}). It works in a real installation too, beside the
  * player's other mods ({@code gradlew devJar}).
  */
 public final class PackTimingScenario implements ClientModInitializer {
@@ -129,6 +138,31 @@ public final class PackTimingScenario implements ClientModInitializer {
                     mc.getConnection().getConnection().disconnect(net.minecraft.network.chat.Component.literal("timing"));
                 }
             }
+            case "cancel" -> {
+                // The connection screen's own button, as a player's click on it.
+                if (Compat.screen(mc) instanceof ConnectScreen connecting) {
+                    connecting.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                        .filter(button -> button.getMessage().equals(CommonComponents.GUI_CANCEL)).findFirst()
+                        .ifPresentOrElse(button -> {
+                            button.onPress(new InputWithModifiers() {
+                                @Override
+                                public int input() {
+                                    return 257;
+                                }
+
+                                @Override
+                                public int modifiers() {
+                                    return 0;
+                                }
+                            });
+                            mark("cancel", "pressed");
+                        }, () -> mark("cancel", "no button"));
+                } else {
+                    mark("cancel", "no connection screen");
+                }
+            }
+            case "world" -> world(mc, value);
+            case "leaveworld" -> mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("timing"));
             case "shot" -> Screenshot.grab(mc.gameDirectory, "timing-" + value + ".png", DevCompat.mainTarget(mc), 1,
                 message -> LOG.info("screenshot {}", message.getString()));
             case "mem" -> {
@@ -141,6 +175,18 @@ public final class PackTimingScenario implements ClientModInitializer {
             case "stop" -> mc.stop();
             default -> LOG.warn("unknown command {}", line);
         }
+    }
+
+    /** The player's own world {@code name}, flat, made the first time. */
+    private static void world(Minecraft mc, String name) {
+        if (mc.getLevelSource().levelExists(name)) {
+            mc.createWorldOpenFlows().openWorld(name, () -> Compat.setScreen(mc, new TitleScreen()));
+            return;
+        }
+        LevelSettings settings = new LevelSettings(name, GameType.CREATIVE,
+            new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, WorldDataConfiguration.DEFAULT);
+        mc.createWorldOpenFlows().createFreshLevel(
+            name, settings, new WorldOptions(2220L, false, false), DevCompat.flatWorld(), new TitleScreen());
     }
 
     /** The files of the server packs the game's resources come from now: the cache names them by SHA-1. */
