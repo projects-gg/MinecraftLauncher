@@ -495,7 +495,8 @@ pub fn fill_placeholders(text: &str, lookup: &dyn Fn(&str) -> Option<String>) ->
 /// Feature flags; everything is on unless Studio turns it off, except `friends`, `teams`, `chat`,
 /// `skins`, `worlds`, `fastPacks`, `subServers`, `overlayJars`, `phoneAfk`, `voice`, `socNext`,
 /// `telemetry`, `packEdit`, `aotCache`, `aotLite`, `openFirst`, `serverAccounts`, `iasSync`,
-/// `modRollback`, `customVersions` and `crashSearch`, which stay off until Studio turns them on.
+/// `modRollback`, `customVersions`, `crashSearch` and `crashCover`, which stay off until Studio turns
+/// them on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Features {
