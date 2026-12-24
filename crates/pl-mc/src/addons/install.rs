@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use parking_lot::Mutex;
 use pl_net::{
     CancellationToken, Checksum, DownloadItem, DownloadOptions, DownloadProgress, Downloader,
     HashAlgo, ProgressFn, VerifyMode,
@@ -232,6 +233,32 @@ impl Addons {
         target: &ModrinthResolveTarget,
         options: AddonInstallOptions,
     ) -> Result<AddonInstallReport> {
+        self.install_noted(
+            client,
+            downloader,
+            kind,
+            roots,
+            target,
+            options,
+            &Mutex::default(),
+        )
+        .await
+    }
+
+    /// [`install`](Self::install), with the names of the new files in `placed` before the first of
+    /// them is written: an install that fails half way has no report, and whoever takes back what
+    /// came knows it from what the player put there meanwhile.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn install_noted(
+        &self,
+        client: &ModrinthClient,
+        downloader: &Downloader,
+        kind: ImportKind,
+        roots: Vec<ModrinthVersion>,
+        target: &ModrinthResolveTarget,
+        options: AddonInstallOptions,
+        placed: &Mutex<Vec<String>>,
+    ) -> Result<AddonInstallReport> {
         let progress = |p: AddonProgress| {
             if let Some(report) = &options.progress {
                 report(p);
@@ -345,6 +372,9 @@ impl Addons {
                 Some(waiting) => waiting.join(&file.filename),
                 None => self.game_dir().join(folder).join(&file.filename),
             };
+            if waiting.is_none() && tokio::fs::symlink_metadata(&dest).await.is_err() {
+                placed.lock().push(file.filename.clone());
+            }
             items.push(
                 DownloadItem::new(file.url.clone(), dest)
                     .checksum(checksum_of(file))

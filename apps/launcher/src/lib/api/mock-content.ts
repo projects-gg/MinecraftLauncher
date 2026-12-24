@@ -722,10 +722,10 @@ function addEntry(instanceId: string, kind: ContentKind, projectId: string, depe
   return { projectId, title, versionNumber: version, fileName, dependency };
 }
 
-/** A repair brought this mod (CRASH-2220's unasked one): the scan and the mods tab list it. */
-export function mockBringMod(instanceId: string, projectId: string) {
-  if (entries(instanceId, "mod").some((e) => e.projectId === projectId)) return;
-  addEntry(instanceId, "mod", projectId, true);
+/** A repair brings this mod (CRASH-2220's unasked one): the scan and the mods tab list it. Its file. */
+export function mockBringMod(instanceId: string, projectId: string): string[] {
+  if (entries(instanceId, "mod").some((e) => e.projectId === projectId)) return [];
+  return [addEntry(instanceId, "mod", projectId, true).fileName];
 }
 
 function versionsFor(projectId: string): ContentVersion[] {

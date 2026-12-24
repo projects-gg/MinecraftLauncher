@@ -244,6 +244,80 @@ describe("a crash the launcher answers by itself (CRASH-2220)", () => {
     expect(useLaunch.getState().phase.kind).toBe("idle");
   });
 
+  it("ends the line once the restart is cancelled, fails or never comes, not when it goes on", async () => {
+    /** A crash answered; the events of the start that follows. */
+    const restarted = async () => {
+      line.ended.mockClear();
+      launch.mockReset();
+      launch.mockResolvedValue(undefined);
+      reset();
+      const send = await game();
+      send(crash({ kind: "cover", by: "repair" }));
+      send(exited);
+      await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(2));
+      expect(line.ended).not.toHaveBeenCalled();
+      return launch.mock.calls[1]?.[1] as (event: LaunchEvent) => void;
+    };
+    await restarted();
+    await useLaunch.getState().cancel();
+    expect(line.ended).toHaveBeenCalledTimes(1);
+
+    // Its game opens already.
+    const opening = await restarted();
+    opening({ ...started, game: 2 });
+    expect(line.ended).not.toHaveBeenCalled();
+    await useLaunch.getState().cancel();
+    opening(exited);
+    expect(line.ended).toHaveBeenCalledTimes(1);
+
+    const failing = await restarted();
+    failing({ type: "error", message: "m", details: "AG-SUNUCU\nx" } as LaunchEvent);
+    expect(line.ended).toHaveBeenCalledTimes(1);
+    expect(useLaunch.getState().phase.kind).toBe("error");
+  });
+
+  it("hands the line on when the connection drops on the way", async () => {
+    vi.useFakeTimers();
+    try {
+      // Past the time in which a drop is told at once.
+      vi.setSystemTime(Date.now() + 24 * 60 * 60_000);
+      const send = await game();
+      launch.mockImplementationOnce(async (...args: unknown[]) => {
+        (args[1] as (event: LaunchEvent) => void)({
+          type: "error",
+          message: "m",
+          details: "AG-KOPTU\nx",
+        } as LaunchEvent);
+        throw new Error("dropped");
+      });
+      send(crash({ kind: "cover", by: "repair" }));
+      send(exited);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(launch).toHaveBeenCalledTimes(3);
+      expect(line.ended).not.toHaveBeenCalled();
+      await useLaunch.getState().cancel();
+      expect(line.ended).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows how far the repair is", async () => {
+    const send = await game();
+    let answer = (_: unknown) => {};
+    cover.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    send(crash({ kind: "cover", by: "repair" }));
+    send(exited);
+    await vi.waitFor(() => expect(cover).toHaveBeenCalled());
+    const host = cover.mock.calls[0]?.[1] as CoverHost;
+    host.progress(42);
+    expect(useLaunch.getState().phase).toMatchObject({ kind: "working", percent: 42 });
+    await useLaunch.getState().cancel();
+    host.progress(60);
+    expect(useLaunch.getState().phase.kind).toBe("idle");
+    answer({ line });
+  });
+
   it("shows the dialog when it could not answer it", async () => {
     const left = { instanceId: "projects", step: { kind: "turnOff" } };
     cover.mockResolvedValueOnce({ dialog: left });

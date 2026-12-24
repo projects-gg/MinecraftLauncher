@@ -27,6 +27,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use parking_lot::Mutex;
 use pl_net::{CancellationToken, Downloader};
 use serde::{Deserialize, Serialize};
 
@@ -248,6 +249,14 @@ pub enum StepNote {
     Cancelled,
 }
 
+impl StepNote {
+    /// What stopped the step passes by itself: no network, a file another program holds, a full
+    /// disk. The step was never really tried.
+    pub fn passes(self) -> bool {
+        matches!(self, Self::Offline | Self::Busy)
+    }
+}
+
 /// One step of a running repair, as the UI shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -282,13 +291,16 @@ pub struct RepairOutcome {
     pub report: ModCheckReport,
     /// Stopped by the player.
     pub cancelled: bool,
+    /// The new mod files it brought that are there now, by name: neither the pack's, nor one in the
+    /// place of a damaged file, nor what the player put there meanwhile.
+    pub added: Vec<String>,
 }
 
 impl RepairOutcome {
-    /// Steps failed, each only because the network did: the same repair may work in a moment.
-    pub fn only_network_failed(&self) -> bool {
+    /// Steps failed, each only for now ([`StepNote::passes`]): the same repair may work in a moment.
+    pub fn may_work_later(&self) -> bool {
         let failed = || self.steps.iter().filter(|s| s.status == StepStatus::Failed);
-        failed().next().is_some() && failed().all(|s| s.note == Some(StepNote::Offline))
+        failed().next().is_some() && failed().all(|s| s.note.is_some_and(StepNote::passes))
     }
 }
 
@@ -453,6 +465,8 @@ struct Run<'j, 'a, H: RepairHost> {
     steps: Vec<StepState>,
     percent: Option<f64>,
     checking: bool,
+    /// New files the installer was to put into the mods folder, also when it did not get to all.
+    placed: Mutex<Vec<String>>,
     /// Files that came in the place of broken ones.
     replaced: Vec<String>,
 }
@@ -761,6 +775,10 @@ impl<H: RepairHost> Run<'_, '_, H> {
             };
             if let Err(error) = result {
                 tracing::warn!(%error, path = %path.display(), "a broken mod's copy was left aside");
+            }
+            // Its name is the player's file again, whatever the installer had put there.
+            if let Some(name) = path.file_name() {
+                self.replaced.push(name.to_string_lossy().into_owned());
             }
         }
     }
@@ -1228,25 +1246,27 @@ impl<H: RepairHost> Run<'_, '_, H> {
         }
     }
 
-    /// An unasked repair that did not work out leaves nothing it added: the player's folder is as it
-    /// was, but for broken files that came whole again. Whether anything went.
-    async fn take_back(&mut self, before: &ModSnapshot, after: &ModSnapshot) -> bool {
-        let pack = self.job.host.pack_files().await;
+    /// The new files of this run in `now` ([`RepairOutcome::added`]).
+    fn added(&self, now: &ModSnapshot) -> Vec<String> {
+        let placed = self.placed.lock();
+        now.jars
+            .iter()
+            .map(|jar| &jar.file_name)
+            .filter(|name| placed.contains(name) && !self.replaced.contains(name))
+            .cloned()
+            .collect()
+    }
+
+    /// An unasked repair that did not work out leaves nothing it `added`: the player's folder is as
+    /// it was, but for broken files that came whole again. Whether anything went.
+    async fn take_back(&mut self, added: &[String]) -> bool {
         let mut went = false;
-        for jar in &after.jars {
-            let name = &jar.file_name;
-            if before.jars.iter().any(|j| j.file_name == *name)
-                || self.replaced.contains(name)
-                || pack
-                    .iter()
-                    .any(|path| pack_file_name(path) == jar.base_name())
-            {
-                continue;
-            }
-            match self.job.addons.delete_file(&jar.path).await {
+        for name in added {
+            let path = self.job.mods_dir.join(name);
+            match self.job.addons.delete_file(&path).await {
                 Ok(_) => went = true,
                 Err(error) => {
-                    tracing::warn!(%error, path = %jar.path.display(), "a mod a failed repair added stayed");
+                    tracing::warn!(%error, path = %path.display(), "a mod a failed repair added stayed");
                 }
             }
         }
@@ -1272,7 +1292,7 @@ impl<H: RepairHost> Run<'_, '_, H> {
         let target = target_for(&self.env);
         self.job
             .addons
-            .install(
+            .install_noted(
                 &self.job.client,
                 &self.job.downloader,
                 ImportKind::Mod,
@@ -1303,6 +1323,7 @@ impl<H: RepairHost> Run<'_, '_, H> {
                         }
                     })),
                 },
+                &self.placed,
             )
             .await
     }
@@ -1383,6 +1404,7 @@ pub async fn run_repair<H: RepairHost>(
             .collect(),
         percent: None,
         checking: false,
+        placed: Mutex::default(),
         replaced: Vec::new(),
     };
     run.emit();
@@ -1415,17 +1437,21 @@ pub async fn run_repair<H: RepairHost>(
         run.skip_rest();
     }
     let (after, _, mut report) = run.check().await?;
+    let mut added = run.added(&after);
     let failed = run.steps.iter().any(|s| s.status == StepStatus::Failed);
     if job.only_bring_back
         && (cancelled || failed || report.has_blocking())
-        && run.take_back(&snapshot, &after).await
+        && run.take_back(&added).await
     {
-        (_, _, report) = run.check().await?;
+        let (after, _, left) = run.check().await?;
+        report = left;
+        added = run.added(&after);
     }
     Ok(RepairOutcome {
         steps: run.steps,
         report,
         cancelled,
+        added,
     })
 }
 

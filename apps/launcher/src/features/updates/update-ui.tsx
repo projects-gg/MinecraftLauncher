@@ -155,17 +155,20 @@ export function useUpdateChecks() {
       window.clearInterval(every);
     };
   }, [check]);
-  useEffect(
-    () =>
-      useLaunch.subscribe((state, previous) => {
-        const { phase, mandatory, asking } = useUpdate.getState();
-        // A game starting closes the AFK question: the update waits for the game now.
-        if (asking && isGameBusy(state.phase.kind)) cancelInstall();
-        if (previous.phase.kind !== "running" || state.phase.kind === "running") return;
-        if (phase === "ready" && !mandatory) offerAfterGame();
-      }),
-    [],
-  );
+  useEffect(() => {
+    let played = false;
+    return useLaunch.subscribe((state, previous) => {
+      const { phase, mandatory, asking } = useUpdate.getState();
+      const busy = isGameBusy(state.phase.kind);
+      // A game starting closes the AFK question: the update waits for the game now.
+      if (asking && busy) cancelInstall();
+      if (previous.phase.kind === "running") played = true;
+      // A crash the launcher answers starts the game again (CRASH-2220): still busy.
+      if (busy || !played) return;
+      played = false;
+      if (phase === "ready" && !mandatory) offerAfterGame();
+    });
+  }, []);
 }
 
 /** AFK names shown on the mandatory update screen; the rest are counted. */

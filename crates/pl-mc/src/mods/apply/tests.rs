@@ -1019,7 +1019,7 @@ async fn an_unasked_repair_only_brings_back_what_is_missing() {
         status_of(&outcome, "fetch:fabric-api"),
         (&StepStatus::Skipped, None)
     );
-    assert!(!g.has("fabric-api-0.100.jar") && !outcome.only_network_failed());
+    assert!(!g.has("fabric-api-0.100.jar") && !outcome.may_work_later());
     assert!(
         outcome
             .steps
@@ -1036,7 +1036,8 @@ async fn an_unasked_repair_only_brings_back_what_is_missing() {
 }
 
 /// CRASH-2220: an unasked repair that does not work out leaves nothing it added, whatever stopped
-/// it, and says whether the network alone did.
+/// it, and says whether the same one may work in a moment. What the player puts into the folder
+/// meanwhile is not the repair's.
 #[tokio::test]
 async fn an_unasked_repair_that_fails_takes_back_what_it_added() {
     #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1074,7 +1075,12 @@ async fn an_unasked_repair_that_fails_takes_back_what_it_added() {
         let g = game(&files);
         let api = fabric_jar("fabric-api", "0.100.0", "");
         let cloth = fabric_jar("cloth-config", "15.0", "");
+        let dropped = g.mods.join("dropped.jar");
         let routes: Routes = Arc::new(move |method, url, host| {
+            // The player drops a jar in while the repair asks Modrinth.
+            if url.path() == "/v2/project/API1/version" {
+                std::fs::write(&dropped, fabric_jar("dropped", "1.0", "")).unwrap();
+            }
             let mut known = vec![project("API1", "fabric-api", "Fabric API")];
             if broken != Broken::Unknown {
                 known.push(project("CLOTH", "cloth-config", "Cloth Config API"));
@@ -1119,7 +1125,20 @@ async fn an_unasked_repair_that_fails_takes_back_what_it_added() {
             assert!(g.has(name), "{broken:?}: {name} was touched");
         }
         assert_eq!(
-            outcome.only_network_failed(),
+            g.has("dropped.jar"),
+            broken != Broken::Network,
+            "{broken:?}"
+        );
+        let mut added = outcome.added.clone();
+        added.sort();
+        let brought: &[&str] = if worked {
+            &["cloth.jar", "fabric-api.jar"]
+        } else {
+            &[]
+        };
+        assert_eq!(added, brought, "{broken:?}");
+        assert_eq!(
+            outcome.may_work_later(),
             matches!(broken, Broken::Server | Broken::Network),
             "{broken:?}: {:#?}",
             outcome.steps
@@ -1131,6 +1150,41 @@ async fn an_unasked_repair_that_fails_takes_back_what_it_added() {
                 (&StepStatus::Skipped, None)
             );
         }
+    }
+}
+
+/// CRASH-2220: a file another program holds and a full disk pass by themselves, as a missing network
+/// does: such a repair does not count as tried. One step that cannot work at all makes it a try.
+#[test]
+fn a_step_that_only_failed_for_now_is_no_try() {
+    let step = |key: &str, status, note| StepState {
+        key: key.into(),
+        step: RepairStep {
+            action: RepairAction::VerifyPackFiles,
+            name: String::new(),
+            because: Vec::new(),
+            from_crash: false,
+        },
+        status,
+        note,
+    };
+    let outcome = |notes: &[Option<StepNote>]| RepairOutcome {
+        steps: std::iter::once(step("done", StepStatus::Done, None))
+            .chain(notes.iter().map(|n| step("failed", StepStatus::Failed, *n)))
+            .collect(),
+        report: ModCheckReport::default(),
+        cancelled: false,
+        added: Vec::new(),
+    };
+    for (notes, later) in [
+        (&[][..], false),
+        (&[Some(StepNote::Busy)], true),
+        (&[Some(StepNote::Offline), Some(StepNote::Busy)], true),
+        (&[Some(StepNote::Busy), Some(StepNote::NoVersion)], false),
+        (&[Some(StepNote::NotFound)], false),
+        (&[None], false),
+    ] {
+        assert_eq!(outcome(notes).may_work_later(), later, "{notes:?}");
     }
 }
 

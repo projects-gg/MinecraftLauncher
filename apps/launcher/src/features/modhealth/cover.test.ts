@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CrashInfo } from "@/stores/launch";
 
-const { repair, scan, remove, stopRepair, optionsFix, optionsUndo, toast, showError } = vi.hoisted(
+const { repair, remove, stopRepair, optionsFix, optionsUndo, toast, showError } = vi.hoisted(
   () => ({
     stopRepair: vi.fn(async (..._args: unknown[]) => {}),
     repair: vi.fn(),
-    scan: vi.fn(),
     remove: vi.fn(async (..._args: unknown[]) => {}),
     optionsFix: vi.fn(),
     optionsUndo: vi.fn(async (..._args: unknown[]) => true),
@@ -15,7 +14,7 @@ const { repair, scan, remove, stopRepair, optionsFix, optionsUndo, toast, showEr
 );
 vi.mock("@/lib/api", () => ({
   api: {
-    content: { scan, remove },
+    content: { remove },
     modHealth: {
       repair,
       cancel: stopRepair,
@@ -47,13 +46,6 @@ const crash = (by: "again" | "repair" | "splash", more: Partial<CrashInfo> = {})
     ...more,
   }) as unknown as CrashInfo;
 
-/** The mods folder; a name that starts with "pack/" is the official pack's. */
-const files = (...names: string[]) => ({
-  entries: names.map((name) => ({
-    fileName: name.replace("pack/", ""),
-    fromPack: name.startsWith("pack/"),
-  })),
-});
 /** The launch the crash came from; `stop()` is the player's "İptal". */
 function host(shown = false) {
   let going = true;
@@ -69,6 +61,7 @@ function host(shown = false) {
     },
     stop: vi.fn(async () => {}),
     refresh: vi.fn(),
+    progress: vi.fn((_percent: number) => {}),
     cancel() {
       going = false;
       then?.();
@@ -94,13 +87,10 @@ const told = () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  scan.mockReset();
 });
 
 describe("coverCrash", () => {
   it("installs the missing library, says it in one line and takes it back on Geri Alın", async () => {
-    scan.mockResolvedValueOnce(files("foo.jar"));
-    scan.mockResolvedValueOnce(files("foo.jar", "cloth-config.jar", "pack/fabric-api.jar"));
     repair.mockResolvedValueOnce({
       steps: [
         { key: "pack", kind: "verifyPack", name: "", status: "done" },
@@ -108,6 +98,7 @@ describe("coverCrash", () => {
       ],
       check: { blocking: 0 },
       cancelled: false,
+      added: ["cloth-config.jar"],
     });
     const at = host();
     expect(await left(crash("repair"), at)).toBeNull();
@@ -121,24 +112,23 @@ describe("coverCrash", () => {
     expect(remove.mock.calls).toEqual([["i1", "mod", "cloth-config.jar"]]);
   });
 
-  it("offers no way back when a file took another's place", async () => {
-    scan.mockResolvedValueOnce(files("foo.jar", "cloth-config-1.jar"));
-    scan.mockResolvedValueOnce(files("foo.jar", "cloth-config-2.jar"));
+  it("offers no way back when nothing new came, only a file in another's place", async () => {
     repair.mockResolvedValueOnce({
       steps: [{ key: "fetch", kind: "fetch", name: "Cloth Config", status: "done" }],
       check: { blocking: 0 },
       cancelled: false,
+      added: [],
     });
     expect(await left(crash("repair"), host())).toBeNull();
     expect(told().action).toBeUndefined();
   });
 
   it("hands a repair that did not help to the dialog, with the mod off when one is named", async () => {
-    scan.mockResolvedValue(files("foo.jar"));
     repair.mockResolvedValue({
       steps: [{ key: "fetch", kind: "fetch", name: "Cloth Config", status: "failed" }],
       check: { blocking: 1 },
       cancelled: false,
+      added: [],
     });
     const named = await left(
       crash("repair", { turnOff: { file: "foo.jar", name: "Foo" } }),
@@ -158,11 +148,12 @@ describe("coverCrash", () => {
       ],
       check: { blocking: 0 },
       cancelled: false,
+      added: [],
     });
     expect(await left(crash("repair"), host())).not.toBeNull();
   });
 
-  it("keeps Onarın when only the network was missing", async () => {
+  it("keeps Onarın when the repair only failed for now", async () => {
     const named = crash("repair", { turnOff: { file: "foo.jar", name: "Foo" } });
     const step = (note?: string) => ({
       key: "fetch",
@@ -171,29 +162,38 @@ describe("coverCrash", () => {
       status: "failed",
       note,
     });
-    scan.mockResolvedValue(files("foo.jar"));
     repair.mockResolvedValueOnce({
       steps: [step("offline")],
       check: { blocking: 1 },
       cancelled: false,
+      added: [],
     });
     const offline = { repairable: true, step: { kind: "repair" }, turnOff: { name: "Foo" } };
     expect(await left(named, host())).toMatchObject(offline);
     // The command itself could not go on: nothing says the repair would not help.
     repair.mockRejectedValueOnce(new Error("offline"));
     expect(await left(named, host())).toMatchObject(offline);
+    // A file another program holds, a full disk: the same as no network.
+    for (const steps of [[step("busy")], [step("offline"), step("busy")]]) {
+      repair.mockResolvedValueOnce({
+        steps,
+        check: { blocking: 1 },
+        cancelled: false,
+        added: [],
+      });
+      expect(await left(named, host())).toMatchObject(offline);
+    }
     // One of the two is not to be had at all.
     repair.mockResolvedValueOnce({
-      steps: [step("offline"), step("notFound")],
+      steps: [step("busy"), step("notFound")],
       check: { blocking: 1 },
       cancelled: false,
+      added: [],
     });
     expect(await left(named, host())).toMatchObject({ repairable: false });
   });
 
   it("leaves nothing a repair that did not help brought", async () => {
-    scan.mockResolvedValueOnce(files("foo.jar"));
-    scan.mockResolvedValueOnce(files("foo.jar", "cloth-config.jar", "pack/fabric-api.jar"));
     repair.mockResolvedValueOnce({
       steps: [
         { key: "fetch:a", kind: "fetch", name: "Cloth Config", status: "done" },
@@ -201,17 +201,18 @@ describe("coverCrash", () => {
       ],
       check: { blocking: 1 },
       cancelled: false,
+      added: ["cloth-config.jar"],
     });
     expect(await left(crash("repair"), host())).not.toBeNull();
     expect(remove.mock.calls).toEqual([["i1", "mod", "cloth-config.jar"]]);
   });
 
   it("says Modlar onarılıyor over a damaged file, and never that a game on screen did not open", async () => {
-    scan.mockResolvedValue(files("foo.jar"));
     repair.mockResolvedValue({
       steps: [{ key: "redownload:foo.jar", kind: "redownload", name: "Foo", status: "done" }],
       check: { blocking: 0 },
       cancelled: false,
+      added: [],
     });
     await left(crash("repair", { kind: "corruptedFiles" }), host());
     expect(toast.mock.calls[0]?.[0]).toBe("crashEnds.cover.repairingFiles");
@@ -220,9 +221,33 @@ describe("coverCrash", () => {
     expect(toast.mock.calls[0]?.[0]).toBe("crashEnds.cover.repairingFiles");
   });
 
+  it("installs nothing once İptal came before the repair", async () => {
+    const at = host();
+    at.cancel();
+    await coverCrash(crash("repair"), at);
+    expect(repair).not.toHaveBeenCalled();
+    expect(toast.dismiss).toHaveBeenCalledWith("crash-cover");
+  });
+
+  it("tells the bar how far the repair is, and stops it on a stop the launcher missed", async () => {
+    const at = host();
+    const step = (status: string) => ({ key: status, kind: "fetch", name: "", status });
+    repair.mockImplementationOnce(async (_id, _scope, _job, onProgress) => {
+      onProgress({ steps: [step("done"), step("running")], percent: 50, checking: false });
+      // One more step turned up: the bar never goes back.
+      onProgress({ steps: [step("done"), step("pending"), step("pending")], checking: true });
+      expect(at.progress.mock.calls.map(([percent]) => Math.round(percent))).toEqual([73, 73]);
+      at.cancel();
+      stopRepair.mockClear();
+      onProgress({ steps: [step("done"), step("running")], percent: 60, checking: false });
+      expect(stopRepair).toHaveBeenCalledWith("job");
+      return { steps: [], check: { blocking: 1 }, cancelled: true, added: [] };
+    });
+    await coverCrash(crash("repair"), at);
+    expect(at.progress).toHaveBeenCalledTimes(2);
+  });
+
   it("stops with the launch, and tells what changed all the same", async () => {
-    scan.mockResolvedValueOnce(files("foo.jar"));
-    scan.mockResolvedValueOnce(files("foo.jar", "cloth-config.jar"));
     const at = host();
     repair.mockImplementationOnce(async () => {
       at.cancel();
@@ -230,6 +255,7 @@ describe("coverCrash", () => {
         steps: [{ key: "fetch", kind: "fetch", name: "Cloth Config", status: "done" }],
         check: { blocking: 0 },
         cancelled: false,
+        added: ["cloth-config.jar"],
       };
     });
     expect(await left(crash("repair"), at)).toBeNull();
@@ -240,12 +266,11 @@ describe("coverCrash", () => {
 
   it("takes the line away on screen and brings it back, with Geri Alın, when that game ends", async () => {
     const install = async () => {
-      scan.mockResolvedValueOnce(files("foo.jar"));
-      scan.mockResolvedValueOnce(files("foo.jar", "cloth-config.jar"));
       repair.mockResolvedValueOnce({
         steps: [{ key: "fetch", kind: "fetch", name: "Cloth Config", status: "done" }],
         check: { blocking: 0 },
         cancelled: false,
+        added: ["cloth-config.jar"],
       });
       return answered(crash("repair"), host());
     };
@@ -264,11 +289,13 @@ describe("coverCrash", () => {
     toast.mockClear();
     undone.ended();
     expect(toast).not.toHaveBeenCalled();
-    // Only started again: nothing changed.
+    // Only started again: nothing changed, and nothing says it still starts.
     const again = await answered(crash("again", { kind: "unknown" }), host());
     toast.mockClear();
+    toast.dismiss.mockClear();
     again.ended();
     expect(toast).not.toHaveBeenCalled();
+    expect(toast.dismiss).toHaveBeenCalledWith("crash-cover");
   });
 
   it("turns Forge's loading screen off with its way back", async () => {

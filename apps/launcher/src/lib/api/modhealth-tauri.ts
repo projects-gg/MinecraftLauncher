@@ -67,7 +67,12 @@ export const tauriModHealth: ModHealthApi = {
     const channel = new Channel<RepairProgressView>();
     channel.onmessage = (p) => onProgress(repairProgress(p));
     const r = await ok(commands.modsRepair(instanceId, scope, jobId, channel));
-    return { steps: r.steps.map(step), check: modCheck(r.check), cancelled: r.cancelled };
+    return {
+      steps: r.steps.map(step),
+      check: modCheck(r.check),
+      cancelled: r.cancelled,
+      added: r.added,
+    };
   },
   reinstallPreview: (instanceId) => ok(commands.modsReinstallPreview(instanceId)),
   async reinstall(instanceId, jobId, onProgress) {

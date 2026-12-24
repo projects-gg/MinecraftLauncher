@@ -147,6 +147,8 @@ export interface RepairResult {
   /** The check after the repair. */
   check: ModCheck;
   cancelled: boolean;
+  /** The new mod files it brought, by name. */
+  added: string[];
 }
 
 export type RepairScope =
