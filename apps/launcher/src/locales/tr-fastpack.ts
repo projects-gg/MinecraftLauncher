@@ -15,11 +15,9 @@ export const trFastPack = {
   /** The switch under it (PACK-MEMORY): on by default, shown only while the one above is on and works. */
   remember: "Sunucuların Kaynak Paketleri Hatırlansın",
   /**
-   * What it does, under it: the conditions first, the result last. The command bar's switch is named
-   * word for word and in quotes, so the sentence still reads and the name matches the bar (one name
-   * per action, design.md §7), and the server is the one the bar shows under it ("seçili").
-   * "Kaynak paketi" in full, as in the titles.
+   * What it does, under it: which servers, then the result. With the command bar's direct join the
+   * pack loads with the game's start, from the game's own menu as the server lets the player in
+   * (PACK-2220); both are "earlier", so neither is explained. "Kaynak paketi" in full, as in the titles.
    */
-  rememberHelp:
-    "“Doğrudan Sunucuya Bağlansın” açıksa ve seçili sunucuya son 7 günde girdiyseniz, kaynak paketi oyun açılırken yüklenir.",
+  rememberHelp: "Son 7 günde girdiğiniz sunucuların kaynak paketi daha erken yüklenir.",
 };
