@@ -128,26 +128,19 @@ export function CleanupCard({ root }: { root?: string }) {
   const layout = prefs.layout ? ("position" as const) : false;
 
   return (
-    <section
-      aria-labelledby="cleanup-title"
-      className="mt-4 rounded-[var(--radius-panel)] bg-obsidian-950/40 ring-1 ring-white/6"
-    >
-      <div className="relative flex items-start justify-between gap-6 px-5 pt-4">
-        <div className="min-w-0">
-          <h3 id="cleanup-title" className="font-display text-[18px] font-semibold text-bone-50">
-            {t("dataSettings.cleanup.title")}
-          </h3>
-          <p className="mt-0.5 text-[12.5px] text-ash-400 tabular-nums">
-            {status.data?.freeBytes === undefined
-              ? " "
-              : drive
-                ? t("dataSettings.cleanup.freeOn", {
-                    drive,
-                    size: formatBytes(status.data.freeBytes),
-                  })
-                : t("dataSettings.cleanup.free", { size: formatBytes(status.data.freeBytes) })}
-          </p>
-        </div>
+    // Its heading, "Temizlik", is the group's it stands in (data-section.tsx).
+    <div className="mt-2.5 rounded-[var(--radius-panel)] bg-obsidian-950/40 ring-1 ring-white/6">
+      <div className="relative flex items-end justify-between gap-6 px-5 pt-4">
+        <p className="min-w-0 text-[12.5px] text-ash-300 tabular-nums">
+          {status.data?.freeBytes === undefined
+            ? " "
+            : drive
+              ? t("dataSettings.cleanup.freeOn", {
+                  drive,
+                  size: formatBytes(status.data.freeBytes),
+                })
+              : t("dataSettings.cleanup.free", { size: formatBytes(status.data.freeBytes) })}
+        </p>
         <AnimatePresence initial={false} mode="popLayout">
           {tidy ? null : waiting ? (
             <motion.div key="wait" {...fade(0.2)} className="flex flex-col items-end" aria-busy>
@@ -336,7 +329,7 @@ export function CleanupCard({ root }: { root?: string }) {
         olderThanDays={days}
         onClose={() => setConfirming(false)}
       />
-    </section>
+    </div>
   );
 }
 

@@ -272,21 +272,28 @@ function ResultCard({
   );
 }
 
+/** The service's answer that nobody has a code (src-tauri error.rs). */
+const CODE_UNKNOWN = "SOSYAL-KOD-YOK";
+
 function FindForm() {
   const { t } = useTranslation();
   const { reduce } = useSocialMotion();
   const inputId = useId();
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  /** The next change comes from a paste: a complete code is looked up at once. */
-  const pasted = useRef(false);
+  /** The code in the field, when it is complete: its answer is the one that counts. */
+  const asked = useRef<string | null>(null);
+  /** The code asked last and its answer (null on its way), "nobody has it" included. Typed again it
+   * is not asked again: an account has only so many lookups a day. */
+  const last = useRef<{ code: string; found: Found | null } | null>(null);
   const [value, setValue] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [found, setFound] = useState<Found>({ kind: "idle" });
   const takePrefill = useSocialUi((s) => s.takePrefill);
   const prefill = useSocialUi((s) => s.prefillCode);
 
-  const look = async (input: string) => {
+  /** `again`: the player asked for it ("Bul", Enter, a link), whatever is known already. */
+  const look = async (input: string, again = true) => {
     const code = normalizeCode(input);
     if (!code) {
       setInvalid(true);
@@ -294,16 +301,32 @@ function FindForm() {
       return;
     }
     setInvalid(false);
-    setFound({ kind: "looking" });
-    try {
-      const lookup = await api.social.lookup(code);
-      setFound({ kind: "found", lookup });
-    } catch (error) {
-      setFound({
-        kind: "error",
-        message: friendlyError(error, t("social.actions.failed")).message,
-      });
+    asked.current = code;
+    if (!again && last.current?.code === code) {
+      setFound(last.current.found ?? { kind: "looking" });
+      return;
     }
+    const mine: { code: string; found: Found | null } = { code, found: null };
+    last.current = mine;
+    setFound({ kind: "looking" });
+    let answer: Found;
+    try {
+      answer = { kind: "found", lookup: await api.social.lookup(code) };
+      mine.found = answer;
+    } catch (error) {
+      const refusal = friendlyError(error, t("social.actions.failed"));
+      answer = { kind: "error", message: refusal.message };
+      // No internet or the day's limit says nothing about the code: the next time it is asked.
+      if (refusal.code === CODE_UNKNOWN) mine.found = answer;
+      else if (last.current === mine) last.current = null;
+    }
+    if (asked.current === code) setFound(answer);
+  };
+
+  /** What the player did on the answer's card (a request sent, a block lifted) stays with it. */
+  const update = (from: Found, to: Found) => {
+    if (last.current?.found === from) last.current.found = to;
+    setFound(to);
   };
 
   // A `projects://friend/<code>` link (from a QR page) fills the code and looks it up.
@@ -334,20 +357,19 @@ function FindForm() {
             autoFocus={!prefill}
             id={inputId}
             value={value}
-            onPaste={() => {
-              pasted.current = true;
-            }}
             onChange={(event) => {
               const formatted = formatCodeInput(event.target.value);
+              // A key the code has no place for changes nothing.
+              if (formatted === value) return;
               setValue(formatted);
               setInvalid(false);
-              const fromPaste = pasted.current;
-              pasted.current = false;
-              if (fromPaste && normalizeCode(formatted)) {
-                void look(formatted);
+              // Typed to its end or pasted, a complete code is looked up at once.
+              if (normalizeCode(formatted)) {
+                void look(formatted, false);
                 return;
               }
-              if (found.kind !== "looking") setFound({ kind: "idle" });
+              asked.current = null;
+              setFound({ kind: "idle" });
             }}
             placeholder="PRJ-XXXX-XXXX"
             spellCheck={false}
@@ -395,9 +417,9 @@ function FindForm() {
             <motion.div key={`found:${found.lookup.code}`} {...rise(reduce, 6, 0.26)}>
               <ResultCard
                 found={found}
-                onSent={(sent) => setFound({ ...found, sent })}
+                onSent={(sent) => update(found, { ...found, sent })}
                 onUnblocked={() =>
-                  setFound({ ...found, lookup: { ...found.lookup, relation: "none" } })
+                  update(found, { ...found, lookup: { ...found.lookup, relation: "none" } })
                 }
               />
             </motion.div>

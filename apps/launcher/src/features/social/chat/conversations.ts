@@ -98,6 +98,28 @@ export function conversationFace(
   return { name: friend?.name ?? conv.title ?? null, person: friend };
 }
 
+/**
+ * Conversations that hold only what the player left in the field (SOC-QOL, `drafts`): not in the
+ * service's list yet, so they get rows of their own. With friends and crews of now alone, the ones
+ * a message may still go to.
+ */
+export function draftsAlone(
+  drafts: readonly string[],
+  listed: readonly Pick<Conversation, "id">[],
+  view: Pick<SocialSnapshot, "friends" | "crews" | "me">,
+): Conversation[] {
+  const me = view.me?.id;
+  if (!me) return [];
+  return drafts.flatMap((id): Conversation[] => {
+    if (listed.some((conv) => conv.id === id)) return [];
+    const rest = { id, unread: 0, writable: true, failed: false };
+    const crew = crewOf(id);
+    if (crew) return view.crews.some((c) => c.id === crew) ? [{ ...rest, crew }] : [];
+    const peer = peerOf(id, me);
+    return peer && view.friends.some((f) => f.id === peer) ? [{ ...rest, peer }] : [];
+  });
+}
+
 /** Messages in their order: the service's ids, then the player's that are on their way. */
 export function sortMessages(messages: ChatMessage[]): ChatMessage[] {
   return [...messages].sort(

@@ -8,7 +8,7 @@
 // - `chatLive`: a friend's message arrives shortly after start, a crewmate's after it
 //   (`&chatAt=<ms>`);
 // - `chatFailed`: one of the player's messages did not go;
-// - `chatEmpty`: chat on, no conversations yet;
+// - `chatEmpty`: chat on, no conversations yet; `chatAlone`: no friends and no crew either;
 // - `chatMuted`: moderators muted the player's chat for a day; `chatOff`: the service turned chat
 //   off (what this computer holds stays readable); `chatMailbox`: messages reach only those online.
 // - `chatTombstones` (FIX2): deleted messages of every kind in GeceKurdu_'s conversation and the crew's,
@@ -49,6 +49,7 @@ export const CHAT_SCENARIOS: readonly string[] = [
   "chatLive",
   "chatFailed",
   "chatEmpty",
+  "chatAlone",
   "chatMuted",
   "chatOff",
   "chatMailbox",
@@ -668,11 +669,14 @@ export function mockChat(host: ChatHost) {
       : undefined;
   }
 
-  function conversations(): Conversation[] {
+  function conversations(friends: SocialSnapshot["friends"]): Conversation[] {
     const list: Conversation[] = [];
     for (const conv of threads.keys()) {
       const crew = conv.startsWith("c:") ? conv.slice(2) : undefined;
       const peer = crew ? undefined : conv.split(":").find((id, i) => i > 0 && id !== ME);
+      // The last known name stays when they are a friend no more, as the backend keeps it.
+      const known = friends.find((friend) => friend.id === peer)?.name;
+      if (known) titles.set(conv, known);
       list.push({
         id: conv,
         peer,
@@ -696,7 +700,7 @@ export function mockChat(host: ChatHost) {
   /** The list in the snapshot follows the messages. */
   function refresh() {
     host.commit((v) =>
-      v.chat ? { ...v, chat: { ...v.chat, conversations: conversations() } } : v,
+      v.chat ? { ...v, chat: { ...v.chat, conversations: conversations(v.friends) } } : v,
     );
   }
 
@@ -795,13 +799,13 @@ export function mockChat(host: ChatHost) {
   /** The snapshot with chat as the scenario has it. */
   function prepare(snapshot: SocialSnapshot): SocialSnapshot {
     if (!on) return snapshot;
-    if (threads.size === 0 && host.scenario !== "chatEmpty") seed();
+    if (threads.size === 0 && !["chatEmpty", "chatAlone"].includes(host.scenario)) seed();
     const state: ChatState = {
       on: host.scenario !== "chatOff",
       mailbox: host.scenario !== "chatMailbox",
       perDay: snapshot.me?.limited ? 100 : 500,
       mutedUntil: host.scenario === "chatMuted" ? Math.floor((Date.now() + DAY) / 1000) : undefined,
-      conversations: conversations(),
+      conversations: conversations(snapshot.friends),
       extras: extras(),
       stickerSets: chat2 ? ["pl1"] : undefined,
       links: chat2 ? PREVIEW_LINKS : undefined,

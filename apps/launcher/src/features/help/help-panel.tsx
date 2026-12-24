@@ -38,6 +38,7 @@ import { sortInstances, useLibraryView } from "@/features/library/library-view";
 import { enter, glide, leave, pop, useMotionPrefs } from "@/features/modcenter/motion";
 import { useModFlow } from "@/features/modhealth/flow";
 import { usePlayInstance } from "@/features/settings/graphics-section";
+import { GROUP_TITLE } from "@/features/settings/row";
 import { api, type HelpLevel, type InstanceSummary } from "@/lib/api";
 import { copyDetails, copyText } from "@/lib/clipboard";
 import { openLink } from "@/lib/links";
@@ -418,7 +419,7 @@ function GroupBlock({
       aria-labelledby={id}
     >
       <div className="mb-1 flex min-h-[24px] items-center justify-between gap-4">
-        <h3 id={id} className="text-[12.5px] font-medium text-ash-400">
+        <h3 id={id} className={GROUP_TITLE}>
           {t(`help.groups.${group}`)}
         </h3>
         {aside}

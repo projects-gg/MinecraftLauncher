@@ -155,6 +155,7 @@ export function UpdateChannelRow() {
   return (
     <Row
       title={t("settings.updates.channel")}
+      setting="update-channel"
       helpId={lineId}
       help={
         <>

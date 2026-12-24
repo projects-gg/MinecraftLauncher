@@ -74,6 +74,7 @@ import { enReports } from "./en-reports";
 import { enRoomChat } from "./en-room-chat";
 import { enSafety } from "./en-safety";
 import { enServerAccounts } from "./en-server-accounts";
+import { enSettingGroups } from "./en-setting-groups";
 import { enSetup } from "./en-setup";
 import { enShare } from "./en-share";
 import { enShareView } from "./en-share-view";
@@ -256,9 +257,7 @@ export const en: DeepPartial<Strings> = {
       privacy: "Privacy",
       shareServer: "Show the Address When I'm on Other Servers",
       shareLastSeen: "Show When I Was Last Seen",
-      notifications: "Notifications",
-      favorites: "Your Favourite Friends",
-      crewGroup: "Your Crew",
+      favorites: "Favourite Friend Notifications",
       favoriteOnline: "When They Come Online",
       favoriteProjects: "When They Join Projects",
       backup: "Settings Backup",
@@ -393,6 +392,7 @@ export const en: DeepPartial<Strings> = {
   playAgain: enPlayAgain,
   chatProd: enChatProd,
   setup: enSetup,
+  settingGroups: enSettingGroups,
   motion: enMotion,
   launcherReset: enLauncherReset,
   stars: enStars,

@@ -182,7 +182,7 @@ export const trVoice = {
     title: "Sesli Sohbet",
     enabled: "Sesli Sohbet Kullanılsın",
     enabledHelp: "Kapalıyken kimse sizi arayamaz.",
-    mic: "Mikrofon",
+    mic: "Mikrofon Seçimi",
     output: "Ses Çıkışı",
     defaultDevice: "Varsayılan",
     level: "Mikrofon seviyesi",

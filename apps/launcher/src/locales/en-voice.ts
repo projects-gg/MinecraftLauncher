@@ -178,7 +178,7 @@ export const enVoice = {
     title: "Voice Chat",
     enabled: "Use Voice Chat",
     enabledHelp: "While it's off, nobody can call you.",
-    mic: "Microphone",
+    mic: "Input Device",
     output: "Output",
     defaultDevice: "Default",
     level: "Microphone level",

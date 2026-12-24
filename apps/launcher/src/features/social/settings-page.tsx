@@ -5,18 +5,21 @@
 // privacy by its name (HOST1), favourite
 // notifications, the settings backup, sessions, blocked players, sign-out and "Verilerimi sil". The
 // same component shows in the panel and in Settings → Arkadaşlar. With chat, "Sohbet" holds the
-// chat's text size (CHAT-PROD), for players who do not use Ctrl + wheel.
+// chat's text size (CHAT-PROD), for players who do not use Ctrl + wheel. Its parts are the settings
+// pages' own groups and rows (SET-GROUPS): one look in Settings, and the same in the panel.
 import { Desktop, SignOut, Trash } from "@phosphor-icons/react";
 import { Button, cn, Dialog, ProfileMark, Select, Skeleton, Slider, Switch } from "@pl/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { announce, useAccounts } from "@/features/accounts/use-accounts";
 import { AvatarPicker } from "@/features/avatars/avatar-picker";
 import { useHostUi } from "@/features/host/store";
 import { usePlayInstance } from "@/features/settings/graphics-section";
+import { Group, Row, WideRow } from "@/features/settings/row";
+import { settingId } from "@/features/settings/setting-rows";
 import { api } from "@/lib/api";
 import type { SocialMe, SocialSession } from "@/lib/api/social-types";
 import { formatPercent, formatRelative } from "@/lib/format";
@@ -25,7 +28,7 @@ import { wearTag } from "./badge-actions";
 import { tagChoices } from "./badges";
 import { useChatTextSize } from "./chat/text-size";
 import { DEFAULT_TEXT_SIZE, TEXT_SIZES, zoomOf } from "./chat/text-zoom";
-import { CrewNotifyGroup } from "./crew-notify";
+import { CrewNotifySettings } from "./crew-notify";
 import { discordIdOf, newAccount, ownNameOffered } from "./identity";
 import { useMicrosoftOffer } from "./identity-store";
 import { dayMonth, limitOf } from "./limits";
@@ -35,20 +38,12 @@ import { rise, useSocialMotion } from "./motion";
 import { IgnoredSection } from "./next/ignore-ui";
 import { StreamerSetting } from "./next/streamer-ui";
 import { NameWithMark } from "./person-mark";
+import { Section } from "./settings-part";
 import { SocialAvatar, SocialFace } from "./social-face";
 import { useSocialPrefs, useSocialUi } from "./store";
 import { useSwitchNow } from "./switch-now";
 
 const SESSIONS_KEY = ["social-sessions"] as const;
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="border-b border-white/7 py-5 first:pt-2 last:border-b-0">
-      <h3 className="mb-3 font-display text-[15px] font-semibold text-bone-50">{title}</h3>
-      {children}
-    </section>
-  );
-}
 
 /** The texture hash of the player's Minecraft skin (active Microsoft account first). */
 function useMinecraftTexture(): string | null {
@@ -161,19 +156,14 @@ function BadgesSection({ me }: { me: SocialMe }) {
   };
   return (
     <Section title={t("badges.title")}>
-      <div className="space-y-3.5">
+      <div className="-mt-2">
         {shown.map((one) => {
           const id = `${baseId}-${one.item.key}`;
           return (
-            <div key={one.item.key} className="switch-row flex items-center gap-3">
-              <Switch
-                id={id}
-                hideLabel
-                checked={one.shown}
-                onCheckedChange={(on) => change(one.item.key, on)}
-                label={one.item.label}
-                describedBy={noteId}
-              />
+            <div
+              key={one.item.key}
+              className="switch-row flex items-center justify-between gap-6 border-b border-white/6 py-3 last:border-b-0"
+            >
               <label
                 htmlFor={id}
                 className="flex min-w-0 cursor-pointer items-center gap-2 select-none"
@@ -194,15 +184,23 @@ function BadgesSection({ me }: { me: SocialMe }) {
                     tooltip={false}
                   />
                 </span>
-                <span className="truncate text-[13px] font-medium text-bone-100">
+                <span className="truncate text-[13.5px] font-medium text-bone-50">
                   {one.item.label}
                 </span>
               </label>
+              <Switch
+                id={id}
+                hideLabel
+                checked={one.shown}
+                onCheckedChange={(on) => change(one.item.key, on)}
+                label={one.item.label}
+                describedBy={noteId}
+              />
             </div>
           );
         })}
       </div>
-      <p id={noteId} className="mt-3 text-[12px] text-ash-400">
+      <p id={noteId} className="mt-1 text-[12.5px] text-ash-300">
         {t("badges.note")}
       </p>
     </Section>
@@ -233,44 +231,50 @@ function TogetherSetting() {
     if (done !== undefined) announce(t("crewWave2.together.cleared"));
   };
   return (
-    <div>
+    <Row
+      title={t("crewWave2.together.setting")}
+      setting="together-time"
+      help={t("crewWave2.together.settingNote")}
+      under={
+        <AnimatePresence mode="popLayout" initial={false}>
+          {on && asking ? (
+            <motion.div
+              key="ask"
+              className="mt-2.5 flex items-center gap-2"
+              {...rise(reduce, 4, 0.2)}
+            >
+              <p className="min-w-0 flex-1 text-[13px] text-bone-100">
+                {t("crewWave2.together.clearAsk")}
+              </p>
+              <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+                {t("teams.cancel")}
+              </Button>
+              <Button size="sm" variant="danger" disabled={busy} onClick={() => void clear()}>
+                {t("crewWave2.together.clear")}
+              </Button>
+            </motion.div>
+          ) : on ? (
+            <motion.div key="clear" className="mt-1.5 -ml-2.5" {...rise(reduce, 4, 0.2)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Trash size={14} />}
+                onClick={() => setAsking(true)}
+              >
+                {t("crewWave2.together.clear")}
+              </Button>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      }
+    >
       <Switch
         checked={on}
         onCheckedChange={toggle}
         label={t("crewWave2.together.setting")}
-        description={t("crewWave2.together.settingNote")}
+        hideLabel
       />
-      <AnimatePresence mode="popLayout" initial={false}>
-        {on && asking ? (
-          <motion.div
-            key="ask"
-            className="mt-2.5 flex items-center gap-2"
-            {...rise(reduce, 4, 0.2)}
-          >
-            <p className="min-w-0 flex-1 text-[13px] text-bone-100">
-              {t("crewWave2.together.clearAsk")}
-            </p>
-            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
-              {t("teams.cancel")}
-            </Button>
-            <Button size="sm" variant="danger" disabled={busy} onClick={() => void clear()}>
-              {t("crewWave2.together.clear")}
-            </Button>
-          </motion.div>
-        ) : on ? (
-          <motion.div key="clear" className="mt-1.5" {...rise(reduce, 4, 0.2)}>
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Trash size={14} />}
-              onClick={() => setAsking(true)}
-            >
-              {t("crewWave2.together.clear")}
-            </Button>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </div>
+    </Row>
   );
 }
 
@@ -288,28 +292,22 @@ function TagSetting() {
     (choice) => choice.blocked === null || choice.crew.id === worn,
   );
   return (
-    <div>
-      <div className="flex items-center gap-3">
-        <span className="min-w-0 flex-1 text-[13px] font-medium text-bone-100">
-          {t("team6.choose")}
-        </span>
-        <Select
-          className="w-[200px]"
-          label={t("team6.choose")}
-          value={worn ?? NO_TAG}
-          onValueChange={(value) => void wearTag(value === NO_TAG ? null : value)}
-          options={[
-            { value: NO_TAG, label: t("team6.none") },
-            ...choices.map(({ crew, main }) => ({
-              value: crew.id,
-              label: crew.name,
-              hint: main ? t("crews.main") : undefined,
-            })),
-          ]}
-        />
-      </div>
-      <p className="mt-1 text-[12px] leading-snug text-ash-400">{t("team6.whoSees")}</p>
-    </div>
+    <Row title={t("team6.choose")} help={t("team6.whoSees")}>
+      <Select
+        className="w-[200px]"
+        label={t("team6.choose")}
+        value={worn ?? NO_TAG}
+        onValueChange={(value) => void wearTag(value === NO_TAG ? null : value)}
+        options={[
+          { value: NO_TAG, label: t("team6.none") },
+          ...choices.map(({ crew, main }) => ({
+            value: crew.id,
+            label: crew.name,
+            hint: main ? t("crews.main") : undefined,
+          })),
+        ]}
+      />
+    </Row>
   );
 }
 
@@ -340,7 +338,9 @@ function PrivacySwitch({
   );
   const [checked, change] = useSwitchNow(kept, save);
   return (
-    <Switch checked={checked} onCheckedChange={change} label={label} description={description} />
+    <Row title={label} help={description} setting={settingId(field)}>
+      <Switch checked={checked} onCheckedChange={change} label={label} hideLabel />
+    </Row>
   );
 }
 
@@ -354,52 +354,50 @@ function PrivacySection({ me }: { me: SocialMe }) {
   const bothShares =
     Boolean(extras) && me.privacy.shareRead !== undefined && me.privacy.shareTyping !== undefined;
   return (
-    <Section title={t("social.settings.privacy")}>
-      <div className="space-y-3.5">
-        <TagSetting />
-        <PrivacySwitch
-          field="shareServer"
-          kept={me.privacy.shareServer}
-          label={t("social.settings.shareServer")}
-        />
-        <PrivacySwitch
-          field="shareLastSeen"
-          kept={me.privacy.shareLastSeen}
-          label={t("social.settings.shareLastSeen")}
-        />
-        {/* CREW-PLUS: "Oynama Süremi Göster", while the service has it; friends see the time only
+    <Group title={t("social.settings.privacy")} setting="friends-privacy">
+      <TagSetting />
+      <PrivacySwitch
+        field="shareServer"
+        kept={me.privacy.shareServer}
+        label={t("social.settings.shareServer")}
+      />
+      <PrivacySwitch
+        field="shareLastSeen"
+        kept={me.privacy.shareLastSeen}
+        label={t("social.settings.shareLastSeen")}
+      />
+      {/* CREW-PLUS: "Oynama Süremi Göster", while the service has it; friends see the time only
             with "Son görülme" on too, which the line under it says while that one is off. */}
-        {me.privacy.sharePlayTime !== undefined ? (
-          <PrivacySwitch
-            field="sharePlayTime"
-            kept={me.privacy.sharePlayTime}
-            label={t("crewPlus.privacy.playTime")}
-            description={
-              me.privacy.shareLastSeen ? undefined : t("crewPlus.privacy.playTimeNeedsSeen")
-            }
-          />
-        ) : null}
-        {extras && me.privacy.shareRead !== undefined ? (
-          <PrivacySwitch
-            field="shareRead"
-            kept={me.privacy.shareRead}
-            label={t("chat2.privacy.seen")}
-            description={bothShares ? undefined : t("chat2.privacy.note")}
-          />
-        ) : null}
-        {extras && me.privacy.shareTyping !== undefined ? (
-          <PrivacySwitch
-            field="shareTyping"
-            kept={me.privacy.shareTyping}
-            label={t("chat2.privacy.typing")}
-            description={t(bothShares ? "chat2.privacy.both" : "chat2.privacy.note")}
-          />
-        ) : null}
-        {crews ? <TogetherSetting /> : null}
-        {/* SOC-NEXT: "Yayıncı modu" (shown only with SOC-NEXT on). */}
-        <StreamerSetting />
-      </div>
-    </Section>
+      {me.privacy.sharePlayTime !== undefined ? (
+        <PrivacySwitch
+          field="sharePlayTime"
+          kept={me.privacy.sharePlayTime}
+          label={t("crewPlus.privacy.playTime")}
+          description={
+            me.privacy.shareLastSeen ? undefined : t("crewPlus.privacy.playTimeNeedsSeen")
+          }
+        />
+      ) : null}
+      {extras && me.privacy.shareRead !== undefined ? (
+        <PrivacySwitch
+          field="shareRead"
+          kept={me.privacy.shareRead}
+          label={t("chat2.privacy.seen")}
+          description={bothShares ? undefined : t("chat2.privacy.note")}
+        />
+      ) : null}
+      {extras && me.privacy.shareTyping !== undefined ? (
+        <PrivacySwitch
+          field="shareTyping"
+          kept={me.privacy.shareTyping}
+          label={t("chat2.privacy.typing")}
+          description={t(bothShares ? "chat2.privacy.both" : "chat2.privacy.note")}
+        />
+      ) : null}
+      {crews ? <TogetherSetting /> : null}
+      {/* SOC-NEXT: "Yayıncı modu" (shown only with SOC-NEXT on). */}
+      <StreamerSetting />
+    </Group>
   );
 }
 
@@ -436,18 +434,20 @@ function ChatSection() {
   if (!chat) return null;
   const sizeAt = (index: number) => TEXT_SIZES[index] ?? DEFAULT_TEXT_SIZE;
   return (
-    <Section title={t("chatProd.settings.title")}>
-      <Slider
-        label={t("chatProd.zoom.label")}
-        value={TEXT_SIZES.indexOf(size)}
-        onValueChange={(index) => setSize(sizeAt(index))}
-        min={0}
-        max={TEXT_SIZES.length - 1}
-        step={1}
-        format={(index) => formatPercent(sizeAt(index))}
-      />
-      <TextSizeSample size={size} />
-    </Section>
+    <Group title={t("chatProd.settings.title")}>
+      <WideRow setting="chat-text-size">
+        <Slider
+          label={t("chatProd.zoom.label")}
+          value={TEXT_SIZES.indexOf(size)}
+          onValueChange={(index) => setSize(sizeAt(index))}
+          min={0}
+          max={TEXT_SIZES.length - 1}
+          step={1}
+          format={(index) => formatPercent(sizeAt(index))}
+        />
+        <TextSizeSample size={size} />
+      </WideRow>
+    </Group>
   );
 }
 
@@ -493,37 +493,31 @@ function WorldsSection() {
   );
 }
 
-function NotificationSection() {
+/** "Favori Arkadaş Bildirimleri": the heading says whose, so its switches say only when. */
+function FavoriteAlerts() {
   const { t } = useTranslation();
   const online = useSocialPrefs((s) => s.notifyFavoriteOnline);
   const projects = useSocialPrefs((s) => s.notifyFavoriteProjects);
   const set = useSocialPrefs((s) => s.set);
-  // The crew's own group, while the player is in one (the crew page's bell shows it too); with
-  // several crews it mutes all of them at once.
-  const crews = useSocialUi((s) => s.view.teams && s.view.crews.length > 0);
-  // Two groups that say whose, so their switches say only when (CHAT-PROD leftovers).
-  const groupTitle = "text-[13.5px] font-semibold text-bone-50";
   return (
-    <Section title={t("social.settings.notifications")}>
-      <p className={groupTitle}>{t("social.settings.favorites")}</p>
-      <div className="mt-3.5 space-y-3.5">
+    <Group title={t("social.settings.favorites")} setting="friend-alerts">
+      <Row title={t("social.settings.favoriteOnline")}>
         <Switch
           checked={online}
           onCheckedChange={(on) => set("notifyFavoriteOnline", on)}
           label={t("social.settings.favoriteOnline")}
+          hideLabel
         />
+      </Row>
+      <Row title={t("social.settings.favoriteProjects")}>
         <Switch
           checked={projects}
           onCheckedChange={(on) => set("notifyFavoriteProjects", on)}
           label={t("social.settings.favoriteProjects")}
+          hideLabel
         />
-      </div>
-      {crews ? (
-        <div className="mt-5">
-          <CrewNotifyGroup title={t("social.settings.crewGroup")} titleClassName={groupTitle} />
-        </div>
-      ) : null}
-    </Section>
+      </Row>
+    </Group>
   );
 }
 
@@ -549,19 +543,11 @@ function BackupSection({ me }: { me: SocialMe }) {
     set("backupFingerprint", null);
   };
   return (
-    <Section title={t("social.settings.backup")}>
-      <Switch
-        checked={enabled && !asking && !limit}
-        disabled={Boolean(limit)}
-        onCheckedChange={(on) => {
-          if (on) {
-            set("backup", true);
-          } else {
-            setAsking(true);
-          }
-        }}
-        label={t("social.settings.backupToggle")}
-        description={
+    <Group title={t("social.settings.backup")}>
+      <Row
+        title={t("social.settings.backupToggle")}
+        setting="settings-backup"
+        help={
           limit
             ? t(newAccount(me) ? "identity.limited.backup" : "safety.limited.backup", {
                 date: dayMonth(limit.until),
@@ -574,27 +560,43 @@ function BackupSection({ me }: { me: SocialMe }) {
                   })
                 : undefined
         }
-      />
-      <AnimatePresence initial={false}>
-        {asking ? (
-          <motion.div
-            key="ask"
-            className="mt-3 flex items-center gap-2 rounded-md bg-flare-400/[0.08] px-3 py-2.5 ring-1 ring-flare-400/20"
-            {...rise(reduce, 4, 0.2)}
-          >
-            <p className="min-w-0 flex-1 text-[13px] text-bone-100">
-              {t("social.settings.backupOffAsk")}
-            </p>
-            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
-              {t("social.actions.cancel")}
-            </Button>
-            <Button size="sm" variant="danger" disabled={busy} onClick={() => void turnOff()}>
-              {t("social.settings.backupOff")}
-            </Button>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </Section>
+        under={
+          <AnimatePresence initial={false}>
+            {asking ? (
+              <motion.div
+                key="ask"
+                className="mt-3 flex items-center gap-2 rounded-md bg-flare-400/[0.08] px-3 py-2.5 ring-1 ring-flare-400/20"
+                {...rise(reduce, 4, 0.2)}
+              >
+                <p className="min-w-0 flex-1 text-[13px] text-bone-100">
+                  {t("social.settings.backupOffAsk")}
+                </p>
+                <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+                  {t("social.actions.cancel")}
+                </Button>
+                <Button size="sm" variant="danger" disabled={busy} onClick={() => void turnOff()}>
+                  {t("social.settings.backupOff")}
+                </Button>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        }
+      >
+        <Switch
+          checked={enabled && !asking && !limit}
+          disabled={Boolean(limit)}
+          onCheckedChange={(on) => {
+            if (on) {
+              set("backup", true);
+            } else {
+              setAsking(true);
+            }
+          }}
+          label={t("social.settings.backupToggle")}
+          hideLabel
+        />
+      </Row>
+    </Group>
   );
 }
 
@@ -654,7 +656,7 @@ function SessionsSection() {
       );
     });
   return (
-    <Section title={t("social.settings.sessions")}>
+    <Section title={t("social.settings.sessions")} setting="sessions">
       {isPending ? (
         <div aria-hidden className="space-y-3">
           {[0, 1].map((i) => (
@@ -693,7 +695,7 @@ function BlockedSection() {
   const { t } = useTranslation();
   const blocked = useSocialUi((s) => s.view.blocked);
   return (
-    <Section title={t("social.settings.blocked")}>
+    <Section title={t("social.settings.blocked")} setting="blocked">
       {blocked.length ? (
         <div className="divide-y divide-white/6">
           {blocked.map((user) => (
@@ -788,22 +790,27 @@ function AccountSection() {
 export function SocialSettings() {
   const me = useSocialUi((s) => s.view.me);
   const offer = useMicrosoftOffer();
+  // The crews' own group, while the player is in one (the crew page's bell shows it too).
+  const inCrew = useSocialUi((s) => s.view.teams && s.view.crews.length > 0);
   if (!me) return null;
   return (
+    // Who the player is, who sees and reaches them, what they hear of, then the account's upkeep
+    // (SET-GROUPS): the parts opened most stand first, leaving and deleting last.
     <div>
       {ownNameOffered(me, offer) ? <ProfileNameSection me={me} /> : null}
       <PictureSection me={me} />
       <BadgesSection me={me} />
       <PrivacySection me={me} />
-      <ChatSection />
-      <WorldsSection />
-      <NotificationSection />
-      <BackupSection me={me} />
-      <LinkedAccountsSection me={me} />
-      <SessionsSection />
       <BlockedSection />
       {/* SOC-NEXT: "Yok saydıkların" beside the blocked list. */}
       <IgnoredSection Section={Section} />
+      <FavoriteAlerts />
+      {inCrew ? <CrewNotifySettings /> : null}
+      <ChatSection />
+      <WorldsSection />
+      <BackupSection me={me} />
+      <LinkedAccountsSection me={me} />
+      <SessionsSection />
       <AccountSection />
     </div>
   );

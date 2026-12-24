@@ -172,9 +172,6 @@ export const enShare = {
     windowTitle: "Stream",
     empty: "You're not watching a stream right now.",
   },
-  settings: {
-    title: "Screen Sharing",
-  },
   who: {
     label: "Who Can Share",
     all: "Everyone",

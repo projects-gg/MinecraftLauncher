@@ -7,7 +7,9 @@
 // is the person menu every place shows (person-menu.tsx, FIX2). With several crews (TEAM4) "Ekibe
 // davet et" asks which crew (a menu of them, each with its mark). A friend whose world invite the
 // player has (HOST1) reads "Dünyasında" with "2/8", and "Katıl" joins their world (only invitees
-// ever see this; everyone else still sees "Tek oyunculu").
+// ever see this; everyone else still sees "Tek oyunculu"). SOC-QOL: the row writes to them in one
+// press, and says how many of their messages are unread; their name over their conversation opens
+// the same card.
 import {
   Bell,
   ChatCircle,
@@ -36,6 +38,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { DropdownMenu, Popover } from "radix-ui";
 import {
+  type ComponentProps,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   useRef,
@@ -63,6 +66,7 @@ import type { Friend, FriendGroup, SocialTeam } from "@/lib/api/social-types";
 import { dateTimeFormat } from "@/lib/format";
 import { attempt, inviteCoolingDown, inviteFriend } from "./actions";
 import { directConversation } from "./chat/conversations";
+import { UnreadChip } from "./chat/unread-chip";
 import { BadgedName, badgeRowLabel, focusFirstAction, useShownBadge } from "./crew-badge";
 import type { InviteState } from "./crews";
 import { REST } from "./groups";
@@ -71,6 +75,10 @@ import { joinOrAsk, PROJECTS, useThere } from "./join-dialog";
 import { openMenuFromKey } from "./menu-key";
 import { isJoinable, notifiesOnline, presenceLine } from "./model";
 import { rise, swap, useSocialMotion } from "./motion";
+import { type UnreadMarks, unreadFrom } from "./next/conv-menu";
+import { useSocNext } from "./next/flag";
+import { useIgnoring } from "./next/ignore-ui";
+import { useSocNextPrefs } from "./next/prefs";
 import { CardNote } from "./note/note-ui";
 import { useShownNote } from "./note/notes";
 import { PersonMarkList, useMarks } from "./person-mark";
@@ -79,7 +87,7 @@ import { canInvite } from "./play-together";
 import { friendPlayed, playedSpoken, usePlayedClock } from "./played";
 import { PresenceText } from "./presence-text";
 import { SocialAvatar } from "./social-face";
-import { useSocialPrefs, useSocialUi } from "./store";
+import { type SocialPage, useSocialPrefs, useSocialUi } from "./store";
 import { CrewMark } from "./team-emblem";
 
 /** The friend's category and where else they may go (categories mode of the list). */
@@ -119,12 +127,12 @@ function crewInviteItems(
 const dateFormat = () => dateTimeFormat({ day: "numeric", month: "long", year: "numeric" });
 
 /** "Mesaj": a friend's conversation (chat on), or nothing to offer. */
-function useOpenChat(friend: Pick<Friend, "id">): (() => void) | null {
+function useOpenChat(friend: Pick<Friend, "id">, from: SocialPage = "list"): (() => void) | null {
   const chat = useSocialUi((s) => Boolean(s.view.chat));
   const me = useSocialUi((s) => s.view.me?.id);
   const openChat = useSocialUi((s) => s.openChat);
   if (!chat || !me) return null;
-  return () => openChat(directConversation(me, friend.id), { from: "list" });
+  return () => openChat(directConversation(me, friend.id), { from });
 }
 
 /** The friend's world invite to the player (HOST1), while world sharing is on. */
@@ -222,6 +230,7 @@ function FriendCard({
   initialConfirm,
   categories,
   team,
+  inConversation = false,
   onDone,
 }: {
   friend: Friend;
@@ -229,6 +238,8 @@ function FriendCard({
   initialConfirm: Confirm | null;
   categories?: RowCategories | null;
   team?: RowTeam | null;
+  /** Opened from the friend's conversation: no "Mesaj". */
+  inConversation?: boolean;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
@@ -244,7 +255,8 @@ function FriendCard({
   const world = useWorldInvite(friend);
   const joinable = friend.state === "playing" && isJoinable(friend.game);
   const coolingDown = inviteCoolingDown(friend.id, cooldown);
-  const openChat = useOpenChat(friend);
+  const write = useOpenChat(friend);
+  const openChat = inConversation ? null : write;
   // SOC-NOTE: their status note, under where they are.
   const note = useShownNote(friend);
 
@@ -574,6 +586,118 @@ function MoreMenu({ onPick }: { onPick: (action: "remove" | "block" | "report") 
   );
 }
 
+/**
+ * The friend's card beside the panel, inside a `Popover.Root` whose trigger is what names them: a
+ * row of the list, or their name over their conversation (SOC-QOL), where it leaves out "Mesaj".
+ */
+export function FriendCardLayer({
+  open,
+  initialConfirm = null,
+  sideOffset = 14,
+  ...card
+}: Omit<ComponentProps<typeof FriendCard>, "initialConfirm"> & {
+  open: boolean;
+  initialConfirm?: Confirm | null;
+  sideOffset?: number;
+}) {
+  const calm = useCalm();
+  return (
+    <AnimatePresence>
+      {open ? (
+        <Popover.Portal forceMount>
+          <Popover.Content
+            onPointerDownOutside={swallowDismissClick}
+            forceMount
+            asChild
+            side="left"
+            align="start"
+            sideOffset={sideOffset}
+            collisionPadding={16}
+            aria-label={card.friend.name}
+            onOpenAutoFocus={focusFirstAction}
+          >
+            <motion.div
+              className="z-50 rounded-[var(--radius-panel)] border border-white/8 bg-obsidian-900/96 p-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_30px_80px_rgb(34_6_6/0.6)] backdrop-blur-xl outline-none [html[data-perf=on]_&]:backdrop-blur-none"
+              style={{ transformOrigin: "var(--radix-popover-content-transform-origin)" }}
+              initial={calm({ opacity: 0, scale: 0.96, x: 8 })}
+              animate={calm({
+                opacity: 1,
+                scale: 1,
+                x: 0,
+                transition: { duration: 0.22, ease: easeOutExpo },
+              })}
+              exit={calm({ opacity: 0, scale: 0.98, transition: { duration: 0.14 } })}
+            >
+              {/* A question asked from the menu while the card is open starts it afresh. */}
+              <FriendCard
+                key={initialConfirm ?? "card"}
+                initialConfirm={initialConfirm}
+                {...card}
+              />
+            </motion.div>
+          </Popover.Content>
+        </Popover.Portal>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+/** A row's action that waits for the pointer or the keyboard; under a finger, which does not rest
+ * on a row first, it always shows. */
+export const ON_HOVER =
+  "opacity-0 transition-opacity duration-150 group-hover/friend:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100";
+
+/** Unread messages from this friend, none while they are muted or ignored here. */
+export function useUnreadFrom(id: string): number {
+  const marks = useSocNextPrefs((s) => s.unreadMarks);
+  const next = useSocNext();
+  const mutes = useSocialPrefs((s) => s.chatMutes);
+  const ignoring = useIgnoring(id);
+  return useSocialUi((s) =>
+    ignoring
+      ? 0
+      : unreadFrom(s.view.chat, s.view.me?.id, id, next ? marks : NO_MARKS, mutes, Date.now()),
+  );
+}
+
+const NO_MARKS: UnreadMarks = {};
+
+/**
+ * "Mesaj" on a friend's row, a crewmate's too when they are a friend (SOC-QOL): away until the row is under the pointer or the focus; with
+ * something unread from them it is the count itself, always there, as in "Mesajlar".
+ */
+export function WriteButton({
+  friend,
+  unread,
+  from,
+}: {
+  friend: Pick<Friend, "id" | "name">;
+  unread: number;
+  /** The page the conversation goes back to (the list unless given). */
+  from?: SocialPage;
+}) {
+  const { t } = useTranslation();
+  const openChat = useOpenChat(friend, from);
+  if (!openChat) return null;
+  const label = unread ? t("chat.list.unread", { count: unread }) : t("chat.actions.message");
+  return (
+    <IconButton
+      label={label}
+      aria-label={`${friend.name}, ${label}`}
+      icon={
+        unread ? (
+          <UnreadChip count={unread} mentioned={false} />
+        ) : (
+          <ChatCircle size={18} aria-hidden />
+        )
+      }
+      size="sm"
+      className={unread ? undefined : ON_HOVER}
+      onClick={openChat}
+    />
+  );
+}
+
 export function FriendRow({
   friend,
   favorite,
@@ -593,9 +717,9 @@ export function FriendRow({
   onPress?: (event: ReactPointerEvent<HTMLElement>) => void;
 }) {
   const { t } = useTranslation();
-  const calm = useCalm();
   const { reduce } = useSocialMotion();
   const [open, setOpen] = useState(false);
+  const unread = useUnreadFrom(friend.id);
   const [intent, setIntent] = useState<Confirm | null>(null);
   const world = useWorldInvite(friend);
   const joinable = friend.state === "playing" && isJoinable(friend.game);
@@ -684,7 +808,7 @@ export function FriendRow({
               onClick={(event) => {
                 if (event.detail > 1 && open) event.preventDefault();
               }}
-              aria-label={`${badgeRowLabel(friend.name, badge, t, marks)}${friend.realName ? `, ${t("socNext.nick.real", { name: friend.realName })}` : ""}${live.length ? `, ${t("share.live.on")}` : ""}, ${spokenLine}`}
+              aria-label={`${badgeRowLabel(friend.name, badge, t, marks)}${friend.realName ? `, ${t("socNext.nick.real", { name: friend.realName })}` : ""}${live.length ? `, ${t("share.live.on")}` : ""}${unread ? `, ${t("chat.list.unread", { count: unread })}` : ""}, ${spokenLine}`}
               className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[var(--radius-panel)] py-2 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-gold-300"
               {...preview.focusProps}
             >
@@ -752,50 +876,34 @@ export function FriendRow({
               </span>
             </button>
           </Popover.Trigger>
-          <AnimatePresence>
-            {open ? (
-              <Popover.Portal forceMount>
-                <Popover.Content
-                  onPointerDownOutside={swallowDismissClick}
-                  forceMount
-                  asChild
-                  side="left"
-                  align="start"
-                  sideOffset={14}
-                  collisionPadding={16}
-                  aria-label={friend.name}
-                  onOpenAutoFocus={focusFirstAction}
-                >
-                  <motion.div
-                    className="z-50 rounded-[var(--radius-panel)] border border-white/8 bg-obsidian-900/96 p-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_30px_80px_rgb(34_6_6/0.6)] backdrop-blur-xl outline-none [html[data-perf=on]_&]:backdrop-blur-none"
-                    style={{ transformOrigin: "var(--radix-popover-content-transform-origin)" }}
-                    initial={calm({ opacity: 0, scale: 0.96, x: 8 })}
-                    animate={calm({
-                      opacity: 1,
-                      scale: 1,
-                      x: 0,
-                      transition: { duration: 0.22, ease: easeOutExpo },
-                    })}
-                    exit={calm({ opacity: 0, scale: 0.98, transition: { duration: 0.14 } })}
-                  >
-                    <FriendCard
-                      // A question asked from the menu while the card is open starts it afresh.
-                      key={intent ?? "card"}
-                      friend={friend}
-                      initialConfirm={intent}
-                      categories={categories}
-                      team={team}
-                      onDone={() => {
-                        setOpen(false);
-                        setIntent(null);
-                      }}
-                    />
-                  </motion.div>
-                </Popover.Content>
-              </Popover.Portal>
-            ) : null}
-          </AnimatePresence>
+          <FriendCardLayer
+            open={open}
+            friend={friend}
+            initialConfirm={intent}
+            categories={categories}
+            team={team}
+            onDone={() => {
+              setOpen(false);
+              setIntent(null);
+            }}
+          />
         </Popover.Root>
+        {/* What shows only on hover or focus comes before what always shows (an unread count, then
+            "Katıl"), so at rest the row's end holds no gap. */}
+        <span className="flex items-center" data-no-drag>
+          <Menu
+            items={items}
+            trigger={
+              <IconButton
+                label={t("friendMenus.options", { name: friend.name })}
+                icon={<DotsThree size={18} weight="bold" />}
+                size="sm"
+                className={cn(ON_HOVER, "data-[state=open]:opacity-100")}
+              />
+            }
+          />
+          <WriteButton friend={friend} unread={unread} />
+        </span>
         <AnimatePresence initial={false}>
           {world ? (
             <motion.span key="world" className="flex" data-no-drag {...rise(reduce, 0, 0.2)}>
@@ -807,19 +915,6 @@ export function FriendRow({
             </motion.span>
           ) : null}
         </AnimatePresence>
-        <span className="flex" data-no-drag>
-          <Menu
-            items={items}
-            trigger={
-              <IconButton
-                label={t("friendMenus.options", { name: friend.name })}
-                icon={<DotsThree size={18} weight="bold" />}
-                size="sm"
-                className="opacity-0 transition-opacity duration-150 group-hover/friend:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
-              />
-            }
-          />
-        </span>
         {preview.card}
       </div>
     </ContextMenu>

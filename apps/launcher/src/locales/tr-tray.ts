@@ -5,8 +5,8 @@ export const trTray = {
   hintTitle: "Projects Launcher arka planda",
   hint: "Launcher tepside çalışmaya devam ediyor.",
   hintAfk: "AFK hesaplarınız açık, launcher tepside çalışıyor.",
-  /** The row right under "Oyun Açılınca Launcher", worded the same way (not on macOS). */
-  closeSetting: "Pencereyi Kapatınca Launcher",
+  /** The row right under "Oyun Açılınca", worded the same way, under "Launcher" (not on macOS). */
+  closeSetting: "Pencereyi Kapatınca",
   /** The default: a job the player started still finishes first, without a word. */
   closeQuit: "Oyun Açık Değilse Kapansın",
   /** For players who want friends' notifications with the window closed. */

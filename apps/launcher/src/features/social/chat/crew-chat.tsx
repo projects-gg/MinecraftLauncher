@@ -7,7 +7,8 @@
 //
 // CREW-UI: it fills the panel's chat page, as a friend's conversation does ("Sohbete Git" on the
 // crew page, a row in "Mesajlar", a notice). Its header: back, the crew's mark and name, how many
-// are online; the search (SOC-NEXT) and the crew's bell. A right click there is the crew's own menu.
+// are online; the search (SOC-NEXT) and the crew's bell. A press on the name opens the crew's page
+// (SOC-QOL), a right click the crew's own menu.
 import { BellSlash, CaretLeft, MagnifyingGlass } from "@phosphor-icons/react";
 import { ContentIcon, ContextMenu, IconButton, toast } from "@pl/ui";
 import { Dialog as RadixDialog } from "radix-ui";
@@ -43,6 +44,7 @@ export function useChatCrew(): SocialTeam | undefined {
 export function CrewChatHeader({ team }: { team: SocialTeam }) {
   const { t } = useTranslation();
   const back = useSocialUi((s) => s.goTo);
+  const openTeam = useSocialUi((s) => s.openTeamFromChat);
   const from = useSocialUi((s) => s.chatFrom);
   const conv = crewConversation(team.id);
   const mutedHere = useSocialPrefs((s) => chatMutedNow(conv, s.chatMutes, Date.now()));
@@ -66,8 +68,17 @@ export function CrewChatHeader({ team }: { team: SocialTeam }) {
         }}
       />
       <ContextMenu items={items}>
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="relative flex min-w-0 flex-1 items-center gap-2.5">
           <CrewMark look={team} size={32} />
+          <button
+            type="button"
+            aria-label={`${team.name}, ${t("teams.open")}`}
+            onClick={() => {
+              if (from === "team") noteBackToCrew(conv);
+              openTeam(team.id);
+            }}
+            className="absolute -inset-x-1.5 -inset-y-1 cursor-pointer rounded-md outline-none transition-colors duration-150 hover:bg-white/[0.045] focus-visible:ring-2 focus-visible:ring-gold-300 active:bg-white/[0.06]"
+          />
           <div className="min-w-0 flex-1">
             <RadixDialog.Title className="flex min-w-0 items-center gap-1.5 text-[15px] leading-tight font-semibold text-bone-50">
               <span className="truncate">{team.name}</span>

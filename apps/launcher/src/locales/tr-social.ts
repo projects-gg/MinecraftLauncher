@@ -134,11 +134,8 @@ export const trSocial = {
     privacy: "Gizlilik",
     shareServer: "Başka Sunuculardaysanız Adresi Gösterilsin",
     shareLastSeen: "Son Görülmeniz Gösterilsin",
-    notifications: "Bildirimler",
-    // Two groups under "Bildirimler", each saying whose (CHAT-PROD leftovers: "Favorilerim…" beside
-    // "Ekip arkadaşların…" mixed who is speaking, and every switch repeated its group's word).
-    favorites: "Favori Arkadaşlarınız",
-    crewGroup: "Ekibiniz",
+    // The heading says whose (the crew's stands beside it, `teams.notify.title`), the switches when.
+    favorites: "Favori Arkadaş Bildirimleri",
     favoriteOnline: "Çevrimiçi Olunca",
     favoriteProjects: "Projects'e Girince",
     backup: "Ayar Yedeği",

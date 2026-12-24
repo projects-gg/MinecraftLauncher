@@ -8,7 +8,9 @@ export const trChat = {
   list: {
     label: "Mesajlarınız",
     empty: "Henüz mesaj yok",
-    emptyBody: 'Bir arkadaşınızın kartında "Mesaj"a basın.',
+    emptyBody: "Yazmak için bir arkadaşınızı seçin.",
+    emptyNoFriends: "Mesajlaşmak için önce bir arkadaş ekleyin.",
+    draft: "Taslak:",
     you: "Siz: {{text}}",
     noMessages: "Henüz mesaj yok",
     failed: "Gönderilemedi",

@@ -17,7 +17,7 @@ import {
 } from "@pl/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   groupRuntimes,
@@ -29,6 +29,7 @@ import {
 } from "@/features/java/texts";
 import { api, type JavaOverview, type JavaRuntime } from "@/lib/api";
 import { formatBytes, formatPercent } from "@/lib/format";
+import { Group } from "./row";
 
 const QUERY_KEY = ["java-overview"] as const;
 
@@ -274,26 +275,6 @@ function RuntimeRow({
         )}
       </div>
     </motion.li>
-  );
-}
-
-function Group({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="mt-5 first:mt-2">
-      <div className="flex h-8 items-center justify-between gap-3">
-        <h3 className="text-[12.5px] font-medium text-ash-400">{title}</h3>
-        {action}
-      </div>
-      {children}
-    </section>
   );
 }
 

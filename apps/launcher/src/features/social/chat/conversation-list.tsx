@@ -24,13 +24,15 @@ import {
   UsersThree,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { ContentIcon, ContextMenu, cn, EmptyState, type MenuItem } from "@pl/ui";
+import { Button, ContentIcon, ContextMenu, cn, EmptyState, type MenuItem } from "@pl/ui";
 import { AnimatePresence, motion } from "motion/react";
 import { type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
 import type { Conversation, SocialTeam } from "@/lib/api/social-types";
 import { BadgedName, badgeRowLabel, useShownBadge } from "../crew-badge";
 import { openMenuFromKey } from "../menu-key";
+import { groupFriends, isJoinable } from "../model";
 import { enter, glide, leave, useSocialMotion } from "../motion";
 import { conversationItems, ListClearDialog } from "../next/conv-actions";
 import { livePins, shownUnread, withPinsFirst } from "../next/conv-menu";
@@ -39,13 +41,23 @@ import { useMentionShown } from "../next/mention-marks";
 import { useSocNextPrefs } from "../next/prefs";
 import { useMarks } from "../person-mark";
 import { PersonContextMenu, type PersonRef } from "../person-menu";
+import { PresenceText } from "../presence-text";
 import { SocialAvatar } from "../social-face";
 import { useSocialPrefs, useSocialUi } from "../store";
 import { CrewMark } from "../team-emblem";
+import { useChat } from "./chat-store";
 import { listStamp } from "./chat-time";
-import { chatMutedNow, conversationFace, peerOf, tombstoneKind } from "./conversations";
+import {
+  chatMutedNow,
+  conversationFace,
+  directConversation,
+  draftsAlone,
+  peerOf,
+  tombstoneKind,
+} from "./conversations";
 import { useChatExtras } from "./extras";
 import { stickerName } from "./preview";
+import { hasText } from "./text";
 import { onlineIn, useTyping, useTypingFeed, writersOf } from "./typing";
 import { UnreadChip } from "./unread-chip";
 
@@ -98,15 +110,20 @@ function RowMenu({
 }) {
   const { t } = useTranslation();
   const next = useSocNext();
+  // A row for a draft alone has no messages to say read, pin or clear.
+  const listed = useSocialUi((s) =>
+    Boolean(s.view.chat?.conversations.some((conv) => conv.id === conversation.id)),
+  );
   // SOC-NEXT: the conversation's own rows, worked out while the menu is open.
-  const lead = next
-    ? () =>
-        conversationItems(
-          conversation,
-          useSocialUi.getState().view.chat?.conversations ?? [conversation],
-          t,
-        )
-    : undefined;
+  const lead =
+    next && listed
+      ? () =>
+          conversationItems(
+            conversation,
+            useSocialUi.getState().view.chat?.conversations ?? [conversation],
+            t,
+          )
+      : undefined;
   if (crew) {
     return (
       <CrewRowMenu conv={conversation.id} crew={crew} lead={lead}>
@@ -181,6 +198,9 @@ function Row({
           ? t("chat.list.you", { text: last.text })
           : last.text
     : t("chat.list.noMessages");
+  // SOC-QOL: what the player left unsent in the field, unless something new waits to be read.
+  const left = useChat((s) => s.drafts[conversation.id]);
+  const draft = left && !unread && !conversation.failed && hasText(left) ? left : null;
   const typingNow = extras.typing && writing && !conversation.failed;
   const badge = useShownBadge(face.person?.badge);
   const marks = useMarks(face.person?.marks);
@@ -193,7 +213,7 @@ function Row({
     mentioned ? t("socNext.mention.you") : null,
     pinned ? t("socNext.conv.pinned") : null,
     ignoredPeer ? t("socNext.ignore.banner") : null,
-    preview,
+    draft ? `${t("chat.list.draft")} ${draft}` : preview,
   ]
     .filter(Boolean)
     .join(", ");
@@ -258,7 +278,7 @@ function Row({
                 className="shrink-0 text-flare-400"
                 aria-hidden
               />
-            ) : gone ? (
+            ) : gone && !draft ? (
               <Prohibit size={12} weight="bold" className="shrink-0 text-ash-400" aria-hidden />
             ) : null}
             <span className="relative grid min-w-0 flex-1">
@@ -268,7 +288,15 @@ function Row({
                   typingNow && "opacity-0",
                 )}
               >
-                {conversation.failed ? t("chat.list.failed") : preview}
+                {conversation.failed ? (
+                  t("chat.list.failed")
+                ) : draft ? (
+                  <>
+                    <span className="text-bone-100">{t("chat.list.draft")}</span> {draft}
+                  </>
+                ) : (
+                  preview
+                )}
               </span>
               <span
                 aria-hidden
@@ -308,6 +336,78 @@ function Row({
   );
 }
 
+/** How many friends an empty "Mesajlar" offers to write to: everyone is a tab away. */
+const FIRST_FRIENDS = 5;
+
+/**
+ * "Mesajlar" with nothing in it (SOC-QOL): friends to write to, those around first, each opening
+ * the conversation; without friends, the way to the first one.
+ */
+function NoMessages() {
+  const { t } = useTranslation();
+  const friends = useSocialUi((s) => s.view.friends);
+  const me = useSocialUi((s) => s.view.me?.id);
+  const favorites = useSocialPrefs((s) => s.favorites);
+  const next = useSocNext();
+  const ignored = useSocNextPrefs((s) => s.ignored);
+  const openChat = useSocialUi((s) => s.openChat);
+  const goTo = useSocialUi((s) => s.goTo);
+  const { playing, online, offline } = groupFriends(
+    next ? friends.filter((friend) => !ignored.includes(friend.id)) : friends,
+    favorites,
+  );
+  const first = me ? [...playing, ...online, ...offline].slice(0, FIRST_FRIENDS) : [];
+  return (
+    <div className={first.length ? "pt-2" : "pt-10"}>
+      <EmptyState
+        className={first.length ? "pb-5" : undefined}
+        icon={<ContentIcon kind="chat" />}
+        title={t("chat.list.empty")}
+        body={t(first.length ? "chat.list.emptyBody" : "chat.list.emptyNoFriends")}
+        action={
+          first.length ? undefined : (
+            <Button size="sm" onClick={() => goTo("add")}>
+              {t("social.actions.add")}
+            </Button>
+          )
+        }
+      />
+      {me && first.length ? (
+        <ul aria-label={t("chat.list.emptyBody")} className="flex flex-col">
+          {first.map((friend) => {
+            // On Projects reads as in the friend list.
+            const joinable = friend.state === "playing" && isJoinable(friend.game);
+            return (
+              <li key={friend.id}>
+                <button
+                  type="button"
+                  onClick={() => openChat(directConversation(me, friend.id), { from: "list" })}
+                  className="flex w-full cursor-pointer items-center gap-3 rounded-[var(--radius-panel)] py-2 pr-2.5 pl-2 text-left outline-none transition-colors duration-150 hover:bg-white/[0.045] focus-visible:ring-2 focus-visible:ring-gold-300 active:bg-white/[0.06]"
+                >
+                  <SocialAvatar source={friend} size={36} state={friend.state} dnd={friend.dnd} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-medium text-bone-100">
+                      {friend.name}
+                    </span>
+                    <span
+                      className={cn(
+                        "block truncate text-[12.5px] leading-[18px]",
+                        joinable ? "text-jade-400" : "text-ash-400",
+                      )}
+                    >
+                      <PresenceText friend={friend} t={t} joinable={joinable} />
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 const NO_PINS: string[] = [];
 const NO_CONVS: Conversation[] = [];
 
@@ -319,19 +419,19 @@ export function ConversationList() {
   const next = useSocNext();
   const pinnedChats = useSocNextPrefs((s) => s.pinnedChats);
   const pins = next && listed ? livePins(pinnedChats, listed) : NO_PINS;
-  const conversations = listed ? (pins.length ? withPinsFirst(listed, pins) : listed) : NO_CONVS;
+  // SOC-QOL: something left in the field of a conversation that has no messages yet: its row comes
+  // after the pinned ones, before every conversation with a time.
+  const drafts = useChat(
+    useShallow((s) => Object.keys(s.drafts).filter((id) => hasText(s.drafts[id] ?? ""))),
+  );
+  const friends = useSocialUi((s) => s.view.friends);
+  const crews = useSocialUi((s) => s.view.crews);
+  const me = useSocialUi((s) => s.view.me);
+  const alone = listed ? draftsAlone(drafts, listed, { friends, crews, me }) : NO_CONVS;
+  const all = listed && alone.length ? [...alone, ...listed] : (listed ?? NO_CONVS);
+  const conversations = pins.length ? withPinsFirst(all, pins) : all;
   const now = Date.now();
-  if (!conversations.length) {
-    return (
-      <div className="pt-10">
-        <EmptyState
-          icon={<ContentIcon kind="chat" />}
-          title={t("chat.list.empty")}
-          body={t("chat.list.emptyBody")}
-        />
-      </div>
-    );
-  }
+  if (!conversations.length) return <NoMessages />;
   return (
     <>
       <ul aria-label={t("chat.list.label")} className="flex flex-col pt-1">
