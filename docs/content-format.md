@@ -576,6 +576,12 @@ news feed, the launcher's built-in recommended Minecraft version.
   used for the other. Off by default: while it is `false` (or missing) it changes nothing. Writers
   omit it while it is `false`; launchers that do not know the field ignore it. Publishing it needs
   a Studio that knows the field (AOT-LITE).
+- `features.openFirst`: the game goes first while it opens (LAUNCH-2220, Windows): the launcher starts
+  it above normal priority and hands it back to normal 20 s after its window shows, or 3 minutes
+  after the start when no window came; a priority the player set meanwhile stays. It helps where
+  other programs keep the processor busy. Off by default: while it is `false` (or missing) games
+  start as before. Writers omit it while it is `false`; launchers that do not know the field ignore
+  it. Publishing it needs a Studio that knows the field (LAUNCH-2220).
 - `features.serverAccounts`: "Sunucu Hesapları" (SRV-ACC): while the player is signed in to the
   friends feature, the account center asks the friends service for the player names of the
   player's accounts on the Projects server's site (`GET /v1/me/server-accounts`: the site accounts

@@ -494,8 +494,8 @@ pub fn fill_placeholders(text: &str, lookup: &dyn Fn(&str) -> Option<String>) ->
 
 /// Feature flags; everything is on unless Studio turns it off, except `friends`, `teams`, `chat`,
 /// `skins`, `worlds`, `fastPacks`, `subServers`, `overlayJars`, `phoneAfk`, `voice`, `socNext`,
-/// `telemetry`, `packEdit`, `aotCache`, `aotLite`, `serverAccounts`, `iasSync`, `modRollback`,
-/// `customVersions` and `crashSearch`, which stay off until Studio turns them on.
+/// `telemetry`, `packEdit`, `aotCache`, `aotLite`, `openFirst`, `serverAccounts`, `iasSync`,
+/// `modRollback`, `customVersions` and `crashSearch`, which stay off until Studio turns them on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Features {
@@ -585,6 +585,11 @@ pub struct Features {
     /// only when on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub aot_lite: bool,
+    /// The game goes first while it opens (LAUNCH-2220, Windows): it starts above normal priority
+    /// and is handed back to normal once it has opened (`pl_mc::launch::opening`). Off by default;
+    /// written only when on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub open_first: bool,
     /// "Sunucu Hesapları" (SRV-ACC): the account center offers the player's accounts on the
     /// Projects server's site as username accounts, in one press (inside the friends feature: the
     /// friends service asks the site for the signed-in player). Off by default until the site's
@@ -642,6 +647,7 @@ impl Default for Features {
             pack_edit: false,
             aot_cache: false,
             aot_lite: false,
+            open_first: false,
             server_accounts: false,
             ias_sync: false,
             mod_rollback: false,
@@ -949,6 +955,17 @@ mod tests {
             serde_json::to_value(&on).unwrap()["features"]["aotLite"],
             true
         );
+    }
+
+    #[test]
+    fn open_first_is_off_until_turned_on() {
+        let config: LauncherConfig = serde_json::from_str("{}").unwrap();
+        assert!(!config.features.open_first);
+        let written = serde_json::to_value(&config).unwrap();
+        assert!(written["features"].get("openFirst").is_none());
+        let on: LauncherConfig =
+            serde_json::from_str(r#"{"features": {"openFirst": true}}"#).unwrap();
+        assert!(on.features.open_first);
     }
 
     #[test]
