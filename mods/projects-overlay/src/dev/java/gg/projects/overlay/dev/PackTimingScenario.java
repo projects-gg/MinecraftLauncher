@@ -3,6 +3,7 @@ package gg.projects.overlay.dev;
 import gg.projects.overlay.compat.Compat;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.IntList;
+import java.io.File;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
@@ -15,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
@@ -29,6 +31,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.server.packs.FilePackResources;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -134,9 +137,33 @@ public final class PackTimingScenario implements ClientModInitializer {
                 mark("heapMB", String.valueOf(heap >> 20));
             }
             case "fonts" -> fonts(mc);
+            case "packs" -> packs(mc);
             case "stop" -> mc.stop();
             default -> LOG.warn("unknown command {}", line);
         }
+    }
+
+    /** The files of the server packs the game's resources come from now: the cache names them by SHA-1. */
+    private static void packs(Minecraft mc) {
+        StringJoiner files = new StringJoiner(" ", "[", "]");
+        mc.getResourceManager().listPacks().filter(pack -> pack.packId().startsWith("server/")).forEach(pack -> {
+            try {
+                Object main = pack;
+                if (!(pack instanceof FilePackResources)) {
+                    // A pack with overlays for some versions is wrapped, by a class of another name in each version.
+                    for (Field field : pack.getClass().getDeclaredFields()) {
+                        if (value(pack.getClass(), field.getName(), pack) instanceof FilePackResources file) {
+                            main = file;
+                        }
+                    }
+                }
+                Object zip = main instanceof FilePackResources ? value(FilePackResources.class, "zipFileAccess", main) : null;
+                files.add(zip == null ? pack.getClass().getName() : ((File) value(zip.getClass(), "file", zip)).getName());
+            } catch (ReflectiveOperationException e) {
+                files.add("unknown");
+            }
+        });
+        mark("packs", files.toString());
     }
 
     /** Every font as the reload left it against what the game itself works out for it now. */
