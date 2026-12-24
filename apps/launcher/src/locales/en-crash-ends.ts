@@ -3,8 +3,26 @@
 export const enCrashEnds = {
   viewOff: "Lower the Render Distance",
   shaderOff: "Turn Off the Shader",
+  soundOff: "Use the Default Sound Device",
+  splashOff: "Turn Off Forge's Loading Screen",
   viewDone: "Render distance is now {{count}}.",
   shaderDone: "The shader is off.",
+  soundDone: "The game's sound will come from the default device.",
+  splashDone: "Forge's loading screen is off.",
+  /** CRASH-2220: a crash the launcher answers by itself, in one line. */
+  cover: {
+    again: "The game couldn't start. Starting it again.",
+    files: "Repairing damaged game files and starting the game again.",
+    repairing: "The game couldn't start. Installing the missing mods.",
+    installed: "Installed {{names}}. Starting the game again.",
+    repaired: "Replaced damaged mod files. Starting the game again.",
+    splash: "Turned off Forge's loading screen. Starting the game again.",
+    undo: "Undo",
+    undone: "The change was undone.",
+  },
+  /** The driver's own page, and what to do there. */
+  driverPage: "Download the Driver",
+  driverHow: "Download and install the graphics driver from {{vendor}}'s site, then play again.",
   files: "Repair Files and Play",
   filesLead: "A game file may be damaged.",
   packsLead: "One of your resource packs may be broken.",
@@ -31,6 +49,8 @@ export const enCrashEnds = {
       "The program over the game may still be running in the background. Close it and play again.",
     security:
       "Your security software may be blocking the game. Add the launcher to its exceptions and play again.",
+    sound:
+      "Unplug your headset and plug it back in, or pick another sound output on your computer, then play again.",
     support: "Copy the summary in the Troubleshooter and send it to the support channel.",
   },
 };

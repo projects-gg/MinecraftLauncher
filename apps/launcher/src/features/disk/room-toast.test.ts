@@ -47,6 +47,19 @@ describe("roomToast", () => {
     ).toBe("makeSpace");
   });
 
+  it("moves on to the storage settings when a cleanup that frees a part did not end it", () => {
+    const advice = {
+      kind: "freeUp",
+      shortBytes: 3 * GB,
+      cleanup: true,
+      storageSettings: true,
+    } as const;
+    expect(roomToast(advice, true).action).toBe("storageSettings");
+    expect(roomToast({ ...advice, storageSettings: false }, true).action).toBe("makeSpace");
+    // The cleanup that frees all of it stays the answer.
+    expect(roomToast({ kind: "cleanup" }, true).action).toBe("makeSpace");
+  });
+
   it("has no second line when the shortfall is unknown", () => {
     const shown = roomToast({ kind: "freeUp", cleanup: false, storageSettings: true });
     expect(shown).toEqual({ action: "storageSettings", line: undefined });

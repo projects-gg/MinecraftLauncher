@@ -3,8 +3,26 @@
 export const trCrashEnds = {
   viewOff: "Görüş Mesafesini Düşürün",
   shaderOff: "Shader'ı Kapatın",
+  soundOff: "Varsayılan Ses Aygıtına Dönün",
+  splashOff: "Forge Yükleme Ekranını Kapatın",
   viewDone: "Görüş mesafesi {{count}} oldu.",
   shaderDone: "Shader kapatıldı.",
+  soundDone: "Oyun sesi varsayılan aygıttan gelecek.",
+  splashDone: "Forge yükleme ekranı kapatıldı.",
+  /** CRASH-2220: a crash the launcher answers by itself, in one line. */
+  cover: {
+    again: "Oyun açılamadı, yeniden açılıyor.",
+    files: "Bozuk oyun dosyaları onarılıyor, oyun yeniden açılıyor.",
+    repairing: "Oyun açılamadı, eksik modlar kuruluyor.",
+    installed: "{{names}} kuruldu, oyun yeniden açılıyor.",
+    repaired: "Bozuk mod dosyaları yenilendi, oyun yeniden açılıyor.",
+    splash: "Forge yükleme ekranı kapatıldı, oyun yeniden açılıyor.",
+    undo: "Geri Alın",
+    undone: "Değişiklik geri alındı.",
+  },
+  /** The driver's own page, and what to do there. */
+  driverPage: "Sürücüyü İndirin",
+  driverHow: "{{vendor}} sitesinden ekran kartı sürücüsünü indirip kurun, sonra tekrar oynayın.",
   files: "Dosyaları Onarın ve Oynayın",
   filesLead: "Bir oyun dosyası bozulmuş olabilir.",
   packsLead: "Kaynak paketlerinizden biri sorunlu olabilir.",
@@ -32,6 +50,8 @@ export const trCrashEnds = {
       "Oyunun üstünde çalışan program arka planda açık kalmış olabilir. Onu kapatıp tekrar oynayın.",
     security:
       "Güvenlik yazılımınız oyunu engelliyor olabilir. Launcher'ı onun istisnalarına ekleyip tekrar oynayın.",
+    sound:
+      "Kulaklığınızı çıkarıp takın ya da bilgisayarınızda başka bir ses çıkışı seçin, sonra tekrar oynayın.",
     support: "Sorun Yardımcısı'ndaki özeti kopyalayıp destek kanalına gönderin.",
   },
 };

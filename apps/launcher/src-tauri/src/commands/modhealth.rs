@@ -28,8 +28,9 @@ use pl_mc::gamefiles::LauncherTrash;
 use pl_mc::instance::{Instance, KeyBinding, KeyClash, KeyFixPlan, MemorySettings};
 use pl_mc::java::JavaSetting;
 use pl_mc::launch::crash::{
-    CrashDiagnosis, CrashKind, CrashLeft, CrashStep, CrashSuspect, StepFacts, SuggestedAction,
-    SuspectReason, attribute_crash, next_step,
+    CoverBy, CrashAdvice, CrashDiagnosis, CrashKind, CrashLeft, CrashStep, CrashSuspect,
+    GraphicsVendor, ModAnswer, StepFacts, SuggestedAction, SuspectReason, attribute_crash,
+    checks_files_too, mods_answer, next_step, repairable,
 };
 use pl_mc::loaders::{LoaderKind, LoaderVersion};
 use pl_mc::mods::apply::{
@@ -43,8 +44,8 @@ use pl_mc::mods::check::{
     Severity, check_mods,
 };
 use pl_mc::mods::repair::{
-    ReinstallTarget, RepairAction, RepairContext, RepairPlan, dependency_project,
-    display_name_for_file, display_name_for_id, loader_display_name, plan_reinstall, plan_repair,
+    ReinstallTarget, RepairAction, RepairContext, dependency_project, display_name_for_file,
+    display_name_for_id, loader_display_name, plan_reinstall, plan_repair,
 };
 use pl_mc::mods::rollback::{HeldFiles, ModHold};
 use pl_mc::mods::scan::{ModScanner, ModSnapshot, strip_disabled};
@@ -634,14 +635,6 @@ fn issue_view(
         offer: offer_view(issue, &fixes, titles),
         keys: Vec::new(),
     }
-}
-
-/// Steps worth a button: anything beyond the plain pack check, not all tried already.
-fn repairable(plan: &RepairPlan, tried: &HashSet<String>) -> bool {
-    plan.steps.iter().any(|s| {
-        !matches!(s.action, RepairAction::VerifyPackFiles)
-            && !tried.contains(&pl_mc::mods::apply::step_key(&s.action))
-    })
 }
 
 fn check_view(
@@ -1419,35 +1412,6 @@ pub struct CrashSuspectView {
     pub strong: bool,
 }
 
-/// Reasons strong enough to offer "Bu modu kapat" for the mod. A mod that needs one that is not
-/// installed goes off too (CRASH-HEAL: when "Onar" cannot fetch what it needs, the game still opens
-/// without it).
-fn turn_off_reason(reason: SuspectReason) -> bool {
-    matches!(
-        reason,
-        SuspectReason::RequiresMissing
-            | SuspectReason::MixinFailed
-            | SuspectReason::LoadingFailed
-            | SuspectReason::NamedInReport
-            | SuspectReason::Incompatible
-            | SuspectReason::DeclaresIncompatible
-            | SuspectReason::IncompatibleMinecraft
-            | SuspectReason::CorruptFile
-            | SuspectReason::SkipsLoading
-    )
-}
-
-fn mod_crash(kind: CrashKind) -> bool {
-    matches!(
-        kind,
-        CrashKind::IncompatibleMods
-            | CrashKind::MissingDependency
-            | CrashKind::DuplicateMods
-            | CrashKind::ModError
-            | CrashKind::ModCrash
-    )
-}
-
 /// A suspect by the catalog title of its jar (what "Bu modu kapat" acts on), else its own name.
 fn suspect_name(s: &CrashSuspect, titles: &Titles) -> String {
     s.file
@@ -1539,9 +1503,11 @@ pub(crate) async fn crash_view(
     java: Option<u32>,
     mut diagnosis: CrashDiagnosis,
 ) -> CrashView {
+    // CRASH-HEAL: how many times in a row it happened, and which steps it already took.
+    let streak = crate::commands::crash_heal::streak(state, instance).await;
+    let repeated = streak.count;
     let mut turn_off = None;
-    let mut repair = false;
-    let mut reinstall = false;
+    let mut answer = ModAnswer::default();
     let mut suspects = Vec::new();
     let mut rollback = crate::commands::rollback::CrashOffer::default();
     // CRASH-HEAL: the player's own mods a search could look through.
@@ -1589,20 +1555,37 @@ pub(crate) async fn crash_view(
             pack_upgrades: instance.managed_pack.is_some() && crate::commands::packedit::on(),
             held: &checked.held,
         };
-        let plan = plan_repair(&ctx, Some(&checked.report), Some(&diagnosis));
-        repair = repairable(&plan, &HashSet::new());
-        turn_off = diagnosis
-            .suspects
-            .iter()
-            .filter(|s| turn_off_reason(s.reason))
-            .find_map(|s| {
-                let file = s.file.as_deref()?;
-                let jar = checked.snapshot.by_file(file).filter(|j| j.enabled)?;
-                Some(TurnOffView {
-                    file: jar.file_name.clone(),
-                    name: suspect_name(s, &checked.titles),
-                })
-            });
+        answer = mods_answer(
+            &diagnosis,
+            &checked.snapshot,
+            &checked.report,
+            &ctx,
+            &tried_for(app, &instance.id),
+        );
+        // "Onarın" that ran and did not end this crash gives way to the next step (CRASH-2220).
+        answer.repair &= !(repeated >= 2 && streak.tried.repair);
+        // The launcher's own mod is not the player's to turn off for a stack that crosses it.
+        answer.turn_off_weak = answer.turn_off_weak.filter(|file| {
+            !checked.snapshot.by_file(file).is_some_and(|jar| {
+                jar.contents
+                    .all_mods()
+                    .any(|m| m.answers_to(pl_overlay::install::MOD_ID))
+            })
+        });
+        let off_view = |file: &str| {
+            let suspect = diagnosis
+                .suspects
+                .iter()
+                .find(|s| s.file.as_deref() == Some(file))?;
+            Some(TurnOffView {
+                file: file.to_owned(),
+                name: suspect_name(suspect, &checked.titles),
+            })
+        };
+        turn_off = answer.turn_off.as_deref().and_then(off_view);
+        if turn_off.is_none() && repeated >= 2 {
+            turn_off = answer.turn_off_weak.as_deref().and_then(off_view);
+        }
         // "Önceki Sürüme Dön" (REPAIR-RB) for a suspect that changed since the last clean game.
         if let (Ok(game_dir), Ok(instance_dir)) = (
             state.instances.game_dir(&instance.id),
@@ -1642,35 +1625,16 @@ pub(crate) async fn crash_view(
             )
             .len();
         }
-        let has_jars = !checked.snapshot.jars.is_empty();
-        reinstall = has_jars
-            && (mod_crash(diagnosis.kind)
-                || (matches!(
-                    diagnosis.kind,
-                    CrashKind::Unknown | CrashKind::CorruptedFiles
-                ) && !diagnosis.suspects.is_empty()));
         health(app)
             .crashes
             .lock()
             .insert(instance.id.clone(), diagnosis.clone());
     }
     let memory = memory_advice(&diagnosis, launch_heap_mb(state, instance));
-    // CRASH-HEAL: how many times in a row it happened, whether it is mostly a one-off, and from
-    // the second time a mod crash no specific fix answers offers "Sorunlu Modu Bul".
-    let streak = crate::commands::crash_heal::streak(state, instance).await;
-    let repeated = streak.count;
+    let repair = answer.repair;
+    // CRASH-HEAL: whether it is mostly a one-off, and from the second time a mod crash no specific
+    // fix answers offers "Sorunlu Modu Bul".
     let transient = crate::commands::crash_heal::transient(&diagnosis, repeated);
-    // Only a crash that came before the game got to play (a start that reaches the title screen
-    // then tells it apart), only when nothing more specific answers it (a named mod to turn off, a
-    // repair or an earlier version comes first), and not again once it ended for this crash.
-    let search = crate::commands::crash_heal::on()
-        && repeated >= 2
-        && own_mods > 0
-        && crate::commands::crash_heal::searchable(diagnosis.kind, streak)
-        && !streak.tried.search
-        && turn_off.is_none()
-        && !repair
-        && rollback.offer.is_none();
     // The file that explains the crash: its report, the JVM's log or the game's own log of the run.
     let open_file = state
         .instances
@@ -1691,7 +1655,7 @@ pub(crate) async fn crash_view(
         Ok(game_dir) => pl_mc::instance::crash_options(&game_dir).await,
         Err(_) => pl_mc::instance::CrashOptions::default(),
     };
-    let step = next_step(&StepFacts {
+    let facts = StepFacts {
         kind: diagnosis.kind,
         advice: diagnosis.advice,
         graphics: diagnosis.trace.near_graphics(),
@@ -1705,13 +1669,37 @@ pub(crate) async fn crash_view(
         search_on: crate::commands::crash_heal::on(),
         rollback: rollback.offer.is_some(),
         repair,
+        repair_sure: answer.repair_sure,
         turn_off: turn_off.is_some(),
+        turn_off_needed: answer.turn_off_needed,
+        turn_off_weak: answer.turn_off_weak.is_some(),
+        one_off: transient
+            || diagnosis.kind == CrashKind::CorruptedFiles
+            || diagnosis.advice == Some(CrashAdvice::MacWindow),
         reset_args: reset_jvm_args,
         memory: memory.is_some(),
         custom_java: matches!(instance.java, JavaSetting::Custom { .. }),
         options,
         tried: streak.tried,
-    });
+    };
+    let step = next_step(&facts);
+    // A mod others need goes off only when that is the step: alone it would stop the game.
+    if answer.turn_off_needed && step != CrashStep::TurnOff {
+        turn_off = None;
+    }
+    // CRASH-2220: once until a game works again, whatever crashes next.
+    if matches!(step, CrashStep::Cover { .. }) {
+        crate::commands::crash_heal::took(
+            state,
+            &instance.id,
+            crate::commands::crash_heal::Took::Covered,
+        )
+        .await;
+    }
+    if checks_files_too(&facts, step) {
+        crate::commands::crash_heal::check_files_too(state, &instance.id).await;
+    }
+    crate::commands::crash_heal::offered(state, &instance.id, step).await;
     if matches!(
         step,
         CrashStep::PlayAgain {
@@ -1726,8 +1714,25 @@ pub(crate) async fn crash_view(
         )
         .await;
     }
+    // Only a crash that came before the game got to play (a start that reaches the title screen
+    // then tells it apart), only when nothing more specific answers it (a named mod to turn off, a
+    // repair or an earlier version comes first), and not again once it ended for this crash.
+    let search = crate::commands::crash_heal::on()
+        && repeated >= 2
+        && own_mods > 0
+        && crate::commands::crash_heal::searchable(diagnosis.kind, streak)
+        && !streak.tried.search
+        && turn_off.is_none()
+        && !repair
+        && rollback.offer.is_none();
     let options_fix = match step {
         CrashStep::Options { fix, count } => Some(pl_mc::instance::OptionsFixOffer { fix, count }),
+        CrashStep::Cover {
+            by: CoverBy::Splash,
+        } => Some(pl_mc::instance::OptionsFixOffer {
+            fix: pl_mc::instance::OptionsFix::Splash,
+            count: 1,
+        }),
         _ => None,
     };
     CrashView {
@@ -1761,7 +1766,7 @@ pub(crate) async fn crash_view(
         suspects,
         repairable: repair,
         turn_off,
-        reinstall,
+        reinstall: answer.reinstall,
         memory,
         reset_jvm_args,
         rollback: rollback.offer.map(Box::new),
@@ -2015,6 +2020,15 @@ pub async fn mods_repair(
         cancelled = outcome.cancelled,
         "mod repair finished"
     );
+    if matches!(scope, RepairScope::Crash) && !outcome.cancelled {
+        // The same crash again goes on to the next step.
+        crate::commands::crash_heal::took(
+            &state,
+            &instance_id,
+            crate::commands::crash_heal::Took::Repair,
+        )
+        .await;
+    }
     // The view of what is left, with the instance as the repair left it (loader, Java).
     let instance = state
         .instances
@@ -2365,6 +2379,59 @@ pub async fn instance_set_jvm_args(
         .map_err(CmdError::from)?;
     tracing::info!(instance = %instance_id, reset = instance.jvm_args.is_empty(), "JVM arguments changed from the crash dialog");
     Ok(previous)
+}
+
+/// CRASH-2220: whose graphics driver the crash dialog says to update; its page opens from there.
+/// `None` when the computer does not say (and off Windows: macOS brings the driver, Linux's
+/// packages do).
+#[tauri::command]
+#[specta::specta]
+pub fn crash_driver_vendor(app: AppHandle, instance_id: String) -> Option<GraphicsVendor> {
+    let sig = health(&app)
+        .crashes
+        .lock()
+        .get(&instance_id)
+        .map(|crash| crash.trace.sig.clone())
+        .unwrap_or_default();
+    #[cfg(windows)]
+    {
+        let devices = display_devices();
+        pl_mc::launch::crash::graphics_vendor(&sig, devices.iter().map(String::as_str))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = sig;
+        None
+    }
+}
+
+/// The ids of the computer's display adapters (`PCI\VEN_10DE&…`).
+#[cfg(windows)]
+fn display_devices() -> Vec<String> {
+    use windows::Win32::Graphics::Gdi::{DISPLAY_DEVICEW, EnumDisplayDevicesW};
+    let mut ids = Vec::new();
+    // Each card shows up once per output it could drive: a few dozen at most.
+    for index in 0..64 {
+        let mut device = DISPLAY_DEVICEW {
+            cb: u32::try_from(size_of::<DISPLAY_DEVICEW>()).unwrap_or_default(),
+            ..Default::default()
+        };
+        // SAFETY: `device` is a live, writable structure whose `cb` says its size, as the call asks;
+        // a null name asks for the adapters themselves.
+        let found = unsafe {
+            EnumDisplayDevicesW(windows::core::PCWSTR::null(), index, &raw mut device, 0)
+        };
+        if !found.as_bool() {
+            break;
+        }
+        let end = device
+            .DeviceID
+            .iter()
+            .position(|unit| *unit == 0)
+            .unwrap_or(device.DeviceID.len());
+        ids.push(String::from_utf16_lossy(&device.DeviceID[..end]));
+    }
+    ids
 }
 
 /// CRASH-JAVA, CRASH-ENDS: makes the change to the game's options the crash dialog offered (the

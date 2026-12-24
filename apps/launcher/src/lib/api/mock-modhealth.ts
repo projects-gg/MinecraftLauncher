@@ -459,7 +459,9 @@ export const mockModHealth: ModHealthApi = {
   },
   async crashOptionsFix(_instanceId, fix) {
     await delay(120);
-    const count = { packs: 2, mipmaps: 4, viewDistance: 8, shader: 1 }[fix];
+    const count = { packs: 2, mipmaps: 4, viewDistance: 8, shader: 1, soundDevice: 1, splash: 1 }[
+      fix
+    ];
     return { fix, backup: fix === "shader" ? "" : "options-mock.txt", count };
   },
   async crashOptionsUndo() {
@@ -468,6 +470,10 @@ export const mockModHealth: ModHealthApi = {
   },
   async crashCheckFiles() {
     await delay(120);
+  },
+  async crashDriverVendor() {
+    await delay(60);
+    return "nvidia";
   },
   async cancel(jobId) {
     cancelled.add(jobId);
@@ -575,6 +581,12 @@ export function mockCrash(instanceId: string, scenario: string) {
     "ends-driver": "unknown",
     "ends-mods": "unknown",
     "ends-support": "unknown",
+    // CRASH-2220: the launcher answers a start by itself (a library mod installed, Forge's loading
+    // screen off, only again), and a sound device that does not answer.
+    "cover-repair": "missingDependency",
+    "cover-splash": "unknown",
+    "cover-again": "unknown",
+    "ends-sound": "notResponding",
   };
   const kind = kinds[scenario] ?? "unknown";
   switch (scenario) {
@@ -689,6 +701,43 @@ export function mockCrash(instanceId: string, scenario: string) {
     case "freeze":
     case "overlay":
       return { ...base, kind, title: "", hint: "" };
+    case "cover-repair":
+    case "cover-splash":
+    case "cover-again": {
+      const by = scenario.slice(6) as "repair" | "splash" | "again";
+      return {
+        ...base,
+        kind,
+        title: "",
+        hint: "",
+        suspects:
+          by === "repair"
+            ? [
+                {
+                  name: "Mod Menu",
+                  reason: "requiresMissing" as const,
+                  related: "Cloth Config",
+                  strong: true,
+                },
+              ]
+            : [],
+        repairable: by === "repair",
+        turnOff: by === "repair" ? { file: "modmenu-12.0.0.jar", name: "Mod Menu" } : null,
+        advice: by === "repair" ? null : ("macWindow" as const),
+        optionsFix: by === "splash" ? { fix: "splash" as const, count: 1 } : null,
+        step: { kind: "cover" as const, by },
+      };
+    }
+    case "ends-sound":
+      return {
+        ...base,
+        kind,
+        title: "",
+        hint: "",
+        advice: "soundDevice" as const,
+        repeated: 2,
+        step: { kind: "playAgain" as const, left: "sound" as const },
+      };
     case "ends-view":
     case "ends-memory":
     case "ends-files":

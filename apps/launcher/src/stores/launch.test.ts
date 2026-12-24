@@ -42,11 +42,16 @@ vi.mock("@/features/modcenter/notices", () => ({
 }));
 vi.mock("@/features/modhealth/flow", () => ({
   announceModWarnings: vi.fn(),
+  modsChanged: vi.fn(),
   useModFlow: { getState: () => ({ open: flowOpen, searchChanged: vi.fn() }) },
 }));
 vi.mock("./prefs", () => ({
   usePrefs: { getState: () => ({ selectInstance: vi.fn(), onGameStart: "keep" }) },
 }));
+
+/** What the launcher did about a crash by itself (cover.ts); the crash for the dialog, or null. */
+const cover = vi.fn(async (_crash: unknown): Promise<unknown> => null);
+vi.mock("@/features/modhealth/cover", () => ({ coverCrash: (crash: unknown) => cover(crash) }));
 
 const { isOpening, useLaunch } = await import("./launch");
 const { useGameSwitch } = await import("@/features/game-switch/store");
@@ -108,6 +113,92 @@ describe("useLaunch.play", () => {
     await useLaunch.getState().play("projects");
     expect(launch).not.toHaveBeenCalled();
     expect(useLaunch.getState().phase.kind).toBe("idle");
+  });
+});
+
+describe("a crash the launcher answers by itself (CRASH-2220)", () => {
+  const crash = (step: unknown) =>
+    ({ type: "crashed", instanceId: "projects", title: "", step }) as unknown as LaunchEvent;
+  const started = { type: "started", pid: 1, game: 1, firstStart: false, account: EJDER } as const;
+  const exited = { type: "exited", code: 1, runtimeSecs: 3 } as const;
+  const options = { autoJoin: false };
+
+  beforeEach(() => {
+    launch.mockReset();
+    launch.mockResolvedValue(undefined);
+    cover.mockReset();
+    cover.mockResolvedValue(null);
+    flowOpen.mockClear();
+    reset();
+  });
+
+  /** A launch with `options` whose game started; the test sends the rest. */
+  async function game(): Promise<(event: LaunchEvent) => void> {
+    let send: ((event: LaunchEvent) => void) | undefined;
+    launch.mockImplementationOnce(async (...args: unknown[]) => {
+      send = args[1] as (event: LaunchEvent) => void;
+    });
+    await useLaunch.getState().play("projects", options);
+    if (!send) throw new Error("the launch did not start");
+    send(started);
+    return send;
+  }
+
+  it("starts the same launch again once its game has ended, without the dialog", async () => {
+    const send = await game();
+    send(crash({ kind: "cover", by: "again" }));
+    await Promise.resolve();
+    expect(cover).not.toHaveBeenCalled();
+    send(exited);
+    await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(2));
+    expect(launch.mock.calls[1]?.[2]).toEqual(options);
+    expect(flowOpen).not.toHaveBeenCalled();
+  });
+
+  it("shows the dialog when it could not answer it", async () => {
+    const left = { instanceId: "projects", step: { kind: "turnOff" } };
+    cover.mockResolvedValueOnce(left);
+    const send = await game();
+    send(crash({ kind: "cover", by: "repair" }));
+    send(exited);
+    await vi.waitFor(() => expect(flowOpen).toHaveBeenCalledTimes(1));
+    expect(useLaunch.getState().crash).toEqual(left);
+    expect(launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves any other crash to the dialog", async () => {
+    const send = await game();
+    send(crash({ kind: "repair" }));
+    send(exited);
+    expect(flowOpen).toHaveBeenCalledTimes(1);
+    expect(cover).not.toHaveBeenCalled();
+  });
+
+  it("goes on once by itself after a connection that dropped, then says it", async () => {
+    vi.useFakeTimers();
+    try {
+      const drop = async (...args: unknown[]) => {
+        (args[1] as (event: LaunchEvent) => void)({
+          type: "error",
+          message: "m",
+          details: "AG-KOPTU\nx",
+        } as LaunchEvent);
+        throw new Error("dropped");
+      };
+      launch.mockImplementationOnce(drop);
+      launch.mockImplementationOnce(drop);
+      const first = useLaunch.getState().play("projects", options);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(useLaunch.getState().phase.kind).toBe("working");
+      await vi.advanceTimersByTimeAsync(5_000);
+      await first;
+      expect(launch).toHaveBeenCalledTimes(2);
+      expect(launch.mock.calls[1]?.[2]).toEqual(options);
+      // Dropped again: the player is told, with "Devam Et".
+      expect(useLaunch.getState().phase).toMatchObject({ kind: "error", code: "AG-KOPTU" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

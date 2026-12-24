@@ -1551,6 +1551,12 @@ export const commands = {
 	 */
 	instanceCrashOptionsUndo: (instanceId: string, fix: OptionsFix, backup: string) => typedError<boolean, CmdError>(__TAURI_INVOKE("instance_crash_options_undo", { instanceId, fix, backup })),
 	/**
+	 *  CRASH-2220: whose graphics driver the crash dialog says to update; its page opens from there.
+	 *  `None` when the computer does not say (and off Windows: macOS brings the driver, Linux's
+	 *  packages do).
+	 */
+	crashDriverVendor: (instanceId: string) => __TAURI_INVOKE<"nvidia" | "amd" | "intel" | null>("crash_driver_vendor", { instanceId }),
+	/**
 	 *  "Düzelt" for the key clash of an official pack instance (or one with ready-made sets): backs
 	 *  up `options.txt` and moves only the clashing bindings to the pack's table, giving an unbound
 	 *  push to talk its key along (`pl_mc::instance::fix_key_clashes_in`).
@@ -5299,6 +5305,15 @@ export type ConversationView = {
 	peerRead: number | null,
 };
 
+/**  How the launcher answers a crash by itself ([`CrashStep::Cover`]). */
+export type CoverBy = 
+/**  Starting again is enough: a crash of luck, or damaged game files the next start repairs. */
+"again" | 
+/**  The mod check's repair, when it only brings back what is missing or damaged. */
+"repair" | 
+/**  Forge's own loading screen off ([`OptionsFix::Splash`]). */
+"splash";
+
 /**
  *  Advice more precise than the kind's own words, from what the crash shows (CRASH-NATIVE): the
  *  crash dialog says it in place of the kind's hint, and of its title where it has its own.
@@ -5323,6 +5338,17 @@ export type CrashAdvice =
 "securityProgram" | 
 /**  The game's sound library or the system's audio crashed it. */
 "sound" | 
+/**
+ *  The game stood still while it opened the sound device: a device or its driver that does not
+ *  answer (a headset that went away, a virtual device).
+ */
+"soundDevice" | 
+/**
+ *  Minecraft 1.12.2 and older on macOS crashed while its window opened (LWJGL 2 hands the
+ *  window to macOS from the wrong thread, so it is a matter of luck): the next start mostly
+ *  works.
+ */
+"macWindow" | 
 /**
  *  A freeze on a computer short of memory: other programs closed, lighter settings, and a
  *  lower heap when it was set above what the computer can spare.
@@ -5378,6 +5404,8 @@ export type CrashLeft =
 "programs" | 
 /**  A security program: the launcher in its exceptions. */
 "security" | 
+/**  The sound device does not answer: unplug it, or pick another one. */
+"sound" | 
 /**  Nothing left the launcher can try: the troubleshooter's summary to support. */
 "support";
 
@@ -5431,6 +5459,12 @@ export type CrashStep =
 { kind: "repair" } | 
 /**  "Bu Modu Kapatın". */
 { kind: "turnOff" } | 
+/**
+ *  The launcher answers the crash itself and starts the game again, saying so in one line.
+ *  Only for a start, and once until a game works again; when it cannot, the dialog comes with
+ *  what `by` stands for.
+ */
+{ kind: "cover"; by: CoverBy } | 
 /**  "Argümanları Sıfırlayın": the player's own JVM arguments stopped the JVM. */
 { kind: "resetArgs" } | 
 /**  "Belleği Artırın/Düşürün". */
@@ -6456,6 +6490,9 @@ export type GraphicsSwitch = {
 	 */
 	backup: string | null,
 };
+
+/**  A graphics card's maker: the one whose page has its driver. */
+export type GraphicsVendor = "nvidia" | "amd" | "intel";
 
 /**  One friend's category. */
 export type GroupMember = {
@@ -8698,7 +8735,17 @@ export type OptionsFix =
 /**  A shorter view distance, one step of [`VIEW_STEPS`] (CRASH-ENDS). */
 "viewDistance" | 
 /**  Iris's shader off (CRASH-ENDS). */
-"shader";
+"shader" | 
+/**
+ *  The system's own sound device instead of the one picked in the game, which does not answer
+ *  (CRASH-2220).
+ */
+"soundDevice" | 
+/**
+ *  Forge's own loading screen off (1.12.2 and older): it hands the window between two threads
+ *  while the game loads, which LWJGL 2 on macOS may crash in (CRASH-2220).
+ */
+"splash";
 
 /**  What [`apply_options_fix`] did. */
 export type OptionsFixDone = {

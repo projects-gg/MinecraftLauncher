@@ -1,7 +1,8 @@
 import type { TFunction } from "i18next";
-import type { CrashStep } from "@/bindings";
+import type { CrashAdvice, CrashStep } from "@/bindings";
 import type {
   CrashKind,
+  GraphicsVendor,
   OptionsFix,
   OptionsFixDone,
   OptionsFixOffer,
@@ -10,17 +11,41 @@ import type {
 /**
  * CRASH-ENDS: the crash dialog's next step. A crash told before the launcher said it (an older
  * view) offers what it offered then: its change to the game's options, the search, else playing
- * again.
+ * again. A crash the launcher could not answer by itself (`cover`, cover.ts) offers the same thing
+ * as a button.
  */
 export function crashStep(crash: {
   step?: CrashStep | null;
   optionsFix?: OptionsFixOffer | null;
   search?: boolean;
 }): CrashStep {
+  if (crash.step?.kind === "cover") {
+    if (crash.step.by === "repair") return { kind: "repair" };
+    if (crash.optionsFix) return { kind: "options", ...crash.optionsFix };
+    return { kind: "playAgain", left: null };
+  }
   if (crash.step) return crash.step;
   if (crash.optionsFix) return { kind: "options", ...crash.optionsFix };
   if (crash.search) return { kind: "search" };
   return { kind: "playAgain", left: null };
+}
+
+/** The card makers' own driver pages: each finds the driver of the player's card. */
+export const DRIVER_PAGES: Record<GraphicsVendor, { name: string; url: string }> = {
+  nvidia: { name: "NVIDIA", url: "https://www.nvidia.com/en-us/drivers/" },
+  amd: { name: "AMD", url: "https://www.amd.com/en/support/download/drivers.html" },
+  intel: { name: "Intel", url: "https://www.intel.com/content/www/us/en/support/detect.html" },
+};
+
+/** The dialog tells the player to update the graphics driver, with nothing else to press first. */
+export function saysDriver(
+  kind: CrashKind | undefined,
+  step: CrashStep,
+  advice: CrashAdvice | null | undefined,
+): boolean {
+  if (step.kind !== "playAgain") return false;
+  if (step.left) return step.left === "driver";
+  return kind === "graphicsDriver" || advice === "driverCrash" || advice === "driverOrOverlay";
 }
 
 /** The button that makes a change to the game's options. */
@@ -34,6 +59,10 @@ export function optionsLabel(t: TFunction, fix: OptionsFix, count: number): stri
       return t("crashEnds.shaderOff");
     case "viewDistance":
       return t("crashEnds.viewOff");
+    case "soundDevice":
+      return t("crashEnds.soundOff");
+    case "splash":
+      return t("crashEnds.splashOff");
   }
 }
 
@@ -48,6 +77,10 @@ export function optionsDoneText(t: TFunction, done: OptionsFixDone): string {
       return t("crashEnds.shaderDone");
     case "viewDistance":
       return t("crashEnds.viewDone", { count: done.count });
+    case "soundDevice":
+      return t("crashEnds.soundDone");
+    case "splash":
+      return t("crashEnds.splashDone");
   }
 }
 
@@ -62,11 +95,16 @@ export function stepHint(
   t: TFunction,
   kind: CrashKind | undefined,
   step: CrashStep,
+  /** Whose driver it is, when known: the line says where to get it. */
+  vendor?: string | null,
 ): string | null {
   switch (step.kind) {
     case "playAgain": {
       if (!step.left) return null;
-      const left = t(`crashEnds.left.${step.left}`);
+      const left =
+        step.left === "driver" && vendor
+          ? t("crashEnds.driverHow", { vendor })
+          : t(`crashEnds.left.${step.left}`);
       // A crash with no name of its own that ended in the drawing says why the driver.
       return kind === "unknown" && (step.left === "driver" || step.left === "macUpdate")
         ? `${t("crashEnds.drawing")} ${left}`
@@ -75,6 +113,8 @@ export function stepHint(
     case "files":
       return t("crashEnds.filesLead");
     case "options": {
+      // Their own words (`crashNative`) lead to them.
+      if (step.fix === "soundDevice" || step.fix === "splash") return null;
       // Memory that ran out: what this change saves. A freeze or a driver crash: the game was too
       // heavy.
       const lighter = t(`crashEnds.memoryLead.${step.fix}`);

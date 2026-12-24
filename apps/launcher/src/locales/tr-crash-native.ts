@@ -25,6 +25,14 @@ export const trCrashNative = {
     title: "Ses sistemi oyunu kapattı",
     hint: "Ses sürücünüzü güncelleyip oyunu tekrar açın.",
   },
+  soundDevice: {
+    title: "Ses aygıtı yanıt vermedi",
+    hint: "Oyun açılırken ses aygıtınızı beklerken dondu. Tekrar oynayın.",
+  },
+  macWindow: {
+    title: "Oyun penceresini açamadı",
+    hint: "Eski Minecraft sürümlerinde Mac'te bu ara sıra olur. Tekrar oynayın.",
+  },
   freezeMemory: {
     hint: "Bilgisayarınızın belleği oyuna yetmedi. Tarayıcı gibi açık programları kapatıp görüş mesafesini düşürün.",
   },

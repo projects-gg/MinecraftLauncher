@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { commands } from "@/bindings";
 import { confirmAfkBeforePlay } from "@/features/accounts/afk-guard";
 import { type HeldPlay, waitsForAccount } from "@/features/accounts/play-hold";
-import { launchErrorCode } from "@/features/disk/launch-error";
+import { CONNECTION_DROPPED, droppedAgain, launchErrorCode } from "@/features/disk/launch-error";
 import { askGameSwitch } from "@/features/game-switch/store";
 import { useJavaPrompt } from "@/features/java/prompt-store";
 import { announceShotNotCopied } from "@/features/library/shot-copy";
@@ -15,7 +15,7 @@ import {
   announceRollbackEnded,
   announceVersionDropped,
 } from "@/features/modcenter/notices";
-import { announceModWarnings, useModFlow } from "@/features/modhealth/flow";
+import { announceModWarnings, modsChanged, useModFlow } from "@/features/modhealth/flow";
 import { loadNotes } from "@/features/updates/notes";
 import {
   api,
@@ -420,6 +420,66 @@ function showCrash(crash: CrashInfo) {
   useModFlow.getState().open(crash.instanceId, "crash", { kind: "crash" });
 }
 
+/** The crash help for `crash`, one at a time: a second waits until the first is dismissed. */
+function tellCrash(crash: CrashInfo) {
+  if (useLaunch.getState().crash) waitingCrashes.push(crash);
+  else showCrash(crash);
+}
+
+/** The launcher starts the next one by itself: without OYNA's sound. */
+let byItself = false;
+
+/** Starts `instanceId` again without the player (CRASH-2220), by the rules of `start`. */
+async function startByItself(instanceId: string, options?: LaunchOptions) {
+  const before = runs;
+  byItself = true;
+  await useLaunch.getState().start(instanceId, options);
+  // Nothing started (another press was first, a question answered with no): the bar moves on.
+  if (runs === before) follow(newestGame());
+}
+
+/** Resolves once the game of launch `run` has left the list. */
+function gameGone(run: number): Promise<void> {
+  const gone = () => !useLaunch.getState().games.some((game) => game.run === run);
+  if (gone()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = useLaunch.subscribe(() => {
+      if (!gone()) return;
+      stop();
+      resolve();
+    });
+  });
+}
+
+/**
+ * A crash the launcher answers by itself (CRASH-2220, features/modhealth/cover.ts): once its game
+ * has ended, the change is made and the same launch starts again. The crash help comes when that
+ * did not work, or when the player started something else meanwhile.
+ */
+async function answerCrash(run: number, crash: CrashInfo, options?: LaunchOptions) {
+  await gameGone(run);
+  if (useLaunch.getState().progress) {
+    tellCrash(crash);
+    return;
+  }
+  const id = crash.instanceId;
+  const { coverCrash } = await import("@/features/modhealth/cover");
+  const left = await coverCrash(crash, {
+    stop: async () => {
+      const { progress, instanceId, cancel } = useLaunch.getState();
+      if (progress && instanceId === id) await cancel();
+    },
+    refresh: () => modsChanged(id),
+  });
+  if (left) tellCrash(left);
+  else if (!useLaunch.getState().progress) await startByItself(id, options);
+}
+
+/** When a launch last went on by itself after its connection dropped. */
+let wentOnAt: number | null = null;
+/** The pause before that: a line that just broke needs a moment. */
+const GO_ON_WAIT_MS = 3_000;
+
 /** One launch at a time on its way, games on screen beside it; the command bar reads from here. */
 export const useLaunch = create<LaunchState>()((set, get) => ({
   instanceId: null,
@@ -443,6 +503,8 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
     await get().start(instanceId, options);
   },
   async start(instanceId, options) {
+    const quiet = byItself;
+    byItself = false;
     if (starting) return;
     // Same name as a running AFK session: the player chooses first (accounts/afk-guard).
     starting = true;
@@ -459,7 +521,7 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
     }
     if (!go) return;
     lastStarted = { instanceId, options };
-    playSound("play");
+    if (!quiet) playSound("play");
     runs += 1;
     leftForGame = false;
     const run = runs;
@@ -491,6 +553,8 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
     let gameNumber: number | null = null;
     // This game's crash, told after its end when another game is on screen.
     let crashed: CrashInfo | null = null;
+    // The connection dropped on the way: the launch goes on by itself once (CRASH-2220).
+    let goesOn = false;
     // A long first install: a player who went elsewhere hears when it is over.
     const startedAt = Date.now();
     const tellIfAway = (title: string, body: string) =>
@@ -594,10 +658,12 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
         case "crashed": {
           if (!mine()) break;
           const { type: _type, ...crash } = event;
+          if (crash.step?.kind === "cover") {
+            void answerCrash(run, crash, options);
+            break;
+          }
           crashed = crash;
-          // One crash help at a time: a second waits until the first is dismissed.
-          if (get().crash) waitingCrashes.push(crash);
-          else showCrash(crash);
+          tellCrash(crash);
           break;
         }
         case "crashSearch":
@@ -697,6 +763,16 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
         }
         case "error":
           if (!current) break;
+          // The connection dropped on the way and what came is kept (NET-HEAL): the same launch
+          // goes on from there by itself, once in a while, instead of asking for "Devam Et".
+          if (
+            launchErrorCode(event.details) === CONNECTION_DROPPED &&
+            !droppedAgain(Date.now(), wentOnAt)
+          ) {
+            wentOnAt = Date.now();
+            goesOn = true;
+            break;
+          }
           playSound("error");
           tellIfAway(i18n.t("attention.failed.title"), event.message);
           // Another account is selected now, and games run (PLAY-AGAIN): its bar never shows this
@@ -760,11 +836,17 @@ export const useLaunch = create<LaunchState>()((set, get) => ({
       await api.launch(instanceId, onEvent, options);
     } catch {
       // Errors also arrive as events; anything else (cancel, transport) moves on.
-      if (get().progress === run && get().phase.kind !== "error") {
+      if (get().progress === run && get().phase.kind !== "error" && !goesOn) {
         set({ progress: 0 });
         follow(newestGame());
       }
     }
+    if (!goesOn) return;
+    await new Promise((resolve) => setTimeout(resolve, GO_ON_WAIT_MS));
+    // "İptal" meanwhile: it stays stopped.
+    if (get().progress !== run) return;
+    set({ progress: 0 });
+    await startByItself(instanceId, options);
   },
   async cancel() {
     const { instanceId, phase, progress } = get();

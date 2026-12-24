@@ -84,6 +84,7 @@ export const tauriModHealth: ModHealthApi = {
   async crashCheckFiles(instanceId) {
     await ok(commands.crashCheckFiles(instanceId));
   },
+  crashDriverVendor: (instanceId) => commands.crashDriverVendor(instanceId),
   async cancel(jobId) {
     await commands.contentCancel(jobId);
   },

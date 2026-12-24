@@ -28,7 +28,16 @@ export interface RoomToast {
   target?: string;
 }
 
-export function roomToast(advice: RoomAdvice | null): RoomToast {
+/** How long a cleanup that could not free enough counts as tried. */
+const CLEANED_MS = 30 * 60_000;
+/** When a toast last offered such a cleanup. */
+let partCleanupAt: number | null = null;
+
+/**
+ * `again` (CRASH-2220: one computer met the full disk five times): the cleanup that only frees a
+ * part was offered a moment ago and the disk is still full, so Windows' storage settings come.
+ */
+export function roomToast(advice: RoomAdvice | null, again = false): RoomToast {
   if (!advice || advice.kind === "cleanup") return { action: "makeSpace" };
   if (advice.kind === "move") {
     return {
@@ -44,7 +53,7 @@ export function roomToast(advice: RoomAdvice | null): RoomToast {
     ? { key: "disk.room.short", values: { short: size(advice.shortBytes) } }
     : undefined;
   // The cleanup still frees a fair part: the launcher's own way first.
-  if (advice.cleanup || !advice.storageSettings) return { action: "makeSpace", line };
+  if ((advice.cleanup && !again) || !advice.storageSettings) return { action: "makeSpace", line };
   return { action: "storageSettings", line };
 }
 
@@ -75,9 +84,13 @@ export async function showRoomToast(
    */
   timing?: () => RoomToastTiming | null,
 ) {
-  const shown = roomToast(await adviceFor(details));
+  const advice = await adviceFor(details);
+  const now = Date.now();
+  const again = partCleanupAt !== null && now >= partCleanupAt && now - partCleanupAt < CLEANED_MS;
+  const shown = roomToast(advice, again);
   const time = timing?.();
   if (time === null) return;
+  if (advice && advice.kind !== "cleanup" && shown.action === "makeSpace") partCleanupAt = now;
   const t = i18n.t.bind(i18n);
   const action =
     shown.action === "moveData" && shown.target
