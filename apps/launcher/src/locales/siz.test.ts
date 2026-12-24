@@ -212,8 +212,10 @@ function strings(value: unknown, path: string, out: [string, string][]) {
 }
 
 const LAUNCHER = fileURLToPath(new URL("../..", import.meta.url));
-// palette-actions.ts holds the words players type to find an action, never shown as text.
-const SKIP = /\.test\.|mock|fixture|vector|\.d\.ts$|[\\/]locales[\\/]|palette-actions\.ts$/i;
+// palette-actions.ts and setting-rows.ts hold the words players type to find an action or a setting,
+// never shown as text (a setting's title is its locale key, read with the dictionary).
+const SKIP =
+  /\.test\.|mock|fixture|vector|\.d\.ts$|[\\/]locales[\\/]|(?:palette-actions|setting-rows)\.ts$/i;
 const SOURCES = [
   ...walk(join(LAUNCHER, "src"), (path) => /\.tsx?$/.test(path) && !SKIP.test(path)),
   ...walk(

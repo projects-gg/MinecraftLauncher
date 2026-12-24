@@ -22,6 +22,14 @@ export interface SettingRow {
   needs?: RowNeed;
 }
 
+/**
+ * The `setting` of a row that goes by a preference's own key: "passwordEye" is "password-eye". The
+ * route takes lowercase words and dashes only (router.tsx) and drops any other `focus`.
+ */
+export function settingId(key: string): string {
+  return key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+}
+
 export const SETTING_ROWS: readonly SettingRow[] = [
   // Genel
   {
@@ -75,7 +83,7 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     words: ["emoji", "emojiler", "f9", "ifade", "smiley"],
   },
   {
-    id: "tooltipFit",
+    id: "tooltip-fit",
     section: "general",
     title: "tweaks.tooltipFit",
     words: ["ipuçlarını ekrana sığdır", "ipucu", "eşya açıklaması", "lore", "taşıyor", "tooltip"],
@@ -94,7 +102,7 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     needs: "iasSync",
   },
   {
-    id: "dialogFocus",
+    id: "dialog-focus",
     section: "general",
     title: "tweaks.dialogFocus",
     group: "settingGroups.serverWindows",
@@ -107,7 +115,7 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     ],
   },
   {
-    id: "passwordEye",
+    id: "password-eye",
     section: "general",
     title: "tweaks.passwordEye",
     group: "settingGroups.serverWindows",
@@ -121,7 +129,7 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     ],
   },
   {
-    id: "dialogWheel",
+    id: "dialog-wheel",
     section: "general",
     title: "tweaks.dialogWheel",
     group: "settingGroups.serverWindows",
@@ -333,14 +341,14 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     needs: "signedIn",
   },
   {
-    id: "shareLastSeen",
+    id: "share-last-seen",
     section: "friends",
     title: "social.settings.shareLastSeen",
     words: ["son görülme", "last seen"],
     needs: "signedIn",
   },
   {
-    id: "shareServer",
+    id: "share-server",
     section: "friends",
     title: "social.settings.shareServer",
     words: ["sunucu adresim görünmesin", "server address"],

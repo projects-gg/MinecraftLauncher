@@ -19,6 +19,7 @@ import { AvatarPicker } from "@/features/avatars/avatar-picker";
 import { useHostUi } from "@/features/host/store";
 import { usePlayInstance } from "@/features/settings/graphics-section";
 import { Group, PART_TITLE, Row, WideRow } from "@/features/settings/row";
+import { settingId } from "@/features/settings/setting-rows";
 import { api } from "@/lib/api";
 import type { SocialMe, SocialSession } from "@/lib/api/social-types";
 import { formatPercent, formatRelative } from "@/lib/format";
@@ -336,7 +337,7 @@ function PrivacySwitch({
   );
   const [checked, change] = useSwitchNow(kept, save);
   return (
-    <Row title={label} help={description} setting={field}>
+    <Row title={label} help={description} setting={settingId(field)}>
       <Switch checked={checked} onCheckedChange={change} label={label} hideLabel />
     </Row>
   );

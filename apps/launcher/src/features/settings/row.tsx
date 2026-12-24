@@ -184,15 +184,38 @@ export function WideRow({ setting, children }: { setting?: string; children: Rea
 }
 
 /**
+ * Keeps `row` in view while its page grows over it (the cleanup's list, the sessions: they load after
+ * the landing), until the player scrolls, presses or types. Returns what ends it.
+ */
+function keepInView(row: HTMLElement): () => void {
+  const page = row.closest(".panel-in");
+  if (!page) return () => {};
+  const size = new ResizeObserver(() =>
+    row.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }),
+  );
+  size.observe(page);
+  const acts = ["wheel", "pointerdown", "keydown"] as const;
+  const end = () => {
+    size.disconnect();
+    for (const act of acts) window.removeEventListener(act, end, true);
+  };
+  for (const act of acts) window.addEventListener(act, end, { capture: true, passive: true });
+  return end;
+}
+
+/**
  * Lands the page on the row `focus` names (`/settings?section=…&focus=…`: the command palette's
  * settings rows, BETA-FB; its Enter flipped Performance mode where the player meant to find it).
  * The row scrolls into view, its control takes the focus (Space flips a switch) and its plate
  * lights up once; then `done` drops the request from the address. Two frames first: the palette
  * hands the focus back to the page as it closes. A row that waits for its page's data is waited for
- * (`LANDING_WAIT_MS`). Returns the arrival for `SettingArrival`.
+ * (`LANDING_WAIT_MS`), and what loads above it does not push it away (`keepInView`). Returns the
+ * arrival for `SettingArrival`.
  */
 export function useSettingLanding(focus: string | undefined, done: () => void) {
   const [arrival, setArrival] = useState<{ id: string; at: number } | null>(null);
+  const release = useRef<(() => void) | null>(null);
+  useEffect(() => () => release.current?.(), []);
   const finish = useRef(done);
   finish.current = done;
   useEffect(() => {
@@ -210,6 +233,8 @@ export function useSettingLanding(focus: string | undefined, done: () => void) {
           row.querySelector<HTMLElement>('[role="switch"]') ??
           row.querySelector<HTMLElement>('button, input, select, textarea, [role="slider"]');
         control?.focus({ preventScroll: true });
+        release.current?.();
+        release.current = keepInView(row);
         setArrival({ id: focus, at: performance.now() });
       }
       finish.current();

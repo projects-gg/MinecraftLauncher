@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TWEAK_KEYS } from "@/features/overlay/tweaks";
 import { sections } from "./sections";
-import { SETTING_ROWS } from "./setting-rows";
+import { SETTING_ROWS, settingId } from "./setting-rows";
 
 /** The files whose rows Settings shows. */
 const SOURCES = import.meta.glob<string>(
@@ -23,11 +23,11 @@ const SOURCES = import.meta.glob<string>(
 const NAMED_BY_VALUE = new Set<string>([
   "overlay",
   "emoji",
-  "shareLastSeen",
-  "shareServer",
+  "share-last-seen",
+  "share-server",
   "voice-key-mute",
   "voice-key-deafen",
-  ...TWEAK_KEYS,
+  ...TWEAK_KEYS.map(settingId),
 ]);
 
 describe("setting rows", () => {
@@ -36,6 +36,11 @@ describe("setting rows", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const pages = new Set<string>(sections.map((section) => section.id));
     for (const row of SETTING_ROWS) expect(pages.has(row.section), row.id).toBe(true);
+  });
+
+  it("have a name the route lets through, so a pick lands on its row", () => {
+    // router.tsx, `/settings`'s `focus`: anything else is dropped and only the page opens.
+    for (const { id } of SETTING_ROWS) expect(id).toMatch(/^[a-z][a-z-]{0,39}$/);
   });
 
   it("are all on a page, so Ctrl+K never lands on nothing", () => {
@@ -48,6 +53,6 @@ describe("setting rows", () => {
 
   it("list every client tweak", () => {
     const ids = new Set(SETTING_ROWS.map((row) => row.id));
-    for (const tweak of TWEAK_KEYS) expect(ids.has(tweak), tweak).toBe(true);
+    for (const tweak of TWEAK_KEYS) expect(ids.has(settingId(tweak)), tweak).toBe(true);
   });
 });

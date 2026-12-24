@@ -23,7 +23,13 @@ export function StreamerSetting() {
   const mode = useSocNextPrefs((s) => s.streamer);
   if (!next) return null;
   return (
-    <Row title={t("socNext.streamer.title")} help={t("socNext.streamer.help")}>
+    <Row
+      title={t("socNext.streamer.title")}
+      // Under the line: beside the select the panel would leave it a narrow column.
+      under={
+        <p className="mt-1 max-w-[64ch] text-[12.5px] text-ash-300">{t("socNext.streamer.help")}</p>
+      }
+    >
       <Select
         className="w-[228px]"
         label={t("socNext.streamer.title")}

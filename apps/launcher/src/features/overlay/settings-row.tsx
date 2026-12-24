@@ -6,6 +6,7 @@ import { hasOfficial, officialStatusQuery } from "@/features/library/official";
 import { useInstallOfficial } from "@/features/library/official-ui";
 import { usePlayInstance } from "@/features/settings/graphics-section";
 import { Row } from "@/features/settings/row";
+import { settingId } from "@/features/settings/setting-rows";
 import { api, type InstanceSummary } from "@/lib/api";
 import { usePrefs } from "@/stores/prefs";
 import { overlayApi } from "./api";
@@ -143,7 +144,7 @@ function TweakSwitchRow({ tweak }: { tweak: TweakKey }) {
   });
   const title = t(`tweaks.${tweak}`);
   return (
-    <Row title={title} setting={tweak}>
+    <Row title={title} setting={settingId(tweak)}>
       <Switch
         checked={row.checked}
         onCheckedChange={(v) => set(tweak, v)}

@@ -295,9 +295,9 @@ describe("settings rows", () => {
     // The names the rows had before their headings (SET-GROUPS).
     ["Oyun Açılınca Launcher", "setting:game-start"],
     ["Pencereyi Kapatınca Launcher", "setting:close-window"],
-    ["Sunucu Pencerelerinde İlk Yazı Kutusu Seçilsin", "setting:dialogFocus"],
-    ["Sunucu Pencerelerinde Şifreler Gizlensin", "setting:passwordEye"],
-    ["Sunucu Pencerelerinde Fare Tekerleği Çalışsın", "setting:dialogWheel"],
+    ["Sunucu Pencerelerinde İlk Yazı Kutusu Seçilsin", "setting:dialog-focus"],
+    ["Sunucu Pencerelerinde Şifreler Gizlensin", "setting:password-eye"],
+    ["Sunucu Pencerelerinde Fare Tekerleği Çalışsın", "setting:dialog-wheel"],
     // What players type.
     ["emoji", "setting:emoji"],
     ["katman", "setting:overlay"],
@@ -306,7 +306,7 @@ describe("settings rows", () => {
     ["bildirimleri kapat", "setting:notifications"],
     ["tepsi", "setting:close-window"],
     ["windows açılınca", "setting:start-on-boot"],
-    ["şifre gizle", "setting:passwordEye"],
+    ["şifre gizle", "setting:password-eye"],
     ["hızlı kaynak paketi", "setting:fast-packs"],
     ["ses seviyesi", "setting:volume"],
     ["bas konuş", "setting:voice-mode"],
@@ -315,7 +315,7 @@ describe("settings rows", () => {
     ["tlauncher", "setting:import-launcher"],
     ["launcher'ı sıfırla", "setting:launcher-reset"],
     ["telemetri", "setting:usage-data"],
-    ["son görülme", "setting:shareLastSeen"],
+    ["son görülme", "setting:share-last-seen"],
     ["yayıncı modu", "setting:friends-privacy"],
     ["engellenenler", "setting:blocked"],
     // Words with a home of their own keep it.
