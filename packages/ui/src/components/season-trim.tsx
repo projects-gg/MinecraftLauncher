@@ -1,7 +1,23 @@
-import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "../lib/cn";
+import {
+  bunting,
+  cornerWeb,
+  lamps,
+  type Stroke,
+  type TileColumn,
+  tileColumns,
+  webSwags,
+} from "../lib/ornament";
 import { type DriftShape, driftPath, type PileShape, pilesPath } from "../lib/snow";
-import { useSeasonSkin } from "../season";
+import { type SeasonSkin, useSeasonSkin } from "../season";
 
 /** Where a trim lies: over OYNA, over a primary button, along the command bar's top edge. */
 type TrimPlace = "play" | "button" | "ledge";
@@ -39,8 +55,17 @@ const PILES: PileShape = {
 /** Bare wall between the rail and the first pile. */
 const LEDGE_START = 16;
 
-/** A trim's width until it is measured (before the first paint; tests have no layout). */
-const NOMINAL: Record<TrimPlace, number> = { play: 204, button: 130, ledge: 984 };
+interface Size {
+  width: number;
+  height: number;
+}
+
+/** A trim's size until it is measured (before the first paint; tests have no layout). */
+const NOMINAL: Record<TrimPlace, Size> = {
+  play: { width: 204, height: 48 },
+  button: { width: 130, height: 32 },
+  ledge: { width: 984, height: 0 },
+};
 
 interface Layer {
   x: number;
@@ -53,7 +78,7 @@ interface Layer {
  * Snow is flat copies of one outline, from the shadow it throws up to its sunlit top: the lower
  * copies show as a cool lip under every tongue, which gives it its thickness without a filter or a
  * gradient, crisp at any scale. The same material lies everywhere. On a quiet or disabled button it
- * lies in blue shade (`snow-shade`, seasons.css): see-through white turned to concrete.
+ * lies in blue shade (`trim-quiet`, seasons.css): see-through white turned to concrete.
  */
 const LAYERS: Record<TrimPlace, Layer[]> = {
   play: [
@@ -108,18 +133,20 @@ function Snow({
 }
 
 /**
- * The width of the control a trim lies on, in layout pixels (a press or a dialog's entrance scales
+ * The size of the control a trim lies on, in layout pixels (a press or a dialog's entrance scales
  * the button, not its drawing), read before the first paint and again when the control resizes. A
- * drawing made to that width has both its ends; one clipped to it ended in a wall.
+ * drawing made to that size has both its ends; one clipped to it ended in a wall.
  */
-function useControlWidth(place: TrimPlace): [RefObject<SVGSVGElement | null>, number] {
+function useControlSize(place: TrimPlace): [RefObject<SVGSVGElement | null>, Size] {
   const ref = useRef<SVGSVGElement>(null);
-  const [width, setWidth] = useState(NOMINAL[place]);
+  const [size, setSize] = useState(NOMINAL[place]);
   useLayoutEffect(() => {
     const control = ref.current?.parentElement;
     if (!control) return;
     const read = () => {
-      if (control.offsetWidth > 0) setWidth(control.offsetWidth);
+      const { offsetWidth: width, offsetHeight: height } = control;
+      if (width <= 0) return;
+      setSize((old) => (old.width === width && old.height === height ? old : { width, height }));
     };
     read();
     if (typeof ResizeObserver === "undefined") return;
@@ -127,8 +154,66 @@ function useControlWidth(place: TrimPlace): [RefObject<SVGSVGElement | null>, nu
     observer.observe(control);
     return () => observer.disconnect();
   }, []);
-  return [ref, width];
+  return [ref, size];
 }
+
+/** Along the command bar: bare wall before the first hook and after the last. */
+const BAR = { from: LEDGE_START, inset: 6 };
+const MAHYA = { ...BAR, span: 168, dip: 6.5, size: 1.7 };
+const WEBS = [104, 70, 132, 84];
+
+/** What hangs from the top edge in `skin` (snow lies on it: `Snow`); nothing at most places. */
+function hung(skin: SeasonSkin, place: TrimPlace, width: number): Stroke[] {
+  if (place === "ledge") {
+    if (skin === "ramadan") return lamps(width, { ...MAHYA, sign: "crescent" });
+    if (skin === "sacrifice") return lamps(width, { ...MAHYA, sign: "tulip" });
+    if (skin === "holiday") return lamps(width, MAHYA);
+    if (skin === "halloween") return webSwags(width, WEBS, 10, LEDGE_START);
+    return bunting(width, { ...BAR, span: 176, dip: 6, flags: 8, size: 8.5 });
+  }
+  if (skin !== "event") return [];
+  return place === "play"
+    ? bunting(width, { from: 13, inset: 4, span: 68, dip: 3, flags: 5, size: 6.5 })
+    : bunting(width, { from: 7, inset: 3, span: 54, dip: 2, flags: 5, size: 4.8 });
+}
+
+/** Tile stars at a face's ends: OYNA has room beside its word, a button only its padding. */
+const TILES = { play: { rows: 3, columns: 3 }, button: { rows: 4, columns: 1, pad: 3 } };
+
+const CORNER_WEBS = {
+  play: cornerWeb(32, "currentColor"),
+  button: cornerWeb(12, "currentColor"),
+};
+
+type Face = { tiles: TileColumn[] } | { web: Stroke[] } | null;
+
+/** What is engraved on a button's face in `skin`, in the ink of its label and clear of it. */
+function engraved(skin: SeasonSkin, place: TrimPlace, size: Size, cut: number): Face {
+  if (place === "ledge" || skin === "winter" || skin === "event") return null;
+  if (skin === "halloween") return { web: CORNER_WEBS[place] };
+  const face = { ...size, cut };
+  const right = tileColumns("right", face, TILES[place]);
+  return {
+    tiles: place === "play" ? [...tileColumns("left", face, TILES[place]), ...right] : right,
+  };
+}
+
+function Strokes({ of }: { of: Stroke[] }) {
+  return of.map(({ d, fill = "none", stroke, width, opacity }) => (
+    <path
+      key={`${fill} ${stroke} ${width} ${opacity}`}
+      d={d}
+      fill={fill}
+      stroke={stroke}
+      strokeWidth={width}
+      strokeLinecap="round"
+      opacity={opacity}
+    />
+  ));
+}
+
+/** A drawing that dims with a quiet or disabled control (`trim-quiet`, seasons.css). */
+const DIMS = { opacity: "var(--trim-dim, 1)" } as CSSProperties;
 
 interface SeasonTrimProps {
   place: TrimPlace;
@@ -141,28 +226,70 @@ interface SeasonTrimProps {
 
 /**
  * What a season lays on a main button or along the command bar (SEASON-2220): settled snow in
- * winter. Drawn, still and out of the pointer's way; nothing at all, and nothing measured, without
- * a skin. It sits on the control's top edge, outside its clipped face, so it moves and dims with
- * the control.
+ * winter, tile stars and strung lamps (or tulips) on the feasts, webs at Halloween, bunting for an
+ * event. Drawn, still and out of the pointer's way; nothing at all, and nothing measured, without a
+ * skin. What hangs from the top edge is outside the clipped face, what is engraved is inside it,
+ * and both move and dim with the control.
  */
 export function SeasonTrim(props: SeasonTrimProps) {
   const skin = useSeasonSkin();
-  return skin === "winter" ? <Trim {...props} /> : null;
+  return skin ? <Trim key={skin} skin={skin} {...props} /> : null;
 }
 
-function Trim({ place, seed = 1, cut = 0, className }: SeasonTrimProps) {
-  const [ref, width] = useControlWidth(place);
+function Trim({
+  skin,
+  place,
+  seed = 1,
+  cut = 0,
+  className,
+}: SeasonTrimProps & { skin: SeasonSkin }) {
+  const [ref, size] = useControlSize(place);
+  const { width } = size;
+  const edge = useMemo(() => hung(skin, place, width), [skin, place, width]);
+  const face = useMemo(() => engraved(skin, place, size, cut), [skin, place, size, cut]);
+  if (face) {
+    return (
+      <svg
+        ref={ref}
+        aria-hidden="true"
+        data-season-trim={place}
+        className={cn(
+          "chamfer pointer-events-none absolute inset-0 h-full w-full text-gold-ink",
+          className,
+        )}
+        style={{ "--cut": `${cut}px` } as CSSProperties}
+      >
+        {"web" in face ? (
+          <g style={DIMS} transform={`translate(${width} 0)`}>
+            <Strokes of={face.web} />
+          </g>
+        ) : (
+          <g style={DIMS} fill="none" stroke="currentColor" strokeWidth="0.9">
+            {face.tiles.map((column) => (
+              <path key={column.d} d={column.d} opacity={column.opacity} />
+            ))}
+          </g>
+        )}
+      </svg>
+    );
+  }
   return (
     <svg
       ref={ref}
       aria-hidden="true"
-      data-season-trim=""
+      data-season-trim={place}
       className={cn(
         "pointer-events-none absolute top-0 left-0 h-px w-full overflow-visible",
         className,
       )}
     >
-      <Snow place={place} seed={seed} cut={cut} width={width} />
+      {skin === "winter" ? (
+        <Snow place={place} seed={seed} cut={cut} width={width} />
+      ) : (
+        <g style={DIMS}>
+          <Strokes of={edge} />
+        </g>
+      )}
     </svg>
   );
 }

@@ -6,13 +6,18 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   Button,
+  bunting,
   calmFade,
   driftPath,
+  lamps,
   PlayButton,
   pilesPath,
+  type SeasonSkin,
   SeasonTrim,
   seasonSkin,
   setSeasonSkin,
+  tileColumns,
+  webSwags,
 } from "@pl/ui";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -21,6 +26,7 @@ import { seasonLook } from "./season";
 
 const root = document.documentElement;
 const labels = { play: "Oyna", update: "Güncelle", cancel: "İptal", running: "Oyunda" };
+const SKINS: SeasonSkin[] = ["winter", "ramadan", "sacrifice", "holiday", "halloween", "event"];
 
 afterEach(() => {
   cleanup();
@@ -38,7 +44,7 @@ describe("a season's skin", () => {
     expect(seasonSkin()).toBeNull();
   });
 
-  it("lays snow on the main actions only, and only in its season", () => {
+  it.each(SKINS)("%s lays its drawing on the main actions only, in its season only", (skin) => {
     const { container } = render(
       <>
         <PlayButton state={{ kind: "ready" }} onPlay={() => {}} labels={labels} />
@@ -49,13 +55,20 @@ describe("a season's skin", () => {
     );
     const trims = () => container.querySelectorAll("[data-season-trim]");
     expect(trims()).toHaveLength(0);
-    act(() => setSeasonSkin("winter"));
-    expect(trims()).toHaveLength(3);
+    act(() => setSeasonSkin(skin));
+    expect([...trims()].map((trim) => trim.getAttribute("data-season-trim"))).toEqual([
+      "play",
+      "button",
+      "ledge",
+    ]);
     expect(screen.getByRole("button", { name: "Vazgeçin" }).querySelector("svg")).toBeNull();
     // A drawing: no name, no text, nothing for the pointer.
     for (const trim of trims()) {
       expect(trim.getAttribute("aria-hidden")).toBe("true");
       expect(trim.textContent).toBe("");
+      const drawn = [...trim.querySelectorAll("path")].map((path) => path.getAttribute("d") ?? "");
+      expect(drawn.length).toBeGreaterThan(0);
+      for (const d of drawn) expect(d).toMatch(/^M(?!.*(NaN|undefined))/);
       expect(trim.getAttribute("class")).toContain("pointer-events-none");
     }
     expect(screen.getByRole("button", { name: "Kaydedin" }).textContent).toBe("Kaydedin");
@@ -140,11 +153,76 @@ describe("settled snow", () => {
   });
 });
 
+describe("strung ornaments and tiles", () => {
+  const widths = [728, 984, 1070, 1144, 1624, 2264];
+  const starts = (d = "") => [...d.matchAll(/M(-?[\d.]+)/g)].map((m) => Number(m[1]));
+
+  it("hang between hooks that fit the bar, a sign on the first and the last", () => {
+    for (const width of widths) {
+      const drawn = lamps(width, {
+        from: 16,
+        inset: 6,
+        span: 168,
+        dip: 6.5,
+        size: 1.7,
+        sign: "crescent",
+      });
+      const cord = drawn[0]?.d ?? "";
+      const hooks = starts(cord);
+      const each = Number(cord.match(/ (-?[\d.]+) 0$/)?.[1]);
+      expect(hooks[0]).toBe(16);
+      expect((hooks.at(-1) ?? 0) + each).toBeCloseTo(width - 6, 0);
+      expect(hooks.length % 2).toBe(0);
+      expect(each).toBeGreaterThan(120);
+      expect(each).toBeLessThan(230);
+      expect(starts(drawn.at(-1)?.d)).toHaveLength(hooks.length / 2 + 1);
+    }
+  });
+
+  it("end whole: no pennant and no web past the edge", () => {
+    for (const width of [92, 130, 204, ...widths]) {
+      const flags = bunting(width, { from: 7, inset: 3, span: 54, dip: 2, flags: 5, size: 4.8 });
+      for (const { d } of flags) expect(Math.max(...starts(d))).toBeLessThan(width - 3);
+      const webs = webSwags(width, [104, 70, 132, 84], 10, 16);
+      for (const { d } of webs) for (const x of starts(d)) expect(x).toBeLessThan(width);
+    }
+  });
+
+  it("are whole stars inside the face, none across its cut corners", () => {
+    const face = { width: 204, height: 48, cut: 12 };
+    for (const end of ["left", "right"] as const) {
+      const columns = tileColumns(end, face, { rows: 3, columns: 3 });
+      expect(columns.map((column) => column.opacity)).toEqual(
+        [...columns.map((column) => column.opacity)].sort((a, b) => b - a),
+      );
+      for (const { x, y } of columns.flatMap((column) => points(column.d))) {
+        expect(Math.min(x, y, face.width - x, face.height - y)).toBeGreaterThanOrEqual(-0.01);
+        const corner = end === "left" ? x + y : face.width - x + (face.height - y);
+        expect(corner).toBeGreaterThanOrEqual(face.cut - 1);
+      }
+    }
+    // A button's own edging: four small stars in its padding.
+    const [edging] = tileColumns(
+      "right",
+      { width: 130, height: 32, cut: 6 },
+      { rows: 4, columns: 1, pad: 3 },
+    );
+    expect(starts(edging?.d)).toHaveLength(4);
+    expect(Math.min(...points(edging?.d ?? "").map((p) => p.x))).toBeGreaterThan(130 - 14);
+  });
+});
+
 describe("Home's picture in a season", () => {
   const winter = seasonLook("winter");
 
-  it("is the winter painting for the bundled art, shaded but never tinted", () => {
-    const picture = seasonPicture(heroArt, winter);
+  it.each([
+    ["winter", winter],
+    ["ramadan", seasonLook("holiday", "ramadan")],
+    ["sacrifice", seasonLook("holiday", "sacrifice")],
+    ["halloween", seasonLook("halloween")],
+    ["event", seasonLook("event")],
+  ])("is the %s painting for the bundled art, shaded but never tinted", (_, look) => {
+    const picture = seasonPicture(heroArt, look);
     expect(picture.url).not.toBe(heroArt);
     expect(picture.srcSet).toContain("2560w");
     expect(picture.grade?.map((layer) => layer.blend)).toEqual(["multiply"]);
@@ -189,7 +267,8 @@ const css = readFileSync(resolve(__dirname, "../../../../packages/ui/src/seasons
 
 /** The tokens a skin sets on the root. */
 function skinTokens(skin: string): Record<string, string> {
-  const block = css.match(new RegExp(`:root\\[data-season="${skin}"\\] \\{([^}]*)\\}`))?.[1] ?? "";
+  const block =
+    css.match(new RegExp(`:root\\[data-season="${skin}"\\][^{}]*\\{([^}]*)\\}`))?.[1] ?? "";
   return Object.fromEntries(
     [...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1] as string, m[2] as string]),
   );
@@ -208,7 +287,7 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-describe.each(["winter"])("the %s colours", (skin) => {
+describe.each(SKINS)("the %s colours", (skin) => {
   const t = skinTokens(skin);
   const of = (name: string) => t[`--color-${name}`] ?? "";
 

@@ -146,16 +146,19 @@ export function AppShell() {
   // First run (account, v1 import, Projects instance) happens in the welcome flow.
   const onboarding = shouldShowOnboarding(usePrefs((s) => s.onboarded));
   const particlesOn = usePrefs((s) => s.particles);
+  const seasonsOn = usePrefs((s) => s.seasonTheme);
   // The last run's season until the home content is read, so the first paint is already dressed.
   const { look: season, heroUrl } = useSeason();
   const picture = seasonPicture(heroUrl, season);
   const loaded = data !== undefined;
   const seasonKind = data?.season?.kind;
+  const seasonFeast = data?.season?.feast;
   const seasonUntil = data?.season?.until;
   useEffect(() => {
-    if (!loaded) return;
-    wearSeason(seasonKind ? { kind: seasonKind, until: seasonUntil } : undefined, flushSync);
-  }, [loaded, seasonKind, seasonUntil]);
+    if (seasonsOn && !loaded) return;
+    const now = { kind: seasonKind ?? "none", feast: seasonFeast, until: seasonUntil };
+    wearSeason(seasonsOn ? now : undefined, flushSync);
+  }, [seasonsOn, loaded, seasonKind, seasonFeast, seasonUntil]);
   useUpdateChecks();
   useDesktopEvents();
   useCleanupReminder();
@@ -190,8 +193,8 @@ export function AppShell() {
         <main className="page-transition flex min-h-0 flex-1 flex-col">
           <Outlet />
         </main>
-        {/* Winter's snow along the bar's top edge (`SeasonTrim`): nothing outside a season. It ends
-            before OYNA, which wears its own. */}
+        {/* What the season lays along the bar's top edge (`SeasonTrim`): nothing outside one. It
+            ends before OYNA, which wears its own. */}
         <div aria-hidden className="pointer-events-none relative z-[21] mr-[236px] h-0">
           <SeasonTrim place="ledge" seed={11} />
         </div>

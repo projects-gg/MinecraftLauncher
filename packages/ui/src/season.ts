@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
  * off `data-season`; the drawn trims (`components/season-trim.tsx`) read the skin here. No skin is
  * the brand's own look, with no attribute and no trim in the page.
  */
-export type SeasonSkin = "winter";
+export type SeasonSkin = "winter" | "ramadan" | "sacrifice" | "holiday" | "halloween" | "event";
 
 /** The skin asked for last, and the one the page has on (they part while a fade is starting). */
 let wanted: SeasonSkin | null = null;

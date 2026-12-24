@@ -465,7 +465,7 @@ export function PlayButton({
             />
           </motion.span>
           {/* Inner bevel */}
-          <span className="chamfer absolute inset-[2px] [--cut:11px] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_-2px_0_rgb(var(--socket-rgb)/0.35)]" />
+          <span className="chamfer absolute inset-[2px] [--cut:11px] shadow-[inset_0_1px_0_rgb(255_255_255/var(--play-edge)),inset_0_-2px_0_rgb(var(--socket-rgb)/0.35)]" />
           {/* The sheen. Leaving the gold face (OYNA pressed) fades a crossing under way with it. */}
           <motion.span
             aria-hidden
@@ -486,7 +486,7 @@ export function PlayButton({
           seed={4}
           cut={12}
           className={
-            state.kind === "running" || state.kind === "unavailable" ? "snow-shade" : undefined
+            state.kind === "running" || state.kind === "unavailable" ? "trim-quiet" : undefined
           }
         />
         <span className="relative z-10 flex size-full flex-col items-center justify-center">
