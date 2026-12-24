@@ -4,6 +4,8 @@ import { cn } from "../lib/cn";
 import { easeOutExpo } from "../motion";
 import { useInteractionMotion, usePerf } from "../perf";
 import { usePressGuard } from "../press-guard";
+import { useSeasonSkin } from "../season";
+import { SeasonTrim } from "./season-trim";
 
 export type PlayState =
   | { kind: "ready" }
@@ -124,6 +126,8 @@ export function playPress(
  * with `easeOutExpo` the gold was gone in 70 ms and "Açılıyor" → "Oyunda" read as a cut.
  */
 const FACE_S = 0.34;
+/** How long the fill takes to its next step. */
+const FILL_S = 0.35;
 const FACE_EASE = [0.33, 1, 0.68, 1] as const;
 
 /**
@@ -146,6 +150,7 @@ export function PlayButton({
 }: PlayButtonProps) {
   const animate = useInteractionMotion();
   const { performanceMode, unseen } = usePerf();
+  const skin = useSeasonSkin();
   const [hover, setHover] = useState(false);
 
   const isGold = state.kind === "ready" || state.kind === "update";
@@ -308,7 +313,7 @@ export function PlayButton({
       {/* Glow: not clipped, so it can bloom past the chamfered edges. */}
       <motion.div
         aria-hidden
-        className="pointer-events-none absolute -inset-x-5 -inset-y-3 -z-20 rounded-[50%] bg-[radial-gradient(closest-side,rgb(240_184_73/0.55),rgb(232_154_44/0.18)_55%,transparent)] blur-xl"
+        className="pointer-events-none absolute -inset-x-5 -inset-y-3 -z-20 rounded-[50%] bg-[radial-gradient(closest-side,rgb(var(--accent-mid-rgb)/0.55),rgb(var(--accent-rgb)/0.18)_55%,transparent)] blur-xl"
         initial={false}
         animate={{
           opacity: isGold
@@ -327,7 +332,7 @@ export function PlayButton({
       <div
         ref={swell}
         aria-hidden
-        className="pointer-events-none absolute -inset-x-7 -inset-y-4 -z-20 rounded-[50%] bg-[radial-gradient(closest-side,rgb(246_213_142/0.6),rgb(232_154_44/0.22)_55%,transparent)] opacity-0 blur-xl"
+        className="pointer-events-none absolute -inset-x-7 -inset-y-4 -z-20 rounded-[50%] bg-[radial-gradient(closest-side,rgb(var(--accent-light-rgb)/0.6),rgb(var(--accent-rgb)/0.22)_55%,transparent)] opacity-0 blur-xl"
       />
       <div
         ref={bloom}
@@ -338,7 +343,7 @@ export function PlayButton({
           the dark face); the two cross-fade, opacity only. */}
       <motion.div
         aria-hidden
-        className="chamfer absolute -inset-[4px] -z-10 bg-[linear-gradient(180deg,rgb(63_10_10/0.9),rgb(10_9_12/0.95))] [--cut:15px]"
+        className="chamfer absolute -inset-[4px] -z-10 bg-[linear-gradient(180deg,rgb(var(--socket-rgb)/0.9),rgb(10_9_12/0.95))] [--cut:15px]"
         initial={false}
         animate={{ opacity: state.kind === "running" ? 0 : 1 }}
         transition={face}
@@ -393,9 +398,16 @@ export function PlayButton({
           "disabled:cursor-default",
         )}
       >
+        {/* The keyboard's ring lies against the gold face; a season's face and trim would swallow it
+            there, so a skin draws it outside the socket, and winter outside the snow as well. */}
         <span
           aria-hidden
-          className="chamfer absolute -inset-[4px] bg-gold-200 opacity-0 transition-opacity [--cut:14px] group-focus-visible:opacity-100"
+          className={cn(
+            "opacity-0 transition-opacity group-focus-visible:opacity-100",
+            skin
+              ? "chamfer-ring absolute z-10 bg-gold-200 [--chamfer-ring-gap:max(5px,calc(var(--trim-gap)+2px))] [--cut:12px]"
+              : "chamfer absolute -inset-[4px] bg-gold-200 [--cut:14px]",
+          )}
         />
         <span
           aria-hidden
@@ -434,7 +446,7 @@ export function PlayButton({
             initial={false}
             animate={{ transform: `translateX(${fillPercent - 100}%)`, opacity: fillOpacity }}
             transition={{
-              transform: { duration: fillJumps ? 0 : 0.35, ease: easeOutExpo },
+              transform: { duration: fillJumps ? 0 : FILL_S, ease: easeOutExpo },
               opacity: face,
             }}
           >
@@ -442,18 +454,18 @@ export function PlayButton({
                 (one property, so nothing adds a second offset). */}
             <span
               ref={sweep}
-              className="pointer-events-none absolute inset-y-0 left-0 w-[32%] bg-[linear-gradient(90deg,transparent,rgb(255_246_222/0.38),transparent)]"
+              className="pointer-events-none absolute inset-y-0 left-0 w-[32%] bg-[linear-gradient(90deg,transparent,rgb(var(--accent-sheen-rgb)/0.38),transparent)]"
               style={{ transform: "translateX(-130%) skewX(-18deg)" }}
             />
             {/* Without movement (reduced motion, Performance mode) the gold brightens a little
                 instead; its opacity is only ever animated. */}
             <span
               ref={wash}
-              className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgb(255_246_222/0.24),rgb(255_246_222/0.08))] opacity-0"
+              className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgb(var(--accent-sheen-rgb)/0.24),rgb(var(--accent-sheen-rgb)/0.08))] opacity-0"
             />
           </motion.span>
           {/* Inner bevel */}
-          <span className="chamfer absolute inset-[2px] [--cut:11px] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_-2px_0_rgb(63_10_10/0.35)]" />
+          <span className="chamfer absolute inset-[2px] [--cut:11px] shadow-[inset_0_1px_0_rgb(255_255_255/var(--play-edge)),inset_0_-2px_0_rgb(var(--socket-rgb)/0.35)]" />
           {/* The sheen. Leaving the gold face (OYNA pressed) fades a crossing under way with it. */}
           <motion.span
             aria-hidden
@@ -468,6 +480,15 @@ export function PlayButton({
             />
           </motion.span>
         </span>
+        {/* A quiet face ("Oyunda", unavailable) keeps its trim quiet too. */}
+        <SeasonTrim
+          place="play"
+          seed={4}
+          cut={12}
+          className={
+            state.kind === "running" || state.kind === "unavailable" ? "trim-quiet" : undefined
+          }
+        />
         <span className="relative z-10 flex size-full flex-col items-center justify-center">
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
@@ -490,7 +511,7 @@ export function PlayButton({
                 isGold && "text-[23px] text-gold-ink",
                 !isGold && "text-[19px]",
                 key === "cancel" && "text-flare-400",
-                key === "percent" && "text-bone-50 tabular-nums",
+                key === "percent" && "absolute inset-0 tabular-nums",
                 key === "opening" && "text-gold-ink",
                 key === "running" && "text-jade-400",
                 // What a press does is an action: the face's bone, not the state's jade (§2).
@@ -498,12 +519,58 @@ export function PlayButton({
                 state.kind === "unavailable" && "text-[14px] text-ash-300",
               )}
             >
-              {text}
+              {key === "percent" ? (
+                <SplitLabel percent={fillPercent} jump={fillJumps}>
+                  {text}
+                </SplitLabel>
+              ) : (
+                text
+              )}
             </motion.span>
           </AnimatePresence>
         </span>
       </button>
     </div>
+  );
+}
+
+/**
+ * The percent over the fill: ink on the filled part, bone on the dark one, parted at the fill's edge
+ * (bone alone was 2.1:1 on gold). Two copies of the words, each in a window that moves with the
+ * fill while the words inside it stay where they are; transforms only, on the fill's own timing.
+ */
+function SplitLabel({
+  percent,
+  jump,
+  children,
+}: {
+  percent: number;
+  jump: boolean;
+  children: ReactNode;
+}) {
+  const transition = { duration: jump ? 0 : FILL_S, ease: easeOutExpo };
+  const part = (offset: number, ink: string) => (
+    <motion.span
+      className="absolute inset-0 overflow-hidden"
+      initial={false}
+      animate={{ transform: `translateX(${offset}%)` }}
+      transition={transition}
+    >
+      <motion.span
+        className={cn("flex size-full items-center justify-center", ink)}
+        initial={false}
+        animate={{ transform: `translateX(${-offset}%)` }}
+        transition={transition}
+      >
+        {children}
+      </motion.span>
+    </motion.span>
+  );
+  return (
+    <>
+      {part(percent - 100, "text-gold-ink")}
+      {part(percent, "text-bone-50")}
+    </>
   );
 }
 

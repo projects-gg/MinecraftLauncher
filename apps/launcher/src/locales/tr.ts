@@ -75,6 +75,7 @@ import { trRepairRb } from "./tr-repair-rb";
 import { trReports } from "./tr-reports";
 import { trRoomChat } from "./tr-room-chat";
 import { trSafety } from "./tr-safety";
+import { trSeason } from "./tr-season";
 import { trServerAccounts } from "./tr-server-accounts";
 import { trSettingGroups } from "./tr-setting-groups";
 import { trSetup } from "./tr-setup";
@@ -188,6 +189,7 @@ export const tr = {
   setup: trSetup,
   settingGroups: trSettingGroups,
   motion: trMotion,
+  season: trSeason,
   launcherReset: trLauncherReset,
   stars: trStars,
   voice: trVoice,

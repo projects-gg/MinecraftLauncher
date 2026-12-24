@@ -31,6 +31,8 @@ export {
   type DropZoneVariant,
 } from "./components/drop-zone";
 export {
+  type CalmBox,
+  calmFade,
   EmberField,
   type EmberPalette,
   emberHue,
@@ -83,6 +85,7 @@ export {
   ProfileMarkList,
   ProfileMarks,
 } from "./components/profile-mark";
+export { SeasonTrim } from "./components/season-trim";
 export {
   SignalBars,
   type SignalState,
@@ -128,6 +131,8 @@ export {
   swallowDismissClick,
 } from "./layer-dismiss";
 export { cn } from "./lib/cn";
+export { bunting, cornerTiles, lamps, type Stroke, tileColumns, webSwags } from "./lib/ornament";
+export { driftPath, pilesPath } from "./lib/snow";
 export { MORE_BELOW_MASK, useMoreBelow } from "./more-below";
 export * from "./motion";
 export {
@@ -166,4 +171,5 @@ export {
   useSystemReducedMotion,
 } from "./reduced-motion";
 export { fold, matchesQuery } from "./search";
+export { type SeasonSkin, seasonSkin, setSeasonSkin, useSeasonSkin } from "./season";
 export { observeSkippedViewTransitions } from "./view-transitions";

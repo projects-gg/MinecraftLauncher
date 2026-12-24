@@ -273,7 +273,7 @@ export function DropZone({
             <motion.span
               aria-hidden
               variants={liftShadow}
-              className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[0_18px_44px_rgb(34_6_6/0.45)]"
+              className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[0_18px_44px_rgb(var(--shade-rgb)/0.45)]"
             />
           ) : null}
           <span
@@ -290,8 +290,8 @@ export function DropZone({
             className={cn(
               "pointer-events-none absolute inset-0 rounded-[inherit]",
               large
-                ? "bg-[radial-gradient(620px_circle_at_50%_50%,rgb(232_154_44/0.1),transparent_72%)]"
-                : "bg-[radial-gradient(70%_80%_at_50%_45%,rgb(232_154_44/0.1),transparent_75%)]",
+                ? "bg-[radial-gradient(620px_circle_at_50%_50%,rgb(var(--accent-rgb)/0.1),transparent_72%)]"
+                : "bg-[radial-gradient(70%_80%_at_50%_45%,rgb(var(--accent-rgb)/0.1),transparent_75%)]",
             )}
           />
           <motion.span
@@ -346,7 +346,7 @@ export function DropZone({
             >
               <motion.span
                 variants={tileGold}
-                className="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgb(232_154_44/0.32),rgb(27_24_32/0.95)_72%)]"
+                className="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgb(var(--accent-rgb)/0.32),rgb(27_24_32/0.95)_72%)]"
               />
               <motion.span variants={variants.mark} className="relative flex text-gold-300">
                 {icon ?? <TrayArrowDown size={size.mark} weight="duotone" />}

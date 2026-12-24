@@ -302,7 +302,8 @@ function mockMinecraft(): MinecraftNewsItem[] {
  * `?status=outage|major|degraded|notice|expiring`, `?maintenance=1`, `?projects=<count>` (keeps
  * the first Projects news), `?mc=<count>` (Minecraft updates, 3 by default), `?join=offline` (no
  * Projects instance and its pack cannot be fetched: "Katıl" fails),
- * `?season=halloween|winter|holiday|event` (the season look; `&seasonFor=<seconds>` ends it then).
+ * `?season=halloween|winter|holiday|event` (the season look; `&feast=ramadan|sacrifice` says which
+ * feast, `&seasonFor=<seconds>` ends it then).
  */
 function mockFlag(key: string): string {
   try {
@@ -326,10 +327,14 @@ const previewLoadedAt = Date.now();
 function mockSeason(): SeasonState | undefined {
   const kind = mockFlag("season") as SeasonKind;
   if (!["halloween", "winter", "holiday", "event"].includes(kind)) return undefined;
+  const named = mockFlag("feast");
+  const feast = named === "ramadan" || named === "sacrifice" ? named : undefined;
   const seconds = Number.parseFloat(mockFlag("seasonFor"));
-  if (Number.isNaN(seconds)) return { kind };
+  if (Number.isNaN(seconds)) return { kind, feast };
   const until = previewLoadedAt + seconds * 1000;
-  return Date.now() < until ? { kind, until: new Date(until).toISOString() } : { kind: "none" };
+  return Date.now() < until
+    ? { kind, feast, until: new Date(until).toISOString() }
+    : { kind: "none" };
 }
 
 /** Events in event card order, relative to now: a live feed event leads by default. */

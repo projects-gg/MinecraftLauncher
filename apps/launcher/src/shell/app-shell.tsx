@@ -1,6 +1,8 @@
+import { SeasonTrim } from "@pl/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { flushSync } from "react-dom";
 import { useSelectedAccountMirror } from "@/features/accounts/use-own-launch";
 import { DropHost } from "@/features/drop/drop-host";
 import { GameSwitchDialog } from "@/features/game-switch/switch-dialog";
@@ -21,9 +23,9 @@ import {
   WhatsNew,
 } from "@/features/updates/update-ui";
 import { api } from "@/lib/api";
-import { heroArt, heroArtSrcSet } from "@/lib/hero-art";
+import { seasonPicture } from "@/lib/hero-art";
 import { detectOs } from "@/lib/platform";
-import { homeParticles, pageClock, seasonLook, startSeasonClock } from "@/lib/season";
+import { homeParticles, pageClock, startSeasonClock, wearSeason } from "@/lib/season";
 import {
   hasOpenOverlay,
   isBrowserKey,
@@ -42,6 +44,7 @@ import { NavRail } from "./nav-rail";
 import { TitleBar } from "./title-bar";
 import { useDesktopEvents } from "./use-desktop-events";
 import { usePresenceSync } from "./use-presence";
+import { useSeason } from "./use-season";
 import { useTaskbarProgress } from "./use-taskbar";
 import { useTrayInGame } from "./use-tray-in-game";
 
@@ -137,14 +140,25 @@ export function AppShell() {
   const newsId = useSearch({ strict: false, select: (s) => (s as { news?: string }).news });
   const navigate = useNavigate();
   const { data } = useQuery({ queryKey: ["home-content"], queryFn: () => api.homeContent() });
-  const heroUrl = data?.hero.imageUrl ?? heroArt;
   const home = pathname === "/";
   const migrationOpen = useUi((s) => s.migrationOpen);
   const setMigrationOpen = useUi((s) => s.setMigrationOpen);
   // First run (account, v1 import, Projects instance) happens in the welcome flow.
   const onboarding = shouldShowOnboarding(usePrefs((s) => s.onboarded));
   const particlesOn = usePrefs((s) => s.particles);
-  const season = seasonLook(data?.season?.kind);
+  const seasonsOn = usePrefs((s) => s.seasonTheme);
+  // The last run's season until the home content is read, so the first paint is already dressed.
+  const { look: season, heroUrl } = useSeason();
+  const picture = seasonPicture(heroUrl, season);
+  const loaded = data !== undefined;
+  const seasonKind = data?.season?.kind;
+  const seasonFeast = data?.season?.feast;
+  const seasonUntil = data?.season?.until;
+  useEffect(() => {
+    if (seasonsOn && !loaded) return;
+    const now = { kind: seasonKind ?? "none", feast: seasonFeast, until: seasonUntil };
+    wearSeason(seasonsOn ? now : undefined, flushSync);
+  }, [seasonsOn, loaded, seasonKind, seasonFeast, seasonUntil]);
   useUpdateChecks();
   useDesktopEvents();
   useCleanupReminder();
@@ -161,13 +175,14 @@ export function AppShell() {
       <EventReminders />
       <SeasonClock until={data?.season?.until} />
       <Backdrop
-        imageUrl={heroUrl}
-        srcSet={heroArtSrcSet(heroUrl)}
+        imageUrl={picture.url}
+        srcSet={picture.srcSet}
         variant={home ? "home" : "page"}
         particles={homeParticles(particlesOn, data?.hero.particles ?? "embers", season)}
         palette={season.palette}
         scrim={season.scrim}
-        grade={season.grade}
+        grade={picture.grade}
+        pageGrade={picture.pageGrade}
         density={season.density}
       />
       <NavRail />
@@ -178,6 +193,11 @@ export function AppShell() {
         <main className="page-transition flex min-h-0 flex-1 flex-col">
           <Outlet />
         </main>
+        {/* What the season lays along the bar's top edge (`SeasonTrim`): nothing outside one. It
+            ends before OYNA, which wears its own. */}
+        <div aria-hidden className="pointer-events-none relative z-[21] mr-[236px] h-0">
+          <SeasonTrim place="ledge" seed={11} />
+        </div>
         <CommandBar />
       </div>
       {onboarding ? <Onboarding /> : null}

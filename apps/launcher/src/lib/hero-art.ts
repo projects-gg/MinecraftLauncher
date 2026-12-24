@@ -1,5 +1,14 @@
 import hero1672 from "@/assets/art/hero-dragon-1.webp";
 import hero2560 from "@/assets/art/hero-dragon-2560.webp";
+import event1672 from "@/assets/art/hero-event-1672.webp";
+import event2560 from "@/assets/art/hero-event-2560.webp";
+import feast1672 from "@/assets/art/hero-feast-1672.webp";
+import feast2560 from "@/assets/art/hero-feast-2560.webp";
+import halloween1672 from "@/assets/art/hero-halloween-1672.webp";
+import halloween2560 from "@/assets/art/hero-halloween-2560.webp";
+import winter1672 from "@/assets/art/hero-winter-1672.webp";
+import winter2560 from "@/assets/art/hero-winter-2560.webp";
+import type { GradeLayer, SeasonLook } from "@/lib/season";
 
 /**
  * The bundled key art and its larger copy (HERO-SHARP). The master is only 1672x941
@@ -19,4 +28,74 @@ const HERO_SRCSET = `${hero1672} 1672w, ${hero2560} 2560w`;
 /** The larger copy, only for the bundled art (art from Studio is a single file). */
 export function heroArtSrcSet(url: string): string | undefined {
   return url === hero1672 ? HERO_SRCSET : undefined;
+}
+
+/**
+ * The bundled art painted anew for a season (SEASON-2220): the same dragon and castle under snow,
+ * in glazed turquoise between strings of lamps, in bone above pumpkins, in rose under bunting
+ * (`D:/ProLauncher-build/art/season-2220/`, 1344x756 masters encoded as above). Only the picture in
+ * use is ever loaded.
+ */
+interface Painting {
+  url: string;
+  srcSet: string;
+  /** Shade over it on Home, under the headline. */
+  grade: GradeLayer[];
+}
+
+/** Night over the corner Home's headline stands in, where a painting is lighter than the original. */
+const shade = (near: string, far: string): GradeLayer[] => [
+  {
+    blend: "multiply",
+    background: `radial-gradient(95% 80% at 6% 100%, rgb(${near}) 0%, rgb(${far}) 50%, white 80%)`,
+  },
+];
+
+/** The feasts share one: lamps belong to both, and no moon says which one it is. */
+const FEAST: Painting = {
+  url: feast1672,
+  srcSet: `${feast1672} 1672w, ${feast2560} 2560w`,
+  grade: shade("80 100 108", "120 140 148"),
+};
+
+const PAINTED: Partial<Record<NonNullable<SeasonLook["skin"]>, Painting>> = {
+  winter: {
+    url: winter1672,
+    srcSet: `${winter1672} 1672w, ${winter2560} 2560w`,
+    // Its frozen falls are white where the original's glow was orange, right under the headline.
+    grade: shade("74 86 110", "104 116 140"),
+  },
+  ramadan: FEAST,
+  sacrifice: FEAST,
+  holiday: FEAST,
+  halloween: {
+    url: halloween1672,
+    srcSet: `${halloween1672} 1672w, ${halloween2560} 2560w`,
+    grade: shade("92 80 108", "130 118 146"),
+  },
+  event: {
+    url: event1672,
+    srcSet: `${event1672} 1672w, ${event2560} 2560w`,
+    grade: shade("96 72 96", "134 108 134"),
+  },
+};
+
+export interface SeasonPicture {
+  url: string;
+  srcSet: string | undefined;
+  /** The season's grade over it; only shade over one painted for it. */
+  grade: SeasonLook["grade"];
+  /**
+   * The season's colour over its blurred copy behind the other pages. A painting needs it too:
+   * blurred, winter's was one grey wash with a brown smear where its windows are.
+   */
+  pageGrade: SeasonLook["pageGrade"];
+}
+
+/** Home's picture in a season: painted for it when it is the bundled one, else graded. */
+export function seasonPicture(url: string, look: SeasonLook): SeasonPicture {
+  const painted = url === hero1672 && look.skin ? PAINTED[look.skin] : undefined;
+  const { grade, pageGrade } = look;
+  if (painted) return { ...painted, pageGrade };
+  return { url, srcSet: heroArtSrcSet(url), grade, pageGrade };
 }

@@ -24,6 +24,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  type CSSProperties,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -46,11 +47,13 @@ import { MicrosoftLoginDialog } from "@/features/settings/accounts-section";
 import { MicrosoftMark } from "@/features/settings/microsoft-mark";
 import { api, type InstanceSummary, type LegacyScan } from "@/lib/api";
 import { applyStartOnBoot } from "@/lib/autostart";
-import { heroArt, heroArtSrcSet } from "@/lib/hero-art";
+import { heroArt, heroArtSrcSet, seasonPicture } from "@/lib/hero-art";
 import { isTauri } from "@/lib/platform";
+import { DEFAULT_SCRIM, homeParticles } from "@/lib/season";
 import { TEXT_LINK } from "@/lib/text-link";
 import { InstanceIcon } from "@/shell/instance-icon";
 import { TitleBar } from "@/shell/title-bar";
+import { useSeason } from "@/shell/use-season";
 import { usePrefs } from "@/stores/prefs";
 import { afterReset, forgetReset } from "./fresh-start";
 
@@ -124,6 +127,61 @@ function ImportCardSlot({ hidden }: { hidden: boolean }) {
   );
 }
 
+// Full window, covered by 16:9 art (HERO-SHARP, lib/hero-art.ts).
+const ART_SIZES = "max(100vw, 178vh)";
+const ART = "absolute inset-0 size-full object-cover object-[80%_center]";
+
+/**
+ * The art behind the first run. A season's painting fades in over the brand's (SEASON-2220): on a
+ * first run the season is known only once the home content is read, and the picture has to load.
+ */
+function WelcomeArt() {
+  const particlesOn = usePrefs((s) => s.particles);
+  const { look } = useSeason();
+  const painted = seasonPicture(heroArt, look);
+  const [loaded, setLoaded] = useState<string>();
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0"
+      style={{ "--scrim": look.scrim ?? DEFAULT_SCRIM } as CSSProperties}
+    >
+      <div className="absolute inset-0 opacity-90">
+        <img
+          src={heroArt}
+          srcSet={heroArtSrcSet(heroArt)}
+          sizes={ART_SIZES}
+          alt=""
+          draggable={false}
+          className={ART}
+        />
+        {painted.url === heroArt ? null : (
+          <motion.img
+            key={painted.url}
+            src={painted.url}
+            srcSet={painted.srcSet}
+            sizes={ART_SIZES}
+            alt=""
+            draggable={false}
+            onLoad={() => setLoaded(painted.url)}
+            className={ART}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: loaded === painted.url ? 1 : 0 }}
+            transition={{ duration: 0.45 }}
+          />
+        )}
+      </div>
+      <div className="absolute inset-0 bg-[linear-gradient(90deg,rgb(10_9_12/0.97)_0%,rgb(10_9_12/0.9)_38%,rgb(var(--scrim)/0.45)_64%,transparent_100%)]" />
+      <div className="absolute inset-x-0 bottom-0 h-48 bg-[linear-gradient(to_top,rgb(10_9_12/0.85),transparent)]" />
+      <EmberField
+        kind={homeParticles(particlesOn, "embers", look)}
+        palette={look.palette}
+        density={look.density}
+      />
+    </div>
+  );
+}
+
 /**
  * First run: welcome, optional v1 import, an optional import from another launcher (IMPORT1), an
  * account, and the Projects instance. Every step can be left for later; nothing here is required
@@ -135,7 +193,6 @@ export function Onboarding() {
   const queryClient = useQueryClient();
   const set = usePrefs((s) => s.set);
   const selectInstance = usePrefs((s) => s.selectInstance);
-  const particlesOn = usePrefs((s) => s.particles);
   const { data: scan, isPending: scanning } = useQuery({
     queryKey: ["legacy-scan"],
     queryFn: () => api.legacyScan(),
@@ -202,20 +259,7 @@ export function Onboarding() {
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-obsidian-950 text-bone-100">
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        <img
-          src={heroArt}
-          srcSet={heroArtSrcSet(heroArt)}
-          // Full window, covered by 16:9 art (HERO-SHARP, lib/hero-art.ts).
-          sizes="max(100vw, 178vh)"
-          alt=""
-          draggable={false}
-          className="size-full object-cover object-[80%_center] opacity-90"
-        />
-        <div className="absolute inset-0 bg-[linear-gradient(90deg,rgb(10_9_12/0.97)_0%,rgb(10_9_12/0.9)_38%,rgb(34_6_6/0.45)_64%,transparent_100%)]" />
-        <div className="absolute inset-x-0 bottom-0 h-48 bg-[linear-gradient(to_top,rgb(10_9_12/0.85),transparent)]" />
-        <EmberField kind={particlesOn ? "embers" : "none"} />
-      </div>
+      <WelcomeArt />
 
       <div className="relative">
         <TitleBar search={false} />

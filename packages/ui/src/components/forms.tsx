@@ -340,7 +340,7 @@ function SearchableSelect<T extends string>({
             event.preventDefault();
             inputRef.current?.focus();
           }}
-          className="glass-strong pop-motion z-50 flex max-h-[min(380px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] min-w-[220px] flex-col rounded-[var(--radius-panel)] p-1 shadow-[0_24px_60px_rgb(34_6_6/0.55)]"
+          className="glass-strong pop-motion z-50 flex max-h-[min(380px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] min-w-[220px] flex-col rounded-[var(--radius-panel)] p-1 shadow-[0_24px_60px_rgb(var(--shade-rgb)/0.55)]"
         >
           <div className="relative shrink-0 p-1">
             <MagnifyingGlass
@@ -502,7 +502,7 @@ export function Select<T extends string>({
         <RadixSelect.Content
           position="popper"
           sideOffset={6}
-          className="glass-strong pop-motion z-50 max-h-[min(360px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-[var(--radius-panel)] p-1 shadow-[0_24px_60px_rgb(34_6_6/0.55)]"
+          className="glass-strong pop-motion z-50 max-h-[min(360px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-[var(--radius-panel)] p-1 shadow-[0_24px_60px_rgb(var(--shade-rgb)/0.55)]"
         >
           <RadixSelect.Viewport>
             {shown.map((o) => (
@@ -819,7 +819,7 @@ export function Slider({
         <RadixSlider.Thumb
           aria-labelledby={id}
           aria-valuetext={format ? format(value) : undefined}
-          className="block size-[18px] rounded-full border-2 border-bone-100 bg-obsidian-900 shadow-[0_2px_8px_rgb(34_6_6/0.6)] transition-[transform,scale,border-color] duration-200 hover:scale-110 focus-visible:ring-4 focus-visible:ring-gold-400/30 focus-visible:outline-none data-[disabled]:scale-75 data-[disabled]:border-ash-400 data-[disabled]:hover:scale-75"
+          className="block size-[18px] rounded-full border-2 border-bone-100 bg-obsidian-900 shadow-[0_2px_8px_rgb(var(--shade-rgb)/0.6)] transition-[transform,scale,border-color] duration-200 hover:scale-110 focus-visible:ring-4 focus-visible:ring-gold-400/30 focus-visible:outline-none data-[disabled]:scale-75 data-[disabled]:border-ash-400 data-[disabled]:hover:scale-75"
         />
       </RadixSlider.Root>
       {marks ? (

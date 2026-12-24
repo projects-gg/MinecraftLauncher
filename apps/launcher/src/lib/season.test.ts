@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   type ClockEnv,
   DEFAULT_SCRIM,
+  feastAt,
   homeParticles,
+  lookOf,
   MAX_TIMER_MS,
   NIGHT_GRADE,
+  rememberedSeason,
   seasonDue,
   seasonLook,
+  seasonMemory,
   seasonWait,
   startSeasonClock,
 } from "./season";
@@ -69,20 +73,56 @@ const MIDNIGHT = "2026-11-02T21:00:00Z"; // 3 November, 00:00 in Turkey
 
 describe("season looks", () => {
   it("dress Home by season and leave the rest to Studio", () => {
-    expect(seasonLook("winter")).toEqual({ particles: "snow", palette: "ember", scrim: "6 13 28" });
-    expect(seasonLook("halloween")).toMatchObject({ palette: "halloween", grade: NIGHT_GRADE });
-    expect(seasonLook("holiday")).toEqual({
+    expect(seasonLook("winter")).toMatchObject({
+      skin: "winter",
+      particles: "snow",
+      palette: "ember",
+      scrim: "6 13 28",
+    });
+    expect(seasonLook("halloween")).toMatchObject({
+      skin: "halloween",
+      palette: "halloween",
+      grade: [{ blend: "soft-light", background: NIGHT_GRADE }, { blend: "color" }],
+    });
+    expect(seasonLook("holiday")).toMatchObject({
+      skin: "holiday",
       particles: "lights",
       palette: "gold",
-      scrim: "6 24 22",
+      scrim: "4 22 26",
     });
     expect(seasonLook("event")).toMatchObject({
+      skin: "event",
       particles: "sparks",
       palette: "spark",
       density: 1.3,
     });
     expect(seasonLook("none")).toEqual({ palette: "ember", scrim: DEFAULT_SCRIM });
     expect(seasonLook(undefined)).toEqual(seasonLook("none"));
+  });
+
+  it("carry the season's colour behind the other pages", () => {
+    for (const kind of ["halloween", "winter", "holiday", "event"] as const) {
+      expect(seasonLook(kind).pageGrade?.map((layer) => layer.blend)).toEqual(["color"]);
+    }
+    expect(seasonLook("none").pageGrade).toBeUndefined();
+  });
+
+  it("tell the two feasts apart by the date, unless the content says which one it is", () => {
+    const at = (day: string) => Date.parse(`${day}T09:00:00Z`);
+    // Each look runs from two days before the eve through the last day.
+    for (const day of ["2026-03-18", "2026-03-20", "2026-03-22", "2027-03-10"]) {
+      expect(feastAt(at(day))).toBe("ramadan");
+    }
+    for (const day of ["2026-05-25", "2026-05-27", "2026-05-30", "2027-05-17"]) {
+      expect(feastAt(at(day))).toBe("sacrifice");
+    }
+    expect(feastAt(NOON)).toBeUndefined();
+    const holiday = { kind: "holiday" } as const;
+    expect(lookOf(holiday, at("2026-03-20")).skin).toBe("ramadan");
+    expect(lookOf(holiday, NOON).skin).toBe("holiday");
+    expect(lookOf({ ...holiday, feast: "sacrifice" }, at("2026-03-20")).skin).toBe("sacrifice");
+    expect(lookOf({ kind: "winter" }, at("2026-03-20")).skin).toBe("winter");
+    expect(lookOf(undefined).skin).toBeUndefined();
   });
 
   it("give every season a glow of its own", () => {
@@ -142,6 +182,38 @@ describe("season looks", () => {
     expect(emberHue("halloween", 0.9, 0.5)).toBeGreaterThan(260);
     expect(emberHue("gold", 0.3, 0.5)).toBe(46);
     expect(emberHue("spark", 0.3, 1)).toBe(54);
+  });
+});
+
+describe("the first paint's season", () => {
+  const kept = (kind: string, until?: string) => JSON.stringify({ kind, until });
+
+  it("is the one the last run kept, while it lasts", () => {
+    expect(rememberedSeason(kept("winter", MIDNIGHT), NOON)).toEqual({ kind: "winter" });
+    expect(rememberedSeason(kept("event"), NOON)).toEqual({ kind: "event" });
+    expect(rememberedSeason(kept("winter", MIDNIGHT), Date.parse(MIDNIGHT))).toEqual({
+      kind: "none",
+    });
+  });
+
+  it("is no season when nothing readable was kept", () => {
+    for (const raw of [null, "", "{", "null", "[]", kept("easter"), kept("winter", "soon")]) {
+      expect(rememberedSeason(raw, NOON)).toEqual({ kind: "none" });
+    }
+    const odd = JSON.stringify({ kind: "holiday", feast: "easter" });
+    expect(rememberedSeason(odd, NOON)).toEqual({ kind: "holiday" });
+  });
+
+  it("survives a round trip and keeps nothing outside a season", () => {
+    const winter = { kind: "winter", until: MIDNIGHT } as const;
+    expect(rememberedSeason(seasonMemory(winter), NOON)).toEqual({ kind: "winter" });
+    const feast = { kind: "holiday", feast: "sacrifice", until: MIDNIGHT } as const;
+    expect(rememberedSeason(seasonMemory(feast), NOON)).toEqual({
+      kind: "holiday",
+      feast: "sacrifice",
+    });
+    expect(seasonMemory({ kind: "none", until: MIDNIGHT })).toBeNull();
+    expect(seasonMemory(undefined)).toBeNull();
   });
 });
 

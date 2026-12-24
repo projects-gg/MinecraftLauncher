@@ -184,9 +184,14 @@ export type SeasonKind = "none" | "halloween" | "winter" | "holiday" | "event";
 /** Studio's season calendar on the player's date. */
 export interface SeasonState {
   kind: SeasonKind;
+  /** Which feast a `holiday` is; missing, the date tells (`feastAt`, lib/season.ts). */
+  feast?: Feast;
   /** When the look may change next (ISO): the home content is asked for again then. */
   until?: string;
 }
+
+/** Ramazan Bayramı, Kurban Bayramı. */
+export type Feast = "ramadan" | "sacrifice";
 
 export interface HomeContent {
   hero: HeroConfig;

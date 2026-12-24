@@ -73,6 +73,7 @@ import { enRepairRb } from "./en-repair-rb";
 import { enReports } from "./en-reports";
 import { enRoomChat } from "./en-room-chat";
 import { enSafety } from "./en-safety";
+import { enSeason } from "./en-season";
 import { enServerAccounts } from "./en-server-accounts";
 import { enSettingGroups } from "./en-setting-groups";
 import { enSetup } from "./en-setup";
@@ -394,6 +395,7 @@ export const en: DeepPartial<Strings> = {
   setup: enSetup,
   settingGroups: enSettingGroups,
   motion: enMotion,
+  season: enSeason,
   launcherReset: enLauncherReset,
   stars: enStars,
   voice: enVoice,

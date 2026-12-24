@@ -1,0 +1,185 @@
+/* Season skins (SEASON-2220). The brand's look is the default of every token; a season overrides
+   them through one attribute on the root, `data-season`, set by `setSeasonSkin` (season.ts).
+   Nothing here applies without the attribute, so outside a season not a pixel changes.
+
+   What a skin may change: the accent (the "gold" ramp, named after the brand's), the ink on it, its
+   glow, the tint of the obsidian surfaces and of their shadows. What it never changes: the colours
+   of a state (jade, flare, `caution`), the marks and badges, the pixel item sprites
+   (`season-keep`). */
+
+:root {
+  /* The accent as `R G B`, for glows and washes at any opacity. */
+  --accent-light-rgb: 246 213 142;
+  --accent-mid-rgb: 240 184 73;
+  --accent-rgb: 232 154 44;
+  /* The light that crosses OYNA. */
+  --accent-sheen-rgb: 255 246 222;
+  /* The tint of shadows, and of the socket OYNA sits in. */
+  --shade-rgb: 34 6 6;
+  --socket-rgb: 63 10 10;
+  /* How strong the line of light along OYNA's top edge is. */
+  --play-edge: 0.55;
+  /* How far outside a primary button its focus ring lies: clear of what a season lays on it. */
+  --trim-gap: 2px;
+}
+
+/* Winter and New Year: packed snow in a blue night. The accent is near white from top to bottom, and
+   blue only in the shadow under the settled snow, which is what parts the two; the surfaces lean to
+   navy, so the cool accent parts from the bone of the quiet plates. */
+:root[data-season="winter"] {
+  --color-gold-200: #f4f9fd;
+  --color-gold-300: #ebf4fb;
+  --color-gold-400: #e3eef8;
+  --color-gold-500: #d6e5f2;
+  --color-gold-600: #c9dcec;
+  --color-gold-700: #2f5a86;
+  --color-gold-ink: #0a1d33;
+
+  --color-obsidian-950: #070a11;
+  --color-obsidian-900: #0d131d;
+  --color-obsidian-850: #111824;
+  --color-obsidian-800: #16202e;
+  --color-obsidian-700: #212e40;
+  --color-obsidian-600: #33455c;
+
+  --accent-light-rgb: 235 244 251;
+  --accent-mid-rgb: 201 221 240;
+  --accent-rgb: 157 192 226;
+  --accent-sheen-rgb: 255 255 255;
+  --shade-rgb: 4 12 28;
+  --socket-rgb: 16 36 64;
+  --trim-gap: 7px;
+}
+
+/* What a season lays on OYNA while it is quiet: snow in blue shade, any other drawing half as
+   strong. */
+@utility trim-quiet {
+  --trim-dim: 0.45;
+  --snow: #8fa9c6;
+  --snow-lip: #7390b1;
+  --snow-base: #56739a;
+}
+
+/* A main button that cannot be pressed is see-through as a whole, which left white snow a grey no
+   lighter than its near-white face: in winter both fall into blue shade, the snow the lighter. */
+@utility season-dusk {
+  :root[data-season="winter"] & {
+    --color-gold-200: #bccee1;
+    --color-gold-300: #b4c8dd;
+    --color-gold-400: #abc1d8;
+    --color-gold-500: #a2bad3;
+    --color-gold-600: #98b2cd;
+    --snow: #dbe8f6;
+    --snow-lip: #bcd0e6;
+    --snow-base: #7f9cbd;
+  }
+}
+
+/* The feasts: the turquoise of çini tiles, with lamps and tulips in their own colours. Ramazan
+   Bayramı, Kurban Bayramı and any other feast Studio picks share it; only the drawings differ. */
+:root[data-season="ramadan"],
+:root[data-season="sacrifice"],
+:root[data-season="holiday"] {
+  --color-gold-200: #e6f8f7;
+  --color-gold-300: #c0ebec;
+  --color-gold-400: #98d9de;
+  --color-gold-500: #68c0c9;
+  --color-gold-600: #479aa6;
+  --color-gold-700: #1b5560;
+  --color-gold-ink: #04252b;
+
+  --color-obsidian-950: #060c0e;
+  --color-obsidian-900: #0b1518;
+  --color-obsidian-850: #0e1b1f;
+  --color-obsidian-800: #13252a;
+  --color-obsidian-700: #1c363d;
+  --color-obsidian-600: #2c505a;
+
+  --accent-light-rgb: 192 235 236;
+  --accent-mid-rgb: 104 192 201;
+  --accent-rgb: 71 154 166;
+  --accent-sheen-rgb: 240 255 253;
+  --shade-rgb: 2 16 20;
+  --socket-rgb: 8 48 56;
+}
+
+/* Halloween: a carved pumpkin, redder than the brand's gold, in an aubergine night. */
+:root[data-season="halloween"] {
+  --color-gold-200: #ffdcb8;
+  --color-gold-300: #ffbd82;
+  --color-gold-400: #ff9e55;
+  --color-gold-500: #f27f33;
+  --color-gold-600: #d5631f;
+  --color-gold-700: #7d2f0c;
+  --color-gold-ink: #1c0716;
+
+  --color-obsidian-950: #0a0710;
+  --color-obsidian-900: #130d1c;
+  --color-obsidian-850: #181124;
+  --color-obsidian-800: #20172f;
+  --color-obsidian-700: #2e2242;
+  --color-obsidian-600: #463561;
+
+  --accent-light-rgb: 255 189 130;
+  --accent-mid-rgb: 242 127 51;
+  --accent-rgb: 213 99 31;
+  --accent-sheen-rgb: 255 232 204;
+  --shade-rgb: 14 6 22;
+  --socket-rgb: 46 14 44;
+}
+
+/* An event: festival rose under paper bunting. */
+:root[data-season="event"] {
+  --color-gold-200: #ffe9f3;
+  --color-gold-300: #fbc4dc;
+  --color-gold-400: #f59bc5;
+  --color-gold-500: #e673a8;
+  --color-gold-600: #d06096;
+  --color-gold-700: #7c2a53;
+  --color-gold-ink: #2a071d;
+
+  --color-obsidian-950: #0d0710;
+  --color-obsidian-900: #170d19;
+  --color-obsidian-850: #1d1120;
+  --color-obsidian-800: #27172a;
+  --color-obsidian-700: #38213b;
+  --color-obsidian-600: #533257;
+
+  --accent-light-rgb: 251 196 220;
+  --accent-mid-rgb: 230 115 168;
+  --accent-rgb: 205 98 149;
+  --accent-sheen-rgb: 255 244 250;
+  --shade-rgb: 22 4 18;
+  --socket-rgb: 58 12 42;
+  /* The bunting's cord hangs there instead: a straight line through it read as a mistake. */
+  --play-edge: 0;
+}
+
+/* A drawing whose golds are its own (the pixel item sprites) keeps them in every season. */
+@utility season-keep {
+  --color-gold-200: #fae5b3;
+  --color-gold-300: #f6d58e;
+  --color-gold-400: #f0b849;
+  --color-gold-500: #e89a2c;
+  --color-gold-600: #c9741a;
+  --color-gold-700: #8e4a12;
+}
+
+/* A season that begins or ends while the window is open cross-fades (view transition type
+   "season", `setSeasonSkin`), as a language change does: tokens and gradients cannot transition,
+   and a white OYNA in place of a gold one in one frame reads as a glitch. Opacity only, so reduced
+   motion and Performance mode keep it. */
+html:active-view-transition-type(season)::view-transition-group(*) {
+  animation: none;
+}
+html:active-view-transition-type(season)::view-transition-image-pair(*) {
+  isolation: isolate;
+}
+html:active-view-transition-type(season)::view-transition-old(*) {
+  animation: fade-out 450ms ease-in-out both;
+  mix-blend-mode: plus-lighter;
+}
+html:active-view-transition-type(season)::view-transition-new(*) {
+  animation: fade-in 450ms ease-in-out both;
+  mix-blend-mode: plus-lighter;
+}

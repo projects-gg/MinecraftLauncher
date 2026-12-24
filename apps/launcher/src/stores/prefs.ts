@@ -32,6 +32,8 @@ interface PrefsState {
    */
   reduceMotion: boolean;
   particles: boolean;
+  /** Settings → Görünüm "Sezon Teması" (SEASON-2220): the launcher wears winter, the feasts... */
+  seasonTheme: boolean;
   sounds: boolean;
   soundVolume: number;
   /** Settings → Genel → Dil: "auto" (Turkish in Turkey or on a Turkish system) or the player's. */
@@ -170,6 +172,7 @@ export const usePrefs = create<PrefsState>()(
       perfAdvice: "todo",
       reduceMotion: false,
       particles: true,
+      seasonTheme: true,
       sounds: true,
       soundVolume: 35,
       language: "auto",

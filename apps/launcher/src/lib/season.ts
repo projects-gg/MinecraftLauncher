@@ -1,16 +1,34 @@
-import type { EmberPalette, ParticleKind as FieldKind } from "@pl/ui";
-import type { ParticleKind, SeasonKind } from "@/lib/api/types";
+import {
+  type EmberPalette,
+  type ParticleKind as FieldKind,
+  type SeasonSkin,
+  setSeasonSkin,
+} from "@pl/ui";
+import type { Feast, ParticleKind, SeasonKind, SeasonState } from "@/lib/api/types";
 import { isWindowAway, onWindowAwayChange } from "@/lib/window-away";
 
+/** One layer a season lays over the art: a background and how it blends with the picture. */
+export interface GradeLayer {
+  /**
+   * `color`: the art takes this hue and keeps its light. `soft-light`: it darkens or lifts it.
+   * `multiply`: shade over a part of it.
+   */
+  blend: "color" | "soft-light" | "multiply";
+  background: string;
+  opacity?: number;
+}
+
 /**
- * What a season changes on Home (SEASON-AUTO): the particles over the art, their colours and how
- * many, the tint of the scrim behind the hero's words and, for Halloween's night, a grade over the
- * art. Everything else stays: the art is Studio's, and the particles keep every rule of the ember
- * field (Performance mode, reduced motion, rest, a running game, the tray). Each season has a glow
- * of its own colour and a particle of its own, so none reads as "no season" on the fiery art (the
- * review of 1 November).
+ * What a season changes. The whole launcher wears its `skin` (SEASON-2220: accent, surfaces and
+ * trims, `@pl/ui` seasons.css). Home has more (SEASON-AUTO): the particles over the art, their
+ * colours and how many, the tint of the scrim behind the hero's words and a grade over the art. The
+ * art itself is Studio's, and the particles keep every rule of the ember field (Performance mode,
+ * reduced motion, rest, a running game, the tray). Each season has a glow of its own colour and a
+ * particle of its own, so none reads as "no season" on the fiery art (the review of 1 November).
  */
 export interface SeasonLook {
+  /** The skin the root wears; missing is the brand's own look. */
+  skin?: SeasonSkin;
   /** The season's particles; missing keeps Studio's choice for the hero. */
   particles?: FieldKind;
   palette: EmberPalette;
@@ -19,11 +37,13 @@ export interface SeasonLook {
   /** The scrim's colour as `R G B` (as dark as the brand's maroon, so the words keep AA). */
   scrim: string;
   /**
-   * A gradient the art is blended with in soft light, top to bottom: dark values deepen the
-   * shadows and mid-tones and leave the fire's highlights (Halloween's night). A multiplied grade
-   * dimmed the whole art, the dragon's head most, and read as disabled.
+   * Layers the art is blended with, in order. In soft light dark values deepen the shadows and
+   * mid-tones and leave the fire's highlights (Halloween's night); a multiplied grade dimmed the
+   * whole art, the dragon's head most, and read as disabled.
    */
-  grade?: string;
+  grade?: GradeLayer[];
+  /** The same over the blurred art behind the other pages. */
+  pageGrade?: GradeLayer[];
 }
 
 /** The brand's maroon (`ember-900`'s glow): the scrim outside the seasons. */
@@ -33,19 +53,90 @@ export const DEFAULT_SCRIM = "34 6 6";
 export const NIGHT_GRADE =
   "linear-gradient(180deg, rgb(14 12 22) 0%, rgb(40 36 48) 60%, rgb(70 66 78) 100%)";
 
-export function seasonLook(kind: SeasonKind | undefined): SeasonLook {
+/**
+ * Winter's moonlight over Studio's own art (the bundled one has a winter painting, hero-art.ts): the
+ * picture keeps its light and loses its fire. A fifth of its own colour stays, so lit windows are
+ * still warm and the whole does not read as a blue photograph.
+ */
+export const WINTER_TINT = "rgb(90 132 188)";
+/** The same behind the other pages, greyer: blurred, the colour fills the screen and turns electric. */
+export const WINTER_PAGE_TINT = "rgb(88 103 125)";
+
+/** The feasts' night: petrol sky over the art, its fire left to burn low as lamplight. */
+export const FEAST_TINT =
+  "linear-gradient(180deg, rgb(30 108 122) 0%, rgb(30 108 122 / 0.9) 40%, rgb(30 108 122 / 0.42) 68%, rgb(30 108 122 / 0.12) 100%)";
+export const FEAST_PAGE_TINT = "rgb(74 106 112)";
+/** Halloween's ground: witch mist over the forest, under the pumpkin-lit dragon. */
+export const MIST_GRADE =
+  "linear-gradient(0deg, rgb(104 74 146) 0%, rgb(104 74 146 / 0.85) 22%, rgb(104 74 146 / 0.3) 46%, transparent 60%)";
+/** Behind the other pages at Halloween: an aubergine night. */
+export const HALLOWEEN_PAGE_TINT = "rgb(97 79 116)";
+/** An event's evening: a plum sky, the fire under it as it is. */
+export const EVENT_TINT =
+  "linear-gradient(180deg, rgb(136 58 122) 0%, rgb(136 58 122 / 0.62) 38%, rgb(136 58 122 / 0.12) 72%, transparent 100%)";
+export const EVENT_PAGE_TINT = "rgb(112 78 104)";
+
+/** The Hijri month of a date (Umm al-Qura; a day off Diyanet's calendar at most). */
+let hijriMonth: Intl.DateTimeFormat | undefined;
+
+/**
+ * Which feast a `holiday` on this date is: its look runs from two days before the eve through the
+ * last day, 27 Ramazan - 3 Şevval or 7 - 13 Zilhicce, so the month alone tells them apart. None in
+ * any other month: a feast Studio picked by hand.
+ */
+export function feastAt(now: number): Feast | undefined {
+  hijriMonth ??= new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { month: "numeric" });
+  const month = Number.parseInt(hijriMonth.format(now), 10);
+  if (month === 9 || month === 10) return "ramadan";
+  return month === 12 ? "sacrifice" : undefined;
+}
+
+/** A season's look; `feast` is which one a `holiday` is. */
+export function seasonLook(kind: SeasonKind | undefined, feast?: Feast): SeasonLook {
   switch (kind) {
     case "halloween":
       // Pumpkin embers with witch violet, in the night.
-      return { particles: "embers", palette: "halloween", scrim: "16 8 24", grade: NIGHT_GRADE };
+      return {
+        skin: "halloween",
+        particles: "embers",
+        palette: "halloween",
+        scrim: "16 8 24",
+        grade: [
+          { blend: "soft-light", background: NIGHT_GRADE },
+          { blend: "color", background: MIST_GRADE, opacity: 0.85 },
+        ],
+        pageGrade: [{ blend: "color", background: HALLOWEEN_PAGE_TINT, opacity: 0.9 }],
+      };
     case "winter":
-      return { particles: "snow", palette: "ember", scrim: "6 13 28" };
+      return {
+        skin: "winter",
+        particles: "snow",
+        palette: "ember",
+        scrim: "6 13 28",
+        grade: [{ blend: "color", background: WINTER_TINT, opacity: 0.78 }],
+        pageGrade: [{ blend: "color", background: WINTER_PAGE_TINT, opacity: 0.94 }],
+      };
     case "holiday":
-      // Bayram: warm lights floating up, over a deep teal glow (gold and teal, a feast's colours).
-      return { particles: "lights", palette: "gold", scrim: "6 24 22" };
+      // Bayram: warm lights floating up in a petrol night (gold and turquoise, a feast's colours).
+      return {
+        skin: feast ?? "holiday",
+        particles: "lights",
+        palette: "gold",
+        scrim: "4 22 26",
+        grade: [{ blend: "color", background: FEAST_TINT, opacity: 0.9 }],
+        pageGrade: [{ blend: "color", background: FEAST_PAGE_TINT, opacity: 0.94 }],
+      };
     case "event":
-      // Bright gold glints, more of them, over an amber glow.
-      return { particles: "sparks", palette: "spark", density: 1.3, scrim: "36 20 4" };
+      // Bright gold glints, more of them, in a plum evening.
+      return {
+        skin: "event",
+        particles: "sparks",
+        palette: "spark",
+        density: 1.3,
+        scrim: "32 8 27",
+        grade: [{ blend: "color", background: EVENT_TINT, opacity: 0.88 }],
+        pageGrade: [{ blend: "color", background: EVENT_PAGE_TINT, opacity: 0.92 }],
+      };
     default:
       return { palette: "ember", scrim: DEFAULT_SCRIM };
   }
@@ -58,6 +149,81 @@ export function seasonLook(kind: SeasonKind | undefined): SeasonLook {
 export function homeParticles(playerOn: boolean, hero: ParticleKind, look: SeasonLook): FieldKind {
   if (!playerOn || hero === "none") return "none";
   return look.particles ?? hero;
+}
+
+/** Where the last season is kept for the next start's first paint. */
+const MEMORY_KEY = "pl.season";
+
+const KINDS: SeasonKind[] = ["none", "halloween", "winter", "holiday", "event"];
+const FEASTS: Feast[] = ["ramadan", "sacrifice"];
+
+const NO_SEASON: SeasonState = { kind: "none" };
+
+/** The look of a season now, its feast told by the date when the content does not. */
+export function lookOf(season: SeasonState | undefined, now = Date.now()): SeasonLook {
+  if (season?.kind !== "holiday") return seasonLook(season?.kind);
+  return seasonLook("holiday", season.feast ?? feastAt(now));
+}
+
+/**
+ * The season for the first paint, from what the last run kept: the home content arrives after the
+ * window has drawn once, and a gold OYNA that turns white a moment later reads as a glitch. A
+ * season past its end, or anything unreadable, is no season (the content then fades the right one
+ * in).
+ */
+export function rememberedSeason(raw: string | null, now: number): SeasonState {
+  if (!raw) return NO_SEASON;
+  try {
+    const kept = JSON.parse(raw) as Partial<SeasonState> | null;
+    if (!kept || !KINDS.includes(kept.kind as SeasonKind)) return NO_SEASON;
+    if (kept.until !== undefined) {
+      const at = Date.parse(kept.until);
+      if (Number.isNaN(at) || now >= at) return NO_SEASON;
+    }
+    const feast = FEASTS.find((one) => one === kept.feast);
+    return { kind: kept.kind as SeasonKind, ...(feast ? { feast } : {}) };
+  } catch {
+    return NO_SEASON;
+  }
+}
+
+/** What the next start will read; nothing is kept outside a season. */
+export function seasonMemory(season: SeasonState | undefined): string | null {
+  if (!season || season.kind === "none") return null;
+  return JSON.stringify({ kind: season.kind, feast: season.feast, until: season.until });
+}
+
+function readMemory(): string | null {
+  try {
+    return localStorage.getItem(MEMORY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** The season this page started in, until the home content says which one it is. */
+export const firstSeason: SeasonState = rememberedSeason(readMemory(), Date.now());
+
+// Before React draws anything: this module is part of the shell the entry imports, so the root
+// wears its skin when the first frame is painted.
+setSeasonSkin(lookOf(firstSeason).skin ?? null);
+
+/**
+ * The home content's season: kept for the next start, and worn, with a fade when it is not the one
+ * the window has on already.
+ */
+export function wearSeason(
+  season: SeasonState | undefined,
+  flush: (run: () => void) => void,
+): void {
+  try {
+    const memory = seasonMemory(season);
+    if (memory) localStorage.setItem(MEMORY_KEY, memory);
+    else localStorage.removeItem(MEMORY_KEY);
+  } catch {
+    // Without storage the next start fades the season in.
+  }
+  setSeasonSkin(lookOf(season).skin ?? null, { fade: true, flush });
 }
 
 /** setTimeout's longest reliable wait (~23 days); beyond it the clock wakes early and waits again. */
