@@ -896,8 +896,10 @@ pub(crate) async fn sync_pack_files(
 
     let mut changed = 0;
     let mut failed = 0;
+    // The installed set starts as it is; the update stays to be done, and to be told, once online.
+    let pending = offline && !plan.is_noop() && !plan.downloads.is_empty();
     if !plan.is_noop() {
-        if offline && !plan.downloads.is_empty() {
+        if pending {
             tracing::info!("pack update pending until the network is back");
         } else {
             let events = Arc::clone(on_event);
@@ -963,8 +965,9 @@ pub(crate) async fn sync_pack_files(
     let pack_memory = manifest.projects.recommended_memory_mb;
     let memory_changed = instance.pack_memory_mb != pack_memory;
     instance.pack_memory_mb = pack_memory;
-    if recorded != manifest.version_id || memory_changed {
-        if let Some(managed) = instance.managed_pack.as_mut() {
+    let updated = recorded != manifest.version_id && !pending;
+    if updated || memory_changed {
+        if updated && let Some(managed) = instance.managed_pack.as_mut() {
             managed.version = manifest.version_id.clone();
         }
         state
@@ -972,7 +975,7 @@ pub(crate) async fn sync_pack_files(
             .update(instance)
             .await
             .map_err(CmdError::from)?;
-        if recorded != manifest.version_id && !first_install && !recorded.is_empty() {
+        if updated && !first_install && !recorded.is_empty() {
             let changelog = manifest.projects.changelog.trim();
             on_event(LaunchEventView::PackUpdated {
                 name: manifest.name.clone(),
