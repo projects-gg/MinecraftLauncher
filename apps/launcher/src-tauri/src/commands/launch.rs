@@ -1773,7 +1773,8 @@ async fn prepare_and_spawn(
             .push(pl_overlay::fast_packs_jvm_arg());
     }
     // "Sunucuların Kaynak Paketleri Hatırlansın" under it (PACK-MEMORY): the mod loads the
-    // remembered packs of the server the game starts straight into with the game's start. Off is
+    // remembered packs of a server with the game's start (straight joins) or while the game joins
+    // it from the menu. Off is
     // passed too, so the mod deletes what it kept once the player (or Studio's flag) turns it off.
     if overlay_mod.ours && instance.managed_pack.is_some() {
         options
