@@ -1038,7 +1038,11 @@ function PlanForm({
 function TakenLine({ text }: { text: string }) {
   const { reduce } = useSocialMotion();
   return (
-    <motion.p role="alert" className="mt-2.5 text-[12.5px] text-caution-200" {...rise(reduce, 4, 0.2)}>
+    <motion.p
+      role="alert"
+      className="mt-2.5 text-[12.5px] text-caution-200"
+      {...rise(reduce, 4, 0.2)}
+    >
       {text}
     </motion.p>
   );
