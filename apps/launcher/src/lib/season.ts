@@ -66,6 +66,10 @@ export const WINTER_PAGE_TINT = "rgb(88 103 125)";
 export const FEAST_TINT =
   "linear-gradient(180deg, rgb(30 108 122) 0%, rgb(30 108 122 / 0.9) 40%, rgb(30 108 122 / 0.42) 68%, rgb(30 108 122 / 0.12) 100%)";
 export const FEAST_PAGE_TINT = "rgb(74 106 112)";
+/** Kurban Bayramı's morning: the same, in the cobalt of its tiles. */
+export const SACRIFICE_TINT =
+  "linear-gradient(180deg, rgb(44 84 170) 0%, rgb(44 84 170 / 0.9) 40%, rgb(44 84 170 / 0.42) 68%, rgb(44 84 170 / 0.12) 100%)";
+export const SACRIFICE_PAGE_TINT = "rgb(78 94 134)";
 /** Halloween's ground: witch mist over the forest, under the pumpkin-lit dragon. */
 export const MIST_GRADE =
   "linear-gradient(0deg, rgb(104 74 146) 0%, rgb(104 74 146 / 0.85) 22%, rgb(104 74 146 / 0.3) 46%, transparent 60%)";
@@ -74,7 +78,7 @@ export const HALLOWEEN_PAGE_TINT = "rgb(97 79 116)";
 /** An event's evening: a plum sky, the fire under it as it is. */
 export const EVENT_TINT =
   "linear-gradient(180deg, rgb(136 58 122) 0%, rgb(136 58 122 / 0.62) 38%, rgb(136 58 122 / 0.12) 72%, transparent 100%)";
-export const EVENT_PAGE_TINT = "rgb(112 78 104)";
+export const EVENT_PAGE_TINT = "rgb(118 74 100)";
 
 /** The Hijri month of a date (Umm al-Qura; a day off Diyanet's calendar at most). */
 let hijriMonth: Intl.DateTimeFormat | undefined;
@@ -117,7 +121,17 @@ export function seasonLook(kind: SeasonKind | undefined, feast?: Feast): SeasonL
         pageGrade: [{ blend: "color", background: WINTER_PAGE_TINT, opacity: 0.94 }],
       };
     case "holiday":
-      // Bayram: warm lights floating up in a petrol night (gold and turquoise, a feast's colours).
+      // Bayram: warm lights floating up, in a petrol night or over Kurban's cobalt morning.
+      if (feast === "sacrifice") {
+        return {
+          skin: "sacrifice",
+          particles: "lights",
+          palette: "gold",
+          scrim: "6 13 34",
+          grade: [{ blend: "color", background: SACRIFICE_TINT, opacity: 0.9 }],
+          pageGrade: [{ blend: "color", background: SACRIFICE_PAGE_TINT, opacity: 0.94 }],
+        };
+      }
       return {
         skin: feast ?? "holiday",
         particles: "lights",

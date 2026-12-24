@@ -6,9 +6,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   Button,
+  barWebs,
   bunting,
   calmFade,
-  cornerTiles,
   driftPath,
   lamps,
   PlayButton,
@@ -18,7 +18,7 @@ import {
   seasonSkin,
   setSeasonSkin,
   tileColumns,
-  webSwags,
+  tilePiece,
 } from "@pl/ui";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -184,15 +184,36 @@ describe("strung ornaments and tiles", () => {
     for (const width of [92, 130, 204, ...widths]) {
       const flags = bunting(width, { from: 7, inset: 3, span: 54, dip: 2, flags: 5, size: 4.8 });
       for (const { d } of flags) expect(Math.max(...starts(d))).toBeLessThan(width - 3);
-      const webs = webSwags(width, [104, 70, 132, 84], 10, 16);
-      for (const { d } of webs) for (const x of starts(d)) expect(x).toBeLessThan(width);
+    }
+    for (const width of widths) {
+      const [spokes, rings] = barWebs(width);
+      for (const { x, y } of [...points(spokes?.d ?? ""), ...points(rings?.d ?? "")]) {
+        expect(x).toBeGreaterThanOrEqual(-0.01);
+        expect(x).toBeLessThan(width);
+        // The bar's icons and words start 18 px down.
+        expect(x < 18 || y <= 18).toBe(true);
+      }
+      // Every thread of a web starts at its one anchor: the corner and two uneven places.
+      const anchors = [...new Set(starts(spokes?.d))].sort((a, b) => a - b);
+      expect(anchors).toHaveLength(3);
+      expect(anchors[0]).toBe(0);
     }
   });
 
-  it("are whole stars inside the face, none across its cut corners", () => {
+  it("wear no cream paper on a rose button", () => {
+    const shape = { from: 7, inset: 3, span: 54, dip: 2, flags: 5, size: 4.8 };
+    const fills = (drawn: ReturnType<typeof bunting>) => drawn.map((one) => one.fill);
+    expect(fills(bunting(130, shape))).toContain("#fff3c4");
+    expect(fills(bunting(130, { ...shape, mix: ["coral", "teal"] }))).not.toContain("#fff3c4");
+  });
+
+  it.each([
+    ["star", 3],
+    ["tulip", 2],
+  ] as const)("are whole %s tiles inside the face, none across its cut corners", (motif, rows) => {
     const face = { width: 204, height: 48, cut: 12 };
     for (const end of ["left", "right"] as const) {
-      const columns = tileColumns(end, face, { rows: 3, columns: 3 });
+      const columns = tileColumns(end, face, { motif, rows, columns: 3 });
       expect(columns.map((column) => column.opacity)).toEqual(
         [...columns.map((column) => column.opacity)].sort((a, b) => b - a),
       );
@@ -204,23 +225,18 @@ describe("strung ornaments and tiles", () => {
     }
   });
 
-  it("sit in a small button's two whole corners, clear of its label", () => {
+  it.each(["star", "tulip"] as const)("run off a small button's corner as %s tiles", (motif) => {
     for (const [width, height] of [
       [92, 28],
       [130, 32],
       [220, 40],
     ] as const) {
-      const [corners] = cornerTiles({ width, height });
-      const drawn = points(corners?.d ?? "");
-      expect(starts(corners?.d)).toHaveLength(2);
-      const label = { left: 14, right: width - 14, top: height / 2 - 4, bottom: height / 2 + 4 };
-      for (const { x, y } of drawn) {
-        expect(Math.min(x, y, width - x, height - y)).toBeGreaterThanOrEqual(2.9);
-        const over = x > label.left && x < label.right && y > label.top && y < label.bottom;
-        expect(over).toBe(false);
-      }
-      // Top right and bottom left: the two corners the chamfer leaves whole.
-      expect(drawn.every(({ x, y }) => x > width / 2 === y < height / 2)).toBe(true);
+      const drawn = tilePiece(motif, { width, height }).flatMap((column) => points(column.d));
+      // Past the top right corner, which the chamfer leaves whole: a pattern, not a badge.
+      expect(Math.max(...drawn.map((p) => p.x))).toBeGreaterThan(width + 5);
+      expect(Math.min(...drawn.map((p) => p.y))).toBeLessThan(-5);
+      // Clear of the label: 14 px in from the end, a capital and its dot around the middle.
+      for (const { x, y } of drawn) expect(x > width - 12 || y <= height / 2 - 4).toBe(true);
     }
   });
 });
@@ -232,6 +248,7 @@ describe("Home's picture in a season", () => {
     ["winter", winter],
     ["ramadan", seasonLook("holiday", "ramadan")],
     ["sacrifice", seasonLook("holiday", "sacrifice")],
+    ["holiday", seasonLook("holiday")],
     ["halloween", seasonLook("halloween")],
     ["event", seasonLook("event")],
   ])("is the %s painting for the bundled art, shaded but never tinted", (_, look) => {
@@ -241,6 +258,16 @@ describe("Home's picture in a season", () => {
     expect(picture.grade?.map((layer) => layer.blend)).toEqual(["multiply"]);
     // Blurred behind the other pages it needs the season's colour back.
     expect(picture.pageGrade?.map((layer) => layer.blend)).toEqual(["color"]);
+  });
+
+  it("tells the two bayrams apart, and neither from a feast of an unknown date", () => {
+    const feasts = [undefined, "ramadan", "sacrifice"] as const;
+    const pictures = feasts.map((feast) => seasonPicture(heroArt, seasonLook("holiday", feast)));
+    expect(new Set(pictures.map((picture) => picture.url)).size).toBe(3);
+    const accents = SKINS.map((skin) => skinTokens(skin)["--color-gold-500"]);
+    // Only the unknown feast shares a colour, with Ramazan Bayramı.
+    expect(new Set(accents).size).toBe(SKINS.length - 1);
+    expect(skinTokens("holiday")).toEqual(skinTokens("ramadan"));
   });
 
   it("is Studio's own art under the season's grade", () => {

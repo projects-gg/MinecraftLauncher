@@ -8,14 +8,16 @@ import {
 } from "react";
 import { cn } from "../lib/cn";
 import {
+  barWebs,
   bunting,
-  cornerTiles,
   cornerWeb,
   lamps,
   type Stroke,
+  smallWeb,
   type TileColumn,
+  type TileMotif,
   tileColumns,
-  webSwags,
+  tilePiece,
 } from "../lib/ornament";
 import { type DriftShape, driftPath, type PileShape, pilesPath } from "../lib/snow";
 import { type SeasonSkin, useSeasonSkin } from "../season";
@@ -161,7 +163,8 @@ function useControlSize(place: TrimPlace): [RefObject<SVGSVGElement | null>, Siz
 /** Along the command bar: bare wall before the first hook and after the last. */
 const BAR = { from: LEDGE_START, inset: 6 };
 const MAHYA = { ...BAR, span: 168, dip: 6.5, size: 1.7 };
-const WEBS = [104, 70, 132, 84];
+/** On the rose of a button cream paper is lost: coral and teal alone. */
+const PAPER_ON_ROSE = { mix: ["coral", "teal"] } satisfies { mix: ("coral" | "teal")[] };
 
 /** What hangs from the top edge in `skin` (snow lies on it: `Snow`); nothing at most places. */
 function hung(skin: SeasonSkin, place: TrimPlace, width: number): Stroke[] {
@@ -169,21 +172,40 @@ function hung(skin: SeasonSkin, place: TrimPlace, width: number): Stroke[] {
     if (skin === "ramadan") return lamps(width, { ...MAHYA, sign: "crescent" });
     if (skin === "sacrifice") return lamps(width, { ...MAHYA, sign: "tulip" });
     if (skin === "holiday") return lamps(width, MAHYA);
-    if (skin === "halloween") return webSwags(width, WEBS, 10, LEDGE_START);
+    if (skin === "halloween") return barWebs(width);
     return bunting(width, { ...BAR, span: 176, dip: 6, flags: 8, size: 8.5 });
   }
   if (skin !== "event") return [];
   return place === "play"
-    ? bunting(width, { from: 13, inset: 4, span: 68, dip: 3, flags: 5, size: 6.5 })
-    : bunting(width, { from: 7, inset: 3, span: 54, dip: 2, flags: 5, size: 4.8 });
+    ? bunting(width, {
+        ...PAPER_ON_ROSE,
+        from: 13,
+        inset: 4,
+        span: 68,
+        dip: 3,
+        flags: 5,
+        size: 6.5,
+      })
+    : bunting(width, {
+        ...PAPER_ON_ROSE,
+        from: 7,
+        inset: 3,
+        span: 54,
+        dip: 2,
+        flags: 5,
+        size: 4.8,
+      });
 }
 
-/** Tile stars at a face's ends: OYNA has room beside its word, a button only its padding. */
-const TILES = { rows: 3, columns: 3 };
+/** The tiles at OYNA's ends, which have room beside its word; a button has only a corner. */
+const TILES: Record<TileMotif, { motif: TileMotif; rows: number; columns: number }> = {
+  star: { motif: "star", rows: 3, columns: 3 },
+  tulip: { motif: "tulip", rows: 2, columns: 3 },
+};
 
 const CORNER_WEBS = {
   play: cornerWeb(32, "currentColor"),
-  button: cornerWeb(12, "currentColor"),
+  button: smallWeb(13, "currentColor"),
 };
 
 type Face = { tiles: TileColumn[] } | { web: Stroke[] } | null;
@@ -192,9 +214,10 @@ type Face = { tiles: TileColumn[] } | { web: Stroke[] } | null;
 function engraved(skin: SeasonSkin, place: TrimPlace, size: Size, cut: number): Face {
   if (place === "ledge" || skin === "winter" || skin === "event") return null;
   if (skin === "halloween") return { web: CORNER_WEBS[place] };
-  if (place === "button") return { tiles: cornerTiles(size) };
-  const face = { ...size, cut };
-  return { tiles: [...tileColumns("left", face, TILES), ...tileColumns("right", face, TILES)] };
+  const motif = skin === "sacrifice" ? "tulip" : "star";
+  if (place === "button") return { tiles: tilePiece(motif, size) };
+  const [face, tiles] = [{ ...size, cut }, TILES[motif]];
+  return { tiles: [...tileColumns("left", face, tiles), ...tileColumns("right", face, tiles)] };
 }
 
 function Strokes({ of }: { of: Stroke[] }) {
@@ -225,8 +248,8 @@ interface SeasonTrimProps {
 
 /**
  * What a season lays on a main button or along the command bar (SEASON-2220): settled snow in
- * winter, tile stars and strung lamps (or tulips) on the feasts, webs at Halloween, bunting for an
- * event. Drawn, still and out of the pointer's way; nothing at all, and nothing measured, without a
+ * winter, tiles and strung lamps with a crescent or a tulip on the feasts, webs at Halloween,
+ * bunting for an event. Drawn, still and out of the pointer's way; nothing at all, and nothing measured, without a
  * skin. What hangs from the top edge is outside the clipped face, what is engraved is inside it,
  * and both move and dim with the control.
  */
