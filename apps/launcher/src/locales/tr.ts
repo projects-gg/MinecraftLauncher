@@ -75,6 +75,7 @@ import { trRepairRb } from "./tr-repair-rb";
 import { trReports } from "./tr-reports";
 import { trRoomChat } from "./tr-room-chat";
 import { trSafety } from "./tr-safety";
+import { trSeason } from "./tr-season";
 import { trServerAccounts } from "./tr-server-accounts";
 import { trSetup } from "./tr-setup";
 import { trShare } from "./tr-share";
@@ -186,6 +187,7 @@ export const tr = {
   chatProd: trChatProd,
   setup: trSetup,
   motion: trMotion,
+  season: trSeason,
   launcherReset: trLauncherReset,
   stars: trStars,
   voice: trVoice,
