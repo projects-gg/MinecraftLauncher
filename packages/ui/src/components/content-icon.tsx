@@ -574,7 +574,7 @@ export function ContentIcon({
       height={size}
       viewBox="0 0 16 16"
       shapeRendering="crispEdges"
-      className={cn("shrink-0", className)}
+      className={cn("season-keep shrink-0", className)}
     >
       {shadow ? <path d={shadow.d} style={fill(shadow.tone)} /> : null}
       {layers.map((layer) => (

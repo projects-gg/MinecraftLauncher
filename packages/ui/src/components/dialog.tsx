@@ -114,7 +114,7 @@ export function Dialog({
                         transition={morphTransition}
                         style={{ borderRadius: 14 }}
                         className={cn(
-                          "glass-strong relative flex min-h-0 flex-col overflow-hidden shadow-[0_40px_120px_rgb(34_6_6/0.6)]",
+                          "glass-strong relative flex min-h-0 flex-col overflow-hidden shadow-[0_40px_120px_rgb(var(--shade-rgb)/0.6)]",
                           className,
                         )}
                       >

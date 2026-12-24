@@ -1,5 +1,6 @@
 import { type ButtonHTMLAttributes, forwardRef, type ReactNode } from "react";
 import { cn } from "../lib/cn";
+import { SeasonTrim, trimSeed } from "./season-trim";
 import { Tooltip } from "./tooltip";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "bone";
@@ -37,10 +38,10 @@ const layers: Record<Variant, { border: string; fill: string; text: string }> = 
 };
 
 // docs/design.md §6: 28 / 32 / 38 px tall (P1; were 28 / 35 / 42).
-const sizes: Record<Size, { box: string; cut: string }> = {
-  sm: { box: "h-8 px-3 text-[12.5px] gap-1.5", cut: "[--cut:6px]" },
-  md: { box: "h-[32px] px-3.5 text-[13px] gap-2", cut: "[--cut:6px]" },
-  lg: { box: "h-[38px] px-5 text-[14px] gap-2", cut: "[--cut:8px]" },
+const sizes: Record<Size, { box: string; cut: string; cutPx: number }> = {
+  sm: { box: "h-8 px-3 text-[12.5px] gap-1.5", cut: "[--cut:6px]", cutPx: 6 },
+  md: { box: "h-[32px] px-3.5 text-[13px] gap-2", cut: "[--cut:6px]", cutPx: 6 },
+  lg: { box: "h-[38px] px-5 text-[14px] gap-2", cut: "[--cut:8px]", cutPx: 8 },
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -92,6 +93,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
           layer.fill,
         )}
       />
+      {/* A season's trim lies on the main action only (seasons.css): behind the label, before it in
+          the page, so the words stay on top. */}
+      {variant === "primary" ? (
+        <SeasonTrim place="button" seed={trimSeed(children)} cut={dims.cutPx} className="-z-10" />
+      ) : null}
       {/* Icons fade with the label (a ghost button's icon used to snap to bone on hover). */}
       {icon ? (
         <span className={cn("flex shrink-0 transition-colors", layer.text)}>{icon}</span>

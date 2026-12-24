@@ -13,6 +13,8 @@ interface Ember {
   maxLife: number;
   hue: number;
   phase: number;
+  /** A flake's nearness, 0 (far, small, slow) to 1; 0 for everything else. */
+  near: number;
 }
 
 /**
@@ -22,7 +24,7 @@ interface Ember {
 export type ParticleKind = "embers" | "sparks" | "snow" | "lights" | "none";
 
 /**
- * The colours of embers and sparks (snow stays bone): the brand's fire, a season's own (SEASON-AUTO:
+ * The colours of embers and sparks (snow is white): the brand's fire, a season's own (SEASON-AUTO:
  * Halloween's pumpkin orange with witch violet, a feast's gold, an event's bright gold glints, drawn
  * with the lights' pale core so they show on the fiery art).
  */
@@ -56,6 +58,15 @@ const HUE_STEP = 2;
 const SPRITE_PX = 64;
 const sprites = new Map<number, HTMLCanvasElement>();
 const lightSprites = new Map<number, HTMLCanvasElement>();
+let flakeSprite: HTMLCanvasElement | null = null;
+
+/**
+ * Snow falls in depth (SEASON-2220): most flakes are far, small, slow and faint, a few are near,
+ * large, soft and quick. One even size read as white dots over the picture.
+ */
+const SNOW_SHARE = 1.35;
+/** From this nearness a flake is drawn soft (out of focus) instead of as a dot. */
+const SNOW_SOFT = 0.34;
 
 /** Lights are a calm few: this share of the embers' count. */
 const LIGHTS_SHARE = 0.6;
@@ -107,6 +118,26 @@ function emberSprite(hue: number, light = false): HTMLCanvasElement | null {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
   cache.set(step, sprite);
+  return sprite;
+}
+
+/** A near flake: a soft white disc, drawn once. */
+function softFlake(): HTMLCanvasElement | null {
+  if (flakeSprite) return flakeSprite;
+  const sprite = document.createElement("canvas");
+  sprite.width = SPRITE_PX;
+  sprite.height = SPRITE_PX;
+  const ctx = sprite.getContext("2d");
+  if (!ctx) return null;
+  const c = SPRITE_PX / 2;
+  const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+  g.addColorStop(0, "rgba(255, 255, 255, 1)");
+  g.addColorStop(0.42, "rgba(240, 247, 255, 0.86)");
+  g.addColorStop(0.72, "rgba(222, 236, 252, 0.3)");
+  g.addColorStop(1, "rgba(210, 228, 250, 0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
+  flakeSprite = sprite;
   return sprite;
 }
 
@@ -214,11 +245,18 @@ export function EmberField({
     };
 
     const target = () =>
-      Math.min(110, Math.round(((width * height) / 14000) * density * (lights ? LIGHTS_SHARE : 1)));
+      Math.min(
+        110,
+        Math.round(
+          ((width * height) / 14000) * density * (lights ? LIGHTS_SHARE : snow ? SNOW_SHARE : 1),
+        ),
+      );
 
     const spawn = (initial: boolean): Ember => {
+      const near = snow ? Math.random() ** 2.6 : 0;
       const maxLife = snow
-        ? 9 + Math.random() * 8
+        ? // Long enough to reach the ground from the top at its own speed.
+          14 + Math.random() * 14
         : lights
           ? 7 + Math.random() * 5
           : 3.5 + Math.random() * 4.5;
@@ -235,14 +273,14 @@ export function EmberField({
             : lights
               ? height * (0.3 + Math.random() * 0.7)
               : height + 10,
-        vx: (Math.random() - 0.5) * (snow ? 14 : lights ? 6 : 10),
+        vx: (Math.random() - 0.5) * (snow ? 8 + near * 16 : lights ? 6 : 10),
         vy: snow
-          ? 18 + Math.random() * 26
+          ? 15 + near * 44 + Math.random() * 8
           : lights
             ? -(8 + Math.random() * 14)
             : -(18 + Math.random() * 46),
         size: snow
-          ? 1 + Math.random() * 2.2
+          ? 0.7 + near * 3 + Math.random() * 0.4
           : kind === "sparks"
             ? 0.6 + Math.random() * 1.2
             : lights
@@ -252,6 +290,7 @@ export function EmberField({
         maxLife,
         hue: emberHue(palette, Math.random(), Math.random()),
         phase: Math.random() * Math.PI * 2,
+        near,
       };
     };
 
@@ -324,10 +363,19 @@ export function EmberField({
         const top = snow ? snowTopFade(p.y, clearTop) : 1;
         const alpha = particleFade(kind, t, palette) * flicker * top * strength;
         if (snow) {
-          ctx.fillStyle = `rgba(243, 235, 221, ${alpha * 0.9})`;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-          ctx.fill();
+          const shine = alpha * (0.5 + p.near * 0.42);
+          const soft = p.near > SNOW_SOFT ? softFlake() : null;
+          if (soft) {
+            const r = p.size * 1.7;
+            ctx.globalAlpha = shine;
+            ctx.drawImage(soft, p.x - r, p.y - r, r * 2, r * 2);
+            ctx.globalAlpha = 1;
+          } else {
+            ctx.fillStyle = `rgba(232, 242, 253, ${shine})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
         } else {
           const r = p.size * (lights ? 4 : 3.2);
           const sprite = emberSprite(p.hue, pale);

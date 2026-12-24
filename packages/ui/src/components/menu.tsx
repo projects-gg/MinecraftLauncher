@@ -84,7 +84,7 @@ export interface MenuStripItem {
 }
 
 const contentClass =
-  "glass-strong pop-motion z-50 min-w-[190px] rounded-[var(--radius-panel)] p-1 shadow-[0_24px_60px_rgb(34_6_6/0.55)]";
+  "glass-strong pop-motion z-50 min-w-[190px] rounded-[var(--radius-panel)] p-1 shadow-[0_24px_60px_rgb(var(--shade-rgb)/0.55)]";
 
 /**
  * A menu never runs past the window (QOL-209): taller than the room Radix found on its side (a
@@ -341,7 +341,7 @@ function SliderRow({
         ) : null}
         <span
           aria-hidden
-          className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-bone-100 bg-obsidian-900 shadow-[0_2px_6px_rgb(34_6_6/0.6)]"
+          className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-bone-100 bg-obsidian-900 shadow-[0_2px_6px_rgb(var(--shade-rgb)/0.6)]"
           style={{ left: `${at(value) * 100}%` }}
         />
       </span>

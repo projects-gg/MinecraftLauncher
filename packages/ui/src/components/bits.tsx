@@ -20,7 +20,7 @@ export function Chip({
         tone === "jade" && "bg-jade-400/15 text-jade-400",
         tone === "flare" && "bg-flare-400/15 text-flare-300",
         tone === "onArt" &&
-          "bg-[linear-gradient(rgb(232_154_44/0.3),rgb(232_154_44/0.3)),linear-gradient(rgb(10_9_12/0.78),rgb(10_9_12/0.78))] text-gold-200",
+          "bg-[linear-gradient(rgb(var(--accent-rgb)/0.3),rgb(var(--accent-rgb)/0.3)),linear-gradient(rgb(10_9_12/0.78),rgb(10_9_12/0.78))] text-gold-200",
         className,
       )}
       {...props}

@@ -1,0 +1,76 @@
+/* Season skins (SEASON-2220). The brand's look is the default of every token; a season overrides
+   them through one attribute on the root, `data-season`, set by `setSeasonSkin` (season.ts).
+   Nothing here applies without the attribute, so outside a season not a pixel changes.
+
+   What a skin may change: the accent (the "gold" ramp, named after the brand's), the ink on it, its
+   glow, the tint of the obsidian surfaces and of their shadows. What it never changes: the colours
+   of a state (jade, flare, `caution`), the marks and badges, the pixel item sprites
+   (`season-keep`). */
+
+:root {
+  /* The accent as `R G B`, for glows and washes at any opacity. */
+  --accent-light-rgb: 246 213 142;
+  --accent-mid-rgb: 240 184 73;
+  --accent-rgb: 232 154 44;
+  /* The light that crosses OYNA. */
+  --accent-sheen-rgb: 255 246 222;
+  /* The tint of shadows, and of the socket OYNA sits in. */
+  --shade-rgb: 34 6 6;
+  --socket-rgb: 63 10 10;
+}
+
+/* Winter and New Year: packed snow and pale ice in a blue night. The accent is as near white as it
+   can be while settled snow still reads on it; the surfaces lean to navy, so the icy accent parts
+   clearly from the bone of the quiet plates. */
+:root[data-season="winter"] {
+  --color-gold-200: #f2f9ff;
+  --color-gold-300: #dceefd;
+  --color-gold-400: #d0e7fa;
+  --color-gold-500: #b7d6f1;
+  --color-gold-600: #8fb8de;
+  --color-gold-700: #2f5a86;
+  --color-gold-ink: #0a1d33;
+
+  --color-obsidian-950: #070a11;
+  --color-obsidian-900: #0d131d;
+  --color-obsidian-850: #111824;
+  --color-obsidian-800: #16202e;
+  --color-obsidian-700: #212e40;
+  --color-obsidian-600: #33455c;
+
+  --accent-light-rgb: 220 238 253;
+  --accent-mid-rgb: 183 214 241;
+  --accent-rgb: 143 184 222;
+  --accent-sheen-rgb: 255 255 255;
+  --shade-rgb: 4 12 28;
+  --socket-rgb: 16 36 64;
+}
+
+/* A drawing whose golds are its own (the pixel item sprites) keeps them in every season. */
+@utility season-keep {
+  --color-gold-200: #fae5b3;
+  --color-gold-300: #f6d58e;
+  --color-gold-400: #f0b849;
+  --color-gold-500: #e89a2c;
+  --color-gold-600: #c9741a;
+  --color-gold-700: #8e4a12;
+}
+
+/* A season that begins or ends while the window is open cross-fades (view transition type
+   "season", `setSeasonSkin`), as a language change does: tokens and gradients cannot transition,
+   and a white OYNA in place of a gold one in one frame reads as a glitch. Opacity only, so reduced
+   motion and Performance mode keep it. */
+html:active-view-transition-type(season)::view-transition-group(*) {
+  animation: none;
+}
+html:active-view-transition-type(season)::view-transition-image-pair(*) {
+  isolation: isolate;
+}
+html:active-view-transition-type(season)::view-transition-old(*) {
+  animation: fade-out 450ms ease-in-out both;
+  mix-blend-mode: plus-lighter;
+}
+html:active-view-transition-type(season)::view-transition-new(*) {
+  animation: fade-in 450ms ease-in-out both;
+  mix-blend-mode: plus-lighter;
+}

@@ -6,8 +6,10 @@ import {
   homeParticles,
   MAX_TIMER_MS,
   NIGHT_GRADE,
+  rememberedSeason,
   seasonDue,
   seasonLook,
+  seasonMemory,
   seasonWait,
   startSeasonClock,
 } from "./season";
@@ -69,8 +71,16 @@ const MIDNIGHT = "2026-11-02T21:00:00Z"; // 3 November, 00:00 in Turkey
 
 describe("season looks", () => {
   it("dress Home by season and leave the rest to Studio", () => {
-    expect(seasonLook("winter")).toEqual({ particles: "snow", palette: "ember", scrim: "6 13 28" });
-    expect(seasonLook("halloween")).toMatchObject({ palette: "halloween", grade: NIGHT_GRADE });
+    expect(seasonLook("winter")).toMatchObject({
+      skin: "winter",
+      particles: "snow",
+      palette: "ember",
+      scrim: "6 13 28",
+    });
+    expect(seasonLook("halloween")).toMatchObject({
+      palette: "halloween",
+      grade: [{ blend: "soft-light", background: NIGHT_GRADE }],
+    });
     expect(seasonLook("holiday")).toEqual({
       particles: "lights",
       palette: "gold",
@@ -142,6 +152,29 @@ describe("season looks", () => {
     expect(emberHue("halloween", 0.9, 0.5)).toBeGreaterThan(260);
     expect(emberHue("gold", 0.3, 0.5)).toBe(46);
     expect(emberHue("spark", 0.3, 1)).toBe(54);
+  });
+});
+
+describe("the first paint's season", () => {
+  const kept = (kind: string, until?: string) => JSON.stringify({ kind, until });
+
+  it("is the one the last run kept, while it lasts", () => {
+    expect(rememberedSeason(kept("winter", MIDNIGHT), NOON)).toBe("winter");
+    expect(rememberedSeason(kept("event"), NOON)).toBe("event");
+    expect(rememberedSeason(kept("winter", MIDNIGHT), Date.parse(MIDNIGHT))).toBe("none");
+  });
+
+  it("is no season when nothing readable was kept", () => {
+    for (const raw of [null, "", "{", "null", "[]", kept("easter"), kept("winter", "soon")]) {
+      expect(rememberedSeason(raw, NOON)).toBe("none");
+    }
+  });
+
+  it("survives a round trip and keeps nothing outside a season", () => {
+    const winter = { kind: "winter", until: MIDNIGHT } as const;
+    expect(rememberedSeason(seasonMemory(winter), NOON)).toBe("winter");
+    expect(seasonMemory({ kind: "none", until: MIDNIGHT })).toBeNull();
+    expect(seasonMemory(undefined)).toBeNull();
   });
 });
 

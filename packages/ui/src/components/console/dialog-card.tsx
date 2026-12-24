@@ -327,7 +327,7 @@ function RangeField({
           aria-labelledby={id}
           aria-label={input.hideLabel ? input.label : undefined}
           aria-valuetext={words}
-          className="block size-[18px] rounded-full border-2 border-bone-100 bg-obsidian-900 shadow-[0_2px_8px_rgb(34_6_6/0.6)] transition-[transform,scale,border-color] duration-200 hover:scale-110 focus-visible:ring-4 focus-visible:ring-gold-400/30 focus-visible:outline-none"
+          className="block size-[18px] rounded-full border-2 border-bone-100 bg-obsidian-900 shadow-[0_2px_8px_rgb(var(--shade-rgb)/0.6)] transition-[transform,scale,border-color] duration-200 hover:scale-110 focus-visible:ring-4 focus-visible:ring-gold-400/30 focus-visible:outline-none"
         />
       </RadixSlider.Root>
     </div>

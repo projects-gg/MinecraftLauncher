@@ -8,7 +8,7 @@ import {
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { type CSSProperties, useEffect, useRef } from "react";
 import { PerfAdvisor } from "@/features/perf/perf-advisor";
-import { DEFAULT_SCRIM } from "@/lib/season";
+import { DEFAULT_SCRIM, type GradeLayer } from "@/lib/season";
 
 /**
  * The season art behind every page: sharp with embers on Home, blurred and dimmed elsewhere.
@@ -26,6 +26,7 @@ export function Backdrop({
   density = 1,
   scrim = DEFAULT_SCRIM,
   grade,
+  pageGrade,
 }: {
   imageUrl: string;
   /** Larger copies of the art for Home's sharp layer (`lib/hero-art.ts`); the blurred layers keep `imageUrl`. */
@@ -37,8 +38,10 @@ export function Backdrop({
   density?: number;
   /** The glow's colour as `R G B`. */
   scrim?: string;
-  /** A gradient Home's art is blended with in soft light (`SeasonLook.grade`). */
-  grade?: string;
+  /** Layers Home's art is blended with (`SeasonLook.grade`). */
+  grade?: GradeLayer[];
+  /** Layers the blurred art behind the other pages is blended with. */
+  pageGrade?: GradeLayer[];
 }) {
   // The drift waits for the player (it rests with the embers); the parallax only ever follows
   // the pointer, so it needs no rest of its own and holds where it is when the player stops.
@@ -104,19 +107,7 @@ export function Backdrop({
           {/* A season's grade blends with the art inside this layer, so it meets the art alone
               and fades with it (a blend outside would meet a see-through group while Home
               fades). A new season fades it in: one opacity fade, nothing runs between. */}
-          <AnimatePresence initial={false}>
-            {grade ? (
-              <motion.div
-                key={grade}
-                className="absolute inset-0 mix-blend-soft-light"
-                style={{ backgroundImage: grade }}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.45 }}
-              />
-            ) : null}
-          </AnimatePresence>
+          <Grade layers={grade} />
         </motion.div>
 
         {/* Blurred, dimmed art (other pages). A quarter-size copy is blurred and then scaled up
@@ -139,6 +130,7 @@ export function Backdrop({
               (its blur was simply switched off); a filter on that layer costs the compositor
               every frame, so this one has none. */}
           <PerfArt imageUrl={imageUrl} />
+          <Grade layers={pageGrade} />
         </motion.div>
 
         {/* Scrims keep text legible over bright art (WCAG AA over the darkest-needed region). */}
@@ -174,6 +166,25 @@ export function Backdrop({
       </div>
       <PerfAdvisor home={home} />
     </>
+  );
+}
+
+/** A season's layers over the art, each fading in and out with its season (opacity only). */
+function Grade({ layers = [] }: { layers?: GradeLayer[] }) {
+  return (
+    <AnimatePresence initial={false}>
+      {layers.map(({ blend, background, opacity = 1 }) => (
+        <motion.div
+          key={`${blend} ${background}`}
+          className="absolute inset-0"
+          style={{ background, mixBlendMode: blend }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.45 }}
+        />
+      ))}
+    </AnimatePresence>
   );
 }
 

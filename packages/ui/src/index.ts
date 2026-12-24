@@ -83,6 +83,7 @@ export {
   ProfileMarkList,
   ProfileMarks,
 } from "./components/profile-mark";
+export { SeasonTrim } from "./components/season-trim";
 export {
   SignalBars,
   type SignalState,
@@ -166,4 +167,5 @@ export {
   useSystemReducedMotion,
 } from "./reduced-motion";
 export { fold, matchesQuery } from "./search";
+export { type SeasonSkin, seasonSkin, setSeasonSkin, useSeasonSkin } from "./season";
 export { observeSkippedViewTransitions } from "./view-transitions";

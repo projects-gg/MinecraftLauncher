@@ -1,6 +1,8 @@
+import { SeasonTrim } from "@pl/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { flushSync } from "react-dom";
 import { useSelectedAccountMirror } from "@/features/accounts/use-own-launch";
 import { DropHost } from "@/features/drop/drop-host";
 import { GameSwitchDialog } from "@/features/game-switch/switch-dialog";
@@ -23,7 +25,14 @@ import {
 import { api } from "@/lib/api";
 import { heroArt, heroArtSrcSet } from "@/lib/hero-art";
 import { detectOs } from "@/lib/platform";
-import { homeParticles, pageClock, seasonLook, startSeasonClock } from "@/lib/season";
+import {
+  firstSeason,
+  homeParticles,
+  pageClock,
+  seasonLook,
+  startSeasonClock,
+  wearSeason,
+} from "@/lib/season";
 import {
   hasOpenOverlay,
   isBrowserKey,
@@ -144,7 +153,15 @@ export function AppShell() {
   // First run (account, v1 import, Projects instance) happens in the welcome flow.
   const onboarding = shouldShowOnboarding(usePrefs((s) => s.onboarded));
   const particlesOn = usePrefs((s) => s.particles);
-  const season = seasonLook(data?.season?.kind);
+  // The last run's season until the home content is read, so the first paint is already dressed.
+  const season = seasonLook(data ? data.season?.kind : firstSeason);
+  const loaded = data !== undefined;
+  const seasonKind = data?.season?.kind;
+  const seasonUntil = data?.season?.until;
+  useEffect(() => {
+    if (!loaded) return;
+    wearSeason(seasonKind ? { kind: seasonKind, until: seasonUntil } : undefined, flushSync);
+  }, [loaded, seasonKind, seasonUntil]);
   useUpdateChecks();
   useDesktopEvents();
   useCleanupReminder();
@@ -168,6 +185,7 @@ export function AppShell() {
         palette={season.palette}
         scrim={season.scrim}
         grade={season.grade}
+        pageGrade={season.pageGrade}
         density={season.density}
       />
       <NavRail />
@@ -178,6 +196,11 @@ export function AppShell() {
         <main className="page-transition flex min-h-0 flex-1 flex-col">
           <Outlet />
         </main>
+        {/* Winter's snow along the bar's top edge (`SeasonTrim`): nothing outside a season. It ends
+            before OYNA, which wears its own. */}
+        <div aria-hidden className="pointer-events-none relative z-[21] mr-[236px] h-0">
+          <SeasonTrim place="ledge" seed={11} />
+        </div>
         <CommandBar />
       </div>
       {onboarding ? <Onboarding /> : null}
