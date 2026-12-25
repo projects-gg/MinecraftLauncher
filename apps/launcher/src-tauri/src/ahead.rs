@@ -54,7 +54,8 @@ const LET_GO_WAIT: Duration = Duration::from_secs(10);
 pub enum Moment {
     /// The page told which instance the command bar shows, for the first time.
     Ready,
-    /// The window came back on screen.
+    /// The window came back on screen (told on Windows only, `webview_rest`).
+    #[cfg_attr(not(windows), allow(dead_code))]
     Back,
     /// Another instance was chosen, or its version changed.
     Chosen,
