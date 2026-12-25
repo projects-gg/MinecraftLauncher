@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
@@ -22,6 +23,10 @@ static START: OnceLock<Instant> = OnceLock::new();
 
 /// Each server's last answer: milliseconds after [`START`], plus one.
 static LAST: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+
+/// When anything last came from any server, an answer or a download's bytes, counted as in
+/// [`LAST`].
+static HEARD: AtomicU64 = AtomicU64::new(0);
 
 fn now_ms() -> u64 {
     let start = *START.get_or_init(Instant::now);
@@ -41,6 +46,7 @@ pub(crate) fn server_of(url: &str) -> Option<String> {
 
 /// The server of `url` answered: any status (a 404 comes over a working connection too).
 pub(crate) fn note(url: &str) {
+    heard();
     let Some(server) = server_of(url) else {
         return;
     };
@@ -57,6 +63,17 @@ pub(crate) fn note(url: &str) {
     }
     let at = last.entry(server).or_insert(0);
     *at = (*at).max(now);
+}
+
+/// Bytes came from a server: the line works, however slowly (one large file brings no new answer
+/// for minutes).
+pub(crate) fn heard() {
+    HEARD.fetch_max(now_ms(), Ordering::Relaxed);
+}
+
+/// Whether anything came from any server within `window`.
+pub(crate) fn heard_within(window: Duration) -> bool {
+    since(HEARD.load(Ordering::Relaxed), now_ms(), window)
 }
 
 /// Whether the server of `url` answered this process within `window`.

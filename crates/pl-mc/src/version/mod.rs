@@ -13,8 +13,9 @@ pub mod resolve;
 pub mod rules;
 
 pub use manifest::{
-    LatestVersions, MANIFEST_CACHE_FILE, ManifestVersion, VERSION_MANIFEST_URL, VersionManifest,
-    VersionType, cached_manifest, compare_newest_first, fetch_manifest, load_manifest,
+    AskedManifest, LatestVersions, MANIFEST_CACHE_FILE, ManifestVersion, VERSION_MANIFEST_URL,
+    VersionManifest, VersionType, ask_for_manifest, cached_manifest, compare_newest_first,
+    fetch_manifest, load_manifest,
 };
 pub use maven::{MAVEN_CENTRAL_URL, MOJANG_LIBRARIES_URL, MavenCoord};
 pub use model::{

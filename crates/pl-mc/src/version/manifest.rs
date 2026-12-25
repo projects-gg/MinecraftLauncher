@@ -184,17 +184,49 @@ async fn load_manifest_from(
             .await?
             .ok_or(Error::Offline(Need::Manifest));
     }
+    let asked = ask_for_manifest_from(ctx, url, waits).await?;
+    Ok(asked.manifest)
+}
+
+/// Mojang's list as [`ask_for_manifest`] came by it.
+#[derive(Debug)]
+pub struct AskedManifest {
+    pub manifest: VersionManifest,
+    /// Why this is the saved copy; `None` when Mojang gave the list.
+    pub saved: Option<Error>,
+}
+
+/// [`load_manifest`] online, for a caller that must know when the list is only the saved copy: a
+/// launch decides by that error whether it goes on offline.
+pub async fn ask_for_manifest(ctx: &McContext) -> Result<AskedManifest> {
+    ask_for_manifest_from(ctx, VERSION_MANIFEST_URL, &PATIENT_WAITS).await
+}
+
+async fn ask_for_manifest_from(
+    ctx: &McContext,
+    url: &str,
+    waits: &[Duration],
+) -> Result<AskedManifest> {
+    let given = |manifest| AskedManifest {
+        manifest,
+        saved: None,
+    };
     let started = Instant::now();
     let error = match fetch_manifest_from(ctx, url).await {
-        Ok(manifest) => return Ok(manifest),
+        Ok(manifest) => return Ok(given(manifest)),
         Err(error) => error,
     };
     let took = started.elapsed();
     if let Ok(Some(cached)) = cached_manifest(ctx).await {
         tracing::warn!(%error, "version manifest fetch failed, using the cached copy");
-        return Ok(cached);
+        return Ok(AskedManifest {
+            manifest: cached,
+            saved: Some(error),
+        });
     }
-    again(error, took, waits, || fetch_manifest_from(ctx, url)).await
+    again(error, took, waits, || fetch_manifest_from(ctx, url))
+        .await
+        .map(given)
 }
 
 #[cfg(test)]
@@ -306,5 +338,24 @@ mod tests {
             .await
             .unwrap_err();
         assert!(error.is_offline(), "{error}");
+    }
+
+    /// The saved list stands in for one that could not be asked for, and says so: a launch tells
+    /// "no internet" by it, though it has a list.
+    #[tokio::test]
+    async fn a_saved_list_tells_why_it_was_taken() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = quick_ctx(tmp.path());
+        let answering = closing_then_serving(0, SAMPLE).await;
+        let asked = ask_for_manifest_from(&ctx, &answering, &[]).await.unwrap();
+        assert!(asked.saved.is_none(), "{:?}", asked.saved);
+
+        let broken = closing_then_serving(usize::MAX, SAMPLE).await;
+        let asked = ask_for_manifest_from(&ctx, &broken, &[]).await.unwrap();
+        assert_eq!(asked.manifest.latest.release, "26.1.2");
+        assert!(asked.saved.is_some_and(|error| error.is_offline()));
+        // The other callers get the list alone, as before.
+        let list = load_manifest_from(&ctx, false, &broken, &[]).await.unwrap();
+        assert_eq!(list.latest.release, "26.1.2");
     }
 }

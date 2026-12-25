@@ -37,7 +37,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use futures::StreamExt;
-use pl_net::{Checksum, DownloadItem, DownloadOptions, DownloadProgress, Downloader, HashAlgo};
+use pl_net::{
+    Checksum, DownloadItem, DownloadOptions, DownloadProgress, Downloader, HashAlgo, VerifyMode,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
@@ -149,6 +151,13 @@ impl PackState {
     /// `<game_dir>/.projects/pack-state.json`: the active set.
     pub fn path(game_dir: &Path) -> PathBuf {
         game_dir.join(LAUNCHER_DIR).join(PACK_STATE_FILE)
+    }
+
+    /// Whether a sync brought a pack's files here for `minecraft`: a set that can start as it is
+    /// when the network is gone. Not one that was never synced (a version visited for the first
+    /// time has choices, but no pack version), nor one the pack left for another Minecraft version.
+    pub fn installed_for(&self, minecraft: &str) -> bool {
+        !self.version_id.is_empty() && (self.minecraft.is_empty() || self.minecraft == minecraft)
     }
 
     /// Where the last sync installed the item `id` and left it switched on (relative path), if
@@ -1513,6 +1522,24 @@ async fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// The files waiting for the rest of their sync go (they moved, or the player stopped the sync).
+pub(crate) async fn discard_incoming(game_dir: &Path) {
+    let incoming = game_dir.join(LAUNCHER_DIR).join(INCOMING_DIR);
+    match tokio::fs::remove_dir_all(&incoming).await {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => tracing::warn!(%error, "the folder of arriving files stays"),
+    }
+}
+
+/// Moves a file that came to where it belongs, over the one it replaces.
+async fn put_in_place(staged: &Path, dest: &Path) -> std::io::Result<()> {
+    if let Some(parent) = dest.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    tokio::fs::rename(staged, dest).await
+}
+
 /// Gives the file of `path` (or its disabled copy) the spelling of `path` when the disk holds it
 /// under other letter case. The rename goes through a temporary name: some file systems ignore a
 /// rename that only changes case.
@@ -1582,10 +1609,15 @@ pub struct SyncReport {
     pub issues: Vec<SyncIssue>,
 }
 
-/// Applies a plan: downloads (verified by SHA-512 when known, else SHA-1, written atomically),
-/// then restores of disabled item files, then new spellings of renamed paths, then deletions,
-/// then the new state. Nothing is renamed or deleted and no state is written when a download
-/// fails, so the next plan simply resumes. A rename or deletion that fails (the file is open
+/// Where the files of a sync wait until all of them came: `<game_dir>/.projects/incoming/<path>`,
+/// on the same disk as the place they move to.
+const INCOMING_DIR: &str = "incoming";
+
+/// Applies a plan: downloads (verified by SHA-512 when known, else SHA-1) into a folder of their
+/// own, then all of them into place, then restores of disabled item files, then new spellings of
+/// renamed paths, then deletions, then the new state. Until every file came nothing in the game's
+/// folders changes, so a sync the network breaks off leaves the installed set whole (it starts
+/// offline), and the next one takes what came before from the folder. A rename or deletion that fails (the file is open
 /// somewhere) does not stop the
 /// sync: it is reported in [`SyncReport::issues`] and the state keeps the file's record, so
 /// the next sync tries again. `options.cancel` aborts the downloads; once they are done the
@@ -1619,15 +1651,21 @@ where
     F: FnOnce(PackState) -> Fut,
     Fut: std::future::Future<Output = Result<()>>,
 {
+    let incoming = plan.game_dir.join(LAUNCHER_DIR).join(INCOMING_DIR);
     let mut items = Vec::with_capacity(plan.downloads.len());
+    let mut arrivals = Vec::with_capacity(plan.downloads.len());
     for download in &plan.downloads {
-        let dest = join_relative(&plan.game_dir, &download.path)?;
+        let staged = join_relative(&incoming, &download.path)?;
+        arrivals.push((
+            staged.clone(),
+            join_relative(&plan.game_dir, &download.path)?,
+        ));
         let checksum = match &download.sha512 {
             Some(sha512) => Checksum::sha512(sha512),
             None => Checksum::sha1(&download.sha1),
         };
         items.push(
-            DownloadItem::with_urls(download.urls.clone(), dest)
+            DownloadItem::with_urls(download.urls.clone(), staged)
                 .checksum(Some(checksum))
                 .size(Some(download.size)),
         );
@@ -1642,6 +1680,8 @@ where
     }
 
     let mut options = options.clone();
+    // A file an earlier sync left waiting may be another version's.
+    options.verify = VerifyMode::Full;
     if let Some(progress) = &progress {
         let progress = Arc::clone(progress);
         options.progress = Some(Arc::new(move |p: DownloadProgress| {
@@ -1667,8 +1707,14 @@ where
                     e.into()
                 }
             })?;
-        report.downloaded = summary.downloaded;
+        report.downloaded = summary.downloaded + summary.skipped;
         report.bytes = summary.bytes;
+        for (staged, dest) in &arrivals {
+            put_in_place(staged, dest)
+                .await
+                .map_err(|e| Error::io(dest, e))?;
+        }
+        discard_incoming(&plan.game_dir).await;
     }
 
     let mut state = plan.next_state.clone();
@@ -2347,6 +2393,97 @@ mod tests {
         );
         assert!(!game.join("mods/new.jar").exists());
         assert!(PackState::load(game).await.unwrap().is_none());
+    }
+
+    /// An update that breaks off half way leaves the installed set as it was (it starts offline),
+    /// not new files next to old ones; the next sync takes what came and fetches the rest.
+    #[tokio::test]
+    async fn an_update_that_breaks_off_leaves_the_installed_set_whole() {
+        let server = TestServer::start().await;
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        let old: [(&str, &[u8]); 3] = [
+            ("config/sodium.json", b"old config"),
+            ("mods/sodium-0.5.jar", b"sodium 0.5"),
+            ("mods/zoom.jar", b"zoom 1"),
+        ];
+        for (path, content) in old {
+            write(game, path, content);
+        }
+        let installed = state(&old.map(|(path, content)| (path, content, FilePolicy::Overwrite)));
+        installed.save(game).await.unwrap();
+
+        let v2 = sample_manifest(
+            &server,
+            &[
+                ("config/sodium.json", b"new config".as_slice()),
+                ("mods/sodium-0.6.jar", b"sodium 0.6"),
+                ("mods/zoom.jar", b"zoom 2"),
+            ],
+        );
+        let policy = SyncPolicy::default();
+        let plan = plan_sync(&v2, game, Some(&installed), None, &policy)
+            .await
+            .unwrap();
+        assert_eq!(plan.downloads.len(), 3);
+        // The last file does not come.
+        let zoom = v2.files[2].downloads[0].clone();
+        let zoom = zoom.strip_prefix(&server.url("")).unwrap();
+        server.put(zoom, b"cut".to_vec());
+        let downloader = Downloader::new(test_http());
+        let one_by_one = DownloadOptions {
+            concurrency: 1,
+            ..DownloadOptions::default()
+        };
+        assert!(
+            apply_sync(&plan, &downloader, &one_by_one, None)
+                .await
+                .is_err()
+        );
+        for (path, content) in old {
+            assert_eq!(std::fs::read(game.join(path)).unwrap(), content, "{path}");
+        }
+        assert!(!game.join("mods/sodium-0.6.jar").exists());
+        let saved = PackState::load(game).await.unwrap().unwrap();
+        assert_eq!(saved, installed);
+
+        server.put(zoom, b"zoom 2".to_vec());
+        let plan = plan_sync(&v2, game, Some(&saved), None, &policy)
+            .await
+            .unwrap();
+        let report = apply_sync(&plan, &downloader, &one_by_one, None)
+            .await
+            .unwrap();
+        assert_eq!(report.downloaded, 3);
+        assert_eq!(report.bytes, b"zoom 2".len() as u64, "the rest had come");
+        let new: [(&str, &[u8]); 3] = [
+            ("config/sodium.json", b"new config"),
+            ("mods/sodium-0.6.jar", b"sodium 0.6"),
+            ("mods/zoom.jar", b"zoom 2"),
+        ];
+        for (path, content) in new {
+            assert_eq!(std::fs::read(game.join(path)).unwrap(), content, "{path}");
+        }
+        assert!(!game.join("mods/sodium-0.5.jar").exists());
+        assert!(!game.join(LAUNCHER_DIR).join(INCOMING_DIR).exists());
+        let saved = PackState::load(game).await.unwrap().unwrap();
+        assert_eq!(saved, plan.next_state);
+    }
+
+    /// Which sets may start without the network: one a sync finished, for its own Minecraft.
+    #[test]
+    fn only_a_synced_set_counts_as_installed() {
+        let mut state = PackState {
+            minecraft: "26.3".into(),
+            ..PackState::default()
+        };
+        assert!(!state.installed_for("26.3"), "never synced");
+        state.version_id = "1.0.0".into();
+        assert!(state.installed_for("26.3"));
+        assert!(!state.installed_for("26.4"));
+        // An old state that does not name its Minecraft version.
+        state.minecraft.clear();
+        assert!(state.installed_for("26.3"));
     }
 
     #[tokio::test]

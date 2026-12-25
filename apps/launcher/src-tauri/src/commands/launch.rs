@@ -371,9 +371,12 @@ static ANNOUNCED_SHOTS: std::sync::LazyLock<parking_lot::Mutex<pl_mc::gamefiles:
 /// before it is dropped.
 const CANCEL_GRACE: Duration = Duration::from_millis(500);
 
+/// The code of a launch (or a step of it) that was cancelled.
+const CANCELLED: &str = "IPTAL";
+
 fn cancelled() -> CmdError {
     CmdError::new(
-        "IPTAL",
+        CANCELLED,
         pick("İşlem iptal edildi.", "Cancelled."),
         "launch cancelled",
     )
@@ -628,12 +631,19 @@ pub(crate) async fn internet_up(http: &pl_net::Http) -> bool {
         .await
 }
 
+/// Whether one of our servers answers at this moment ([`internet_up`] also takes an answer from
+/// just before, which is no proof when the line may have gone since).
+async fn internet_answers(http: &pl_net::Http) -> bool {
+    http.any_answers(&INTERNET_PROBES, Duration::from_secs(4))
+        .await
+}
+
 /// AG-YOK (or the pack's PAKET-AG) while the internet works (NET-OFFLINE): one server was out of
 /// reach, not the internet, and the error names whose (AG-SUNUCU) instead of sending the player to
 /// check the connection.
 async fn service_or_offline(error: CmdError, state: &AppState, instance_id: &str) -> CmdError {
     let offline = error.code == "AG-YOK" || error.code == CmdError::PACK_OFFLINE;
-    if !offline || !internet_up(&state.mc.http).await {
+    if !offline || !internet_answers(&state.mc.http).await {
         return error;
     }
     let loader = state
@@ -891,10 +901,12 @@ fn network_lost(error: &CmdError) -> bool {
 /// takes it where it changes the instance. `Ok(None)`: the launch stopped for the Java question
 /// (never in the background).
 ///
-/// A launch may take the lists a look ahead confirmed without asking for them. A network that went
-/// since is then met by a later step (the pack's files), too late to go on offline: the steps run
-/// once more and ask for the lists themselves, which finds the network gone, tells the player and
-/// starts what is installed. What the first run finished is found in place.
+/// Without internet a launch starts what is installed. The steps find that out themselves when they
+/// ask for Mojang's list. A network that goes later (or a list a look ahead confirmed, which is not
+/// asked for) is met by the downloads, which wait for a broken line far longer than a player with a
+/// playable game should: so the launch watches the line beside the steps, stops them once it is
+/// gone and runs them again offline. A game that was never installed has nothing to start with and
+/// keeps the downloads' patience and their error.
 pub(crate) async fn ready_game_files(
     app: &AppHandle,
     state: &AppState,
@@ -904,44 +916,76 @@ pub(crate) async fn ready_game_files(
     sink: &EventSink,
     cancel: &CancellationToken,
 ) -> CmdResult<Option<ReadyGame>> {
-    // On the heap, once: the launch's largest future (see `launch_instance`).
-    let mut confirmed = true;
-    let first = Box::pin(ready_steps(
-        app,
-        state,
-        instance,
-        dirs,
-        readying,
-        &mut confirmed,
-        sink,
-        cancel,
-    ))
-    .await;
-    match first {
-        Err(error) if confirmed && network_lost(&error) && !cancel.is_cancelled() => {
-            tracing::warn!(
-                code = %error.code,
-                "the network went after the lists were confirmed: the launch asks for them itself"
-            );
-            confirmed = false;
-            Box::pin(ready_steps(
-                app,
-                state,
-                instance,
-                dirs,
-                readying,
-                &mut confirmed,
-                sink,
-                cancel,
-            ))
-            .await
+    let gone = AtomicBool::new(false);
+    let players = matches!(readying, Readying::Launch(..) | Readying::Beside(..));
+    if !players || !playable(instance, dirs).await {
+        // On the heap, once: the launch's largest future (see `launch_instance`).
+        return Box::pin(ready_steps(
+            app, state, instance, dirs, readying, &gone, sink, cancel,
+        ))
+        .await;
+    }
+    let attempt = cancel.child_token();
+    let mut lost = false;
+    let first = {
+        let mut steps = Box::pin(ready_steps(
+            app, state, instance, dirs, readying, &gone, sink, &attempt,
+        ));
+        tokio::select! {
+            biased;
+            done = &mut steps => done,
+            () = internet_goes(&state.mc.http, &gone) => {
+                tracing::warn!("the internet went during the launch: its downloads stop");
+                lost = true;
+                // The steps end as for a cancel: nothing is dropped while it changes files.
+                attempt.cancel();
+                steps.await
+            }
         }
-        first => first,
+    };
+    let error = match first {
+        Err(error) if !cancel.is_cancelled() && !gone.load(Ordering::Relaxed) => error,
+        first => return first,
+    };
+    // A failure of its own (a wrong checksum, a full disk, a file that is not there) stays one.
+    let network = network_lost(&error);
+    if !(lost && (network || error.code == CANCELLED)
+        || network && !internet_answers(&state.mc.http).await)
+    {
+        return Err(error);
+    }
+    tracing::warn!(code = %error.code, "no internet: going on with what is installed");
+    gone.store(true, Ordering::Relaxed);
+    Box::pin(ready_steps(
+        app, state, instance, dirs, readying, &gone, sink, cancel,
+    ))
+    .await
+}
+
+/// Whether the instance has a set of game files (and its pack's) that starts without the network.
+async fn playable(instance: &Instance, (instance_dir, game_dir): (&Path, &Path)) -> bool {
+    if instance.managed_pack.is_some() {
+        return official::installed_set(instance_dir, game_dir)
+            .await
+            .is_some();
+    }
+    read_marker(instance_dir).is_some_and(|marker| marker.matches(instance))
+}
+
+/// How long nothing comes from any server before a launch asks whether the internet is gone.
+const QUIET_LINE: Duration = Duration::from_secs(3);
+
+/// Returns once the internet is gone, unless the steps found that out already (`known`).
+async fn internet_goes(http: &pl_net::Http, known: &AtomicBool) {
+    http.internet_gone(&INTERNET_PROBES, QUIET_LINE, Duration::from_secs(4))
+        .await;
+    if known.load(Ordering::Relaxed) {
+        std::future::pending::<()>().await;
     }
 }
 
-/// The steps of [`ready_game_files`]. `confirmed`: whether the lists a look ahead confirmed may
-/// stand in for asking; afterwards, whether Mojang's did.
+/// The steps of [`ready_game_files`]. `gone`: the internet is known to be gone (nothing is asked
+/// for, and the player is told); set when the steps find it out themselves.
 #[allow(clippy::too_many_arguments)]
 async fn ready_steps(
     app: &AppHandle,
@@ -949,11 +993,11 @@ async fn ready_steps(
     instance: &mut Instance,
     (instance_dir, game_dir): (&Path, &Path),
     readying: Readying<'_>,
-    confirmed: &mut bool,
+    gone: &AtomicBool,
     sink: &EventSink,
     cancel: &CancellationToken,
 ) -> CmdResult<Option<ReadyGame>> {
-    let ask_ahead = std::mem::replace(confirmed, false);
+    let known_gone = gone.load(Ordering::Relaxed);
     let (settings, background_lock, beside, clock) = match readying {
         Readying::Launch(settings, clock) => (Some(settings), None, false, Some(clock)),
         Readying::Beside(settings, clock) => (Some(settings), None, true, Some(clock)),
@@ -992,7 +1036,7 @@ async fn ready_steps(
     // The player's launch: the mods folder is read while the lists and the game's files are seen to
     // (the pack sync below waits for what is still being read), and lists their servers confirmed a
     // moment ago are taken as they are (crate::ahead).
-    let (versions_known, content_known) = if ask_ahead && settings.is_some() && !beside {
+    let (versions_known, content_known) = if !known_gone && settings.is_some() && !beside {
         let mods = game_dir.join("mods");
         drop(tokio::task::spawn_blocking(move || {
             pl_mc::mods::scan::ModScanner::shared().scan_dir(&mods);
@@ -1005,56 +1049,64 @@ async fn ready_steps(
     } else {
         (false, false)
     };
-    *confirmed = versions_known;
 
     // 1. Version metadata, falling back to offline mode when the network is gone. The player's
     //    launch of a managed instance refreshes the pack's content at the same time (two round
     //    trips at once, LAUNCH-SPEED); offline, the pack follows the cached content as before.
-    let mut offline = false;
     let manifest_step = step(cancel, async {
-        if versions_known
-            && let Ok(saved) = pl_mc::version::manifest::load_manifest(ctx, true).await
-        {
-            return Ok(Ok(saved));
+        if versions_known || known_gone {
+            let saved = pl_mc::version::manifest::load_manifest(ctx, true).await;
+            if known_gone || saved.is_ok() {
+                return Ok(saved.map(|manifest| (manifest, None)));
+            }
         }
-        Ok(pl_mc::version::manifest::load_manifest(ctx, false).await)
+        Ok(pl_mc::version::manifest::ask_for_manifest(ctx)
+            .await
+            .map(|asked| (asked.manifest, asked.saved)))
     });
     let (fetched, refreshed) = if settings.is_some() && !beside && instance.managed_pack.is_some() {
         let (fetched, refreshed) = tokio::join!(
             manifest_step,
             step(cancel, async {
-                Ok(official::latest(state, content_known).await)
+                Ok(official::latest(state, content_known || known_gone).await)
             }),
         );
         (fetched?, Some(refreshed?))
     } else {
         (manifest_step.await?, None)
     };
-    let manifest = match fetched {
-        Ok(m) => Some(m),
-        Err(e) if e.is_offline() => {
+    let (manifest, unreachable) = match fetched {
+        Ok((manifest, saved)) => (Some(manifest), saved.filter(pl_mc::Error::is_offline)),
+        Err(e) if e.is_offline() => (None, Some(e)),
+        Err(e) => return Err(e.into()),
+    };
+    if settings.is_none() && manifest.is_none() {
+        return Err(CmdError::new(OFFLINE, "", "the network is gone"));
+    }
+    // NET-OFFLINE: Mojang's list out of reach while the internet works (one of our servers answers)
+    // is not "no internet". With a saved list the launch goes on as ever (a pack update comes from
+    // our servers); with none it goes on with the installed files, without the toast that says the
+    // internet is gone, and a file it then misses tells whose server failed (AG-SUNUCU).
+    let mut offline = known_gone || manifest.is_none();
+    if !known_gone && let Some(error) = &unreachable {
+        if step(cancel, async { Ok(internet_answers(&ctx.http).await) }).await? {
+            tracing::warn!(
+                %error,
+                saved_list = manifest.is_some(),
+                "Mojang's version list is out of reach, the internet works"
+            );
+        } else {
             if settings.is_none() {
                 return Err(CmdError::new(OFFLINE, "", "the network is gone"));
             }
+            tracing::warn!(%error, "no internet: going on with what is installed");
             offline = true;
-            // NET-OFFLINE: Mojang's list out of reach while the internet works (one of our servers
-            // answers) is not "no internet": the launch goes on with the installed files all the
-            // same, without the toast that says the internet is gone; a file it then misses tells
-            // whose server failed (AG-SUNUCU).
-            if step(cancel, async { Ok(internet_up(&ctx.http).await) }).await? {
-                tracing::warn!(
-                    error = %e,
-                    "Mojang's version list is out of reach, the internet works: going on with the installed files"
-                );
-            } else {
-                sink(LaunchEventView::Offline);
-            }
-            pl_mc::version::manifest::load_manifest(ctx, true)
-                .await
-                .ok()
+            gone.store(true, Ordering::Relaxed);
         }
-        Err(e) => return Err(e.into()),
-    };
+    }
+    if gone.load(Ordering::Relaxed) {
+        sink(LaunchEventView::Offline);
+    }
     lap(clock, "manifest");
 
     // Official pack: Minecraft and loader versions follow the family member of the instance's
@@ -1075,7 +1127,8 @@ async fn ready_steps(
                     official::prepare_pack_from(
                         state,
                         instance,
-                        game_dir,
+                        (instance_dir, game_dir),
+                        offline,
                         content,
                         &launcher_version,
                     ),
@@ -1085,7 +1138,13 @@ async fn ready_steps(
             None => {
                 step(
                     cancel,
-                    official::prepare_pack(state, instance, game_dir, offline, &launcher_version),
+                    official::prepare_pack(
+                        state,
+                        instance,
+                        (instance_dir, game_dir),
+                        offline,
+                        &launcher_version,
+                    ),
                 )
                 .await?
             }
@@ -1343,15 +1402,12 @@ async fn ready_steps(
     if let Some(version) = replaced_loader.take() {
         crate::commands::version_repair::keep_loader_version(state, instance, version).await;
     }
-    let _ = write_marker(
-        instance_dir,
-        &InstalledMarker {
-            version_id: version_id.clone(),
-            mc_version: instance.mc_version.clone(),
-            loader: instance.loader.kind,
-            loader_version: instance.loader.version.clone(),
-        },
-    );
+    let marker = InstalledMarker {
+        version_id: version_id.clone(),
+        mc_version: instance.mc_version.clone(),
+        loader: instance.loader.kind,
+        loader_version: instance.loader.version.clone(),
+    };
     // Offline only checks that the files exist: the full check waits for a launch online.
     if check_files && !offline {
         let _ = std::fs::remove_file(file_check_path(instance_dir));
@@ -1377,6 +1433,9 @@ async fn ready_steps(
         )
         .await?;
     }
+    // Only now: until the pack's files moved with it, the set that was installed before is the one
+    // to go back to without the network.
+    let _ = write_marker(instance_dir, &marker);
     lap(clock, "pack_sync");
     drop(background_guard);
     Ok(Some(ReadyGame {

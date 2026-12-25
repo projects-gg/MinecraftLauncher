@@ -11,10 +11,12 @@
 //!    changes they made in the mods folder (reported as a non-blocking notice).
 //!
 //! Nothing here blocks offline play: without the network the instance launches with what is
-//! already installed.
+//! already installed, on the versions it is installed for ([`installed_set`]), and the update waits.
+//! A pack that was never installed has nothing to launch with: it needs the network once.
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use pl_content::{
     ContentSnapshot, PackLoader, PackManifest, PackRef, PackState, RootIndex, SyncProgress,
@@ -32,7 +34,9 @@ use pl_net::{CancellationToken, DownloadOptions, VerifyMode};
 use serde::Serialize;
 use tauri::State;
 
-use crate::commands::instances::{InstanceView, seed_default_server_once, view};
+use crate::commands::instances::{
+    InstalledMarker, InstanceView, read_marker, seed_default_server_once, view,
+};
 use crate::commands::launch::{EventSink, LaunchEventView, ProgressView};
 use crate::commands::{modcenter, modsets};
 use crate::error::{CmdError, CmdResult};
@@ -744,14 +748,93 @@ async fn add_servers(game_dir: &Path, servers: &[(String, String)]) {
     }
 }
 
+/// The pack's set the instance can start without the network: what the last finished launch
+/// preparation installed (its marker) together with the state of the pack sync it ended with, when
+/// the two are for the same Minecraft version. `None` when the pack was never installed here, or a
+/// version switch left its files for later.
+pub(crate) async fn installed_set(
+    instance_dir: &Path,
+    game_dir: &Path,
+) -> Option<(InstalledMarker, PackState)> {
+    let marker = read_marker(instance_dir)?;
+    let state = PackState::load(game_dir).await.ok().flatten()?;
+    state
+        .installed_for(&marker.mc_version)
+        .then_some((marker, state))
+}
+
+/// Without the network: the instance goes back to the versions its installed set is for, when it
+/// already followed its pack to others (whose files did not all come).
+async fn stay_installed(
+    state: &AppState,
+    instance: &mut Instance,
+    (marker, installed): &(InstalledMarker, PackState),
+) -> CmdResult<()> {
+    let loader = InstanceLoader {
+        kind: marker.loader,
+        version: marker.loader_version.clone(),
+    };
+    let mut changed = false;
+    if instance.mc_version != marker.mc_version || instance.loader != loader {
+        tracing::info!(
+            from = %instance.mc_version,
+            to = %marker.mc_version,
+            "no internet: the managed instance stays on its installed version"
+        );
+        instance.mc_version = marker.mc_version.clone();
+        instance.loader = loader;
+        changed = true;
+    }
+    if let Some(managed) = instance.managed_pack.as_mut()
+        && !installed.pack_id.is_empty()
+        && managed.pack_id != installed.pack_id
+    {
+        managed.pack_id = installed.pack_id.clone();
+        changed = true;
+    }
+    if changed {
+        state
+            .instances
+            .update(instance)
+            .await
+            .map_err(CmdError::from)?;
+    }
+    Ok(())
+}
+
+/// The instance launches as it is, for want of its pack's manifest: without the network on its
+/// installed versions. A pack that was never installed would start without its mods, so there
+/// `error` ends the launch.
+async fn launch_as_is(
+    state: &AppState,
+    instance: &mut Instance,
+    (instance_dir, game_dir): (&Path, &Path),
+    offline: bool,
+    error: pl_content::Error,
+) -> CmdResult<()> {
+    let recorded = PackState::load(game_dir).await.map_err(pack_error)?;
+    if recorded.is_none_or(|recorded| recorded.version_id.is_empty()) {
+        return Err(pack_error(error));
+    }
+    if offline && let Some(set) = installed_set(instance_dir, game_dir).await {
+        stay_installed(state, instance, &set).await?;
+    }
+    Ok(())
+}
+
+/// How long an offline launch gives the pack's manifest, which is on the disk unless the network
+/// went between the pack's index and it.
+const OFFLINE_ASK: Duration = Duration::from_secs(2);
+
 /// Before the game files: a managed instance follows the family member of its Minecraft
 /// version (or its pack's in-place update) and that pack's loader. The manifest is `None` when
-/// the pack is unknown (not published, its version dropped, or offline without a cache) and the
-/// instance launches as it is.
+/// the pack is unknown (not published, its version dropped, or offline without a cache) or
+/// `offline` finds the instance installed for other versions than the pack's now, and the instance
+/// launches as it is.
 pub(crate) async fn prepare_pack(
     state: &AppState,
     instance: &mut Instance,
-    game_dir: &Path,
+    dirs: (&Path, &Path),
     offline: bool,
     launcher_version: &str,
 ) -> CmdResult<PreparedPack> {
@@ -759,7 +842,7 @@ pub(crate) async fn prepare_pack(
         return Ok(PreparedPack::default());
     }
     let content = latest(state, offline).await;
-    prepare_pack_from(state, instance, game_dir, content, launcher_version).await
+    prepare_pack_from(state, instance, dirs, offline, content, launcher_version).await
 }
 
 /// [`prepare_pack`] with the content [`latest`] gave (a launch refreshes it while it asks Mojang,
@@ -767,7 +850,8 @@ pub(crate) async fn prepare_pack(
 pub(crate) async fn prepare_pack_from(
     state: &AppState,
     instance: &mut Instance,
-    game_dir: &Path,
+    (instance_dir, game_dir): (&Path, &Path),
+    offline: bool,
     content: Option<(ContentSnapshot, bool)>,
     launcher_version: &str,
 ) -> CmdResult<PreparedPack> {
@@ -775,7 +859,10 @@ pub(crate) async fn prepare_pack_from(
     if instance.managed_pack.is_none() {
         return Ok(prepared);
     }
+    let dirs = (instance_dir, game_dir);
     let Some((snapshot, changed)) = content else {
+        let error = pl_content::Error::Offline("the pack's index".to_owned());
+        launch_as_is(state, instance, dirs, offline, error).await?;
         return Ok(prepared);
     };
     prepared.content_changed = changed;
@@ -798,10 +885,20 @@ pub(crate) async fn prepare_pack_from(
             return Ok(prepared);
         }
     };
-    let manifest = match state.content.pack_manifest(pack).await {
+    let asked = state.content.pack_manifest(pack);
+    let manifest = if offline {
+        // Saved already, or not to be had: a line that swallows every request is not waited for.
+        tokio::time::timeout(OFFLINE_ASK, asked)
+            .await
+            .unwrap_or_else(|_| Err(pl_content::Error::Offline("the pack's manifest".to_owned())))
+    } else {
+        asked.await
+    };
+    let manifest = match manifest {
         Ok(manifest) => manifest,
         Err(error) => {
-            tracing::warn!(%error, "pack manifest unavailable; launching as is");
+            tracing::warn!(%error, "pack manifest unavailable");
+            launch_as_is(state, instance, dirs, offline, error).await?;
             return Ok(prepared);
         }
     };
@@ -810,6 +907,11 @@ pub(crate) async fn prepare_pack_from(
         semver::Version::parse(launcher_version),
     ) && current < *min
     {
+        // The set that is installed runs with this launcher; its update waits for both.
+        if offline && let Some(set) = installed_set(instance_dir, game_dir).await {
+            stay_installed(state, instance, &set).await?;
+            return Ok(prepared);
+        }
         return Err(CmdError::new(
             "PAKET-LAUNCHER",
             pick(
@@ -819,6 +921,18 @@ pub(crate) async fn prepare_pack_from(
             format!("pack needs launcher {min}, running {current}"),
         ));
     }
+    let loader = pack_loader(&manifest);
+    // The files of a version the pack moved to since cannot come now.
+    if offline
+        && let Some(set) = installed_set(instance_dir, game_dir).await
+        && (set.0.mc_version != manifest.dependencies.minecraft
+            || set.0.loader != loader.kind
+            || set.0.loader_version != loader.version)
+    {
+        tracing::info!("pack update to other versions pending until the network is back");
+        stay_installed(state, instance, &set).await?;
+        return Ok(prepared);
+    }
     let mut changed_instance = false;
     if let Some(managed) = instance.managed_pack.as_mut()
         && managed.pack_id != pack.id
@@ -827,7 +941,6 @@ pub(crate) async fn prepare_pack_from(
         managed.pack_id = pack.id.clone();
         changed_instance = true;
     }
-    let loader = pack_loader(&manifest);
     if instance.mc_version != manifest.dependencies.minecraft || instance.loader != loader {
         tracing::info!(
             from = %instance.mc_version,
@@ -898,6 +1011,11 @@ pub(crate) async fn sync_pack_files(
     let mut failed = 0;
     // The installed set starts as it is; the update stays to be done, and to be told, once online.
     let pending = offline && !plan.is_noop() && !plan.downloads.is_empty();
+    let minecraft = &manifest.dependencies.minecraft;
+    if pending && !previous.is_some_and(|state| state.installed_for(minecraft)) {
+        let files = format!("{} files of a pack not installed yet", plan.downloads.len());
+        return Err(pack_error(pl_content::Error::Offline(files)));
+    }
     if !plan.is_noop() {
         if pending {
             tracing::info!("pack update pending until the network is back");

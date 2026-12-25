@@ -810,6 +810,7 @@ impl Downloader {
                 };
                 let Some(chunk) = next else { break };
                 let chunk = chunk.map_err(request_error)?;
+                crate::answered::heard();
                 if let Some(hasher) = hasher.as_mut() {
                     hasher.update(&chunk);
                 }

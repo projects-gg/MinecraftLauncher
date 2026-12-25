@@ -82,6 +82,9 @@ pub enum ProbeMethod {
 /// [`crate::answered::RECENT`], since the line may have gone since.
 const JUST_NOW: Duration = Duration::from_secs(10);
 
+/// How long [`Http::internet_gone`] leaves a line alone that a probe just found working.
+const AFTER_ANSWER: Duration = Duration::from_secs(10);
+
 impl Http {
     /// One request to `url`, at most `timeout` long, without the client's retries. Redirects are
     /// followed, as every request of the launcher follows them.
@@ -101,9 +104,24 @@ impl Http {
         crate::answered::any_answered_within(JUST_NOW) || self.any_answers(urls, timeout).await
     }
 
+    /// Returns once this computer has no internet (a launch that meets it goes on with what is
+    /// installed instead of waiting for a line that is not there): nothing came from any server
+    /// for `quiet`, no answer and no byte of a download, and none of `urls` answers within
+    /// `timeout`. A slow line, or one large file, is not "gone".
+    pub async fn internet_gone(&self, urls: &[&str], quiet: Duration, timeout: Duration) {
+        gone(
+            quiet,
+            AFTER_ANSWER,
+            || crate::answered::heard_within(quiet),
+            || self.any_answers(urls, timeout),
+        )
+        .await;
+    }
+
     /// Whether one of `urls` answers a `HEAD` within `timeout`: all asked at once, the first
-    /// answer ends the wait.
-    pub(crate) async fn any_answers(&self, urls: &[&str], timeout: Duration) -> bool {
+    /// answer ends the wait. Asked now, unlike [`Http::internet_up`]: an answer from a moment ago
+    /// is no proof when a line may just have gone.
+    pub async fn any_answers(&self, urls: &[&str], timeout: Duration) -> bool {
         use futures::StreamExt;
         let mut asks: futures::stream::FuturesUnordered<_> = urls
             .iter()
@@ -115,6 +133,32 @@ impl Http {
             }
         }
         false
+    }
+}
+
+/// The wait of [`Http::internet_gone`]: `heard` tells whether something came within `quiet`,
+/// `answers` asks. The first look comes after `quiet`: a launch that needs nothing from the network
+/// is over by then.
+async fn gone<F>(
+    quiet: Duration,
+    after_answer: Duration,
+    heard: impl Fn() -> bool,
+    answers: impl Fn() -> F,
+) where
+    F: Future<Output = bool>,
+{
+    let mut wait = quiet;
+    loop {
+        tokio::time::sleep(wait).await;
+        wait = quiet / 4;
+        if heard() {
+            continue;
+        }
+        if answers().await {
+            wait = after_answer;
+        } else if !heard() {
+            return;
+        }
     }
 }
 
@@ -567,6 +611,38 @@ mod tests {
             )
             .await;
         assert_eq!(probe.reach, Reach::Refused);
+    }
+
+    /// The watch of a launch: bytes and answers keep it waiting, a probe that answers gives the line
+    /// a rest, and only silence with no answer to a probe is "gone".
+    #[tokio::test]
+    async fn the_internet_is_gone_when_nothing_comes_and_nobody_answers() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let ms = Duration::from_millis;
+        // Two looks hear something, the first probe answers, the next does not.
+        let (looks, asks) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        gone(
+            ms(4),
+            ms(1),
+            || looks.fetch_add(1, Ordering::Relaxed) < 2,
+            || async { asks.fetch_add(1, Ordering::Relaxed) == 0 },
+        )
+        .await;
+        assert_eq!(asks.load(Ordering::Relaxed), 2);
+        // Something that came while the probe waited: not gone.
+        let (looks, asks) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        gone(
+            ms(4),
+            ms(1),
+            || looks.fetch_add(1, Ordering::Relaxed) == 1,
+            || async {
+                asks.fetch_add(1, Ordering::Relaxed);
+                false
+            },
+        )
+        .await;
+        assert_eq!(asks.load(Ordering::Relaxed), 2);
     }
 
     #[tokio::test]

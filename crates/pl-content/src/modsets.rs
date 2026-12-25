@@ -30,10 +30,10 @@ use crate::model::{
     MRPACK_FORMAT_VERSION, ModSet, ModSetItemKind, ModSetPurpose, ModSetVariant, PackDependencies,
     PackManifest, ProjectsExtension,
 };
-use crate::path::{LAUNCHER_DIR, join_relative};
+use crate::path::LAUNCHER_DIR;
 use crate::sync::{
     DownloadAction, FileCategory, PackState, SyncPlan, SyncPolicy, SyncProgressFn, SyncReport,
-    apply_sync_into, plan_sync,
+    apply_sync_into, discard_incoming, plan_sync,
 };
 
 /// File name of the set states inside `<game_dir>/.projects/` and inside a parked set folder.
@@ -449,11 +449,10 @@ pub struct SetApplyReport {
 /// `.projects/mod-sets.json` (at the point where a pack sync writes its state, so a crash never
 /// leaves a state that misreads the set's own changes as the player's).
 ///
-/// An install the player stops (`options.cancel`, [`Error::Cancelled`]) takes back the files it
-/// put in place: every download whose file did not exist when it began goes again, so nothing
-/// unrecorded stays to read as the player's own (SMALLS-L3). A file that was there before, one an
-/// update replaced included, is never touched. Other failures keep what was fetched, so the next
-/// try goes on from there.
+/// An install the player stops (`options.cancel`, [`Error::Cancelled`]) leaves nothing behind: no
+/// file moves into place before all of them came, so nothing unrecorded reads as the player's own
+/// (SMALLS-L3), and what came goes again. Other failures keep what was fetched, so the next try
+/// goes on from there.
 pub async fn apply_set(
     plan: &SyncPlan,
     set_id: &str,
@@ -471,11 +470,6 @@ pub async fn apply_set(
         .map(|set| set.resource_packs.keys().cloned().collect())
         .unwrap_or_default();
     let installing = matches!(change, SetChange::Install { .. });
-    let fresh = if installing {
-        fresh_files(plan).await
-    } else {
-        Vec::new()
-    };
     let new_mods = match &change {
         SetChange::Install { variant, .. } => plan.placed_mods(&variant.items),
         SetChange::Remove => Vec::new(),
@@ -561,7 +555,7 @@ pub async fn apply_set(
     .await;
     let sync = match sync {
         Err(Error::Cancelled) => {
-            take_back(&fresh).await;
+            discard_incoming(&plan.game_dir).await;
             return Err(Error::Cancelled);
         }
         other => other?,
@@ -577,36 +571,6 @@ pub async fn apply_set(
         },
         new_mods,
     })
-}
-
-/// The files `plan` would download that do not exist yet: what an install puts in place.
-async fn fresh_files(plan: &SyncPlan) -> Vec<PathBuf> {
-    let mut fresh = Vec::new();
-    for download in &plan.downloads {
-        let Ok(path) = join_relative(&plan.game_dir, &download.path) else {
-            continue;
-        };
-        if let Err(e) = tokio::fs::symlink_metadata(&path).await
-            && e.kind() == std::io::ErrorKind::NotFound
-        {
-            fresh.push(path);
-        }
-    }
-    fresh
-}
-
-/// A stopped install's own files go again. One that cannot go stays (it is logged): the next
-/// try finds it in place.
-async fn take_back(fresh: &[PathBuf]) {
-    for path in fresh {
-        match tokio::fs::remove_file(path).await {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                tracing::warn!(path = %path.display(), %error, "a stopped set install left a file");
-            }
-        }
-    }
 }
 
 /// The file name of a set path (`resourcepacks/LowFire.zip` → `LowFire.zip`).
@@ -1182,18 +1146,18 @@ mod tests {
         assert!(!ModSetStates::path(game).exists());
     }
 
-    /// Installs `variant` until every file of `in_place` is there, then stops it (the player's
-    /// stop in "Set ekle").
+    /// Installs `variant` until every file of `came` is there, then stops it (the player's stop in
+    /// "Set ekle").
     async fn stopped_install(
         plan: &SyncPlan,
         set: &ModSet,
         variant: &ModSetVariant,
-        in_place: Vec<PathBuf>,
+        came: Vec<PathBuf>,
     ) -> Result<SetApplyReport> {
         let options = DownloadOptions::default();
         let cancel = options.cancel.clone();
         let stop = tokio::spawn(async move {
-            while !in_place.iter().all(|path| path.exists()) {
+            while !came.iter().all(|path| path.exists()) {
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             }
             cancel.cancel();
@@ -1229,7 +1193,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_stopped_install_takes_back_what_it_put_in_place() {
+    async fn a_stopped_install_leaves_nothing_behind() {
         let server = TestServer::start().await;
         let game = tempfile::tempdir().unwrap();
         let game = game.path();
@@ -1243,7 +1207,7 @@ mod tests {
                 ("resourcepacks/LowFire.zip", b"the set's fire pack"),
             ],
         );
-        // The pack never comes whole: the player stops the install once both mods are in place.
+        // The pack never comes whole: the player stops the install once both mods came.
         server.hold(&variant.files[2].downloads[0]);
         let catalog = sample_mod_sets(variant.clone());
         let set = &catalog.sets[0];
@@ -1251,14 +1215,19 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(plan.downloads.len(), 3);
-        let in_place = vec![game.join("mods/zoom.jar"), game.join("mods/hud.jar")];
-        let stopped = stopped_install(&plan, set, &variant, in_place).await;
+        let incoming = game.join(".projects/incoming");
+        let came = vec![
+            incoming.join("mods/zoom.jar"),
+            incoming.join("mods/hud.jar"),
+        ];
+        let stopped = stopped_install(&plan, set, &variant, came).await;
         assert!(matches!(stopped, Err(Error::Cancelled)), "{stopped:?}");
 
         // Nothing of the set stays (no half file either); the player's own mod does.
         assert_eq!(names_in(game, "mods"), ["own.jar"]);
         assert_eq!(std::fs::read(game.join("mods/own.jar")).unwrap(), b"mine");
         assert!(names_in(game, "resourcepacks").is_empty());
+        assert!(!incoming.exists());
         assert!(!ModSetStates::path(game).exists(), "no set recorded");
 
         // Added again, the set installs in full.
@@ -1294,7 +1263,7 @@ mod tests {
                 ("resourcepacks/Shield.zip", b"the set's shield pack"),
             ],
         );
-        // The new pack never comes whole: the player stops the install once the HUD mod is in.
+        // The new pack never comes whole: the player stops the install once the HUD mod came.
         server.hold(&variant.files[3].downloads[0]);
         let catalog = sample_mod_sets(variant.clone());
         let set = &catalog.sets[0];
@@ -1314,10 +1283,11 @@ mod tests {
                 ("resourcepacks/Shield.zip", DownloadAction::Add)
             ]
         );
-        let stopped = stopped_install(&plan, set, &variant, vec![game.join("mods/hud.jar")]).await;
+        let came = vec![game.join(".projects/incoming/mods/hud.jar")];
+        let stopped = stopped_install(&plan, set, &variant, came).await;
         assert!(matches!(stopped, Err(Error::Cancelled)), "{stopped:?}");
 
-        // Only the mod this install put in place went; every file that was there stays as it was.
+        // Nothing of the set is in place; every file that was there stays as it was.
         assert_eq!(names_in(game, "mods"), ["own.jar", "zoom.jar"]);
         assert_eq!(std::fs::read(game.join("mods/own.jar")).unwrap(), b"mine");
         assert_eq!(
