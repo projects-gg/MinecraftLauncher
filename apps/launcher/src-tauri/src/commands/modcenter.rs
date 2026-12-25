@@ -672,12 +672,8 @@ pub(crate) async fn apply_selection(
     .await
     .map_err(pack_error)?;
     // Nothing starts that cannot fit on the disk (the launch's margin; "Yer aç").
-    let downloads = plan
-        .downloads
-        .iter()
-        .map(|download| download.size)
-        .fold(0, u64::saturating_add);
-    pl_mc::install::space::ensure_room(&game_dir, downloads).map_err(CmdError::from)?;
+    pl_mc::install::space::ensure_room(&game_dir, plan.bytes_to_come().await)
+        .map_err(CmdError::from)?;
     let applied = apply_sync(
         &plan,
         &state.mc.downloader,

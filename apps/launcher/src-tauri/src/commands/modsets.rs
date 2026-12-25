@@ -687,12 +687,8 @@ async fn install_set(
         .map_err(CmdError::from)?;
     let Planned { set, variant, plan } =
         plan_for(app, state, instance, &game_dir, set_id, selection.as_ref()).await?;
-    let downloads = plan
-        .downloads
-        .iter()
-        .map(|download| download.size)
-        .fold(0, u64::saturating_add);
-    pl_mc::install::space::ensure_room(&game_dir, downloads).map_err(CmdError::from)?;
+    pl_mc::install::space::ensure_room(&game_dir, plan.bytes_to_come().await)
+        .map_err(CmdError::from)?;
     let applied = apply_set(
         &plan,
         set_id,

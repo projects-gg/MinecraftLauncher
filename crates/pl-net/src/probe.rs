@@ -106,14 +106,15 @@ impl Http {
 
     /// Returns once this computer has no internet (a launch that meets it goes on with what is
     /// installed instead of waiting for a line that is not there): nothing came from any server
-    /// for `quiet`, no answer and no byte of a download, and none of `urls` answers within
-    /// `timeout`. A slow line, or one large file, is not "gone".
+    /// for `quiet`, no answer and no byte of a download, and none of `urls` answers: refused at once,
+    /// or not within `timeout` twice in a row (one lost packet is not "gone"). Nor is a slow line, or
+    /// one large file.
     pub async fn internet_gone(&self, urls: &[&str], quiet: Duration, timeout: Duration) {
         gone(
             quiet,
             AFTER_ANSWER,
             || crate::answered::heard_within(quiet),
-            || self.any_answers(urls, timeout),
+            || self.ask_any(urls, timeout),
         )
         .await;
     }
@@ -122,30 +123,47 @@ impl Http {
     /// answer ends the wait. Asked now, unlike [`Http::internet_up`]: an answer from a moment ago
     /// is no proof when a line may just have gone.
     pub async fn any_answers(&self, urls: &[&str], timeout: Duration) -> bool {
+        self.ask_any(urls, timeout).await == Asked::Answered
+    }
+
+    async fn ask_any(&self, urls: &[&str], timeout: Duration) -> Asked {
         use futures::StreamExt;
         let mut asks: futures::stream::FuturesUnordered<_> = urls
             .iter()
             .map(|url| self.probe(ProbeMethod::Head, url, timeout))
             .collect();
+        let mut none = Asked::Refused;
         while let Some(probe) = asks.next().await {
-            if probe.reach.answered() {
-                return true;
+            match probe.reach {
+                Reach::Answered { .. } => return Asked::Answered,
+                Reach::TimedOut => none = Asked::TimedOut,
+                _ => {}
             }
         }
-        false
+        none
     }
 }
 
+/// How asking several addresses at once ended ([`Http::any_answers`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    Answered,
+    /// None answered, and at least one only ran out of time: a slow or lossy line looks the same.
+    TimedOut,
+    /// Every one failed outright (no route, no name, refused).
+    Refused,
+}
+
 /// The wait of [`Http::internet_gone`]: `heard` tells whether something came within `quiet`,
-/// `answers` asks. The first look comes after `quiet`: a launch that needs nothing from the network
+/// `ask` asks. The first look comes after `quiet`: a launch that needs nothing from the network
 /// is over by then.
 async fn gone<F>(
     quiet: Duration,
     after_answer: Duration,
     heard: impl Fn() -> bool,
-    answers: impl Fn() -> F,
+    ask: impl Fn() -> F,
 ) where
-    F: Future<Output = bool>,
+    F: Future<Output = Asked>,
 {
     let mut wait = quiet;
     loop {
@@ -154,7 +172,11 @@ async fn gone<F>(
         if heard() {
             continue;
         }
-        if answers().await {
+        let mut asked = ask().await;
+        if asked == Asked::TimedOut && !heard() {
+            asked = ask().await;
+        }
+        if asked == Asked::Answered {
             wait = after_answer;
         } else if !heard() {
             return;
@@ -626,10 +648,30 @@ mod tests {
             ms(4),
             ms(1),
             || looks.fetch_add(1, Ordering::Relaxed) < 2,
-            || async { asks.fetch_add(1, Ordering::Relaxed) == 0 },
+            || async {
+                match asks.fetch_add(1, Ordering::Relaxed) {
+                    0 => Asked::Answered,
+                    _ => Asked::Refused,
+                }
+            },
         )
         .await;
         assert_eq!(asks.load(Ordering::Relaxed), 2);
+        // An ask that ran out of time is asked again: that one answers, later two in a row do not.
+        let asks = AtomicUsize::new(0);
+        gone(
+            ms(4),
+            ms(1),
+            || false,
+            || async {
+                match asks.fetch_add(1, Ordering::Relaxed) {
+                    1 => Asked::Answered,
+                    _ => Asked::TimedOut,
+                }
+            },
+        )
+        .await;
+        assert_eq!(asks.load(Ordering::Relaxed), 4);
         // Something that came while the probe waited: not gone.
         let (looks, asks) = (AtomicUsize::new(0), AtomicUsize::new(0));
         gone(
@@ -638,7 +680,7 @@ mod tests {
             || looks.fetch_add(1, Ordering::Relaxed) == 1,
             || async {
                 asks.fetch_add(1, Ordering::Relaxed);
-                false
+                Asked::Refused
             },
         )
         .await;
@@ -684,6 +726,16 @@ mod tests {
         assert!(http().any_answers(&[&closed, &answering], timeout).await);
         assert!(!http().any_answers(&[&closed], timeout).await);
         assert!(!http().any_answers(&[], timeout).await);
+        assert_eq!(http().ask_any(&[&closed], timeout).await, Asked::Refused);
+        // An address that swallows the request (nothing accepts and answers) ran out of time.
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let silent = (format!("http://{}/", silent.local_addr().unwrap()), silent);
+        assert_eq!(
+            http()
+                .ask_any(&[&closed, &silent.0], Duration::from_millis(200))
+                .await,
+            Asked::TimedOut
+        );
         // Asked through the front door, an answer a moment ago is enough on its own.
         assert!(http().internet_up(&[&closed], timeout).await);
     }

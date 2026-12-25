@@ -35,6 +35,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures::StreamExt;
 use pl_net::{
@@ -632,6 +633,26 @@ impl SyncPlan {
     /// True when applying would change neither files nor the pack state.
     pub fn is_noop(&self) -> bool {
         !self.changes_files() && !self.state_changed
+    }
+
+    /// The bytes its downloads still bring to the disk: without what an earlier sync that broke off
+    /// left waiting for this one ([`apply_sync`]). For the check whether the disk has room.
+    pub async fn bytes_to_come(&self) -> u64 {
+        let incoming = self.game_dir.join(LAUNCHER_DIR).join(INCOMING_DIR);
+        let waiting = tokio::fs::try_exists(&incoming).await.unwrap_or(false);
+        let mut bytes = 0u64;
+        for download in &self.downloads {
+            let mut here = 0;
+            if waiting && let Ok(staged) = join_relative(&incoming, &download.path) {
+                // Another version's file under this name is written over, or fetched beside.
+                here = match file_size(&staged).await {
+                    Some(size) if size == download.size => size,
+                    _ => file_size(&part_beside(&staged)).await.unwrap_or(0),
+                };
+            }
+            bytes = bytes.saturating_add(download.size.saturating_sub(here));
+        }
+        bytes
     }
 
     /// The mods this plan puts in place (a file downloaded where there was none, or a disabled
@@ -1532,12 +1553,109 @@ pub(crate) async fn discard_incoming(game_dir: &Path) {
     }
 }
 
-/// Moves a file that came to where it belongs, over the one it replaces.
-async fn put_in_place(staged: &Path, dest: &Path) -> std::io::Result<()> {
-    if let Some(parent) = dest.parent() {
-        tokio::fs::create_dir_all(parent).await?;
+/// Moves the files that came to where they belong (staged, destination), over the ones they
+/// replace. `rename` is `std::fs::rename` (tests stand in for a second disk).
+///
+/// A folder of the game may be linked to another disk (`mods/` as a junction or a symbolic link),
+/// where no rename reaches: its files are copied beside their places first, all of them, and only
+/// then take them, so a disk that fills up leaves what is installed there whole.
+async fn put_in_place(arrivals: &[(PathBuf, PathBuf)], rename: RenameFn) -> Result<()> {
+    let mut apart: Vec<(&Path, PathBuf, &Path)> = Vec::new();
+    for (staged, dest) in arrivals {
+        if let Some(parent) = dest.parent() {
+            tokio::fs::create_dir_all(parent)
+                .await
+                .map_err(|e| Error::io(parent, e))?;
+        }
+        match rename_patiently(staged, dest, rename).await {
+            Ok(()) => {}
+            Err(e) if crosses_disks(&e) => apart.push((staged, part_beside(dest), dest)),
+            Err(e) => return Err(Error::io(dest, e)),
+        }
     }
-    tokio::fs::rename(staged, dest).await
+    let mut placed = Ok(());
+    for (staged, part, dest) in &apart {
+        placed = copy_durable(staged, part)
+            .await
+            .map_err(|e| Error::io(*dest, e));
+        if placed.is_err() {
+            break;
+        }
+    }
+    if placed.is_ok() {
+        for (_, part, dest) in &apart {
+            placed = rename_patiently(part, dest, rename)
+                .await
+                .map_err(|e| Error::io(*dest, e));
+            if placed.is_err() {
+                break;
+            }
+        }
+    }
+    for (staged, part, _) in &apart {
+        // When this try stopped, what came stays for the next one, but not its copies.
+        let done = if placed.is_ok() { *staged } else { part };
+        let _ = tokio::fs::remove_file(done).await;
+    }
+    placed
+}
+
+/// The unfinished copy of a file, under the name a download gives it (no mod loader reads it).
+fn part_beside(path: &Path) -> PathBuf {
+    let mut part = path.to_path_buf().into_os_string();
+    part.push(".part");
+    part.into()
+}
+
+type RenameFn = fn(&Path, &Path) -> std::io::Result<()>;
+
+/// The waits before a rename that was denied is tried again: an antivirus reading the new file, or
+/// a game that is just closing, lets go within a moment.
+const RENAME_WAITS: [Duration; 3] = [
+    Duration::from_millis(150),
+    Duration::from_millis(350),
+    Duration::from_millis(700),
+];
+
+async fn rename_patiently(from: &Path, to: &Path, rename: RenameFn) -> std::io::Result<()> {
+    let mut waits = RENAME_WAITS.iter();
+    loop {
+        let (a, b) = (from.to_path_buf(), to.to_path_buf());
+        let renamed = tokio::task::spawn_blocking(move || rename(&a, &b))
+            .await
+            .map_err(std::io::Error::other)?;
+        match renamed {
+            Err(e) if is_held(&e) => match waits.next() {
+                Some(wait) => tokio::time::sleep(*wait).await,
+                None => return Err(e),
+            },
+            renamed => return renamed,
+        }
+    }
+}
+
+/// The file is open in another program (Windows says "access denied" for the file a rename
+/// replaces, a sharing or lock violation for the one it moves).
+fn is_held(error: &std::io::Error) -> bool {
+    const SHARING_OR_LOCK: [i32; 2] = [32, 33];
+    error.kind() == std::io::ErrorKind::PermissionDenied
+        || cfg!(windows)
+            && error
+                .raw_os_error()
+                .is_some_and(|code| SHARING_OR_LOCK.contains(&code))
+}
+
+/// Windows answers a rename through a junction to another disk with ERROR_NOT_SAME_DEVICE (17),
+/// Unix one across mounts with EXDEV: both read as `CrossesDevices`.
+fn crosses_disks(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::CrossesDevices
+}
+
+/// Copies a file and flushes the copy to its disk (the original goes right after).
+async fn copy_durable(from: &Path, to: &Path) -> std::io::Result<()> {
+    tokio::fs::copy(from, to).await?;
+    let copy = tokio::fs::OpenOptions::new().write(true).open(to).await?;
+    copy.sync_all().await
 }
 
 /// Gives the file of `path` (or its disabled copy) the spelling of `path` when the disk holds it
@@ -1610,20 +1728,20 @@ pub struct SyncReport {
 }
 
 /// Where the files of a sync wait until all of them came: `<game_dir>/.projects/incoming/<path>`,
-/// on the same disk as the place they move to.
+/// on the same disk as the place they move to (unless that folder is linked to another one).
+/// Duplicating an instance leaves it out (pl-mc `InstanceStore::duplicate`).
 const INCOMING_DIR: &str = "incoming";
 
 /// Applies a plan: downloads (verified by SHA-512 when known, else SHA-1) into a folder of their
 /// own, then all of them into place, then restores of disabled item files, then new spellings of
 /// renamed paths, then deletions, then the new state. Until every file came nothing in the game's
 /// folders changes, so a sync the network breaks off leaves the installed set whole (it starts
-/// offline), and the next one takes what came before from the folder. A rename or deletion that fails (the file is open
-/// somewhere) does not stop the
-/// sync: it is reported in [`SyncReport::issues`] and the state keeps the file's record, so
-/// the next sync tries again. `options.cancel` aborts the downloads; once they are done the
-/// quick renames and deletions always finish and the state is written, because a state that
-/// still records files a stopped sync already deleted would read as the player's own changes
-/// (a deleted item file switches its item off).
+/// offline), and the next one takes what came before from the folder. A rename or deletion that
+/// fails (the file is open somewhere) does not stop the sync: it is reported in
+/// [`SyncReport::issues`] and the state keeps the file's record, so the next sync tries again.
+/// `options.cancel` aborts the downloads; once they are done the quick renames and deletions always
+/// finish and the state is written, because a state that still records files a stopped sync already
+/// deleted would read as the player's own changes (a deleted item file switches its item off).
 pub async fn apply_sync(
     plan: &SyncPlan,
     downloader: &Downloader,
@@ -1709,13 +1827,10 @@ where
             })?;
         report.downloaded = summary.downloaded + summary.skipped;
         report.bytes = summary.bytes;
-        for (staged, dest) in &arrivals {
-            put_in_place(staged, dest)
-                .await
-                .map_err(|e| Error::io(dest, e))?;
-        }
-        discard_incoming(&plan.game_dir).await;
+        put_in_place(&arrivals, |from, to| std::fs::rename(from, to)).await?;
     }
+    // Moved, or left by a sync that never went on (its version is not wanted any more).
+    discard_incoming(&plan.game_dir).await;
 
     let mut state = plan.next_state.clone();
     for (restore, (disabled, target)) in plan.restores.iter().zip(&restores) {
@@ -2468,6 +2583,123 @@ mod tests {
         assert!(!game.join(LAUNCHER_DIR).join(INCOMING_DIR).exists());
         let saved = PackState::load(game).await.unwrap().unwrap();
         assert_eq!(saved, plan.next_state);
+    }
+
+    /// `mods/` linked to another disk: no rename from `.projects/incoming` reaches it.
+    fn mods_elsewhere(from: &Path, to: &Path) -> std::io::Result<()> {
+        let staged = from.iter().any(|name| name == INCOMING_DIR);
+        if staged && to.iter().any(|name| name == "mods") {
+            return Err(std::io::ErrorKind::CrossesDevices.into());
+        }
+        std::fs::rename(from, to)
+    }
+
+    /// The files of an update that came, and where they belong.
+    fn arrived(game: &Path, files: &[(&str, &[u8])]) -> Vec<(PathBuf, PathBuf)> {
+        let incoming = game.join(LAUNCHER_DIR).join(INCOMING_DIR);
+        for (path, content) in files {
+            write(&incoming, path, content);
+        }
+        files
+            .iter()
+            .map(|(path, _)| (incoming.join(path), game.join(path)))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn files_reach_a_folder_linked_to_another_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        write(game, "mods/a.jar", b"a 1");
+        write(game, "mods/b.jar", b"b 1");
+        let update: [(&str, &[u8]); 3] = [
+            ("config/a.json", b"new"),
+            ("mods/a.jar", b"a 2"),
+            ("mods/b.jar", b"b 2"),
+        ];
+        let arrivals = arrived(game, &update);
+
+        // The other disk takes the first copy, not the second: the mods stay as they were.
+        std::fs::create_dir(game.join("mods/b.jar.part")).unwrap();
+        assert!(put_in_place(&arrivals, mods_elsewhere).await.is_err());
+        assert_eq!(std::fs::read(game.join("mods/a.jar")).unwrap(), b"a 1");
+        assert_eq!(std::fs::read(game.join("mods/b.jar")).unwrap(), b"b 1");
+        assert!(!game.join("mods/a.jar.part").exists());
+        std::fs::remove_dir(game.join("mods/b.jar.part")).unwrap();
+
+        // The next try goes on from what came.
+        put_in_place(&arrivals[1..], mods_elsewhere).await.unwrap();
+        for (path, content) in update {
+            assert_eq!(std::fs::read(game.join(path)).unwrap(), content, "{path}");
+        }
+        assert_eq!(names_in(&game.join("mods")), ["a.jar", "b.jar"]);
+        assert!(arrivals.iter().all(|(staged, _)| !staged.exists()));
+    }
+
+    /// An antivirus or a closing game lets go of a file within a moment; one that holds it for good
+    /// ends the sync with the file's own error.
+    #[tokio::test]
+    async fn a_file_held_for_a_moment_is_waited_for() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        static TRIES: AtomicUsize = AtomicUsize::new(0);
+        fn held_twice(from: &Path, to: &Path) -> std::io::Result<()> {
+            if TRIES.fetch_add(1, Ordering::Relaxed) < 2 {
+                return Err(std::io::ErrorKind::PermissionDenied.into());
+            }
+            std::fs::rename(from, to)
+        }
+        fn held_for_good(_: &Path, _: &Path) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        let arrivals = arrived(game, &[("mods/a.jar", b"a 2")]);
+        put_in_place(&arrivals, held_twice).await.unwrap();
+        assert_eq!(std::fs::read(game.join("mods/a.jar")).unwrap(), b"a 2");
+        assert_eq!(TRIES.load(Ordering::Relaxed), 3);
+
+        let arrivals = arrived(game, &[("mods/a.jar", b"a 3")]);
+        let held = put_in_place(&arrivals, held_for_good).await;
+        assert!(matches!(held, Err(Error::Io { .. })), "{held:?}");
+        assert_eq!(std::fs::read(game.join("mods/a.jar")).unwrap(), b"a 2");
+        assert!(arrivals[0].0.exists(), "it waits for the next try");
+    }
+
+    /// Room is needed only for what has not come yet, and what waits for a sync that is not wanted
+    /// any more goes with the next one, also when that one downloads nothing.
+    #[tokio::test]
+    async fn what_waits_counts_as_here_and_goes_when_unwanted() {
+        let server = TestServer::start().await;
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        let files: [(&str, &[u8]); 3] = [
+            ("mods/a.jar", b"12345"),
+            ("mods/b.jar", b"1234567"),
+            ("mods/c.jar", b"123"),
+        ];
+        let m = sample_manifest(&server, &files);
+        let policy = SyncPolicy::default();
+        let plan = plan_sync(&m, game, None, None, &policy).await.unwrap();
+        assert_eq!(plan.bytes_to_come().await, 15);
+        let incoming = game.join(LAUNCHER_DIR).join(INCOMING_DIR);
+        write(&incoming, "mods/a.jar", b"12345");
+        write(&incoming, "mods/b.jar.part", b"1234");
+        write(&incoming, "mods/c.jar", b"another version's");
+        assert_eq!(plan.bytes_to_come().await, 6);
+
+        for (path, content) in files {
+            write(game, path, content);
+        }
+        let plan = plan_sync(&m, game, None, None, &policy).await.unwrap();
+        assert!(plan.downloads.is_empty());
+        let downloader = Downloader::new(test_http());
+        apply_sync(&plan, &downloader, &DownloadOptions::default(), None)
+            .await
+            .unwrap();
+        assert!(!incoming.exists());
+        assert!(PackState::path(game).is_file());
     }
 
     /// Which sets may start without the network: one a sync finished, for its own Minecraft.

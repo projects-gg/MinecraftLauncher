@@ -205,7 +205,9 @@ impl InstanceStore {
         .map_err(|e| Error::io(dir_for_error, std::io::Error::other(e.to_string())))?
     }
 
-    /// Copy an instance (settings and game directory) under a new name.
+    /// Copy an instance (settings and game directory) under a new name. What a pack sync that broke
+    /// off left waiting (`minecraft/.projects/incoming`, pl-content `apply_sync`) stays behind: the
+    /// copy's own sync fetches what it needs.
     pub async fn duplicate(&self, id: &str, new_name: &str) -> Result<Instance> {
         let source = self.get(id).await?;
         let name = match new_name.trim() {
@@ -397,9 +399,19 @@ pub fn slugify(name: &str) -> String {
     slug
 }
 
-/// Recursive copy (directories and regular files; symlinks are skipped).
+/// Whether `path` is the folder where a pack sync's files wait for the rest.
+fn is_incoming(path: &Path) -> bool {
+    path.ends_with(Path::new(".projects").join("incoming"))
+}
+
+/// Recursive copy (directories and regular files; symlinks are skipped, and so are files a pack sync
+/// has not put in place yet).
 fn copy_tree(from: &Path, to: &Path) -> Result<()> {
-    for entry in walkdir::WalkDir::new(from).follow_links(false) {
+    let entries = walkdir::WalkDir::new(from)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|entry| !is_incoming(entry.path()));
+    for entry in entries {
         let entry = entry.map_err(|e| {
             let path = e
                 .path()
@@ -598,6 +610,9 @@ mod tests {
         std::fs::create_dir_all(game.join("saves/World")).unwrap();
         std::fs::write(game.join("saves/World/level.dat"), b"nbt").unwrap();
         std::fs::write(game.join("options.txt"), b"fov:70").unwrap();
+        std::fs::create_dir_all(game.join(".projects/incoming/mods")).unwrap();
+        std::fs::write(game.join(".projects/incoming/mods/x.jar"), b"half").unwrap();
+        std::fs::write(game.join(".projects/pack-state.json"), b"{}").unwrap();
         store
             .record_session(&original.id, Duration::from_secs(60))
             .await
@@ -616,6 +631,8 @@ mod tests {
             std::fs::read(copied.join("options.txt")).unwrap(),
             b"fov:70"
         );
+        assert!(copied.join(".projects/pack-state.json").is_file());
+        assert!(!copied.join(".projects/incoming").exists());
         assert_eq!(store.get(&copy.id).await.unwrap().name, "Ana (kopya)");
         assert_eq!(store.get(&original.id).await.unwrap().play_time_secs, 60);
     }

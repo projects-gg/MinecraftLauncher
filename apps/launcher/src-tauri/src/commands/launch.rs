@@ -617,22 +617,24 @@ fn out_of_room(error: CmdError, state: &AppState, instance_id: &str) -> CmdError
     }
 }
 
-/// Our own servers, asked when a launch could not reach one it needed (NET-OFFLINE): one of them
-/// answering tells the internet works (the troubleshooter asks the same).
-const INTERNET_PROBES: [&str; 2] = [
+/// Asked when a launch could not reach a server it needed (NET-OFFLINE): one of them answering tells
+/// the internet works. Our own servers, and GitHub's copy of our content, which also carries the
+/// pack's update where a network keeps projects.gg out (or while our CDN is down).
+const INTERNET_PROBES: [&str; 3] = [
     "https://cdn.projects.gg/v1/index.json",
     "https://projects.gg/",
+    "https://raw.githubusercontent.com/projects-gg/launcher-content/main/v1/index.json",
 ];
 
-/// Whether the internet works now: a server answered just now, else one of ours answers within a
-/// few seconds.
+/// Whether the internet works now: a server answered just now, else one of [`INTERNET_PROBES`]
+/// answers within a few seconds.
 pub(crate) async fn internet_up(http: &pl_net::Http) -> bool {
     http.internet_up(&INTERNET_PROBES, Duration::from_secs(4))
         .await
 }
 
-/// Whether one of our servers answers at this moment ([`internet_up`] also takes an answer from
-/// just before, which is no proof when the line may have gone since).
+/// Whether one of [`INTERNET_PROBES`] answers at this moment ([`internet_up`] also takes an answer
+/// from just before, which is no proof when the line may have gone since).
 async fn internet_answers(http: &pl_net::Http) -> bool {
     http.any_answers(&INTERNET_PROBES, Duration::from_secs(4))
         .await
@@ -833,7 +835,7 @@ async fn pack_missing(manifest: &PackManifest, game_dir: &Path) -> u64 {
     let previous = PackState::load(game_dir).await.ok().flatten();
     let policy = crate::commands::modcenter::quick(game_dir, previous.as_ref()).await;
     match plan_sync(manifest, game_dir, previous.as_ref(), None, &policy).await {
-        Ok(plan) => plan.downloads.iter().map(|download| download.size).sum(),
+        Ok(plan) => plan.bytes_to_come().await,
         Err(error) => {
             tracing::debug!(%error, "pack files not counted for the room check");
             0
@@ -1083,9 +1085,9 @@ async fn ready_steps(
     if settings.is_none() && manifest.is_none() {
         return Err(CmdError::new(OFFLINE, "", "the network is gone"));
     }
-    // NET-OFFLINE: Mojang's list out of reach while the internet works (one of our servers answers)
-    // is not "no internet". With a saved list the launch goes on as ever (a pack update comes from
-    // our servers); with none it goes on with the installed files, without the toast that says the
+    // NET-OFFLINE: Mojang's list out of reach while the internet works (another server answers) is
+    // not "no internet". With a saved list the launch goes on as ever (a pack update does not come
+    // from Mojang); with none it goes on with the installed files, without the toast that says the
     // internet is gone, and a file it then misses tells whose server failed (AG-SUNUCU).
     let mut offline = known_gone || manifest.is_none();
     if !known_gone && let Some(error) = &unreachable {

@@ -186,7 +186,7 @@ fn failed(stage: UpdateStage, cause: &str) {
     crate::telemetry::failed(&update_failure(stage, cause));
 }
 
-/// Whether the internet works now (NET-OFFLINE: a server answered just now, else one of ours does).
+/// Whether the internet works now (NET-OFFLINE, `launch::internet_up`).
 async fn internet_up(state: &AppState) -> bool {
     crate::commands::launch::internet_up(&state.http).await
 }
