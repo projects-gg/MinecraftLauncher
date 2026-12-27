@@ -1012,7 +1012,9 @@ pub(crate) async fn sync_pack_files(
     // The installed set starts as it is; the update stays to be done, and to be told, once online.
     let pending = offline && !plan.is_noop() && !plan.downloads.is_empty();
     let minecraft = &manifest.dependencies.minecraft;
-    if pending && !previous.is_some_and(|state| state.installed_for(minecraft)) {
+    let ready = |state: &&PackState| state.installed_for(minecraft);
+    let installed = previous.as_ref().filter(ready);
+    if pending && installed.is_none() {
         let files = format!("{} files of a pack not installed yet", plan.downloads.len());
         return Err(pack_error(pl_content::Error::Offline(files)));
     }
@@ -1022,7 +1024,11 @@ pub(crate) async fn sync_pack_files(
     }
     if !plan.is_noop() {
         if pending {
-            tracing::info!("pack update pending until the network is back");
+            let back = match installed {
+                Some(state) => plan.take_back_arrivals(state).await,
+                None => 0,
+            };
+            tracing::info!(back, "pack update pending until the network is back");
         } else {
             let events = Arc::clone(on_event);
             let bar = Arc::clone(bar);

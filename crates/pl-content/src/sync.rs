@@ -655,6 +655,44 @@ impl SyncPlan {
         bytes
     }
 
+    /// Takes back the mods that an update which broke off had already put among the installed ones:
+    /// launchers before 2.2.20 placed each file as it came, and one that is closed between the
+    /// moves of [`apply_sync`] leaves the same. They wait with the other arriving files, so a start
+    /// that leaves the update for later runs the installed set, not two versions of a mod.
+    /// `previous` is the state this plan started from. Returns how many went.
+    pub async fn take_back_arrivals(&self, previous: &PackState) -> usize {
+        let recorded = |path: &str| {
+            let mut installed = previous.files.keys();
+            installed.any(|known| known.eq_ignore_ascii_case(path))
+        };
+        let arrived: Vec<&String> = self
+            .unchanged
+            .iter()
+            .filter(|path| FileCategory::of(path) == FileCategory::Mod && !recorded(path))
+            .collect();
+        // Without an older version beside it, a new file may as well be the player's own copy.
+        let doubled = arrived.iter().any(|path| {
+            let item = self.next_state.files[*path].item.as_deref();
+            item.is_some()
+                && self
+                    .deletes
+                    .iter()
+                    .any(|delete| delete.record.is_some() && delete.item.as_deref() == item)
+        });
+        if !doubled {
+            return 0;
+        }
+        let incoming = self.game_dir.join(LAUNCHER_DIR).join(INCOMING_DIR);
+        let mut back = 0;
+        for path in arrived {
+            match take_back(&self.game_dir, &incoming, path).await {
+                Ok(()) => back += 1,
+                Err(error) => tracing::warn!(%path, %error, "a mod of the waiting update stays"),
+            }
+        }
+        back
+    }
+
     /// The mods this plan puts in place (a file downloaded where there was none, or a disabled
     /// copy renamed back; not updates), by the Modrinth project of their item in `items` (else
     /// the item id), each once in plan order. The desktop launcher writes their first settings
@@ -1614,6 +1652,20 @@ async fn put_in_place(arrivals: &[(PathBuf, PathBuf)], rename: RenameFn) -> Resu
         let _ = tokio::fs::remove_file(done).await;
     }
     placed
+}
+
+/// Moves a file of the game folder to where arriving files wait.
+async fn take_back(game_dir: &Path, incoming: &Path, path: &str) -> Result<()> {
+    let from = join_relative(game_dir, path)?;
+    let to = join_relative(incoming, path)?;
+    if let Some(parent) = to.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| Error::io(parent, e))?;
+    }
+    move_or_copy(&from, &to, |from, to| std::fs::rename(from, to))
+        .await
+        .map_err(|e| Error::io(from, e))
 }
 
 /// Whether a rename from the arriving files' folder reaches `parent`: an empty file goes there and
@@ -2654,6 +2706,91 @@ mod tests {
         assert!(!game.join(LAUNCHER_DIR).join(INCOMING_DIR).exists());
         let saved = PackState::load(game).await.unwrap().unwrap();
         assert_eq!(saved, plan.next_state);
+    }
+
+    /// An update an older launcher broke off half way left a new jar beside the old one, without a
+    /// record. A start that leaves the update for later takes it back, the finished update records
+    /// it as the pack's (not as a jar of the player's), and the next one replaces it.
+    #[tokio::test]
+    async fn a_mod_of_a_broken_off_update_goes_back_and_stays_the_packs() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        let v1 = item_manifest("mods/sodium-0.5.jar", &[]);
+        for file in ["mods/fabric-api.jar", "mods/sodium-0.5.jar"] {
+            let content: &[u8] = if file.contains("api") {
+                b"fabric"
+            } else {
+                b"sodium"
+            };
+            write(game, file, content);
+        }
+        write(game, "config/sodium.json", b"{}");
+        let quiet = SyncPolicy::default();
+        let installed = plan_sync(&v1, game, None, None, &quiet)
+            .await
+            .unwrap()
+            .next_state;
+
+        let v2 = item_manifest("mods/sodium-0.6.jar", &[]);
+        write(game, "mods/sodium-0.6.jar", b"sodium");
+        let with_jars = SyncPolicy {
+            disk_mods: vec![
+                disk_jar("mods/fabric-api.jar", "fabric-api"),
+                disk_jar("mods/sodium-0.5.jar", "sodium"),
+                disk_jar("mods/sodium-0.6.jar", "sodium"),
+            ],
+            ..SyncPolicy::default()
+        };
+        let plan = plan_sync(&v2, game, Some(&installed), None, &with_jars)
+            .await
+            .unwrap();
+        assert!(plan.unchanged.contains(&"mods/sodium-0.6.jar".to_owned()));
+        assert!(plan.items.iter().all(|item| item.stand_in.is_none()));
+        assert!(
+            plan.next_state.files.contains_key("mods/sodium-0.6.jar"),
+            "the pack's own file, which its next version replaces"
+        );
+        assert_eq!(deleted(&plan), ["mods/sodium-0.5.jar"]);
+
+        assert_eq!(plan.take_back_arrivals(&installed).await, 1);
+        let waiting = game.join(LAUNCHER_DIR).join(INCOMING_DIR);
+        assert!(waiting.join("mods/sodium-0.6.jar").is_file());
+        assert!(!game.join("mods/sodium-0.6.jar").exists());
+        assert!(game.join("mods/sodium-0.5.jar").is_file());
+        assert_eq!(
+            plan.take_back_arrivals(&installed).await,
+            0,
+            "once is enough"
+        );
+    }
+
+    /// A new mod of the pack's that is there already, with no older one of its own, may be the
+    /// player's copy: it stays where they put it.
+    #[tokio::test]
+    async fn a_new_mod_without_an_older_one_is_not_taken_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        let v1 = item_manifest("mods/sodium.jar", &[]);
+        for (path, content) in [
+            ("mods/fabric-api.jar", b"fabric".as_slice()),
+            ("mods/sodium.jar", b"sodium"),
+            ("config/sodium.json", b"{}"),
+        ] {
+            write(game, path, content);
+        }
+        let quiet = SyncPolicy::default();
+        let installed = plan_sync(&v1, game, None, None, &quiet)
+            .await
+            .unwrap()
+            .next_state;
+        let v2 = item_manifest("mods/sodium.jar", &[("lithium", true)]);
+        let lithium = v2.projects.item("lithium").unwrap().path.clone();
+        write(game, &lithium, b"lithium");
+        let plan = plan_sync(&v2, game, Some(&installed), None, &quiet)
+            .await
+            .unwrap();
+        assert_eq!(plan.take_back_arrivals(&installed).await, 0);
+        assert!(game.join(&lithium).is_file());
     }
 
     /// `mods/` linked to another disk: no rename from `.projects/incoming` reaches it.

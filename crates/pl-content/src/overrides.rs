@@ -218,7 +218,10 @@ pub(crate) fn learn_item_mods(
 
 /// The pack items a jar of the player's stands in for (item id → `mods/<file name>` of that
 /// jar). The player's jars are the enabled ones the pack did not install (no record in
-/// `previous`) and that are no override's file. Items a launcher setting owns are left to it.
+/// `previous`) and that are no override's file. A jar under the name the pack gives an item's is
+/// none of them either: an update that broke off put it there without a record, and taken for the
+/// player's it would never be updated again (the sync looks at its content, and keeps another's).
+/// Items a launcher setting owns are left to it.
 pub fn own_stand_ins(
     manifest: &PackManifest,
     previous: &PackState,
@@ -230,6 +233,7 @@ pub fn own_stand_ins(
         .files
         .keys()
         .chain(overrides.values().map(|choice| &choice.path))
+        .chain(manifest.projects.items.iter().map(|item| &item.path))
         .map(|path| path.to_ascii_lowercase())
         .collect();
     let mut provider: HashMap<&str, &str> = HashMap::new();
