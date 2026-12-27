@@ -1994,9 +1994,22 @@ mod tests {
     /// LIGHT review (P2-1): a warm-up the launch stops (it stalled) lets the launch refresh itself.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_stopped_warm_up_lets_the_launch_refresh() {
-        let server = MockServer::start(|request: &Recorded| {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        // The refresh hangs until the test lets it go (at most 30 s: a failed test must end).
+        let (asked, let_go) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        );
+        let (reached, held) = (asked.clone(), let_go.clone());
+        let tick = std::time::Duration::from_millis(5);
+        let server = MockServer::start(move |request: &Recorded| {
             if request.path == "/consumers/oauth2/v2.0/token" {
-                std::thread::sleep(std::time::Duration::from_millis(800));
+                reached.store(true, Ordering::SeqCst);
+                let started = std::time::Instant::now();
+                while !held.load(Ordering::SeqCst) && started.elapsed().as_secs() < 30 {
+                    std::thread::sleep(tick);
+                }
             }
             testutil::happy_chain(request)
         })
@@ -2014,9 +2027,12 @@ mod tests {
                     .await
             })
         };
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        while !asked.load(Ordering::SeqCst) {
+            tokio::time::sleep(tick).await;
+        }
         stop.cancel();
         let error = warm.await.unwrap().unwrap_err();
+        let_go.store(true, Ordering::SeqCst);
         assert!(error.is_cancelled(), "{error:?}");
         let secrets = manager
             .ensure_fresh(account.id, &CancellationToken::new())
