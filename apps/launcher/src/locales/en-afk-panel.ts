@@ -16,6 +16,10 @@ export const enAfkPanel = {
     title: "Your changes to {{name}}'s settings are waiting",
     body: "Open the settings again to save them.",
   },
+  unsaved: {
+    title: "Couldn't save {{name}}'s settings",
+    body: "Your changes are still there. Open the settings and save again.",
+  },
   task: {
     line: "Command or Message",
     linePlaceholder: "/kit daily",
@@ -27,8 +31,7 @@ export const enAfkPanel = {
     neverRuns: "Pick when it runs.",
   },
   wrongPassword: "The server didn't accept this password. Type the right one.",
-  wrongPasswordSealed:
-    'The server didn\'t accept this password. Press "Change" and type the right one.',
+  wrongPasswordSealed: "The server didn't accept this password.",
   rule: {
     match: "Phrase in the Message",
     pattern: "Custom Pattern",

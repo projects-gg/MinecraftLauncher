@@ -76,8 +76,17 @@ export function useHereMenu(
           },
         ]
       : []),
+    ...(account.state.kind === "reconnecting" && !page
+      ? [
+          {
+            label: t("afkReconnect.now"),
+            icon: <Play size={16} />,
+            onSelect: () => reconnect.mutate(account.id),
+          },
+        ]
+      : []),
     ...(onConsole
-      ? [{ label: t("afk.console"), icon: <Terminal size={16} />, onSelect: onConsole }]
+      ? [{ label: t("afkPage.tabs.live"), icon: <Terminal size={16} />, onSelect: onConsole }]
       : []),
     ...(onSettings
       ? [{ label: t("afk.settings"), icon: <GearSix size={16} />, onSelect: onSettings }]

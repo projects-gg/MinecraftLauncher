@@ -58,9 +58,11 @@ describe("the account an address means", () => {
   it("is gone only after a read that could know", () => {
     expect(subjectOf("here", "a", [], undefined).kind).toBe("gone");
     expect(subjectOf("cloud", "a", [], page([])).kind).toBe("gone");
-    // No answer, or nobody signed in: that says nothing about the account.
+    // Nobody signed in: the page asks for it.
+    expect(subjectOf("cloud", "a", [], page([], { session: "signedOut" })).kind).toBe("signedOut");
+    // No answer: that says nothing about the account.
     expect(subjectOf("cloud", "a", [], page([], { available: false })).kind).toBe("unread");
-    expect(subjectOf("cloud", "a", [], page([], { session: "signedOut" })).kind).toBe("unread");
+    expect(subjectOf("cloud", "a", [], page([], { session: "failed" })).kind).toBe("unread");
     expect(subjectOf("cloud", "a", [], page([], { now: null })).kind).toBe("unread");
   });
 });

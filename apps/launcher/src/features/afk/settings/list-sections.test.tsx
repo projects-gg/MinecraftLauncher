@@ -77,7 +77,14 @@ const page = (): SettingsPage => ({
   },
 });
 
-function Section({ patterns }: { patterns?: RulePatterns }) {
+function Section({
+  patterns,
+  errorFor = () => null,
+}: {
+  patterns?: RulePatterns;
+  /** What is wrong with the draft as it is now. */
+  errorFor?: (field: string, draft: Draft) => string | null;
+}) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(page()));
   const rule = draft.rules[0];
   // The rule's delete button has a tooltip: the app gives every screen its provider (main.tsx).
@@ -86,7 +93,7 @@ function Section({ patterns }: { patterns?: RulePatterns }) {
       <RepliesPart
         draft={draft}
         setDraft={(update) => setDraft(update)}
-        errorFor={() => null}
+        errorFor={(field) => errorFor(field, draft)}
         view={{ sensitiveCommands: ["/login"] } as AfkSettingsView}
         name="KasaBekcisi"
         onOpenFolder={() => {}}
@@ -135,6 +142,23 @@ describe("a rule, folded and open", () => {
     expect(row.textContent).toContain("Şu an AFK'yım");
     fireEvent.click(row);
     expect(row.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("a rule with a field to fix", () => {
+  it("opens by itself and stays open while it is being fixed", () => {
+    const wrong = (field: string, draft: Draft) =>
+      field.endsWith(".pattern") && draft.rules[0]?.pattern === "(" ? "Kalıp geçersiz" : null;
+    render(<Section errorFor={wrong} />);
+    const trigger = screen.getByPlaceholderText("selam");
+    fireEvent.change(trigger, { target: { value: "(" } });
+    expect(screen.getByText("Kalıp geçersiz")).toBeTruthy();
+    fireEvent.change(trigger, { target: { value: "(a" } });
+    expect(screen.queryByText("Kalıp geçersiz")).toBeNull();
+    expect(screen.getByPlaceholderText("selam")).toBe(trigger);
+    expect(screen.getByRole("button", { name: /"\(a"/ }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
   });
 });
 

@@ -4,12 +4,15 @@
 // them. The card's settings button carries a dot meanwhile. Kept in memory only: a restart starts
 // clean.
 import { toast } from "@pl/ui";
+import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
 /** The panel as edited, with the stored settings it was edited from. */
 export interface HeldDraft<T> {
   draft: T;
   base: T;
+  /** Where the lines added in it sit (row → question): they come back to where they were put. */
+  added?: ReadonlyMap<string, string>;
 }
 
 interface AfkDraftState {
@@ -47,6 +50,29 @@ export function remindKept(
 ) {
   if (!(key in useAfkDrafts.getState().held)) return;
   toast(t("afkPanel.kept.title", { name }), { description: t("afkPanel.kept.body") });
+}
+
+/**
+ * A save that did not go through once its page was left: the bar that would say so is gone, so a
+ * toast does. The edits still wait.
+ */
+export function toastUnsaved(
+  t: (key: string, values?: Record<string, string>) => string,
+  name: string,
+) {
+  toast.error(t("afkPanel.unsaved.title", { name }), { description: t("afkPanel.unsaved.body") });
+}
+
+/** Whether the editor is still on screen, read when a save answers. */
+export function useOnScreen(): () => boolean {
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return () => mounted.current;
 }
 
 /** Whether the account's panel was closed with edits in it (the dot on its settings button). */

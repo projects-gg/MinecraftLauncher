@@ -59,6 +59,8 @@ function startFlag(name: "loginTimeout" | "reconnectLong"): boolean {
   }
 }
 
+const outOfReach = () => pick("Sunucuya ulaşılamadı", "Couldn't reach the server");
+
 /** The refused password's words in the interface's language (the backend words them so). */
 const refusedPassword = (): AfkState => ({
   kind: "error",
@@ -104,6 +106,7 @@ const accounts: AfkAccount[] = startEmpty()
                 nextAttemptAt: new Date(
                   Date.now() + (startFlag("reconnectLong") ? 240_000 : 22_000),
                 ).toISOString(),
+                ...(startFlag("reconnectLong") ? { reason: outOfReach() } : {}),
               },
         settingsChanged: false,
         showDate: true,
@@ -865,7 +868,11 @@ export const mockAfk = {
       ...a,
       // Worded in the language of the moment, as the real list is read again on a switch.
       state:
-        a.state.kind === "error" && a.state.cause === "wrongPassword" ? refusedPassword() : a.state,
+        a.state.kind === "error" && a.state.cause === "wrongPassword"
+          ? refusedPassword()
+          : a.state.kind === "reconnecting" && a.state.reason
+            ? { ...a.state, reason: outOfReach() }
+            : a.state,
       running: isRunning(a),
     }));
   },
@@ -1114,8 +1121,9 @@ export const mockAfk = {
         excludes: clean(page.alerts.excludes),
       },
     };
+    // "Connect when the launcher opens" is the launcher's own: the client needs no reconnect for it.
     const changed =
-      JSON.stringify(next) !== JSON.stringify(previous) ||
+      JSON.stringify({ ...next, autoStart: previous?.autoStart }) !== JSON.stringify(previous) ||
       JSON.stringify(login) !== JSON.stringify(secrets);
     stored.set(id, next);
     if (login.length) keychain.set(id, login);

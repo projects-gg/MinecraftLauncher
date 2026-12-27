@@ -54,6 +54,7 @@ import {
   geceRunning,
   movementFeature,
   moveOperation,
+  resendMovement,
   unwatchMovement,
   watchMovement,
 } from "./mock-move";
@@ -786,6 +787,7 @@ export const mockCloudApi: CloudApi = {
       if (!online) return;
       const cloud = find(id);
       emit({ kind: "state", acct: id, live: cloud.live });
+      resendMovement(id, cloud.live.state === "running");
       emit({
         kind: "lines",
         acct: id,

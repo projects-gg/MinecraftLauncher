@@ -4,9 +4,35 @@
 import { CaretDown, WarningCircle } from "@phosphor-icons/react";
 import { cn, easeOutExpo, Switch, useMotionPrefs } from "@pl/ui";
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useGlide } from "./controls";
+
+/**
+ * Which rows of a list stand open: the one the player opened, and each that was just marked. A mark
+ * opens its row once; the row then stays, so fixing it never folds it under the player's typing.
+ */
+export function useOpenRows(marked: readonly string[], first: () => string | null = () => null) {
+  const [open, setOpen] = useState<readonly string[]>(() => {
+    const own = first();
+    return own === null || marked.includes(own) ? marked : [...marked, own];
+  });
+  const [seen, setSeen] = useState(marked);
+  if (marked.join("\n") !== seen.join("\n")) {
+    const fresh = marked.filter((key) => !seen.includes(key) && !open.includes(key));
+    setSeen(marked);
+    if (fresh.length) setOpen([...open, ...fresh]);
+  }
+  /** One at a time, beside the marked ones. */
+  const show = (key: string) =>
+    setOpen((rows) => [...rows.filter((row) => row !== key && marked.includes(row)), key]);
+  return {
+    isOpen: (key: string) => open.includes(key),
+    show,
+    toggle: (key: string) =>
+      open.includes(key) ? setOpen(open.filter((row) => row !== key)) : show(key),
+  };
+}
 
 export function FoldRow({
   title,

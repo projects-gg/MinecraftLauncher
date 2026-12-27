@@ -140,6 +140,15 @@ describe("Turkish endings", () => {
     expect(trWith("Baris_TR", "abl")).toBe("Baris_TR'den");
     expect(trWith("Hizli_Satis", "dat")).toBe("Hizli_Satis'e");
     expect(trEnding("Kasım", "dat")).toBe("a");
+    // So many of them.
+    for (const [value, said] of [
+      ["120", "120'si"],
+      ["40", "40'ı"],
+      ["3", "3'ü"],
+      ["7", "7'si"],
+      ["1.000", "1.000'i"],
+    ] as const)
+      expect(trWith(value, "poss")).toBe(said);
   });
 });
 

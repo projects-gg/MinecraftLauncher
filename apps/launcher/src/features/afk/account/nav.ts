@@ -5,7 +5,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { usePlusUi } from "../cloud/plus/use-plus";
 import { type AccountTarget, accountTo, isAccountPath } from "./search";
-import { carryHead } from "./shared-head";
+import { carryHead, rememberCard } from "./shared-head";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -23,6 +23,7 @@ export function openAccount(router: ReturnType<typeof useRouter>, target: Accoun
   if (!isAccountPath(pathname, target.place, target.id)) usePlusUi.getState().forget();
   const inside = pathname.startsWith("/afk/");
   if (pathname === "/afk") carryHead(target.place, target.id);
+  rememberCard(target.place, target.id);
   void router.navigate({
     ...accountTo(target),
     replace: inside,

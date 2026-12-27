@@ -7,6 +7,7 @@ import {
   causeText,
   cloudPrimary,
   cloudStatus,
+  consoleShut,
   endsSoon,
   formatPrice,
   isCloudActive,
@@ -345,6 +346,24 @@ describe("formatPrice, offerLine, serverLabel and localized", () => {
       "Şu an boş yer yok",
     );
     expect(offerLine({ ...open, monthPrice: null }, t)).toBeNull();
+  });
+
+  it("says what has to happen before its console types", () => {
+    const shut = (over: Partial<CloudAccount>) => consoleShut(account(over));
+    expect(shut({ live: live("starting") })).toBe("joining");
+    expect(shut({ desired: "stop", live: live("stopped") })).toBe("start");
+    // Nothing the player can start: never "start it".
+    expect(shut({ hold: { kind: "paused", mode: "paused" } })).toBe("maintenance");
+    expect(shut({ desired: "stop", hold: { kind: "paused", mode: "paused" } })).toBe("maintenance");
+    expect(shut({ hold: { kind: "paused", mode: "off" } })).toBe("held");
+    expect(shut({ hold: { kind: "server_blocked", reason: null } })).toBe("held");
+    expect(shut({ expired: true, hold: null })).toBe("expired");
+    expect(shut({ hold: { kind: "no_host", since: NOW } })).toBe("joining");
+    const cause = (name: string) => ({ kind: "cause", cause: name, at: NOW, row: null }) as const;
+    expect(shut({ hold: cause("wrongPassword") })).toBe("password");
+    expect(shut({ hold: cause("banned") })).toBe("start");
+    for (const key of ["start", "joining", "maintenance", "expired", "password", "held"])
+      expect(t(`cloudAfk.console.shut.${key}`)).toMatch(/\.$/);
   });
 
   it("shows a port only when it is not the default", () => {

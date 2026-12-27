@@ -4,7 +4,7 @@
 // list-sections.tsx.
 import { ArrowCounterClockwise } from "@phosphor-icons/react";
 import { Button, Input, Segmented, Select, Slider } from "@pl/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AfkSettingsView, ChatLogFilter, SettingsPage } from "@/lib/api";
 import type { PatternSuggestion } from "../cloud/api";
@@ -67,11 +67,16 @@ export function usePage(setDraft: SectionProps["setDraft"]) {
   };
 }
 
+/** Where an account without an address of its own goes (`form.rs`). */
+const DEFAULT_HOST = "play.projects.gg";
+
 /** "Nereye girsin?": the server it joins and the game version. */
 export function ServerPart({ draft, setDraft, errorFor, view, revision }: SectionProps) {
   const { t } = useTranslation();
   const page = usePage(setDraft);
   const p = draft.page;
+  // The `revision` the address was last typed in: emptied by hand it stays empty.
+  const [typedAt, setTypedAt] = useState<number | null>(null);
   const versions = view.versions;
   const recommended = versions.find((v) => v.recommended) ?? versions[0];
   const current = versions.find((v) => v.value === p.minecraftVersion);
@@ -90,22 +95,25 @@ export function ServerPart({ draft, setDraft, errorFor, view, revision }: Sectio
         <AddressField
           id="afk-host"
           label={t("afkSettings.server.host")}
-          host={p.serverHost}
+          // Never changed: the server it goes to is Projects', shown as the value it is.
+          host={p.serverHost || (typedAt === revision ? "" : DEFAULT_HOST)}
           port={p.serverPort}
-          placeholder="play.projects.gg"
+          placeholder={DEFAULT_HOST}
           error={errorFor("serverHost") ?? errorFor("serverPort")}
           revision={revision}
-          onChange={(host, port) =>
+          onChange={(host, port) => {
+            setTypedAt(revision);
             setDraft((d) => ({
               ...d,
               page: {
                 ...d.page,
-                serverHost: host,
+                // Typed back over a setting never made, it is still not one.
+                serverHost: host === DEFAULT_HOST && !view.settings.serverHost ? "" : host,
                 // Empty: the server's own port (0); more than five digits fails its range check.
                 serverPort: port === "" ? 0 : Number(port),
               },
-            }))
-          }
+            }));
+          }}
         />
       </WideRow>
       <SettingRow title={t("afkSettings.server.version")} help={hint}>

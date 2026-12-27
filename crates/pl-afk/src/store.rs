@@ -227,7 +227,13 @@ impl AccountStore {
             nickname: slot.nickname.clone(),
             ..account
         };
-        let changed = *slot != updated;
+        // "Connect when the launcher opens" is the launcher's own: a running client needs no
+        // reconnect for it.
+        let changed = *slot
+            != AfkAccount {
+                auto_start: slot.auto_start,
+                ..updated.clone()
+            };
         *slot = updated.clone();
         if changed {
             state.bump(&updated.id);
@@ -667,6 +673,12 @@ mod tests {
         assert_eq!(store.revision(&account.id), 0, "nothing changed");
 
         let mut changed = page;
+        changed.auto_start = !changed.auto_start;
+        store
+            .save_settings_page(&account.id, changed.clone())
+            .unwrap();
+        assert_eq!(store.revision(&account.id), 0, "the launcher's own setting");
+
         changed.anti_afk.command = "/ping".into();
         store.save_settings_page(&account.id, changed).unwrap();
         assert_eq!(store.revision(&account.id), 1);

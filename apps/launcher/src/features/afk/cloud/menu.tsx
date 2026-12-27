@@ -234,7 +234,7 @@ export function useCloudMenu(
         ]
       : []),
     null,
-    ...entry(t("cloudAfk.actions.console"), <Terminal size={16} />, onConsole),
+    ...entry(t("afkPage.tabs.live"), <Terminal size={16} />, onConsole),
     ...entry(t("cloudAfkFeat.tabs.inventory"), <Backpack size={16} />, onInventory),
     ...entry(t("cloudAfkMove.tab"), <SneakerMove size={16} />, onMovement),
     ...entry(t("cloudAfkAuto.tabs.fishing"), <FishSimple size={16} />, onFishing),

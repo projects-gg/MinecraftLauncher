@@ -49,6 +49,12 @@ function Countdown() {
  * field as one only the machine can show, its eye showing this computer's copy (no trip). As an
  * open field with a pressed "Gizli" it was a third look for a stored line (AFK-CLEAR look 2).
  */
+/** "Değiştirin", and for a password the server refused the page's own word for the fix. */
+const changeWord = (t: (key: string) => string, error: string | null) =>
+  error === t("afkPanel.wrongPasswordSealed")
+    ? "afkClear.fixPassword"
+    : "cloudAfk.settings.secret.change";
+
 function KeptHere({
   text,
   label,
@@ -79,7 +85,7 @@ function KeptHere({
         overlay={shown ? <Countdown /> : null}
       >
         <Button size="sm" variant="ghost" icon={<PencilSimple size={14} />} onClick={onChange}>
-          {t("cloudAfk.settings.secret.change")}
+          {t(changeWord(t, error))}
         </Button>
       </SecretKept>
       {error ? (
@@ -153,7 +159,7 @@ function Stored({
         overlay={shown ? <Countdown /> : null}
       >
         <Button size="sm" variant="ghost" icon={<PencilSimple size={14} />} onClick={onChange}>
-          {t("cloudAfk.settings.secret.change")}
+          {t(changeWord(t, error))}
         </Button>
       </SecretKept>
       {error || reveal.state === "failed" ? (

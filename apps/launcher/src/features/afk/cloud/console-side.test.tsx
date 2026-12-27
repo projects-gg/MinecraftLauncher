@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudAccountFeatures, CloudConsoleLine } from "@/bindings";
-import "@/lib/i18n";
+import i18n from "@/lib/i18n";
 import { type CloudAccount, type CloudLiveEvent, cloudApi } from "./api";
 import { CloudConsole } from "./console";
 
@@ -106,7 +106,7 @@ const RULES = {
 let live: ((event: CloudLiveEvent) => void) | null = null;
 const emit = (event: CloudLiveEvent) => act(() => live?.(event));
 
-function renderConsole(features: CloudAccountFeatures) {
+function renderConsole(features: CloudAccountFeatures, focus = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -119,6 +119,7 @@ function renderConsole(features: CloudAccountFeatures) {
           onOpenSettings={() => {}}
           view="console"
           onView={() => {}}
+          focus={focus}
         />
       </TooltipProvider>
     </QueryClientProvider>,
@@ -146,6 +147,21 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   live = null;
+});
+
+describe("the live view opened to type in", () => {
+  it("has the command line focused, also when it turns out to have two columns", async () => {
+    const box = { width: 1_100, height: 600, x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0 };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      ...box,
+      toJSON: () => box,
+    });
+    renderConsole({ ...SIDE, inventory: { mode: "full", on: true } }, true);
+    // Two columns: the inventory stands beside the console.
+    expect(await screen.findByRole("region", { name: i18n.t("cloudAfkFeat.tabs.console") }));
+    const line = screen.getByRole("textbox", { name: i18n.t("cloudAfk.console.input") });
+    expect(document.activeElement).toBe(line);
+  });
 });
 
 describe("the cloud console with console kinds off", () => {

@@ -6,6 +6,7 @@ import {
   isDirty,
   isSecretLine,
   isValidHost,
+  needsReconnect,
   newRule,
   newTask,
   passwordIssue,
@@ -130,7 +131,32 @@ describe("draft", () => {
   });
 });
 
+describe("what a running client needs a reconnect for", () => {
+  it("is everything but the launcher's own way in", () => {
+    const baseline = toDraft(page());
+    const own = { ...baseline, page: { ...baseline.page, autoStart: true } };
+    expect(isDirty(own, baseline)).toBe(true);
+    expect(needsReconnect(own, baseline)).toBe(false);
+    const chatLog = { ...own.page.chatLog, enabled: true };
+    expect(needsReconnect({ ...own, page: { ...own.page, chatLog } }, baseline)).toBe(true);
+    expect(needsReconnect({ ...own, login: [] }, baseline)).toBe(true);
+  });
+});
+
 describe("validation", () => {
+  it("asks for a login wait only while there is a login line, whose field shows it", () => {
+    const draft = toDraft(page());
+    const wait = (delaySeconds: number) => ({
+      ...draft,
+      page: { ...draft.page, loginCommands: { ...draft.page.loginCommands, delaySeconds } },
+    });
+    expect(validate(wait(99)).map((issue) => issue.field)).toContain("login.delay");
+    expect(validate({ ...wait(99), login: [] })).toEqual([]);
+    expect(validate({ ...wait(Number.NaN), login: [] })).toEqual([]);
+    // An emptied field is no number: the launcher's own wait goes instead.
+    expect(fromDraft({ ...wait(Number.NaN), login: [] }).loginCommands.delaySeconds).toBe(5);
+  });
+
   it("reports format problems right away; an emptied list needs no message", () => {
     const draft = toDraft(page());
     draft.page = {

@@ -1,11 +1,12 @@
 // One AFK account, full page (AFK-PAGE; the web's account page in the launcher): an account of this
 // computer or a 7/24 Bulut one, with its settings, what it does live, and AFK+ where it applies.
-import { ArrowsClockwise, DotsThreeVertical } from "@phosphor-icons/react";
+import { ArrowsClockwise, DotsThreeVertical, Play } from "@phosphor-icons/react";
 import { Button, IconButton, Menu, Segmented, Skeleton, TabPanel, Tooltip } from "@pl/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { useSocialUi } from "@/features/social/store";
 import { type AfkAccount, api } from "@/lib/api";
 import { AfkConsole } from "../afk-console";
 import { ClientRow, LiveStats } from "../card-parts";
@@ -20,6 +21,7 @@ import { PlusItemArt } from "../cloud/plus/item-icon";
 import { isPlusAccount, wasPlusAccount } from "../cloud/plus/membership";
 import { PlusTab } from "../cloud/plus/plus-tab";
 import { plusShown, usePlusUi } from "../cloud/plus/use-plus";
+import { usePlusWaiting } from "../cloud/plus/waiting";
 import { useMachineAway } from "../cloud/reach";
 import { useCloudCardActions } from "../cloud/section";
 import { CloudSettings, useStoredCloudSettings } from "../cloud/settings";
@@ -33,6 +35,7 @@ import { useAfkReconnect } from "../reconnect";
 import { useHasDraft } from "../settings/drafts";
 import { HereSettings, useStoredSettings } from "../settings/here-settings";
 import { StateLine } from "../state-line";
+import { shortReason } from "../watch";
 import { AccountFrame, SurfacePanel, useAccountSearch } from "./frame";
 import { useBackToList, useOpenAccount } from "./nav";
 import { askRemove } from "./remove";
@@ -118,12 +121,29 @@ function HereAccount({
       status={
         <>
           <StateLine state={account.state} autoStart={account.autoStart} />
+          {account.state.kind === "reconnecting" && account.state.reason ? (
+            <span className="truncate text-[12.5px] text-ash-300" title={account.state.reason}>
+              {shortReason(account.state.reason)}
+            </span>
+          ) : null}
           <LiveStats account={account} />
           <ClientRow account={account} />
         </>
       }
       actions={
         <>
+          {/* A wait may last minutes: going in now comes first. Before "Durdurun", which stays
+              where it is when this one goes. */}
+          {account.state.kind === "reconnecting" ? (
+            <Button
+              variant="bone"
+              icon={<Play size={15} weight="fill" />}
+              disabled={reconnect.isPending}
+              onClick={() => reconnect.mutate(account.id)}
+            >
+              {t("afkReconnect.now")}
+            </Button>
+          ) : null}
           <AfkPrimaryAction account={account} size="md" card onFixPassword={fixLogin} />
           {account.state.kind === "connected" ? (
             <Tooltip content={t("afk.reconnect")}>
@@ -196,6 +216,7 @@ function CloudAccountPage({
   const plusEnded = plusShown(data) && wasPlusAccount(account);
   const plusTab = plus || plusEnded;
   const tab = search.tab === "plus" && !plusTab ? "settings" : (search.tab ?? "settings");
+  const waiting = usePlusWaiting(account, { on: plus, open: tab === "plus" });
   const menu = useCloudMenu(account, {
     here: twin,
     local: null,
@@ -267,7 +288,7 @@ function CloudAccountPage({
               {
                 value: "plus" as const,
                 label: t("afkPlus.name"),
-                count: (plus && !away && account.ai?.pendingApprovals) || undefined,
+                count: (plus && waiting.approvals + waiting.messages) || undefined,
                 marker: plus && plusDraft ? t("afkPlus.settings.dirty") : undefined,
               },
             ]
@@ -333,28 +354,25 @@ function AccountSkeleton() {
   );
 }
 
-/** The service did not say whether the account is there: the page waits for a word, or goes back. */
-function Unread({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }): ReactNode {
+/** No account to show: why, the way on (`children`), and the way back. */
+function Without({ title, children }: { title: string; children: ReactNode }) {
   const { t } = useTranslation();
   const back = useBackToList();
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-page text-center">
-      <p className="font-display text-[17px] font-semibold text-bone-50">
-        {t("cloudAfk.loadFailed")}
-      </p>
+      <p className="font-display text-[17px] font-semibold text-bone-50">{title}</p>
       <div className="flex gap-2">
         <Button variant="ghost" onClick={back}>
           {t("afk.title")}
         </Button>
-        <Button variant="secondary" onClick={onRetry} disabled={retrying}>
-          {t("common.retry")}
-        </Button>
+        {children}
       </div>
     </div>
   );
 }
 
 export function AccountPage() {
+  const { t } = useTranslation();
   const params = route.useParams();
   const back = useBackToList();
   const place = accountPlace(params.place);
@@ -370,8 +388,27 @@ export function AccountPage() {
     if (gone) back();
   }, [gone, back]);
 
+  if (subject.kind === "signedOut") {
+    return (
+      <Without title={t("afkPage.signedOut")}>
+        <Button variant="primary" onClick={() => useSocialUi.getState().openPanel()}>
+          {t("cloudAfk.intro.signInAction")}
+        </Button>
+      </Without>
+    );
+  }
   if (subject.kind === "unread") {
-    return <Unread retrying={cloud.isFetching} onRetry={() => void cloud.refetch()} />;
+    return (
+      <Without title={t("cloudAfk.loadFailed")}>
+        <Button
+          variant="secondary"
+          onClick={() => void cloud.refetch()}
+          disabled={cloud.isFetching}
+        >
+          {t("common.retry")}
+        </Button>
+      </Without>
+    );
   }
   if (!place || subject.kind === "loading" || subject.kind === "gone") return <AccountSkeleton />;
   const desktop = here.data ?? [];

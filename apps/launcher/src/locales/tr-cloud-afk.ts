@@ -94,7 +94,6 @@ export const trCloudAfk = {
     start: "Başlatın",
     stop: "Durdurun",
     reconnect: "Yeniden Bağlanın",
-    console: "Konsol",
     settings: "Ayarlar",
     more: "Diğer İşlemler",
     renew: "Süreyi Uzatın",
@@ -179,7 +178,15 @@ export const trCloudAfk = {
   console: {
     input: "Komut ya da sohbet mesajı",
     send: "Gönderin",
-    offline: "Hesap oyunda değil. Başlatınca yazabilirsiniz.",
+    /** Why the command line is shut: what has to happen first (`consoleShut`). */
+    shut: {
+      start: "Başlatınca yazabilirsiniz.",
+      joining: "Hesap oyuna girince yazabilirsiniz.",
+      maintenance: "Bakım bitince yazabilirsiniz.",
+      expired: "Süreyi uzatınca yazabilirsiniz.",
+      password: "Şifreyi düzeltince yazabilirsiniz.",
+      held: "Hesap oyunda değil.",
+    },
     empty: "Henüz mesaj yok.",
     newMessages: "Yeni Mesajlar",
     earlier: "Önceki Satırlar",

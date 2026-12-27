@@ -415,13 +415,14 @@ function hostOf(draft: Pick<Draft, "host" | "port">): string {
  */
 /** The rules in a line, by the phrases they answer to; a pattern only counts, it reads as code. */
 export function rulesAnswer(rules: Array<{ pattern: string; plain: boolean }>, t: TFunction) {
-  const words = rules.filter((rule) => rule.plain).slice(0, 2);
-  return words.length
-    ? t("setup.account.answers.replies", {
-        count: rules.length,
-        words: words.map((rule) => `"${rule.pattern.trim()}"`).join(", "),
-      })
-    : t("afkPage.answers.rules", { count: rules.length });
+  const named = rules.filter((rule) => rule.plain).slice(0, 2);
+  if (!named.length) return t("afkPage.answers.rules", { count: rules.length });
+  const words = named.map((rule) => `"${rule.pattern.trim()}"`).join(", ");
+  // What is not named is counted apart, so the number and the words add up.
+  const rest = rules.length - named.length;
+  return rest
+    ? t("setup.account.answers.repliesMore", { count: rest, words })
+    : t("setup.account.answers.replies", { count: rules.length, words });
 }
 
 export function accountAnswers(

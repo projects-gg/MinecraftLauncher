@@ -26,7 +26,14 @@ import { isFriendly, runAfk } from "../errors";
 import { stoppedOnLogin, stoppedOnPassword } from "../primary-action";
 import { useAfkReconnect } from "../reconnect";
 import { useIssueText } from "./controls";
-import { draftKey, type HeldDraft, rebaseDraft, useAfkDrafts } from "./drafts";
+import {
+  draftKey,
+  type HeldDraft,
+  rebaseDraft,
+  toastUnsaved,
+  useAfkDrafts,
+  useOnScreen,
+} from "./drafts";
 import { LoginPart, RepliesPart } from "./list-sections";
 import {
   type Draft,
@@ -35,6 +42,7 @@ import {
   type Issue,
   isDirty,
   type LoginRow,
+  needsReconnect,
   passwordIssue,
   patternIssue,
   toDraft,
@@ -162,6 +170,9 @@ function usePatternIssues(draft: Draft): Issue[] {
   return issues;
 }
 
+const heldHere = (slot: string) =>
+  useAfkDrafts.getState().held[slot] as HeldDraft<Draft> | undefined;
+
 /** "reconnect": a running account takes the settings now; "connect": one stopped on its password. */
 type SaveMode = "save" | "reconnect" | "connect";
 
@@ -199,11 +210,13 @@ function Editor({
   const baseline = useMemo(() => toDraft(view.settings), [view.settings]);
   // Edits left when the panel last closed come back over what is stored now.
   const [draft, setDraftState] = useState<Draft>(() => {
-    const held = useAfkDrafts.getState().held[slot] as HeldDraft<Draft> | undefined;
+    const held = heldHere(slot);
     return held ? rebaseDraft(held.draft, held.base, baseline) : baseline;
   });
-  // Where each login command sits: as saved, or where it was added in this visit (until it is saved).
-  const [added, setAdded] = useState<ReadonlyMap<string, LoginPlace>>(new Map());
+  // Where each login command sits: as saved, or where it was added (until it is saved).
+  const [added, setAdded] = useState<ReadonlyMap<string, LoginPlace>>(
+    () => (heldHere(slot)?.added as ReadonlyMap<string, LoginPlace> | undefined) ?? new Map(),
+  );
   const saved = useMemo(() => new Map(baseline.login.map((row) => [row.key, row])), [baseline]);
   const placeOf = useCallback(
     (row: LoginRow) => loginPlace(row, saved, added, view.sensitiveCommands),
@@ -250,8 +263,8 @@ function Editor({
 
   const dirty = isDirty(draft, baseline);
   useEffect(() => {
-    if (!readBack.waiting()) hold(slot, dirty ? { draft, base: baseline } : null);
-  }, [hold, slot, dirty, draft, baseline, readBack]);
+    if (!readBack.waiting()) hold(slot, dirty ? { draft, base: baseline, added } : null);
+  }, [hold, slot, dirty, draft, baseline, added, readBack]);
 
   const setDraft = (update: (d: Draft) => Draft) => {
     readBack.cancel();
@@ -288,10 +301,12 @@ function Editor({
     onFixTaken();
   }, [fix]);
 
+  const onScreen = useOnScreen();
   const save = useMutation({
     mutationFn: (_mode: SaveMode) => api.afkSaveSettings(account.id, fromDraft(draft)),
     onSuccess: (result, mode) => {
       if (result.status === "invalid") {
+        if (!onScreen()) return toastUnsaved(t, account.nickname);
         const found = fromServerIssues(result.issues, draft);
         setServerIssues(found);
         if (found[0]) goTo(questionOf(found[0], draft, placeOf));
@@ -331,7 +346,10 @@ function Editor({
       // The read-back itself reaches the editor a tick after this settles (useReadBack).
       void onSaved().finally(() => setSettling(false));
     },
-    onError: (error) => setSaveError(failure(error, t("afkSettings.saveFailed"))),
+    onError: (error) => {
+      if (onScreen()) setSaveError(failure(error, t("afkSettings.saveFailed")));
+      else toastUnsaved(t, account.nickname);
+    },
   });
 
   const submit = (mode: SaveMode) => {
@@ -376,7 +394,8 @@ function Editor({
   const pending = save.isPending ? save.variables : null;
   // On a running account the main action applies the settings right away; on one stopped on its
   // password it connects again (saving alone left the stop in place).
-  const mainMode: SaveMode = active ? "reconnect" : onPassword ? "connect" : "save";
+  const mainMode: SaveMode =
+    active && needsReconnect(draft, baseline) ? "reconnect" : onPassword ? "connect" : "save";
 
   const bar = (
     <PlusChangeDock

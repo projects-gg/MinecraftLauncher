@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // AFK-PAGE: an account's page over the preview's accounts: the way in and back, the tabs, the login
 // question of "Şifreyi Düzeltin", edits that wait, and streams that end with their tab.
+import { toast } from "@pl/ui";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
@@ -143,6 +144,78 @@ describe("an AFK account's page", () => {
     await heading("Firtina_AFK");
     expect(router.state.location.search).toMatchObject({ tab: "plus" });
     await screen.findByRole("heading", { name: t("afkPlus.audit.approvalsTitle") });
+  });
+
+  it("keeps a new login line where it was put, also after another tab", async () => {
+    open("/afk", DESKTOP);
+    await heading("KasaBekcisi");
+    const login = () => question(t("setup.account.questions.login"));
+    fireEvent.click(await login());
+    press(await screen.findByRole("button", { name: t("setup.account.loginAdd") }));
+    const fields = await screen.findAllByRole("textbox");
+    const field = fields.find((one) => (one as HTMLInputElement).value === "");
+    if (!field) throw new Error("the new line has a field");
+    // Nothing in it says it logs in: only where it was added does.
+    fireEvent.change(field, { target: { value: "/lobi" } });
+    press(await tab(t("afkPage.tabs.live")));
+    await screen.findByRole("textbox");
+    press(await tab(t("afkPage.tabs.settings")));
+    expect((await login()).getAttribute("aria-expanded")).toBe("true");
+    expect(await screen.findByDisplayValue("/lobi")).toBeTruthy();
+    const join = await question(t("setup.account.questions.join"));
+    expect(join.textContent).not.toContain("/lobi");
+  });
+
+  it("says a save failed once its tab is left, and the edits wait", async () => {
+    let refuse = (_: Error) => {};
+    vi.spyOn(api, "afkSaveSettings").mockReturnValueOnce(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    const said = vi.spyOn(toast, "error");
+    open("/afk", DESKTOP);
+    await heading("KasaBekcisi");
+    fireEvent.click(await question(t("setup.other")));
+    press(await screen.findByRole("switch", { name: t("afkSettings.server.autoStart") }));
+    await screen.findByRole("region", { name: t("afkPanel.barLabel") });
+    fireEvent.keyDown(document.body, { key: "s", ctrlKey: true });
+    press(await tab(t("afkPage.tabs.live")));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: t("afkPanel.barLabel") })).toBeNull(),
+    );
+    await act(async () => refuse(new Error("disk")));
+    await waitFor(() =>
+      expect(said).toHaveBeenCalledWith(
+        t("afkPanel.unsaved.title", { name: "KasaBekcisi" }),
+        expect.anything(),
+      ),
+    );
+    expect(draftKey("desktop", "afk1") in useAfkDrafts.getState().held).toBe(true);
+  });
+
+  it("puts the keyboard on the page's title, and back on the card it came from", async () => {
+    open("/afk");
+    const card = await screen.findByRole("button", { name: "TarlaBot_1" });
+    fireEvent.click(card);
+    const title = await heading("TarlaBot_1");
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await heading(t("afk.title"));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "TarlaBot_1" })),
+    );
+  });
+
+  it("counts on the AFK+ tab what waits in it, the same on every tab", async () => {
+    open("/afk", "/afk/cloud/a_5RT8KQ2MZ7WD4XB9");
+    await heading("Firtina_AFK");
+    const count = async () => (await tab(t("afkPlus.name"))).textContent?.replace(/\D/g, "");
+    await waitFor(async () => expect(Number(await count())).toBeGreaterThan(4));
+    const before = await count();
+    press(await tab(t("afkPlus.name")));
+    await screen.findByRole("heading", { name: t("afkPlus.audit.approvalsTitle") });
+    await waitFor(async () => expect(await count()).toBe(before));
   });
 
   it("ends a cloud account's stream with its tab", async () => {

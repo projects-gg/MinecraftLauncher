@@ -35,6 +35,11 @@ export const trAfkPanel = {
     title: "{{name}} ayarlarındaki değişiklikler bekliyor",
     body: "Kaydetmek için ayarları yeniden açın.",
   },
+  /** A save that failed after its page was left (a toast). */
+  unsaved: {
+    title: "{{name}} ayarları kaydedilemedi",
+    body: "Değişiklikleriniz duruyor. Ayarları açıp yeniden kaydedin.",
+  },
   /** A desktop scheduler task (the client's "send" stays out of sight). */
   task: {
     line: "Komut ya da Mesaj",
@@ -50,7 +55,7 @@ export const trAfkPanel = {
   /** Under a cloud account's login line after the machine stopped it for a wrong password. */
   wrongPassword: "Sunucu bu şifreyi kabul etmedi. Doğrusunu yazın.",
   /** The same while the line is kept in the cloud: its field opens with "Değiştir". */
-  wrongPasswordSealed: 'Sunucu bu şifreyi kabul etmedi. "Değiştirin"e basın, doğrusunu yazın.',
+  wrongPasswordSealed: "Sunucu bu şifreyi kabul etmedi.",
   /**
    * An auto-reply rule's card, desktop and 7/24 Bulut, in the site's words (afk.projects.gg): a
    * plain phrase by default, a pattern only on the way for those who know it.

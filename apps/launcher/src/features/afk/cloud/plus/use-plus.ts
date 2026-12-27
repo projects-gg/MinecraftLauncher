@@ -311,11 +311,11 @@ function storeOrders(queryClient: QueryClient, id: string, live: Record<string, 
 }
 
 /** The panel's first look; read again when it opens. */
-export function usePlusPanel(id: string | null) {
+export function usePlusPanel(id: string | null, read = true) {
   return useQuery({
     queryKey: plusKey(id ?? ""),
     queryFn: () => plusApi.panel(id ?? ""),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && read,
     staleTime: 0,
     gcTime: 60_000,
     refetchOnWindowFocus: false,

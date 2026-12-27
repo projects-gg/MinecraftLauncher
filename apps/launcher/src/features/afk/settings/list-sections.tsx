@@ -25,7 +25,7 @@ import {
   TokenField,
   TriggerField,
 } from "./controls";
-import { FoldRow, UseSwitch } from "./fold-row";
+import { FoldRow, UseSwitch, useOpenRows } from "./fold-row";
 import {
   isSecretLine,
   LIMITS,
@@ -191,7 +191,12 @@ function StoredLine({
         invalid={Boolean(error)}
       >
         <Button size="sm" variant="ghost" icon={<PencilSimple size={14} />} onClick={onReplace}>
-          {t("afkSettings.login.replace")}
+          {t(
+            // A refused password: the row's button is the fix, in the page's own word for it.
+            error === t("afkPanel.wrongPasswordSealed")
+              ? "afkClear.fixPassword"
+              : "afkSettings.login.replace",
+          )}
         </Button>
       </SecretKept>
       {error ? (
@@ -411,7 +416,7 @@ function TaskCard({
     <FoldRow
       title={task.name.trim() || plainWords(shown, sensitive) || t("afkPage.task.fresh")}
       detail={taskTimes(task, t, i18n.language)}
-      open={open || problem}
+      open={open}
       onToggle={onToggle}
       alert={problem}
       tools={
@@ -528,12 +533,16 @@ export function SchedulerList({ draft, setDraft, errorFor, view }: SectionProps)
   const page = usePage(setDraft);
   const { tasks } = draft;
   const enabled = draft.page.scheduler.enabled;
-  const [open, setOpen] = useState<string | null>(null);
+  const rows = useOpenRows(
+    tasks
+      .filter((task) => ["min", "max", "action"].some((f) => errorFor(`task.${task.key}.${f}`)))
+      .map((task) => task.key),
+  );
   const setTasks = (update: (tasks: TaskRow[]) => TaskRow[]) =>
     setDraft((d) => ({ ...d, tasks: update(d.tasks) }));
   const add = () => {
     const task = newTask();
-    setOpen(task.key);
+    rows.show(task.key);
     setDraft((d) => ({
       ...d,
       tasks: [...d.tasks, task],
@@ -551,8 +560,8 @@ export function SchedulerList({ draft, setDraft, errorFor, view }: SectionProps)
               key={task.key}
               task={task}
               index={i}
-              open={open === task.key}
-              onToggle={() => setOpen((key) => (key === task.key ? null : task.key))}
+              open={rows.isOpen(task.key)}
+              onToggle={() => rows.toggle(task.key)}
               errorFor={errorFor}
               sensitive={view.sensitiveCommands}
               onChange={(next) =>
@@ -699,7 +708,7 @@ function RuleCard({
             : t("afkPage.rule.fresh")
       }
       detail={reply ? tokens.toShown(plainWords(reply, sensitive)) : t("afkPage.rule.noReply")}
-      open={open || problem}
+      open={open}
       onToggle={onToggle}
       alert={problem}
       tools={
@@ -770,14 +779,19 @@ export function RepliesPart({ draft, setDraft, errorFor, patterns, name, view }:
   const r = draft.page.autoRespond;
   const { rules } = draft;
   // An unfinished rule opens by itself (one just added, or one a draft came back with).
-  const [open, setOpen] = useState<string | null>(
+  const rows = useOpenRows(
+    rules
+      .filter((rule) =>
+        ["pattern", "reply", "cooldown"].some((f) => errorFor(`rule.${rule.key}.${f}`)),
+      )
+      .map((rule) => rule.key),
     () => rules.find((rule) => !rule.pattern.trim())?.key ?? null,
   );
   const setRules = (update: (rules: RuleRow[]) => RuleRow[]) =>
     setDraft((d) => ({ ...d, rules: update(d.rules) }));
   const add = () => {
     const rule = newRule();
-    setOpen(rule.key);
+    rows.show(rule.key);
     setDraft((d) => ({
       ...d,
       rules: [...d.rules, rule],
@@ -797,8 +811,8 @@ export function RepliesPart({ draft, setDraft, errorFor, patterns, name, view }:
               key={rule.key}
               rule={rule}
               name={name}
-              open={open === rule.key}
-              onToggle={() => setOpen((key) => (key === rule.key ? null : rule.key))}
+              open={rows.isOpen(rule.key)}
+              onToggle={() => rows.toggle(rule.key)}
               errorFor={errorFor}
               patterns={patterns}
               sensitive={view.sensitiveCommands}

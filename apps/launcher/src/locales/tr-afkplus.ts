@@ -42,7 +42,7 @@ export const trAfkPlus = {
   ended: {
     // {{day}} comes with its ending ("24 Aralık'ta").
     title: "AFK+ {{day}} bitti",
-    kept: "Siparişleriniz ve ayarlarınız duruyor.",
+    kept: "Siparişleriniz ve ayarlarınız saklanıyor.",
     accountFirst: "Önce hesabın süresini uzatın.",
     renew: "AFK+'yı Yenileyin",
   },
@@ -188,7 +188,7 @@ export const trAfkPlus = {
     sections: {
       feed: "Etkinlik",
       orders: "Siparişler",
-      settings: "Ayarlar",
+      settings: "ProBot AI Ayarları",
       report: "Özet",
     },
     // Beside "Etkinlik": approvals and players waiting for the player's answer, said to a screen
@@ -227,17 +227,17 @@ export const trAfkPlus = {
     resets: "{{when}} yenilenir",
     notStarted: "İlk kullanımda başlar",
     replies: "Yaklaşık {{count}} cevap kaldı",
-    // Under "Yaklaşık N cevap kaldı", which counts the gifts too; the site's own words. {{day}}
-    // comes with its ending ("1 Kasım'a").
+    // Under "Yaklaşık N cevap kaldı", which counts the gifts too. {{n}} and {{day}} come with their
+    // endings ("40'ı", "1 Kasım'a").
     giftAll: "Hepsi hediye",
-    giftAllUntil: "Hepsi hediye, {{day}} kadar geçerli",
-    giftSome: "Yaklaşık {{count}} tanesi hediye",
-    giftSomeUntil: "Yaklaşık {{count}} tanesi hediye, {{day}} kadar geçerli",
+    giftAllUntil: "Hepsi hediye, {{day}} kadar",
+    giftSome: "{{n}} hediye",
+    giftSomeUntil: "{{n}} hediye, {{day}} kadar",
     frozen: "Kontörünüz yetkililerce donduruldu.",
     // AFK+ extra credits (cloud-afk README "AFK+ extra credits"): how many of the replies the
     // bought credits pay for (the gift's words), the moment they pay for all, and the button that
     // opens the site's packs.
-    bought: "Yaklaşık {{n}} tanesi aldığınız kontörden",
+    bought: "{{n}} aldığınız kontörden",
     // "Aldığın kontör" first: "Şu an aldığın" read as "the kontör you are buying now".
     boughtInUse: "Aldığınız kontör şu an kullanılıyor.",
     buy: "Ek Kontör Alın",
@@ -520,12 +520,12 @@ export const trAfkPlus = {
     placeholder: "Örnek: 1 Elitra alırım, en fazla 40 bin",
     // Where the server names its money ("ripple").
     placeholderMoney: "Örnek: 1 Elitra alırım, en fazla 40 bin {{money}}",
-    check: "Kontrol Edin",
-    reading: "Okunuyor",
+    check: "Siparişi Hazırlayın",
+    reading: "Hazırlanıyor",
     form: "Elle Ekleyin",
     pick: "Envanterden Seçin",
-    left: "Bugün {{count}} kez daha kontrol edebilirsiniz.",
-    failed: "Yazdığınız kontrol edilemedi.",
+    left: "Bugün {{count}} hakkınız kaldı.",
+    failed: "Sipariş hazırlanamadı.",
     // Money that may be the game's ("100 dolar", "nakit"): asked, not refused (28 Oct). The button
     // sends the same words as the game's money; a payment app or "gerçek para" stays refused.
     money: "Bu, gerçek para gibi görünüyor.",
@@ -538,7 +538,7 @@ export const trAfkPlus = {
     // The same while the notice above already says the machine is away.
     formOnly: "Şu an yalnız elle ekleyebilirsiniz.",
     off: "Yazıyla sipariş şu an kapalı. Elle ekleyebilirsiniz.",
-    daily: "Bugün daha fazla kontrol edilemez. Elle ekleyebilirsiniz.",
+    daily: "Bugünkü hakkınız bitti. Elle ekleyebilirsiniz.",
     rate: "Biraz bekleyip tekrar deneyin.",
     reject: {
       length: "Ne istediğinizi kısaca yazın.",

@@ -442,12 +442,14 @@ describe("Account answers", () => {
       server: "play.projects.gg, sürüm 26.3",
       login: "Girişte /login ****** yazar",
       join: "5 sn sonra /is home yazar",
-      replies: '3 kural: "giriş yap", "selam"',
+      replies: '"giriş yap", "selam" ve 1 kural daha',
       more: "AFK engelleme, tekrarlanan komutlar, konsol dili, oyuncu adı",
     });
     const english = accountAnswers({ ...rows, version: "auto", port: "25570" }, place, en);
     expect(english.server).toBe("play.projects.gg:25570, version automatic");
     expect(english.join).toBe("Types /is home 5 sec later");
+    expect(english.replies).toBe('"giriş yap", "selam" and 1 more rule');
+    expect(accountAnswers(draft([], [rule("selam")]), place, tr).replies).toBe('1 kural: "selam"');
     const empty = accountAnswers(draft([]), place, tr);
     expect(empty).toMatchObject({
       login: "Giriş komutu yok",

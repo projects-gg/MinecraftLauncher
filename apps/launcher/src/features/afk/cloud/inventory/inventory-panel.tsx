@@ -13,6 +13,7 @@ import { type ItemOverlay, itemArtOverlay, vanillaItemArt } from "@/lib/item-art
 import { TEXT_LINK } from "@/lib/text-link";
 import { afkFailed } from "../../errors";
 import { type CloudAccount, cloudApi } from "../api";
+import { useMachineAway } from "../reach";
 import { serverLabel } from "../status";
 import { storeAccount } from "../use-cloud";
 import { useCloudInventory } from "./use-cloud-inventory";
@@ -106,6 +107,7 @@ export function InventoryPanel({
   const lang = i18n.language === "en" ? "en" : "tr";
   const on = account.features?.inventory?.on ?? false;
   const inGame = account.live.state === "running";
+  const away = useMachineAway(account);
 
   useEffect(() => {
     if (state.status === "off" && state.reason === "service") onUnavailable();
@@ -203,7 +205,8 @@ export function InventoryPanel({
       <p role="status" className="text-center text-[12px] text-ash-400">
         {state.status === "waiting"
           ? t("cloudAfkFeat.inventory.loading")
-          : t("cloudAfkFeat.inventory.privacy")}
+          : // Of a machine that cannot be reached: how it was, not how it is.
+            t(away ? "cloudAfkFeat.inventory.lastSeen" : "cloudAfkFeat.inventory.privacy")}
       </p>
     </div>
   );

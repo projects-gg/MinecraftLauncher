@@ -93,7 +93,6 @@ export const enCloudAfk = {
     start: "Start",
     stop: "Stop",
     reconnect: "Reconnect",
-    console: "Console",
     settings: "Settings",
     more: "More Actions",
     renew: "Extend Time",
@@ -174,7 +173,14 @@ export const enCloudAfk = {
   console: {
     input: "Command or chat message",
     send: "Send",
-    offline: "The account isn't in the game. Start it to type here.",
+    shut: {
+      start: "Start the account to type here.",
+      joining: "You can type once the account is in the game.",
+      maintenance: "You can type once the maintenance ends.",
+      expired: "Renew the account to type here.",
+      password: "Fix the password to type here.",
+      held: "The account isn't in the game.",
+    },
     empty: "No messages yet.",
     newMessages: "New Messages",
     earlier: "Earlier Lines",

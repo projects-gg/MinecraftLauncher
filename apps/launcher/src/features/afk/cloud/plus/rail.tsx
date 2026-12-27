@@ -46,7 +46,7 @@ import {
   usePlusTopupOpen,
   usePlusUi,
 } from "./use-plus";
-import { currentLang, trWith } from "./words";
+import { currentLang, trWith, withCase } from "./words";
 
 /** The site's and the phone's sections in their order ("Etkinlik" holds the conversations). */
 export const SECTIONS: PlusSection[] = ["feed", "orders", "settings", "report"];
@@ -399,17 +399,18 @@ const unbroken = (text: string) => text.replace(/ /g, " ");
 
 /**
  * The gift's line under "about N replies left": all of them, or about how many, and the day the
- * first one ends (the site's own words: "Yaklaşık 40 tanesi hediye, 1 Kasım'a kadar geçerli").
+ * first one ends ("40'ı hediye, 1 Kasım'a kadar").
  */
 function giftLine(quota: PlusQuota, t: TFunction, lang: "tr" | "en"): string | null {
   const count = giftReplies(quota);
   if (count <= 0) return null;
   const end = quota.gifts.find((g) => g.expiresAt !== null)?.expiresAt ?? null;
   const which = count >= quota.estReplies ? "giftAll" : "giftSome";
-  if (!end) return t(`afkPlus.quota.${which}`, { count });
+  const n = withCase(formatCount(count), "poss", lang);
+  if (!end) return t(`afkPlus.quota.${which}`, { n });
   const day = dayText(end, lang);
   return t(`afkPlus.quota.${which}Until`, {
-    count,
+    n,
     day: unbroken(lang === "tr" ? trWith(day, "dat") : day),
   });
 }
@@ -455,7 +456,10 @@ function QuotaBlock({
           <p className="-mt-0.5 text-[12px] text-bone-100">{t("afkPlus.quota.boughtInUse")}</p>
         ) : fromBought > 0 ? (
           <p className="-mt-0.5 text-[12px] text-ash-300 tabular-nums">
-            {t("afkPlus.quota.bought", { count: fromBought, n: formatCount(fromBought) })}
+            {t("afkPlus.quota.bought", {
+              count: fromBought,
+              n: withCase(formatCount(fromBought), "poss", lang),
+            })}
           </p>
         ) : null}
         {/* A promotion is news, not an action: plain words, no gold. */}

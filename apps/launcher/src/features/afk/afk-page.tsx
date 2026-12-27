@@ -33,7 +33,7 @@ import { CARD_NAME, CARD_OPENS, cardPress } from "./account/card-press";
 import { useListScroll } from "./account/list-scroll";
 import { useOpenAccount } from "./account/nav";
 import { askRemove } from "./account/remove";
-import { cardHead, headKey, useHeadSettles } from "./account/shared-head";
+import { cardHead, headKey, useCardFocus, useHeadSettles } from "./account/shared-head";
 import { AfkHead } from "./afk-head";
 import { ClientRow, LiveStats } from "./card-parts";
 import { CloudCard } from "./cloud/card";
@@ -192,7 +192,7 @@ function AfkCard({
               className="flex-1"
             />
             <Button size="sm" variant="ghost" icon={<Terminal size={15} />} onClick={onConsole}>
-              {t("afk.console")}
+              {t("afkPage.tabs.live")}
             </Button>
             <SettingsButton
               kind="desktop"
@@ -379,6 +379,7 @@ export function AfkPage() {
 
   const scroller = useListScroll(!isPending);
   useHeadSettles();
+  useCardFocus(!isPending);
 
   const online =
     local.filter((a) => a.state.kind === "connected").length +

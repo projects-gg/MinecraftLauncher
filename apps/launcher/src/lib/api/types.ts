@@ -747,7 +747,13 @@ export type AfkState =
    * `nextAttemptAt` is null until the backend knows when: the client is still closing, or the
    * attempt is starting.
    */
-  | { kind: "reconnecting"; attempt: number; nextAttemptAt: string | null }
+  | {
+      kind: "reconnecting";
+      attempt: number;
+      nextAttemptAt: string | null;
+      /** Why it dropped, when known. */
+      reason?: string;
+    }
   | { kind: "stopping" }
   /**
    * `standalone`: the reason says it all, without "Bağlantı kesildi" before it. `cause`: the server

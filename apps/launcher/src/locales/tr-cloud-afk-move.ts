@@ -58,6 +58,8 @@ export const trCloudAfkMove = {
   stepping: "Yürüyor.",
   idle: "Duruyor.",
   sneaking: "Eğiliyor.",
+  /** Until the machine has said where the account stands. */
+  locating: "Konumu alınıyor.",
   far: "En çok 256 blok uzağa gidebilir.",
   notNear: "Ana hesabınızın yakınında değil.",
   notNearNamed: "{{name}} yakınında değil.",

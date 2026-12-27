@@ -58,7 +58,7 @@ let orderSeq = 100;
 const threads = mockThreads();
 const lines = new Map<string, PlusInboxLine[]>();
 let ai = mockAi();
-const offline = plusScenario === "offline";
+const offline = plusScenario === "offline" || !mockLive.machineOnline();
 const itemData = itemDataFromText(MOCK_ITEM_DATA_TEXT);
 
 function machineAway(): Error {

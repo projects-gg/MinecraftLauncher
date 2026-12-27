@@ -198,7 +198,7 @@ export function QuestionRow({
         <span
           className={cn(
             "inline-flex shrink-0 items-center gap-1.5 pt-[3px] text-[12.5px] font-medium transition-colors duration-150",
-            open ? "text-bone-100" : "text-ash-400 group-hover:text-bone-100",
+            open ? "text-bone-100" : "text-ash-300 group-hover:text-bone-100",
           )}
         >
           <SwapLabel labels={[t("setup.change"), t("setup.close")]} active={open ? 1 : 0} />

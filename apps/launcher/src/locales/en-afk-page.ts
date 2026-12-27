@@ -7,6 +7,7 @@ export const enAfkPage: typeof trAfkPage = {
   others: "Other accounts",
   moreAccounts: "Other Accounts",
   place: { label: "Where the account runs", here: "This Computer", cloud: "Cloud" },
+  signedOut: "Sign in to Friends for this account",
   groups: {
     connection: "Connection",
     game: "Gameplay",

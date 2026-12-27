@@ -217,6 +217,27 @@ export function isInGame(account: CloudAccount): boolean {
   return isCloudActive(account) && account.live.state === "running";
 }
 
+/** Why its console cannot type now (`cloudAfk.console.shut.*`): what has to happen first. */
+export type ConsoleShut = "start" | "joining" | "maintenance" | "expired" | "password" | "held";
+
+export function consoleShut(account: CloudAccount): ConsoleShut {
+  const hold = account.hold;
+  if (account.expired || hold?.kind === "expired") return "expired";
+  switch (hold?.kind) {
+    case undefined:
+      return account.desired === "run" ? "joining" : "start";
+    case "paused":
+      return hold.mode === "off" ? "held" : "maintenance";
+    // Starts by itself once there is room.
+    case "no_host":
+      return "joining";
+    case "cause":
+      return hold.cause === "wrongPassword" ? "password" : "start";
+    default:
+      return "held";
+  }
+}
+
 /** What the card's main button does. */
 export type CloudPrimary = "start" | "stop" | "renew" | "fixPassword" | "none";
 

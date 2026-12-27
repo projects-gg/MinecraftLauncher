@@ -84,7 +84,7 @@ import { movementShown } from "./movement/use-cloud-movement";
 import { useAccountReach, useMachineAway } from "./reach";
 import { looksSensitive } from "./sensitive";
 import { issueKey, textProblem } from "./settings-model";
-import { isInGame, stoppedOnPassword } from "./status";
+import { consoleShut, isInGame, stoppedOnPassword } from "./status";
 import { type PanelTab, storeAccount, useCloudUi } from "./use-cloud";
 
 type Line = KindLine;
@@ -339,18 +339,6 @@ export function CloudConsole({
     };
   }, [id]);
 
-  // Once, as the page opens on it: the movement panel, so W, A, S, D walk at once, else the
-  // command line.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the first render's word
-  useEffect(() => {
-    if (!focus) return;
-    const panel =
-      shownTab === "movement"
-        ? rootRef.current?.querySelector<HTMLElement>("[data-movement-panel]")
-        : null;
-    (panel ?? inputRef.current)?.focus({ preventScroll: true });
-  }, []);
-
   const onEvent = useCallback(
     (event: CloudLiveEvent) => {
       const current = accountRef.current;
@@ -523,6 +511,7 @@ export function CloudConsole({
   const stale = useAccountReach(account).stale;
   const unreachable = useMachineAway(account);
   const canType = running && !stale;
+  const shut = consoleShut(account);
   const sensitive = looksSensitive(text);
 
   /** A typed line, or a clicked command the player said yes to: the same checks, the same way. */
@@ -837,7 +826,7 @@ export function CloudConsole({
                 ? t("cloudAfk.console.input")
                 : stale
                   ? t("cloudStale.console.offline")
-                  : t("cloudAfk.console.offline")
+                  : t(`cloudAfk.console.shut.${shut}`)
             }
             value={text}
             secret={sensitive && canType}
@@ -875,7 +864,7 @@ export function CloudConsole({
                 </Button>
               </span>
             </Tooltip>
-          ) : !unreachable && (account.desired !== "run" || account.hold?.kind === "cause") ? (
+          ) : !unreachable && shut === "start" ? (
             // Its machine out of reach, a start waits as on the card (CLOUD-STALE).
             <Button variant="secondary" onClick={onStart}>
               {t("cloudAfk.actions.start")}
@@ -958,6 +947,21 @@ export function CloudConsole({
   // What is on screen beside or instead of the console: the auto stream runs only then.
   const beside = wide && tabbed;
   const visible = beside ? sideTab : shownTab;
+  // As the page opens on it: the movement panel, so W, A, S, D walk at once, else the command line.
+  // The one and the two columns are not the same fields: when the width turns out to be the other
+  // (known once it is on screen), the focus that went with them comes back.
+  const placed = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as it opens, and as the columns change
+  useEffect(() => {
+    if (!focus || (placed.current && document.activeElement !== document.body)) return;
+    placed.current = true;
+    const panel =
+      shownTab === "movement"
+        ? rootRef.current?.querySelector<HTMLElement>("[data-movement-panel]")
+        : null;
+    (panel ?? inputRef.current)?.focus({ preventScroll: true });
+  }, [beside]);
+
   const attachRoot = useCallback(
     (element: HTMLElement | null) => {
       rootRef.current = element;

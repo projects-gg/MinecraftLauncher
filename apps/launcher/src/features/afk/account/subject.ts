@@ -14,7 +14,9 @@ export type Subject =
   | { kind: "cloud"; account: CloudAccount; twin: AfkAccount | null }
   /** Not read yet. */
   | { kind: "loading" }
-  /** The service did not say (it did not answer, or nobody is signed in). */
+  /** Nobody is signed in to Friends, whose account it is. */
+  | { kind: "signedOut" }
+  /** The service did not say (it did not answer). */
   | { kind: "unread" }
   /** Read, and not there: removed here, or its time ran out for good. */
   | { kind: "gone" };
@@ -44,6 +46,7 @@ export function subjectOf(
   const account = signedIn ? overview.accounts.find((a) => a.id === id) : undefined;
   if (account) return { kind: "cloud", account, twin: hereCopy(cloud, id, desktop ?? []) };
   if (reading) return { kind: "loading" };
+  if (overview.available && overview.session === "signedOut") return { kind: "signedOut" };
   return { kind: signedIn && overview.now ? "gone" : "unread" };
 }
 

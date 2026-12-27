@@ -583,7 +583,6 @@ export function CloudCard({
               <CloudPrimaryAction
                 account={account}
                 away={away}
-                plus={Boolean(onPlus) && isPlusAccount(account)}
                 onStart={onStart}
                 onStop={onStop}
                 onFixPassword={onFixLogin}
@@ -596,7 +595,7 @@ export function CloudCard({
               icon={<Terminal size={15} />}
               onClick={local ? hereConsole : onConsole}
             >
-              {t("cloudAfk.actions.console")}
+              {t("afkPage.tabs.live")}
             </Button>
             {local ? (
               <SettingsButton

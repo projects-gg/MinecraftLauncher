@@ -127,6 +127,11 @@ export function watchMovement(
   send(acct);
 }
 
+/** The socket opened (again): who watches gets the state first, as from the machine. */
+export function resendMovement(acct: string, running: boolean) {
+  if (watched.has(acct)) watchMovement(acct, running, emit);
+}
+
 export function unwatchMovement(acct: string) {
   watched.delete(acct);
 }

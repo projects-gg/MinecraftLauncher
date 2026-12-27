@@ -17,7 +17,14 @@ import { useTranslation } from "react-i18next";
 import { copyErrorDetails } from "@/features/content/jobs";
 import { afkFailed, isFriendly } from "../errors";
 import { Block } from "../settings/controls";
-import { draftKey, type HeldDraft, rebaseDraft, useAfkDrafts } from "../settings/drafts";
+import {
+  draftKey,
+  type HeldDraft,
+  rebaseDraft,
+  toastUnsaved,
+  useAfkDrafts,
+  useOnScreen,
+} from "../settings/drafts";
 import { FRESH_MS } from "../settings/here-settings";
 import { useReadBack } from "../settings/read-back";
 import { type CloudEditData, cloudApi } from "./api";
@@ -220,6 +227,9 @@ function QuestionFields({
   }
 }
 
+const heldHere = (slot: string) =>
+  useAfkDrafts.getState().held[slot] as HeldDraft<Draft> | undefined;
+
 function Editor({
   view,
   onReload,
@@ -243,11 +253,13 @@ function Editor({
   const baseline = useMemo(() => toDraft(view), [view]);
   // Edits left when the page was last left come back over what is stored now.
   const [draft, setDraftState] = useState<Draft>(() => {
-    const held = useAfkDrafts.getState().held[slot] as HeldDraft<Draft> | undefined;
+    const held = heldHere(slot);
     return held ? rebaseDraft(held.draft, held.base, baseline) : baseline;
   });
-  // Where each command row sits: as saved, or where it was added in this visit (until it is saved).
-  const [added, setAdded] = useState<ReadonlyMap<string, CommandPlace>>(new Map());
+  // Where each command row sits: as saved, or where it was added (until it is saved).
+  const [added, setAdded] = useState<ReadonlyMap<string, CommandPlace>>(
+    () => (heldHere(slot)?.added as ReadonlyMap<string, CommandPlace> | undefined) ?? new Map(),
+  );
   const saved = useMemo(
     () => new Map(baseline.config.commands.map((row) => [row.id, row])),
     [baseline],
@@ -318,8 +330,8 @@ function Editor({
   // "Ayarları bir kez kaydet" (old rules): saving is worth it even with nothing changed.
   const savable = dirty || Boolean(account.features?.legacyRules);
   useEffect(() => {
-    if (!readBack.waiting()) hold(slot, dirty ? { draft, base: baseline } : null);
-  }, [hold, slot, dirty, draft, baseline, readBack]);
+    if (!readBack.waiting()) hold(slot, dirty ? { draft, base: baseline, added } : null);
+  }, [hold, slot, dirty, draft, baseline, added, readBack]);
 
   const setDraft = (update: (d: Draft) => Draft) => {
     readBack.cancel();
@@ -370,6 +382,7 @@ function Editor({
     onFixTaken();
   }, [fix]);
 
+  const onScreen = useOnScreen();
   /** Saves; true once the stored settings took it. */
   const save = async (start = false): Promise<boolean> => {
     setSubmitted(true);
@@ -423,16 +436,22 @@ function Editor({
         void onSaved().finally(() => setSettling(false));
         return true;
       }
-      if (result.kind === "invalid") {
+      if (result.kind !== "invalid") storeAccount(queryClient, result.account);
+      if (!onScreen()) {
+        toastUnsaved(t, account.name);
+      } else if (result.kind === "invalid") {
         setServerIssues(result.issues);
         const refused = result.issues[0];
         if (refused && !setup) goTo(questionOf(refused, draft, placeOf));
       } else {
-        storeAccount(queryClient, result.account);
         setConflict(true);
       }
       return false;
     } catch (error) {
+      if (!onScreen()) {
+        toastUnsaved(t, account.name);
+        return false;
+      }
       setFailure({
         message: isFriendly(error) ? error.message : t("cloudAfk.actions.failed"),
         error,

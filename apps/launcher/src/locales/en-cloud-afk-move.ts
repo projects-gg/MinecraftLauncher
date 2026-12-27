@@ -55,6 +55,7 @@ export const enCloudAfkMove = {
   stepping: "Walking.",
   idle: "Standing still.",
   sneaking: "Sneaking.",
+  locating: "Getting its position.",
   far: "It can go at most 256 blocks away.",
   notNear: "Your main account isn't nearby.",
   notNearNamed: "{{name}} isn't nearby.",

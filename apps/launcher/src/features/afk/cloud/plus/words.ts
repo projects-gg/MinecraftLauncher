@@ -200,7 +200,7 @@ export function parseAmount(text: string): number | null {
 
 // --- Turkish case endings ------------------------------------------------------------------------
 
-export type TrCase = "loc" | "dat" | "abl" | "acc" | "gen";
+export type TrCase = "loc" | "dat" | "abl" | "acc" | "gen" | "poss";
 
 const BACK = new Set(["a", "ı", "o", "u", "â", "û"]);
 const VOWELS = new Set(["a", "e", "ı", "i", "o", "ö", "u", "ü", "â", "î", "û"]);
@@ -236,6 +236,9 @@ export function trEnding(word: string, kind: TrCase): string {
       return endsVowel ? `y${four}` : four;
     case "gen":
       return endsVowel ? `n${four}n` : `${four}n`;
+    // "120'si", "40'ı": so many of them.
+    case "poss":
+      return endsVowel ? `s${four}` : four;
   }
 }
 

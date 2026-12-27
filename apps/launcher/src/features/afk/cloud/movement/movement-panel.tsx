@@ -611,13 +611,17 @@ export function MovementPanel({
     (ok && move?.doing === "idle"
       ? t(move.sneak ? "cloudAfkMove.sneaking" : "cloudAfkMove.idle")
       : null);
+  // Until the machine says where it stands the pad waits, and this line says why.
+  const locating = !move || (ok && !pos);
   const line = refusal
     ? { text: refusal, tone: "text-flare-400", lock: false }
     : activity
       ? { text: activity, tone: locked ? "text-ash-300" : "text-gold-300", lock: locked }
       : rest
         ? { text: rest, tone: "text-ash-300", lock: false }
-        : null;
+        : locating
+          ? { text: t("cloudAfkMove.locating"), tone: "text-ash-300", lock: false }
+          : null;
   const dim = pos ? dimension(pos.dim) : null;
   const dimText = dim ? ("key" in dim ? t(`cloudAfkMove.dims.${dim.key}`) : dim.text) : "";
   const facing = pos

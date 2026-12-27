@@ -191,6 +191,8 @@ export const trSetup = {
       joinMany: "{{n}} komut yazar: {{text}} ve diğerleri",
       noJoin: "Bir şey yazmaz",
       replies: "{{count}} kural: {{words}}",
+      /** Two are named, {{count}} are not. */
+      repliesMore: "{{words}} ve {{count}} kural daha",
       noReplies: "Yanıt vermez",
       // The launcher's "Diğer ayarlar" (the name you play with is under the replies' "Gelişmiş").
       more: "AFK engelleme, tekrarlanan komutlar, konsol dili, oyuncu adı",
@@ -206,7 +208,7 @@ export const trSetup = {
     ready: "Hazır Kurallar",
     templates: {
       away: {
-        title: 'Biri "selam" yazınca uzakta olduğunu söylesin',
+        title: 'Biri "selam" yazınca uzakta olduğunuzu söylesin',
         reply: 'Yanıtı: "Merhaba, şu an klavye başında değilim."',
         match: "selam",
         text: "Merhaba, şu an klavye başında değilim.",
@@ -218,7 +220,6 @@ export const trSetup = {
       },
     },
     add: "Ekleyin",
-    added: "Eklendi",
     chatThem: "selam",
   },
 };

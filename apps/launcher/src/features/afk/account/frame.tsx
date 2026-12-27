@@ -3,7 +3,7 @@
 // as the mouse's back button does (WebView2 follows the history itself); edits left behind wait as a
 // draft and one quiet toast says so.
 import { ArrowLeft } from "@phosphor-icons/react";
-import { type TabItem, TabPanel, Tabs, useMotionPrefs } from "@pl/ui";
+import { focusPanel, type TabItem, TabPanel, Tabs, useMotionPrefs } from "@pl/ui";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -95,6 +95,13 @@ export function AccountFrame({
   const [focus, setFocus] = useState(true);
   const pressed = useRef(false);
 
+  // What was pressed to come here is gone: the keyboard goes on from the page's title, unless a tab
+  // opened to be used took it (no ring after a mouse press: `focusPanel`).
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (title.current && document.activeElement === document.body) focusPanel(title.current);
+  }, []);
+
   // Leaving the account with edits in it: they wait, and it says so once.
   const words = useRef({ t, name });
   words.current = { t, name };
@@ -134,7 +141,13 @@ export function AccountFrame({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
-            <h1 className="page-title truncate">{name}</h1>
+            <h1
+              ref={title}
+              tabIndex={-1}
+              className="page-title truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-gold-300"
+            >
+              {name}
+            </h1>
             {aside}
           </div>
           <div className="mt-0.5 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">

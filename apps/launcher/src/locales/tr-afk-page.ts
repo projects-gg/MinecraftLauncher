@@ -7,6 +7,8 @@ export const trAfkPage = {
   moreAccounts: "Diğer Hesaplar",
   /** An account this computer has too: which of its two sets the page shows. */
   place: { label: "Hesabın yeri", here: "Bu Bilgisayar", cloud: "Bulut" },
+  /** The page of a 7/24 Bulut account while nobody is signed in to Friends. */
+  signedOut: "Bu hesap için Arkadaşlar'a giriş yapın",
   /** The groups of "Diğer Ayarlar". */
   groups: {
     connection: "Bağlantı",

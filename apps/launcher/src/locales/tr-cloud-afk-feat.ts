@@ -52,6 +52,8 @@ export const trCloudAfkFeat = {
     version: "Bu Minecraft sürümünde envanter görünmez.",
     unavailable: "Envanter şu an kullanılamıyor.",
     privacy: "Envanterinizi yalnız siz görürsünüz.",
+    /** Of a machine that cannot be reached now: its last word. */
+    lastSeen: "Son görülen",
     loading: "Envanter yükleniyor.",
     turnOnFailed: "Envanter açılamadı.",
     fixSettings: "Önce ayarlarınızdaki işaretli alanı düzeltin.",

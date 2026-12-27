@@ -33,7 +33,7 @@ import {
   TriggerField,
   WideRow,
 } from "../settings/controls";
-import { FoldRow, UseSwitch } from "../settings/fold-row";
+import { FoldRow, UseSwitch, useOpenRows } from "../settings/fold-row";
 import { type CloudEditData, cloudApi } from "./api";
 import {
   pausedRows,
@@ -940,7 +940,7 @@ function RuleRow({
             : t("afkPage.rule.fresh")
       }
       detail={said || t("afkPage.rule.noReply")}
-      open={open || marked}
+      open={open}
       onToggle={onToggle}
       alert={marked || paused !== null}
       off={!rule.enabled}
@@ -1076,68 +1076,79 @@ function RuleRow({
 /**
  * "Hazır kurallar": the two replies players set up most, one press each into the draft (the
  * password one hidden and empty: the player types it, it is sealed on this computer when saved).
+ * One already in the rules is not offered again.
  */
-function ReadyRules({ part }: { part: PartProps }) {
+type ReadyRule = "away" | "login";
+
+function useReadyRules(rules: Rule[]): ReadyRule[] {
   const { t, i18n } = useTranslation();
-  const { draft, setDraft, view } = part;
-  const rules = draft.config.rules;
   const locale = i18n.language === "en" ? "en-GB" : "tr-TR";
-  const has = (match: string) =>
-    rules.some(
-      (rule) => rule.pattern.trim().toLocaleLowerCase(locale) === match.toLocaleLowerCase(locale),
-    );
-  const full = rules.length >= ruleLimit(view);
-  const add = (kind: "away" | "login") => {
-    setDraft((d) => {
-      const rule = newRule(d.config, view.limits.minRuleCooldownSec ?? 10);
-      const next: Rule =
-        kind === "away"
-          ? {
-              ...rule,
-              pattern: t("setup.account.templates.away.match"),
-              reply: { kind: "plain", text: t("setup.account.templates.away.text") },
-            }
-          : {
-              ...rule,
-              pattern: t("setup.account.templates.login.match"),
-              from: "server",
-              reply: { kind: "secret", text: "", kept: false },
-            };
-      return { ...d, config: { ...d.config, rules: [...d.config.rules, next] } };
-    });
+  const taken = new Set(rules.map((rule) => rule.pattern.trim().toLocaleLowerCase(locale)));
+  return (["away", "login"] as const).filter(
+    (kind) => !taken.has(t(`setup.account.templates.${kind}.match`).toLocaleLowerCase(locale)),
+  );
+}
+
+function ReadyRules({
+  part,
+  ready,
+  onUnfinished,
+}: {
+  part: PartProps;
+  ready: ReadyRule[];
+  /** Added, and still waiting for its words (the password). */
+  onUnfinished: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { draft, setDraft, view } = part;
+  const full = draft.config.rules.length >= ruleLimit(view);
+  const add = (kind: ReadyRule) => {
+    const rule = newRule(draft.config, view.limits.minRuleCooldownSec ?? 10);
+    const next: Rule =
+      kind === "away"
+        ? {
+            ...rule,
+            pattern: t("setup.account.templates.away.match"),
+            reply: { kind: "plain", text: t("setup.account.templates.away.text") },
+          }
+        : {
+            ...rule,
+            pattern: t("setup.account.templates.login.match"),
+            from: "server",
+            reply: { kind: "secret", text: "", kept: false },
+          };
+    setDraft((d) => ({ ...d, config: { ...d.config, rules: [...d.config.rules, next] } }));
+    if (kind === "login") onUnfinished(next.id);
   };
   return (
     <div className="flex flex-col">
       <p className="text-[13px] font-semibold text-bone-100">{t("setup.account.ready")}</p>
-      {(["away", "login"] as const).map((kind) => {
-        const added = has(t(`setup.account.templates.${kind}.match`));
-        return (
-          <div
-            key={kind}
-            className="flex items-center gap-3 border-t border-white/6 py-2.5 first-of-type:border-t-0"
-          >
-            <ItemSlot item={kind === "away" ? "minecraft:paper" : "minecraft:trial_key"} />
-            <div className="min-w-0 flex-1">
-              <p className="text-[13.5px] font-medium text-bone-50">
-                {t(`setup.account.templates.${kind}.title`)}
-              </p>
-              <p className="text-[12.5px] text-pretty text-ash-400">
-                {t(`setup.account.templates.${kind}.reply`)}
-              </p>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={added ? undefined : <Plus size={14} weight="bold" />}
-              disabled={added || full}
-              onClick={() => add(kind)}
-              className="shrink-0"
-            >
-              {added ? t("setup.account.added") : t("setup.account.add")}
-            </Button>
+      {ready.map((kind) => (
+        <div
+          key={kind}
+          className="flex items-center gap-3 border-t border-white/6 py-2.5 first-of-type:border-t-0"
+        >
+          <ItemSlot item={kind === "away" ? "minecraft:paper" : "minecraft:trial_key"} />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13.5px] font-medium text-bone-50">
+              {t(`setup.account.templates.${kind}.title`)}
+            </p>
+            <p className="text-[12.5px] text-pretty text-ash-400">
+              {t(`setup.account.templates.${kind}.reply`)}
+            </p>
           </div>
-        );
-      })}
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Plus size={14} weight="bold" />}
+            disabled={full}
+            onClick={() => add(kind)}
+            className="shrink-0"
+          >
+            {t("setup.account.add")}
+          </Button>
+        </div>
+      ))}
     </div>
   );
 }
@@ -1155,10 +1166,14 @@ export function RepliesPart(part: PartProps) {
   const [added, setAdded] = useState<string | null>(null);
   const rules = draft.config.rules;
   // An unfinished rule opens by itself (one just added, or one a draft came back with).
-  const [open, setOpen] = useState<string | null>(
+  const rows = useOpenRows(
+    rules
+      .filter((_, index) => issues.some((i) => i.place === "rules" && i.index === index))
+      .map((rule) => rule.id),
     () => rules.find((rule) => !rule.pattern.trim())?.id ?? null,
   );
   const max = ruleLimit(view);
+  const ready = useReadyRules(rules);
   const set = (next: Rule[]) => setDraft((d) => ({ ...d, config: { ...d.config, rules: next } }));
   // What another player reads: the first rule with plain words, else the ready "away" rule.
   const shown = rules.find((rule) => rule.pattern.trim() && rule.reply.kind === "plain");
@@ -1171,8 +1186,13 @@ export function RepliesPart(part: PartProps) {
         };
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,260px)] items-start gap-5">
-        <ReadyRules part={part} />
+      <div
+        className={cn(
+          "grid items-start gap-5",
+          ready.length ? "grid-cols-[minmax(0,1fr)_minmax(0,260px)]" : "max-w-[420px]",
+        )}
+      >
+        {ready.length ? <ReadyRules part={part} ready={ready} onUnfinished={rows.show} /> : null}
         <div className="flex flex-col">
           <p className="mb-2 text-[12.5px] text-ash-400">{t("setup.chatCaption")}</p>
           <GameChat
@@ -1206,8 +1226,8 @@ export function RepliesPart(part: PartProps) {
               key={rule.id}
               rule={rule}
               index={index}
-              open={open === rule.id}
-              onToggle={() => setOpen((id) => (id === rule.id ? null : rule.id))}
+              open={rows.isOpen(rule.id)}
+              onToggle={() => rows.toggle(rule.id)}
               part={part}
               focus={rule.id === added}
               onChange={(next) => set(rules.map((r) => (r.id === rule.id ? next : r)))}
@@ -1227,7 +1247,7 @@ export function RepliesPart(part: PartProps) {
           onClick={() => {
             const row = newRule(draft.config, view.limits.minRuleCooldownSec ?? 10);
             setAdded(row.id);
-            setOpen(row.id);
+            rows.show(row.id);
             set([...rules, row]);
           }}
         >

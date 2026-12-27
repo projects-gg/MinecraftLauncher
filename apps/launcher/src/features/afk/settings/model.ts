@@ -91,12 +91,18 @@ const strip = <T extends { key: string }>({ key: _key, ...rest }: T) => rest;
  * The page to send: rows without their keys, replacements as typed lines. A list with nothing in it is
  * off (the client refuses one that is on and empty, and its switch shows only beside its rows).
  */
+/** `form.rs`: what a wait that is no number (its field left empty, its lines removed) becomes. */
+const LOGIN_DELAY_DEFAULT = 5;
+
 export function fromDraft(draft: Draft): SettingsPage {
   const { page } = draft;
   return {
     ...page,
     loginCommands: {
       ...page.loginCommands,
+      delaySeconds: Number.isFinite(page.loginCommands.delaySeconds)
+        ? page.loginCommands.delaySeconds
+        : LOGIN_DELAY_DEFAULT,
       enabled:
         page.loginCommands.enabled &&
         draft.login.some((row) => row.kind !== "text" || row.text.trim()),
@@ -183,6 +189,16 @@ export function isDirty(draft: Draft, baseline: Draft): boolean {
   return JSON.stringify(comparable(draft)) !== JSON.stringify(comparable(baseline));
 }
 
+/**
+ * Whether the running client needs a reconnect for these edits: all but "connect when the launcher
+ * opens", which is the launcher's own (`store.rs` counts the same; the chat log and the alert sound
+ * are the client's).
+ */
+export function needsReconnect(draft: Draft, baseline: Draft): boolean {
+  const { autoStart } = baseline.page;
+  return isDirty({ ...draft, page: { ...draft.page, autoStart } }, baseline);
+}
+
 // --- Validation -----------------------------------------------------------------------------
 
 export type IssueCode =
@@ -259,7 +275,9 @@ export function validate(draft: Draft): Issue[] {
 
   // Login commands
   const login = p.loginCommands;
-  checkNumber(login.delaySeconds, LIMITS.loginDelay, "login", "login.delay", out);
+  // Its field stands under the lines: without one there is nothing to wait for, nor to fix.
+  if (draft.login.length)
+    checkNumber(login.delaySeconds, LIMITS.loginDelay, "login", "login.delay", out);
   for (const row of draft.login) {
     if (row.kind === "replace" && !row.args.trim())
       // Shown once a save is tried: "Değiştir" alone is not a mistake yet.

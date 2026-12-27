@@ -11,10 +11,7 @@ import { useTranslation } from "react-i18next";
 import { isFriendly } from "../../errors";
 import type { CloudAccount } from "../api";
 import { useMachineAway } from "../reach";
-import { waitingThreads } from "./activity";
-import type { PlusApproval } from "./api";
 import { useJoinForTrade } from "./approval-card";
-import { useApprovalNow, waitsNow } from "./approval-clock";
 import { AuditSection } from "./audit-section";
 import { type Namer, usePlusItemData } from "./items";
 import { OrdersSection } from "./orders-section";
@@ -24,8 +21,7 @@ import { SettingsSection } from "./settings-section";
 import { PlusSetupWizard } from "./setup-wizard";
 import { plusAi } from "./types";
 import { usePlusFeatures, usePlusInbox, usePlusLive, usePlusPanel, usePlusUi } from "./use-plus";
-
-const NONE: PlusApproval[] = [];
+import { usePlusWaiting } from "./waiting";
 
 /**
  * Said once above the section, in the site's words: the machine cannot be reached (what still
@@ -90,10 +86,11 @@ export function PlusTab({ account }: { account: CloudAccount }) {
   }, [needsSetup, putOff, account.id, setWizard]);
 
   // What still waits (its time not run out), as the feed and the rows count it.
-  const now = useApprovalNow(panel?.approvals ?? NONE);
-  const waitingNow = panel?.approvals.filter((a) => waitsNow(a, now)) ?? null;
-  const pending = waitingNow?.length ?? account.ai?.pendingApprovals ?? 0;
-  const toAnswer = features.inbox ? waitingThreads(inbox.data?.threads ?? []).length : 0;
+  const {
+    approvals: pending,
+    messages: toAnswer,
+    list: waitingNow,
+  } = usePlusWaiting(account, { on: true, open: true });
   const ai = plusAi(account);
   const machineGone = useMachineAway(account);
   const away = Boolean(panel?.machineAway) || machineGone;
@@ -114,7 +111,7 @@ export function PlusTab({ account }: { account: CloudAccount }) {
     ) : null;
   // The orders that wait for the player (an OK, a first sight, a trade to make): those with
   // something waiting under their row, as the rows say it.
-  const waitingOrders = new Set((waitingNow ?? []).map((a) => a.order));
+  const waitingOrders = new Set(waitingNow.map((a) => a.order));
   const waiting = panel
     ? panel.settings.config.orders.filter((order) => waitingOrders.has(order.id)).length
     : 0;

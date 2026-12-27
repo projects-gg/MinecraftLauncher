@@ -169,6 +169,8 @@ export const enSetup = {
       noJoin: "Types nothing",
       replies_one: "{{count}} rule: {{words}}",
       replies_other: "{{count}} rules: {{words}}",
+      repliesMore_one: "{{words}} and {{count}} more rule",
+      repliesMore_other: "{{words}} and {{count}} more rules",
       noReplies: "Doesn't reply",
       more: "Anti-AFK, repeated commands, console language, player name",
     },
@@ -192,7 +194,6 @@ export const enSetup = {
       },
     },
     add: "Add",
-    added: "Added",
     chatThem: "hi",
   },
 };
