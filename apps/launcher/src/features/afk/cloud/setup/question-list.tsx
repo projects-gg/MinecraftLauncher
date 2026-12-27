@@ -12,8 +12,11 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DOCK_HEIGHT } from "../plus/change-dock";
 import { ItemSlot, useHasItemArt } from "./item-slot";
+import { reveal } from "./reveal";
 
 const GLIDE = { layout: { duration: 0.3, ease: easeOutExpo } };
+/** A folded question whose fields are still fading out: they hold their room until they are gone. */
+const CLOSING = "[data-question] > [aria-expanded='false'] + div";
 
 /**
  * The settings' own scroller: the questions, room at the end for the change bar (its coming and going
@@ -135,12 +138,20 @@ export function QuestionRow({
     before.current = open;
     if (!opened) return;
     const element = row.current;
-    const timer = window.setTimeout(
-      () => element?.scrollIntoView({ block: "nearest", behavior: layout ? "smooth" : "auto" }),
-      180,
-    );
+    let timer = 0;
+    const look = (tries: number) => {
+      const closing = element?.parentElement?.querySelector(CLOSING);
+      if (closing && tries > 0) {
+        timer = window.setTimeout(() => look(tries - 1), 40);
+        return;
+      }
+      // A field that was asked for (a limit's link) has its place already.
+      if (document.getElementById(body)?.contains(document.activeElement)) return;
+      reveal(element, layout);
+    };
+    timer = window.setTimeout(() => look(20), 160);
     return () => window.clearTimeout(timer);
-  }, [open, layout]);
+  }, [open, layout, body]);
   return (
     <motion.div
       ref={row}
@@ -148,7 +159,6 @@ export function QuestionRow({
       transition={GLIDE}
       id={`question-${id}`}
       data-question={id}
-      style={{ scrollMarginBottom: DOCK_HEIGHT + 16 }}
       className="scroll-mt-3 border-t border-white/6 first:border-t-0"
     >
       <button

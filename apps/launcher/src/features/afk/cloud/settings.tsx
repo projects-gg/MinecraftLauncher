@@ -65,6 +65,7 @@ import {
   QuestionsSkeleton,
   SettingsColumn,
 } from "./setup/question-list";
+import { revealQuestion } from "./setup/reveal";
 import { type FrameStep, SetupDialog } from "./setup/setup-dialog";
 import { isCloudActive, stoppedOnPassword } from "./status";
 import { CLOUD_KEY, startOrAsk, storeAccount, useCloudPage } from "./use-cloud";
@@ -359,9 +360,7 @@ function Editor({
 
   const goTo = (question: AccountQuestion) => {
     setOpen(question);
-    requestAnimationFrame(() =>
-      document.getElementById(`question-${question}`)?.scrollIntoView({ block: "nearest" }),
-    );
+    requestAnimationFrame(() => revealQuestion(question));
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the player asks for it

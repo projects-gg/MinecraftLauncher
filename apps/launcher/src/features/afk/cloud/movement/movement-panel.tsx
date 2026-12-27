@@ -298,7 +298,8 @@ function WalkAccount({
 }) {
   const { t } = useTranslation();
   return (
-    <li className="flex min-h-11 items-center gap-3">
+    // Beside the pad in a narrow panel the buttons go under the name, so it is never cut short.
+    <li className="flex min-h-11 items-center gap-3 @min-[440px]/move:@max-[600px]/move:flex-col @min-[440px]/move:@max-[600px]/move:items-stretch @min-[440px]/move:@max-[600px]/move:gap-1.5 @min-[440px]/move:@max-[600px]/move:py-1">
       <div className="min-w-0 flex-1">
         <p title={name} className="truncate text-[13px] leading-5 text-bone-100">
           {name}

@@ -20,6 +20,7 @@ import {
   QuestionsSkeleton,
   SettingsColumn,
 } from "../cloud/setup/question-list";
+import { revealQuestion } from "../cloud/setup/reveal";
 import { useGuardedConnect } from "../cloud/use-cloud";
 import { isFriendly, runAfk } from "../errors";
 import { stoppedOnLogin, stoppedOnPassword } from "../primary-action";
@@ -277,9 +278,7 @@ function Editor({
 
   const goTo = (question: Question) => {
     setOpen(question);
-    requestAnimationFrame(() =>
-      document.getElementById(`question-${question}`)?.scrollIntoView({ block: "nearest" }),
-    );
+    requestAnimationFrame(() => revealQuestion(question));
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the player asks for it

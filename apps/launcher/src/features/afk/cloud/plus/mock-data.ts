@@ -908,7 +908,9 @@ export function auditEntry(
 export function mockAudit(): PlusAuditEntry[] {
   if (plusScenario === "setup" || auditScenario === "empty") return [];
   const now = nowSecs();
-  const at = (minutesAgo: number) => now - Math.round(minutesAgo * MIN);
+  // An AFK+ that ended did nothing after its last day.
+  const since = plusScenario === "ended" ? 3 * 24 * 60 + 30 : 0;
+  const at = (minutesAgo: number) => now - Math.round((since + minutesAgo) * MIN);
   const list: PlusAuditEntry[] = [
     // Two days ago.
     auditEntry(at(2 * 24 * 60 + 200), "order_expired", { o: "o9", i: "minecraft:beacon" }),
