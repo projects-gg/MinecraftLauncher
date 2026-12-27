@@ -95,6 +95,8 @@ describe("an AFK account's page", () => {
     fireEvent.keyDown(document.body, keys);
     const server = await question(t("setup.account.questions.server"));
     await waitFor(() => expect(server.getAttribute("aria-expanded")).toBe("true"));
+    // The caret waits in the field to fix.
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-invalid")).toBe("true"));
     expect(draftKey("desktop", "afk1") in useAfkDrafts.getState().held).toBe(true);
     // Any edit takes the service's mark away; the next save goes through and nothing waits.
     fireEvent.click(await question(t("setup.other")));

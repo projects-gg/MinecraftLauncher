@@ -11,7 +11,7 @@ import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DOCK_HEIGHT } from "../plus/change-dock";
-import { ItemSlot, useHasItemArt } from "./item-slot";
+import { ItemSlot, useItemRoom } from "./item-slot";
 import { reveal } from "./reveal";
 
 const GLIDE = { layout: { duration: 0.3, ease: easeOutExpo } };
@@ -32,7 +32,12 @@ export function SettingsColumn({
   children: ReactNode;
 }) {
   return (
-    <motion.div layoutScroll className="page-scroll relative min-h-0 flex-1 overscroll-contain">
+    <motion.div
+      layoutScroll
+      className="page-scroll relative min-h-0 flex-1 overscroll-contain"
+      // A field the keyboard moves to stops above the bar, not under it.
+      style={{ scrollPaddingBottom: DOCK_HEIGHT + 16 }}
+    >
       <LayoutGroup>
         <div className="flex max-w-[1200px] flex-col pt-4">
           {children}
@@ -128,7 +133,7 @@ export function QuestionRow({
   const { layout } = useMotionPrefs();
   const body = useId();
   // The editor lines up with the question's words, past the item slot while there is one.
-  const slotted = useHasItemArt();
+  const slotted = useItemRoom();
   // Opened at the end of the page, its fields come into view, once the question that closed for it
   // has let go of its room (its fade out).
   const row = useRef<HTMLDivElement>(null);

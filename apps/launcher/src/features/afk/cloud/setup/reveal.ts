@@ -40,15 +40,18 @@ function pageTop(element: HTMLElement): number {
   return top;
 }
 
-/** Scrolls `element`'s own scroller so its start shows, and its end too when both fit. */
-export function reveal(element: HTMLElement | null | undefined, smooth: boolean) {
+/**
+ * Scrolls `element`'s own scroller so its start shows, and its end too when both fit; `around`: the
+ * room above and below that belongs to it (a field's name and its error).
+ */
+export function reveal(element: HTMLElement | null | undefined, smooth: boolean, around = 0) {
   const scroller = element && scrollerOf(element);
   if (!scroller) return;
   const top = revealTop({
     scrollTop: scroller.scrollTop,
     room: scroller.clientHeight - DOCK_HEIGHT - 16,
-    top: pageTop(element) - pageTop(scroller),
-    height: element.offsetHeight,
+    top: pageTop(element) - pageTop(scroller) - around,
+    height: element.offsetHeight + 2 * around,
   });
   if (top !== null) scroller.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
 }
@@ -56,4 +59,22 @@ export function reveal(element: HTMLElement | null | undefined, smooth: boolean)
 /** The question called `id`, for the links that lead to it. */
 export function revealQuestion(id: string) {
   reveal(document.getElementById(`question-${id}`), false);
+}
+
+/**
+ * The first field to fix in the question called `id`, with the caret in it, once the question and the
+ * row that holds it have opened; the question itself when it marks no field.
+ */
+export function revealProblem(id: string, tries = 12) {
+  const field = document
+    .getElementById(`question-${id}`)
+    ?.querySelector<HTMLElement>('[aria-invalid="true"]');
+  if (field) {
+    field.focus({ preventScroll: true });
+    reveal(field, false, 28);
+  } else if (tries > 0) {
+    requestAnimationFrame(() => revealProblem(id, tries - 1));
+  } else {
+    revealQuestion(id);
+  }
 }

@@ -19,6 +19,13 @@ const known = new Map<string, NonNullable<ItemArt["vanilla"]>>();
 /** IA-ART's layer once read (it is the same for every account). */
 let knownOverlay: ItemOverlay | undefined;
 
+/** The atlas is on its way: whoever shows items keeps their room, so nothing moves when it comes. */
+const ArtComing = createContext(false);
+
+export function useItemArtComing(): boolean {
+  return useContext(ArtComing);
+}
+
 type GlyphOf = (codePoint: number) => TitleGlyph | undefined;
 const TitleGlyphs = createContext<GlyphOf | undefined>(undefined);
 
@@ -44,13 +51,16 @@ export function PlusItemArt({
 }) {
   const key = minecraft ?? "";
   const [vanilla, setVanilla] = useState(() => known.get(key));
+  const [coming, setComing] = useState(() => !known.has(key));
   const [overlay, setOverlay] = useState(knownOverlay);
   useEffect(() => {
     let live = true;
     const hit = known.get(key);
     setVanilla(hit);
+    setComing(!hit);
     if (!hit) {
       void vanillaItemArt(minecraft ?? undefined).then((atlas) => {
+        if (live) setComing(false);
         if (!atlas) return;
         known.set(key, atlas);
         if (live) setVanilla(atlas);
@@ -79,7 +89,7 @@ export function PlusItemArt({
   return (
     <ItemArtProvider value={art}>
       <TitleGlyphs.Provider value={onItsServer ? overlay?.glyph : undefined}>
-        {children}
+        <ArtComing.Provider value={coming}>{children}</ArtComing.Provider>
       </TitleGlyphs.Provider>
     </ItemArtProvider>
   );

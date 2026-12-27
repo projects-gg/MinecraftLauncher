@@ -72,7 +72,7 @@ import {
   QuestionsSkeleton,
   SettingsColumn,
 } from "./setup/question-list";
-import { revealQuestion } from "./setup/reveal";
+import { revealProblem, revealQuestion } from "./setup/reveal";
 import { type FrameStep, SetupDialog } from "./setup/setup-dialog";
 import { isCloudActive, stoppedOnPassword } from "./status";
 import { CLOUD_KEY, startOrAsk, storeAccount, useCloudPage } from "./use-cloud";
@@ -374,6 +374,10 @@ function Editor({
     setOpen(question);
     requestAnimationFrame(() => revealQuestion(question));
   };
+  const goToProblem = (question: AccountQuestion) => {
+    setOpen(question);
+    requestAnimationFrame(() => revealProblem(question));
+  };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the player asks for it
   useEffect(() => {
@@ -394,10 +398,12 @@ function Editor({
         if (isStep(step)) setSetup({ step, direction: -1 });
         else {
           setSetup(null);
-          goTo(step);
+          goToProblem(step);
         }
-      } else if (!found.some((i) => questionOf(i, draft, placeOf) === open)) {
-        goTo(questionOf(first, draft, placeOf));
+      } else {
+        // The open question's own first; else the first one with something to fix.
+        const questions = found.map((i) => questionOf(i, draft, placeOf));
+        goToProblem(questions.find((q) => q === open) ?? questionOf(first, draft, placeOf));
       }
       return false;
     }
@@ -442,7 +448,7 @@ function Editor({
       } else if (result.kind === "invalid") {
         setServerIssues(result.issues);
         const refused = result.issues[0];
-        if (refused && !setup) goTo(questionOf(refused, draft, placeOf));
+        if (refused && !setup) goToProblem(questionOf(refused, draft, placeOf));
       } else {
         setConflict(true);
       }

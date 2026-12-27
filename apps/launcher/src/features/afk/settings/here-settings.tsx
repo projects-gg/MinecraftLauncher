@@ -20,7 +20,7 @@ import {
   QuestionsSkeleton,
   SettingsColumn,
 } from "../cloud/setup/question-list";
-import { revealQuestion } from "../cloud/setup/reveal";
+import { revealProblem, revealQuestion } from "../cloud/setup/reveal";
 import { useGuardedConnect } from "../cloud/use-cloud";
 import { isFriendly, runAfk } from "../errors";
 import { stoppedOnLogin, stoppedOnPassword } from "../primary-action";
@@ -293,6 +293,10 @@ function Editor({
     setOpen(question);
     requestAnimationFrame(() => revealQuestion(question));
   };
+  const goToProblem = (question: Question) => {
+    setOpen(question);
+    requestAnimationFrame(() => revealProblem(question));
+  };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the player asks for it
   useEffect(() => {
@@ -309,7 +313,7 @@ function Editor({
         if (!onScreen()) return toastUnsaved(t, account.nickname);
         const found = fromServerIssues(result.issues, draft);
         setServerIssues(found);
-        if (found[0]) goTo(questionOf(found[0], draft, placeOf));
+        if (found[0]) goToProblem(questionOf(found[0], draft, placeOf));
         return;
       }
       readBack.expect();
@@ -356,8 +360,10 @@ function Editor({
     setSubmitted(true);
     const found = [...validate(draft), ...patternIssues];
     if (found.length) {
-      const here = found.some((issue) => questionOf(issue, draft, placeOf) === open);
-      if (!here && found[0]) goTo(questionOf(found[0], draft, placeOf));
+      // The open question's own first; else the first one with something to fix.
+      const questions = found.map((issue) => questionOf(issue, draft, placeOf));
+      const question = questions.find((q) => q === open) ?? questions[0];
+      if (question) goToProblem(question);
       return;
     }
     save.mutate(mode);

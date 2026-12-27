@@ -5,9 +5,11 @@
 // picture comes from the network. Drawn at whole pixels: the 16 px textures at 2x, 1x on the
 // setup's rail. Decorative: the question beside it says what it is. Without the atlas (no game
 // installed yet, the browser preview) there is no slot at all: an empty one read as a checkbox
-// beside its question, and a category's stand-in could read as another item.
+// beside its question, and a category's stand-in could read as another item. While the atlas is
+// being read the slot keeps its room, unseen, and fades in with it.
 import { cn } from "@pl/ui";
 import { ItemSprite, useItemArt } from "@pl/ui/items";
+import { useItemArtComing } from "../plus/item-icon";
 
 const SIZES = {
   sm: { box: 24, item: 16, radius: "rounded-[4px]" },
@@ -15,9 +17,11 @@ const SIZES = {
   lg: { box: 44, item: 32, radius: "rounded-[6px]" },
 } as const;
 
-/** Whether the game's item pictures are here (the slots show only then). */
-export function useHasItemArt(): boolean {
-  return Boolean(useItemArt()?.vanilla);
+/** Whether the slots have their room: the game's item pictures are here, or on their way. */
+export function useItemRoom(): boolean {
+  const here = Boolean(useItemArt()?.vanilla);
+  const coming = useItemArtComing();
+  return here || coming;
 }
 
 export function ItemSlot({
@@ -33,8 +37,8 @@ export function ItemSlot({
   pop?: boolean;
   className?: string;
 }) {
-  const shown = useHasItemArt();
-  if (!shown) return null;
+  const shown = Boolean(useItemArt()?.vanilla);
+  if (!useItemRoom()) return null;
   const { box, item: px, radius } = SIZES[size];
   return (
     <span
@@ -42,13 +46,15 @@ export function ItemSlot({
       className={cn(
         "relative grid shrink-0 place-items-center border border-white/6 bg-obsidian-950/60",
         "shadow-[inset_1px_1px_0_rgb(0_0_0/0.55),inset_-1px_-1px_0_rgb(255_255_255/0.05)]",
+        "transition-opacity duration-200 ease-out",
+        !shown && "opacity-0",
         radius,
         className,
       )}
       style={{ width: box, height: box }}
     >
       <span className={cn("flex", pop && "item-pop")}>
-        <ItemSprite id={item} size={px} />
+        {shown ? <ItemSprite id={item} size={px} /> : null}
       </span>
     </span>
   );
