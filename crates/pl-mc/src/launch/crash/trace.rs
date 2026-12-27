@@ -808,6 +808,7 @@ const PHASES: &[&str] = &[
     "Stitching",
     "Batching chunks",
     "Watching Server",
+    "Client shutdown",
     "Manually triggered debug crash",
 ];
 

@@ -2,10 +2,11 @@
 //! play.
 //!
 //! Evidence, most reliable first:
-//! 1. The game's own quick play log (`<game>/quickPlay/log.json`). The launcher passes
-//!    `--quickPlayPath` to every 1.20+ game, which then writes the world or server it joined.
-//! 2. The game logs the launcher captured (`Connecting to <host>, <port>` for a server, the
-//!    integrated server starting for a world) together with `saves/*/level.dat` (`LastPlayed`).
+//! 1. The game logs the launcher captured (`Connecting to <host>, <port>` for a server, the
+//!    integrated server starting for a world), or its own `logs/latest.log`, together with `saves/*/level.dat` (`LastPlayed`).
+//! 2. The game's own quick play log (`<game>/quickPlay/log.json`), which launchers up to 2.2.20
+//!    had 1.20+ games write (`--quickPlayPath`; TELEM-2221): it is never newer than a captured
+//!    log and only says something once those are gone.
 //!
 //! A world saved clearly later than that evidence wins (the instance was played without it,
 //! e.g. by another launcher). Servers get their name and icon from `servers.dat`.
@@ -24,13 +25,13 @@ use crate::version::{read_local_version, referenced_features};
 
 /// Evidence older than the newest saved world by more than this is not trusted.
 const STALE_MARGIN_MS: i64 = 5 * 60 * 1000;
-/// Captured logs read when the quick play log is missing (newest first).
-const LOGS_TO_READ: usize = 2;
+/// Captured logs read for one that joined something (newest first).
+const LOGS_TO_READ: usize = 4;
 /// The game's default port.
 const DEFAULT_PORT: u16 = 25565;
 
-/// Where the game writes its quick play log (`${quickPlayPath}`).
-pub fn quick_play_log_path(game_dir: &Path) -> PathBuf {
+/// Where games wrote their quick play log up to 2.2.20.
+fn quick_play_log_path(game_dir: &Path) -> PathBuf {
     game_dir.join("quickPlay").join("log.json")
 }
 
@@ -310,7 +311,18 @@ pub fn pick(evidence: Evidence) -> Option<Pick> {
         newest_world,
         log,
     } = evidence;
-    if let Some((entry, world)) = quick_play {
+    if let Some((Activity::Server { host, port }, written)) = log {
+        return Some(match newer_world(newest_world.as_ref(), written) {
+            Some(world) => Pick::World(world),
+            None => Pick::Server {
+                host,
+                port,
+                name: None,
+                last_played_ms: written,
+            },
+        });
+    }
+    if let (None, Some((entry, world))) = (log, quick_play) {
         let candidate = match entry.kind {
             QuickPlayKind::Singleplayer => world.map(Pick::World),
             QuickPlayKind::Multiplayer => {
@@ -332,20 +344,7 @@ pub fn pick(evidence: Evidence) -> Option<Pick> {
             );
         }
     }
-    match log {
-        Some((Activity::Server { host, port }, written)) => {
-            Some(match newer_world(newest_world.as_ref(), written) {
-                Some(world) => Pick::World(world),
-                None => Pick::Server {
-                    host,
-                    port,
-                    name: None,
-                    last_played_ms: written,
-                },
-            })
-        }
-        Some((Activity::World, _)) | None => newest_world.map(Pick::World),
-    }
+    newest_world.map(Pick::World)
 }
 
 fn world_candidate(saves: &Path, folder: &str) -> Option<WorldCandidate> {
@@ -371,21 +370,35 @@ fn newest_world(saves: &Path) -> Option<WorldCandidate> {
         .max_by_key(|world| world.last_played_ms)
 }
 
-fn log_evidence(logs: &[PathBuf]) -> Option<(Activity, Option<i64>)> {
-    logs.iter().take(LOGS_TO_READ).find_map(|path| {
-        let file = std::fs::File::open(path).ok()?;
-        let written = file
-            .metadata()
+fn log_evidence(game_dir: &Path, logs: &[PathBuf]) -> Option<(Activity, Option<i64>)> {
+    let written = |path: &Path| {
+        std::fs::metadata(path)
             .ok()
-            .and_then(|m| crate::gamefiles::fsops::modified_ms(&m));
+            .and_then(|m| crate::gamefiles::fsops::modified_ms(&m))
+    };
+    // The game's own log too: it goes on when the launcher closed while the game ran.
+    let mut logs: Vec<(Option<i64>, &Path)> = logs
+        .iter()
+        .take(LOGS_TO_READ)
+        .map(|path| (written(path), path.as_path()))
+        .collect();
+    let own = game_dir.join("logs").join("latest.log");
+    let own_written = written(&own);
+    if own_written > logs.first().and_then(|&(at, _)| at) {
+        logs.insert(0, (own_written, &own));
+    }
+    logs.into_iter().find_map(|(written, path)| {
+        let file = std::fs::File::open(path).ok()?;
         last_activity(BufReader::new(file)).map(|activity| (activity, written))
     })
 }
 
 fn gather(game_dir: &Path, logs: &[PathBuf]) -> Evidence {
     let saves = game_dir.join("saves");
+    let log = log_evidence(game_dir, logs);
     let quick_play = std::fs::read_to_string(quick_play_log_path(game_dir))
         .ok()
+        .filter(|_| log.is_none())
         .and_then(|text| parse_quick_play_log(&text))
         .map(|entry| {
             let world = (entry.kind == QuickPlayKind::Singleplayer)
@@ -393,20 +406,8 @@ fn gather(game_dir: &Path, logs: &[PathBuf]) -> Evidence {
                 .flatten();
             (entry, world)
         });
-    // The logs only matter when the quick play log says nothing usable.
-    let usable_quick_play = quick_play
-        .as_ref()
-        .is_some_and(|(entry, world)| match entry.kind {
-            QuickPlayKind::Singleplayer => world.is_some(),
-            QuickPlayKind::Multiplayer => true,
-            QuickPlayKind::Realms => false,
-        });
     Evidence {
-        log: if usable_quick_play {
-            None
-        } else {
-            log_evidence(logs)
-        },
+        log,
         newest_world: newest_world(&saves),
         quick_play,
     }
@@ -752,8 +753,8 @@ mod tests {
             }
         );
 
-        // Without the quick play log, the captured log decides.
-        std::fs::remove_file(quick_play_log_path(&game)).unwrap();
+        // A captured log is what was played last: the quick play log an earlier launcher left
+        // behind no longer says anything (TELEM-2221).
         let log = dir.path().join("game-x-20261016-180000.log");
         std::fs::write(
             &log,
@@ -764,6 +765,23 @@ mod tests {
         assert!(
             matches!(&target, ResumeTarget::Server { name, port: None, .. } if name == "mc.example.com")
         );
+        // The launcher closed before that: the game's own log went on.
+        let own = game.join("logs").join("latest.log");
+        std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+        std::fs::write(
+            &own,
+            "[18:50:00] [Render thread/INFO]: Connecting to late.example.com, 25565\n",
+        )
+        .unwrap();
+        let captured = dir.path().join("game-x-20261016-180000.log");
+        std::fs::File::options()
+            .write(true)
+            .open(&captured)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(600))
+            .unwrap();
+        let target = resume_target(&game, vec![captured]).await.unwrap().unwrap();
+        assert!(matches!(&target, ResumeTarget::Server { name, .. } if name == "late.example.com"));
 
         let empty = dir.path().join("empty");
         assert_eq!(resume_target(&empty, Vec::new()).await.unwrap(), None);

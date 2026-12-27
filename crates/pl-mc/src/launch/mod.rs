@@ -43,7 +43,7 @@ pub use process::{
     GameEvent, GameEventFn, GameExit, GameProcess, LOADING_GRACE, MAX_LOG_BYTES, MAX_TAIL_LINES,
     SpawnOptions,
 };
-pub use resume::{ResumeTarget, quick_play_log_path, resume_target, supports_quick_play};
+pub use resume::{ResumeTarget, resume_target, supports_quick_play};
 pub use sessions::SessionLedger;
 pub use window::{GIVE_UP_AFTER, LogMarker, WindowProbe, log_marker};
 pub use world_entry::{WorldEntry, installed_breakers, quick_play_breakers, world_entry};

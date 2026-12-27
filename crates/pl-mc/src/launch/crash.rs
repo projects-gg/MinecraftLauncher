@@ -12,6 +12,7 @@
 //! adds display names and versions, and turns them into the pre-launch check's fixes
 //! ([`ModFix`]).
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime};
@@ -377,16 +378,21 @@ pub fn exit_code(status: &std::process::ExitStatus) -> Option<i32> {
     status.code()
 }
 
-/// Newest `crash-reports/crash-*.txt` written since `since` (minus a small margin).
+/// Newest `crash-reports/crash-*.txt` of a failure written since `since` (minus a small margin).
 pub fn find_crash_report(game_dir: &Path, since: SystemTime) -> Option<PathBuf> {
-    newest_file(&game_dir.join("crash-reports"), since, |name| {
-        name.starts_with("crash-") && name.ends_with(".txt")
+    newest_report(game_dir, since, false)
+}
+
+/// Newest crash report since `since`: of a slow close ([`is_slow_close`]) or of a failure.
+fn newest_report(game_dir: &Path, since: SystemTime, slow_close: bool) -> Option<PathBuf> {
+    newest_file(&game_dir.join("crash-reports"), since, |name, path| {
+        name.starts_with("crash-") && name.ends_with(".txt") && slow_close_file(path) == slow_close
     })
 }
 
 /// Newest JVM fatal error log (`hs_err_pid*.log`) written in the game directory since `since`.
 pub fn find_jvm_error_log(game_dir: &Path, since: SystemTime) -> Option<PathBuf> {
-    newest_file(game_dir, since, |name| {
+    newest_file(game_dir, since, |name, _| {
         name.starts_with("hs_err_pid") && name.ends_with(".log")
     })
 }
@@ -395,15 +401,42 @@ pub fn find_jvm_error_log(game_dir: &Path, since: SystemTime) -> Option<PathBuf>
 /// `#@!@# Game crashed! Crash report saved to: #@!@# <path>`.
 const CRASH_SAVED_MARK: &str = "Crash report saved to: #@!@#";
 
-/// The file name of the crash report the game's own output names (the last one it named), if
-/// any. Only the name: the output the launcher keeps has the home folder's account name masked
+/// How Minecraft 1.21.2 to 1.21.11 describe the report of their own watch over their closing: the
+/// player closed the window and the game still ran 15 seconds later. Nothing failed, the game goes
+/// on closing (TELEM-2221: every slow close was told as a crash).
+const SLOW_CLOSE: &str = "Description: Client shutdown";
+/// A report's description stands in its first lines; its thread dump is long.
+const REPORT_HEAD_BYTES: u64 = 4096;
+
+/// The report says only that the game took long to close after the player closed it.
+fn is_slow_close(report: &str) -> bool {
+    report.contains(trace::REPORT_HEADER)
+        && report.lines().any(|line| line.trim_end() == SLOW_CLOSE)
+}
+
+/// [`is_slow_close`] of a report on disk.
+fn slow_close_file(path: &Path) -> bool {
+    let mut head = Vec::new();
+    std::fs::File::open(path).is_ok_and(|file| {
+        file.take(REPORT_HEAD_BYTES).read_to_end(&mut head).is_ok()
+            && is_slow_close(&String::from_utf8_lossy(&head))
+    })
+}
+
+/// The file names of the crash reports the game's own output names, the last one first. Only the
+/// names: the output the launcher keeps has the home folder's account name masked
 /// (`crate::mask`), and the game saves its reports in its folder's `crash-reports/` anyway.
-pub fn reported_crash_file(output: &str) -> Option<String> {
-    output.lines().rev().find_map(|line| {
+fn reported_crash_files(output: &str) -> impl Iterator<Item = String> {
+    output.lines().rev().filter_map(|line| {
         let (_, path) = line.split_once(CRASH_SAVED_MARK)?;
         let name = path.trim().rsplit(['/', '\\']).next()?.trim();
         (name.starts_with("crash-") && name.ends_with(".txt")).then(|| name.to_owned())
     })
+}
+
+/// The last crash report the game's own output names, if any.
+pub fn reported_crash_file(output: &str) -> Option<String> {
+    reported_crash_files(output).next()
 }
 
 /// What the game's client logs once it begins its normal shutdown (`Minecraft.stop`): the player
@@ -445,35 +478,66 @@ pub fn failed_after_quit(output: &str) -> bool {
     {
         return false;
     }
-    match lines
-        .iter()
-        .rposition(|line| WORLD_SAVE_STARTED.is_match(line))
-    {
-        None => true,
-        Some(started) => lines[started..]
-            .iter()
-            .any(|line| line.contains(WORLD_SAVED)),
-    }
+    !save_left_unfinished(&lines)
 }
 
-/// The crash report of one run (PLAY-AGAIN): the one its output names when that file is in the
-/// folder's `crash-reports/`; else, unless another game ran in the same folder meanwhile
+/// The output shows a world's last save starting and not its end.
+fn save_left_unfinished(lines: &[&str]) -> bool {
+    lines
+        .iter()
+        .rposition(|line| WORLD_SAVE_STARTED.is_match(line))
+        .is_some_and(|started| {
+            !lines[started..]
+                .iter()
+                .any(|line| line.contains(WORLD_SAVED))
+        })
+}
+
+/// The report of a run that only took long to close ([`is_slow_close`]), found as
+/// [`crash_report_for`] finds a failure's.
+pub fn slow_close_report_for(
+    game_dir: &Path,
+    since: SystemTime,
+    output: &str,
+    shared: bool,
+) -> Option<PathBuf> {
+    report_for(game_dir, since, output, shared, true)
+}
+
+/// Whether a run with a slow close's report ended as the player asked: nothing in its output says
+/// that a world's save was cut off.
+pub fn closed_slowly(output: &str) -> bool {
+    !save_left_unfinished(&output.lines().collect::<Vec<_>>())
+}
+
+/// The crash report of one run (PLAY-AGAIN): the last failure its output names when that file is in
+/// the folder's `crash-reports/`; else, unless another game ran in the same folder meanwhile
 /// (`shared`: its report could be the other game's), the newest one written since `since`
-/// ([`find_crash_report`]).
+/// ([`find_crash_report`]). A slow close's report is none, and hides no failure before it.
 pub fn crash_report_for(
     game_dir: &Path,
     since: SystemTime,
     output: &str,
     shared: bool,
 ) -> Option<PathBuf> {
-    let named = reported_crash_file(output).map(|name| game_dir.join("crash-reports").join(name));
-    if let Some(path) = named.filter(|path| path.is_file()) {
-        return Some(path);
+    report_for(game_dir, since, output, shared, false)
+}
+
+fn report_for(
+    game_dir: &Path,
+    since: SystemTime,
+    output: &str,
+    shared: bool,
+    slow_close: bool,
+) -> Option<PathBuf> {
+    let reports = game_dir.join("crash-reports");
+    let named = reported_crash_files(output)
+        .map(|name| reports.join(name))
+        .find(|path| path.is_file() && slow_close_file(path) == slow_close);
+    if named.is_some() || shared {
+        return named;
     }
-    if shared {
-        return None;
-    }
-    find_crash_report(game_dir, since)
+    newest_report(game_dir, since, slow_close)
 }
 
 /// The JVM's fatal error log of one run: `hs_err_pid<pid>.log` when the process id is known (the
@@ -499,15 +563,20 @@ pub fn jvm_error_log_for(
     }
 }
 
-fn newest_file(dir: &Path, since: SystemTime, accept: impl Fn(&str) -> bool) -> Option<PathBuf> {
+fn newest_file(
+    dir: &Path,
+    since: SystemTime,
+    accept: impl Fn(&str, &Path) -> bool,
+) -> Option<PathBuf> {
     let from = since.checked_sub(CRASH_SCAN_MARGIN).unwrap_or(since);
     std::fs::read_dir(dir)
         .ok()?
         .flatten()
-        .filter(|entry| accept(&entry.file_name().to_string_lossy()))
         .filter_map(|entry| {
             let modified = entry.metadata().ok()?.modified().ok()?;
-            (modified >= from).then(|| (modified, entry.path()))
+            // The date first: `accept` may read the file, and old reports pile up.
+            (modified >= from && accept(&entry.file_name().to_string_lossy(), &entry.path()))
+                .then(|| (modified, entry.path()))
         })
         .max_by_key(|(modified, _)| *modified)
         .map(|(_, path)| path)
@@ -818,11 +887,13 @@ fn fatal_error_head(report: &str) -> &str {
 }
 
 /// The game wrote its own crash report for a failure this run, not its server's watchdog for a
-/// freeze ("Watching Server"): a hang after it is the game not closing, the report says what
-/// happened.
+/// freeze ("Watching Server") nor its own watch over a slow close: a hang after it is the game not
+/// closing, the report says what happened.
 fn reported_failure(report: Option<&str>) -> bool {
     report.is_some_and(|report| {
-        report.contains(trace::REPORT_HEADER) && !report.contains("\nDescription: Watching Server")
+        report.contains(trace::REPORT_HEADER)
+            && !report.contains("\nDescription: Watching Server")
+            && !is_slow_close(report)
     })
 }
 
@@ -864,8 +935,13 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     // Java read a path of ours with a letter the system's code page lacks: no crash of the game's,
     // the data folder has to move (YOL-HARF; before the start failures it looks like).
     let path_letters = MANGLED_NATIVE_PATH.is_match(&text);
+    // The game stood still while it closed, its world not saved: its report holds the stacks of
+    // every thread, which name nothing that failed.
+    let stuck_closing = report.is_some_and(is_slow_close);
     let (kind, mods, required) = if path_letters {
         (CrashKind::Unknown, Vec::new(), None)
+    } else if stuck_closing {
+        (CrashKind::NotResponding, Vec::new(), None)
     } else if player_argument_failed(&text, &lower, input.player_jvm_args) {
         (CrashKind::InvalidJvmArgument, Vec::new(), None)
     } else if any(&[
@@ -1099,7 +1175,11 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         kind
     };
 
-    let mut suspects = collect_suspects(&text, kind);
+    let mut suspects = if stuck_closing {
+        Vec::new()
+    } else {
+        collect_suspects(&text, kind)
+    };
     // The JVM died in native code: Java stack traces in the output are of earlier errors the game
     // lived through, not of this crash.
     if has("a fatal error has been detected by the java runtime environment")
@@ -1154,6 +1234,10 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
             "unwatched"
         };
         trace.at = Some(at.to_owned());
+    } else if trace.closed && input.window_shown && trace.at.is_none() {
+        // Ended from outside as far as its log tells (Task Manager, a driver, the computer going
+        // off): told apart from a game that failed by itself (TELEM-2221).
+        trace.at = Some("closed".to_owned());
     }
     // Code that does not match what it was built against, and no mod named: mods made for
     // another version of the game, the loader or a library mod (CRASH-JAVA).
@@ -3644,6 +3728,35 @@ mod tests {
             "the other game's report stays where it is"
         );
 
+        // 1.21.11's own watch over a slow close wrote a report too, the last one named and the
+        // newest: it is no failure's, and the one before it still says what failed (TELEM-2221).
+        let slow = reports.join("crash-2026-10-27_12.10.00-client.txt");
+        std::fs::write(
+            &slow,
+            slow_close("ServerWatchdog.createWatchdogCrashReport"),
+        )
+        .unwrap();
+        let both = format!(
+            "{output}#@!@# Game crashed! Crash report saved to: #@!@# C:\\x\\crash-reports\\crash-2026-10-27_12.10.00-client.txt\n"
+        );
+        for shared in [true, false] {
+            assert_eq!(
+                crash_report_for(tmp.path(), start, &both, shared),
+                Some(mine.clone())
+            );
+            assert_eq!(
+                slow_close_report_for(tmp.path(), start, &both, shared),
+                Some(slow.clone())
+            );
+        }
+        std::fs::remove_file(&mine).unwrap();
+        std::fs::remove_file(&theirs).unwrap();
+        assert_eq!(crash_report_for(tmp.path(), start, &both, false), None);
+        assert_eq!(
+            slow_close_report_for(tmp.path(), start, "", false),
+            Some(slow)
+        );
+
         // The JVM names its own log after the process.
         std::fs::write(tmp.path().join("hs_err_pid111.log"), "theirs").unwrap();
         assert_eq!(jvm_error_log_for(tmp.path(), start, Some(222), true), None);
@@ -4395,6 +4508,45 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
                 "{text}"
             );
         }
+    }
+
+    /// The report 1.21.2 to 1.21.11 write when closing takes over 15 seconds.
+    fn slow_close(top: &str) -> String {
+        format!(
+            "---- Minecraft Crash Report ----\n// Oops.\n\nTime: 2026-12-27 14:40:11\nDescription: Client shutdown\n\n\
+             java.lang.Error: Watchdog\n\tat net.minecraft.server.dedicated.{top}(ServerWatchdog.java:92)\n\n\
+             -- Thread Dump --\nDetails:\n\tThreads: \"Worker-1\" Id=40 RUNNABLE\n\
+             \tat net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer.tick(SodiumWorldRenderer.java:88)\n"
+        )
+    }
+
+    /// TELEM-2221: the player closed the window and the game took long to go. Sixteen of 2.2.20's
+    /// first 31 "crashes" were this.
+    #[test]
+    fn a_slow_close_is_no_crash() {
+        let report = slow_close("ServerWatchdog.createWatchdogCrashReport");
+        assert!(is_slow_close(&report));
+        assert!(is_slow_close(&report.replace('\n', "\r\n")));
+        assert!(!is_slow_close("Description: Client shutdown\n"));
+        assert!(!is_slow_close(
+            &report.replace("Client shutdown", "Unexpected error")
+        ));
+        // The report's own dump pushed the game's last lines out of the kept output.
+        assert!(closed_slowly(&report));
+        assert!(closed_slowly(""));
+        let saving = "[20:10:00] [Render thread/INFO]: Stopping!\n\
+             [20:10:00] [Server thread/INFO]: Stopping server\n\
+             [20:10:00] [Server thread/INFO]: Saving worlds\n";
+        assert!(!closed_slowly(&format!("{saving}{report}")));
+        assert!(closed_slowly(&format!(
+            "{saving}[20:10:02] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved\n{report}"
+        )));
+        // A world whose save never ended: the game stood still, and no mod of the thread dump is
+        // blamed for it.
+        let d = analyze_shown(&format!("{saving}{report}"), Some(&report), Some(1));
+        assert_eq!(d.kind, CrashKind::NotResponding);
+        assert!(d.suspects.is_empty(), "{:?}", d.suspects);
+        assert_eq!(d.trace.phase, Some("Client shutdown"));
     }
 
     #[test]
@@ -5165,9 +5317,11 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
             hint("[main/WARN]: Error loading class: foo\njava.lang.UnsatisfiedLinkError: no lwjgl in java.library.path\n").as_deref(),
             Some("native library")
         );
-        // A crash the game's window showed keeps its own trace.
+        // Once the window showed, a log that tells of no failure is a game closed from outside.
         let d = analyze_shown("[main/INFO]: hello\n", None, Some(1));
-        assert_eq!(d.trace.at, None);
+        assert_eq!(d.trace.at.as_deref(), Some("closed"));
+        let failed = "Exception in thread \"main\" java.lang.IllegalStateException: no\n\tat a.b.C.main(C.java:1)\n";
+        assert_eq!(analyze_shown(failed, None, Some(1)).trace.at, None);
     }
 
     #[test]

@@ -394,8 +394,10 @@ pub fn build_launch_command(
     let mut features = Features {
         is_demo_user: options.demo,
         has_custom_resolution: resolution.is_some(),
-        // The game then writes the world or server it joined (read for "Devam et").
-        has_quick_plays_support: quick_play_supported,
+        // No `--quickPlayPath`: the game would log each world and server it joins there, on a
+        // worker thread that fails when the player has left again by then, and since 26.1 a worker
+        // thread's failure ends the game (TELEM-2221). "Devam et" reads the captured logs.
+        has_quick_plays_support: false,
         ..Features::default()
     };
     if quick_play_supported {
@@ -448,12 +450,6 @@ pub fn build_launch_command(
     vars.insert("classpath_separator", separator.to_owned());
     vars.insert("library_directory", path_string(&dirs.libraries()));
     vars.insert("user_properties", "{}".to_owned());
-    vars.insert(
-        "quickPlayPath",
-        path_string(&crate::launch::resume::quick_play_log_path(
-            &options.game_dir,
-        )),
-    );
     if let Some(quick_play) = &options.quick_play {
         match quick_play {
             QuickPlay::Multiplayer { host, port } => {
@@ -783,13 +779,8 @@ mod tests {
             "play.projects.gg:25565"
         );
         assert!(!a.contains(&"--server".to_owned()));
-        // The game logs what it joined there ("Devam et" reads it).
-        assert_eq!(
-            PathBuf::from(&a[pos("--quickPlayPath") + 1]),
-            PathBuf::from("/games/one")
-                .join("quickPlay")
-                .join("log.json")
-        );
+        // The game's own log of what it joined can end the game (TELEM-2221).
+        assert!(!a.contains(&"--quickPlayPath".to_owned()));
         assert!(!a.contains(&"--demo".to_owned()));
         assert!(a.iter().all(|x| !x.contains("${")), "unsubstituted: {a:?}");
 

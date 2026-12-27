@@ -25,8 +25,9 @@ use tokio::task::JoinHandle;
 use crate::error::{Error, Result};
 use crate::launch::command::{LaunchCommand, java_argfile};
 use crate::launch::crash::{
-    CrashDiagnosis, CrashInput, SHORT_RUN, analyze_crash, crash_report_for, exit_code,
-    failed_after_quit, is_failure, jvm_error_log_for, window_refused,
+    CrashDiagnosis, CrashInput, SHORT_RUN, analyze_crash, closed_slowly, crash_report_for,
+    exit_code, failed_after_quit, is_failure, jvm_error_log_for, slow_close_report_for,
+    window_refused,
 };
 use crate::launch::freeze::read_freeze;
 use crate::launch::log::{Log4jParser, LogLine};
@@ -943,13 +944,21 @@ async fn supervise(mut s: Supervision) {
     let jvm_log = may_have_failed
         .then(|| jvm_error_log_for(&s.game_dir, s.started_at, pid, shared_folder))
         .flatten();
+    // The game's own watch over its closing wrote the only report: the player closed the window
+    // and the game took long to go, however it ended then (TELEM-2221).
+    let slow_close = (may_have_failed && crash_report.is_none() && jvm_log.is_none())
+        .then(|| slow_close_report_for(&s.game_dir, s.started_at, &output, shared_folder))
+        .flatten();
     let failed = may_have_failed
         && (is_failure(code, runtime, crash_report.is_some())
             || (!opened && window_refused(&output)));
-    let crash = if failed && quit_before_failing(&output, on_screen) {
+    let crash = if failed
+        && (quit_before_failing(&output, on_screen)
+            || (slow_close.is_some() && closed_slowly(&output)))
+    {
         // The player quit and the game failed only while closing (CRASH-EXIT): nothing to show.
         // Its log and the JVM's error log stay.
-        let report = crash_report.or(jvm_log);
+        let report = crash_report.or(jvm_log).or(slow_close);
         tracing::info!(
             ?code,
             report = ?report.as_deref().and_then(Path::file_name),
@@ -957,7 +966,7 @@ async fn supervise(mut s: Supervision) {
         );
         None
     } else if failed {
-        let report_path = crash_report.or(jvm_log);
+        let report_path = crash_report.or(jvm_log).or(slow_close);
         let report_text = report_path.as_deref().and_then(read_report);
         let freeze = read_freeze(&s.game_dir, pid, s.started_at);
         let mut diagnosis = analyze_crash(&CrashInput {
