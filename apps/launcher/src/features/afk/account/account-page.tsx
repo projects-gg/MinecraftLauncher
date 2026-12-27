@@ -127,7 +127,7 @@ function HereAccount({
             </span>
           ) : null}
           <LiveStats account={account} />
-          <ClientRow account={account} />
+          <ClientRow account={account} inline />
         </>
       }
       actions={

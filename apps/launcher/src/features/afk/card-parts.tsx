@@ -2,7 +2,7 @@
 // runs on this computer (AFK-CLEAR: one card per account): its health, food and players, and the
 // row under the state line while its client is fetched or could not be had.
 import { ForkKnife, Heart, UsersThree } from "@phosphor-icons/react";
-import { enter, leave, Progress, useMotionPrefs } from "@pl/ui";
+import { cn, enter, leave, Progress, useMotionPrefs } from "@pl/ui";
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import type { AfkAccount } from "@/lib/api";
@@ -12,7 +12,14 @@ import type { AfkAccount } from "@/lib/api";
  * be had (what to do). One slot: the outgoing line fades where it was while the new one takes its
  * place.
  */
-export function ClientRow({ account }: { account: AfkAccount }) {
+export function ClientRow({
+  account,
+  inline = false,
+}: {
+  account: AfkAccount;
+  /** Beside the state line (the account's page), not under it. */
+  inline?: boolean;
+}) {
   const { t } = useTranslation();
   const { reduce } = useMotionPrefs();
   const { state } = account;
@@ -22,7 +29,7 @@ export function ClientRow({ account }: { account: AfkAccount }) {
       {state.kind === "preparing" ? (
         <motion.div
           key="progress"
-          className="mt-2.5"
+          className={inline ? "w-40 self-center" : "mt-2.5"}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: enter(0.22) }}
           exit={{ opacity: 0, transition: leave(0.16) }}
@@ -40,7 +47,10 @@ export function ClientRow({ account }: { account: AfkAccount }) {
           key={`hint-${state.problem}`}
           // Said once when it appears; the state line above already shows what happened.
           role="status"
-          className="mt-1.5 pl-[23px] text-[12px] leading-snug text-ash-300"
+          className={cn(
+            "text-ash-300",
+            inline ? "text-[12.5px]" : "mt-1.5 pl-[23px] text-[12px] leading-snug",
+          )}
           initial={{ opacity: 0, transform: from }}
           animate={{ opacity: 1, transform: "translateY(0px)", transition: enter(0.24) }}
           exit={{ opacity: 0, transition: leave(0.16) }}
