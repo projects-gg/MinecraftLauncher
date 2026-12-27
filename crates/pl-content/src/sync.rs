@@ -1600,7 +1600,7 @@ async fn put_in_place(arrivals: &[(PathBuf, PathBuf)], rename: RenameFn) -> Resu
         .chain(apart.iter().map(|(_, part, dest)| (part.as_path(), *dest)));
     if placed.is_ok() {
         for (from, dest) in moves {
-            placed = rename_patiently(from, dest, rename)
+            placed = move_or_copy(from, dest, rename)
                 .await
                 .map_err(|e| Error::io(dest, e));
             if placed.is_err() {
@@ -1625,16 +1625,27 @@ async fn rename_reaches(staged: &Path, parent: &Path, rename: RenameFn) -> bool 
     if tokio::fs::write(&from, b"").await.is_err() {
         return true;
     }
-    let (a, b) = (from.clone(), to.clone());
-    let moved = tokio::task::spawn_blocking(move || rename(&a, &b)).await;
-    let reaches = !matches!(&moved, Ok(Err(error)) if crosses_disks(error));
-    let left = if matches!(moved, Ok(Ok(()))) {
-        to
-    } else {
-        from
-    };
+    let moved = rename_patiently(&from, &to, rename).await;
+    let reaches = !matches!(&moved, Err(error) if crosses_disks(error));
+    let left = if moved.is_ok() { to } else { from };
     let _ = tokio::fs::remove_file(left).await;
     reaches
+}
+
+/// Moves a file, or copies it over where a rename turns out not to reach after all.
+async fn move_or_copy(from: &Path, dest: &Path, rename: RenameFn) -> std::io::Result<()> {
+    match rename_patiently(from, dest, rename).await {
+        Err(error) if crosses_disks(&error) => {}
+        moved => return moved,
+    }
+    let part = part_beside(dest);
+    let copied = match copy_durable(from, &part).await {
+        Ok(()) => rename_patiently(&part, dest, rename).await,
+        Err(error) => Err(error),
+    };
+    let done = if copied.is_ok() { from } else { &part };
+    let _ = tokio::fs::remove_file(done).await;
+    copied
 }
 
 /// The unfinished copy of a file, under the name a download gives it (no mod loader reads it).
@@ -1696,10 +1707,26 @@ async fn copy_durable(from: &Path, to: &Path) -> std::io::Result<()> {
         Ok(copy) => copy.sync_all().await,
         Err(error) => Err(error),
     };
-    if let Err(error) = flushed {
-        tracing::debug!(%error, "a copied file was not flushed");
+    match flushed {
+        Err(error) if knows_no_flush(&error) => {
+            tracing::debug!(%error, "the disk of a copied file knows no flush");
+            Ok(())
+        }
+        flushed => flushed,
     }
-    Ok(())
+}
+
+/// The disk does not offer a flush, or not for this file; anything else (a failing disk) is an
+/// error of the copy.
+fn knows_no_flush(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{InvalidInput, PermissionDenied, Unsupported};
+    // ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED, ERROR_INVALID_PARAMETER.
+    const NOT_OFFERED: [i32; 3] = [1, 50, 87];
+    matches!(error.kind(), InvalidInput | PermissionDenied | Unsupported)
+        || cfg!(windows)
+            && error
+                .raw_os_error()
+                .is_some_and(|code| NOT_OFFERED.contains(&code))
 }
 
 /// Gives the file of `path` (or its disabled copy) the spelling of `path` when the disk holds it
@@ -2681,6 +2708,27 @@ mod tests {
         assert!(arrivals.iter().all(|(staged, _)| !staged.exists()));
     }
 
+    /// The probe says the folder is near, the files' own renames say it is not: they are copied.
+    #[tokio::test]
+    async fn a_file_a_rename_does_not_reach_after_all_is_copied() {
+        fn only_probes(from: &Path, to: &Path) -> std::io::Result<()> {
+            let staged = from.iter().any(|name| name == INCOMING_DIR);
+            let probe = from.to_string_lossy().ends_with("-probe.part");
+            if staged && !probe {
+                return Err(std::io::ErrorKind::CrossesDevices.into());
+            }
+            std::fs::rename(from, to)
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        write(game, "mods/a.jar", b"a 1");
+        let arrivals = arrived(game, &[("mods/a.jar", b"a 2")]);
+        put_in_place(&arrivals, only_probes).await.unwrap();
+        assert_eq!(std::fs::read(game.join("mods/a.jar")).unwrap(), b"a 2");
+        assert_eq!(names_in(&game.join("mods")), ["a.jar"]);
+        assert!(!arrivals[0].0.exists());
+    }
+
     /// An antivirus or a closing game lets go of a file within a moment; one that holds it for good
     /// ends the sync with the file's own error.
     #[tokio::test]
@@ -2689,7 +2737,8 @@ mod tests {
 
         static TRIES: AtomicUsize = AtomicUsize::new(0);
         fn held_twice(from: &Path, to: &Path) -> std::io::Result<()> {
-            if TRIES.fetch_add(1, Ordering::Relaxed) < 2 {
+            let file = from.ends_with("mods/a.jar");
+            if file && TRIES.fetch_add(1, Ordering::Relaxed) < 2 {
                 return Err(std::io::ErrorKind::PermissionDenied.into());
             }
             std::fs::rename(from, to)

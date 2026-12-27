@@ -953,23 +953,37 @@ pub(crate) async fn ready_game_files(
     if !(network_lost(&error) || lost && error.code == CANCELLED) {
         return Err(error);
     }
-    if !lost && internet_answers(&state.mc.http).await {
-        // Told to nobody but usage data: the player's connection is fine, the next launch asks for
-        // the update again (TELEM-2221).
+    let server_only = !lost && internet_answers(&state.mc.http).await;
+    if server_only {
+        // A launch the player had check its files, or set Java up, needs that server.
+        let needed = match readying {
+            Readying::Launch(settings, _) | Readying::Beside(settings, _) => {
+                settings.verify_files
+                    || settings.java == Some(crate::commands::java::JavaChoice::Install)
+            }
+            Readying::Background { .. } => true,
+        };
+        if needed || file_check_path(dirs.0).is_file() {
+            return Err(error);
+        }
         tracing::warn!(
             kind = %error.usage_category(),
             "a server is out of reach while the internet works: going on with what is installed"
         );
-        crate::telemetry::failed(error.usage_category());
-        gone.set(false);
     } else {
         tracing::warn!(code = %error.code, "no internet: going on with what is installed");
-        gone.set(true);
     }
-    Box::pin(ready_steps(
+    gone.set(!server_only);
+    let ready = Box::pin(ready_steps(
         app, state, instance, dirs, readying, &gone, sink, cancel,
     ))
-    .await
+    .await;
+    if server_only && ready.is_ok() {
+        // Told to nobody but usage data: the player's connection is fine, the next launch asks for
+        // the update again (TELEM-2221).
+        crate::telemetry::failed(error.usage_category());
+    }
+    ready
 }
 
 /// What a launch knows about its line while it goes on with what is installed.
@@ -1269,7 +1283,10 @@ async fn ready_steps(
     let install_options = |verify: VerifyMode| InstallOptions {
         java: instance.java.clone(),
         offline,
-        verify: if offline {
+        verify: if known_gone && !gone.internet() {
+            // Only a server is out of reach: a damaged file is still told, not started with.
+            VerifyMode::Size
+        } else if offline {
             VerifyMode::Exists
         } else if verify_files {
             VerifyMode::Full

@@ -230,13 +230,41 @@ pub enum Activity {
 const CONNECTING: &str = "Connecting to ";
 const INTEGRATED_SERVER: &str = "Starting integrated minecraft server";
 
-/// The activity in one log line, if any.
-fn line_activity(line: &str) -> Option<Activity> {
-    if line.contains(INTEGRATED_SERVER) {
+/// A join that failed: whatever was played before it stays the last thing played.
+const JOIN_FAILED: &str = "Couldn't connect to server";
+
+/// What the game itself wrote in a log line, without what stands before it: `[time] [thread/LEVEL]:`,
+/// `[time] [thread/LEVEL] [logger]:`, Fabric's `[time] [thread/LEVEL] (logger)`, log4j's XML. A chat
+/// line keeps its `[CHAT]` there, so nothing a player types reads as the game's own words.
+fn message_of(line: &str) -> Option<&str> {
+    if let Some((_, message)) = line.split_once("<![CDATA[") {
+        return Some(message);
+    }
+    let mut rest = line.trim_start().strip_prefix('[')?.split_once(']')?.1;
+    loop {
+        if let Some(message) = rest.strip_prefix(':') {
+            return Some(message.trim_start());
+        }
+        rest = rest.trim_start();
+        if let Some(logger) = rest.strip_prefix('(') {
+            return logger
+                .split_once(')')
+                .map(|(_, message)| message.trim_start());
+        }
+        match rest.strip_prefix('[') {
+            Some(more) => rest = more.split_once(']')?.1,
+            None => return Some(rest),
+        }
+    }
+}
+
+/// The activity the game tells of in a log message, if any.
+fn message_activity(message: &str) -> Option<Activity> {
+    if message.starts_with(INTEGRATED_SERVER) {
         return Some(Activity::World);
     }
-    let (_, rest) = line.split_once(CONNECTING)?;
-    // `Connecting to play.projects.gg, 25565` (also inside log4j XML, followed by `]]>`).
+    let rest = message.strip_prefix(CONNECTING)?;
+    // `Connecting to play.projects.gg, 25565` (inside log4j XML followed by `]]>`).
     let (host, rest) = rest.split_once(", ")?;
     let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
     let port: u16 = digits.parse().ok()?;
@@ -250,13 +278,19 @@ fn line_activity(line: &str) -> Option<Activity> {
     })
 }
 
-/// The last activity of a log (the session's final world or server).
+/// The last activity of a log (the session's final world or server that opened).
 pub fn last_activity(log: impl BufRead) -> Option<Activity> {
+    let mut before = None;
     let mut last = None;
     for line in log.split(b'\n').map_while(|line| line.ok()) {
         let line = String::from_utf8_lossy(&line);
-        if let Some(activity) = line_activity(&line) {
-            last = Some(activity);
+        let Some(message) = message_of(&line) else {
+            continue;
+        };
+        if let Some(activity) = message_activity(message) {
+            before = last.replace(activity);
+        } else if message.starts_with(JOIN_FAILED) {
+            last = before.take();
         }
     }
     last
@@ -594,6 +628,46 @@ mod tests {
             })
         );
         assert_eq!(last_activity("[12:00] Stopping!".as_bytes()), None);
+        // Fabric's and NeoForge's own formats.
+        for line in [
+            "[18:20:00] [Render thread/INFO] (Minecraft) Connecting to mc.example.com, 25570",
+            "[27Dec2026 18:20:00.112] [Render thread/INFO] [net.minecraft.client.gui.screens.ConnectScreen/]: Connecting to mc.example.com, 25570",
+        ] {
+            assert_eq!(
+                last_activity(line.as_bytes()),
+                Some(Activity::Server {
+                    host: "mc.example.com".into(),
+                    port: Some(25570)
+                }),
+                "{line}"
+            );
+        }
+    }
+
+    /// TELEM-2221: what a player types is no join, and a join that failed was not played.
+    #[test]
+    fn chat_and_failed_joins_are_no_activity() {
+        let played = "[18:20:00] [Render thread/INFO]: Connecting to play.projects.gg, 25565\n";
+        let server = Some(Activity::Server {
+            host: "play.projects.gg".into(),
+            port: None,
+        });
+        for chat in [
+            "[18:21:00] [Render thread/INFO]: [CHAT] Connecting to evil.example, 25565",
+            "[18:21:00] [Render thread/INFO]: [System] [CHAT] <Oyuncu42> Starting integrated minecraft server",
+            "[18:21:00] [Render thread/INFO] (Minecraft) [CHAT] Connecting to evil.example, 25565",
+            "[18:21:00] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent]: [CHAT] Connecting to evil.example, 25565",
+            "<log4j:Message><![CDATA[[CHAT] Connecting to evil.example, 25565]]></log4j:Message>",
+            "Connecting to evil.example, 25565",
+        ] {
+            let log = format!("{played}{chat}\n");
+            assert_eq!(last_activity(log.as_bytes()), server, "{chat}");
+        }
+        let failed = format!(
+            "{played}[19:00:00] [Render thread/INFO]: Connecting to down.example.com, 25565\n\
+             [19:00:21] [Server Connector #2/ERROR]: Couldn't connect to server\n"
+        );
+        assert_eq!(last_activity(failed.as_bytes()), server);
     }
 
     #[test]

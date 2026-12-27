@@ -947,7 +947,12 @@ async fn supervise(mut s: Supervision) {
     // The game's own watch over its closing wrote the only report: the player closed the window
     // and the game took long to go, however it ended then (TELEM-2221).
     let slow_close = (may_have_failed && crash_report.is_none() && jvm_log.is_none())
-        .then(|| slow_close_report_for(&s.game_dir, s.started_at, &output, shared_folder))
+        .then(|| {
+            // By its date alone only for a game that opened: one closing slowly just before this
+            // start may have written it.
+            let named_only = shared_folder || !opened;
+            slow_close_report_for(&s.game_dir, s.started_at, &output, named_only)
+        })
         .flatten();
     let failed = may_have_failed
         && (is_failure(code, runtime, crash_report.is_some())
