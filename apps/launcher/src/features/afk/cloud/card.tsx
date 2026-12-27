@@ -41,6 +41,8 @@ import type { MouseEvent, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Check } from "@/features/settings/cleanup/check";
 import type { AfkAccount } from "@/lib/api";
+import { CARD_NAME, CARD_OPENS, cardPress } from "../account/card-press";
+import { cardHead, headKey } from "../account/shared-head";
 import { AfkHead } from "../afk-head";
 import { ClientRow, LiveStats } from "../card-parts";
 import { afkFailed } from "../errors";
@@ -389,6 +391,8 @@ export function CloudCard({
   const hereConsole = onHereConsole ?? onConsole;
   const hereSettings = onHereSettings ?? onSettings;
   const move = useTwinMove(account, here, place);
+  // The card opens the place it speaks for.
+  const openPage = local ? hereSettings : onSettings;
   const settingsLabel = here ? t("afkClear.twin.cloudSettings") : t("cloudAfk.actions.settings");
 
   const items = useCloudMenu(account, {
@@ -433,23 +437,15 @@ export function CloudCard({
       className="flex"
     >
       <ContextMenu items={items} title={account.name}>
-        {/* While choosing, a press on the card (not on its buttons) toggles it. */}
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: the box is the control; the card only widens its target */}
-        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the box takes the keyboard */}
+        {/* A press on the card (not on its buttons) opens its page; while choosing, it toggles it. */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the name's button (choosing: the box) is the control; the card only widens its target */}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the name's button and the box take the keyboard */}
         <div
-          onClick={
-            selecting && onSelect
-              ? (event) => {
-                  const target = event.target as HTMLElement;
-                  if (target.closest("button, a, input, [role=checkbox]")) return;
-                  onSelect(!selected);
-                }
-              : undefined
-          }
+          onClick={cardPress(selecting && onSelect ? () => onSelect(!selected) : openPage)}
           className={cn(
             "glass relative flex w-full flex-col rounded-[var(--radius-panel)] p-3.5",
             inGame && "shadow-[inset_0_0_0_1px_rgb(95_203_142/0.22)]",
-            selecting && "cursor-pointer",
+            CARD_OPENS,
           )}
         >
           <AnimatePresence initial={false}>
@@ -466,11 +462,25 @@ export function CloudCard({
             ) : null}
           </AnimatePresence>
           <div className="flex items-start gap-3">
-            <AfkHead nickname={account.name} size={40} />
+            <span
+              className="flex shrink-0"
+              {...cardHead(
+                headKey("cloud", account.id),
+                ...(here ? [headKey("here", here.id)] : []),
+              )}
+            >
+              <AfkHead nickname={account.name} size={40} />
+            </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h3 className="truncate font-display text-[15px] font-semibold text-bone-50">
-                  {account.name}
+                <h3 className="min-w-0 truncate font-display text-[15px] font-semibold text-bone-50">
+                  {selecting ? (
+                    account.name
+                  ) : (
+                    <button type="button" className={CARD_NAME} onClick={openPage}>
+                      {account.name}
+                    </button>
+                  )}
                 </h3>
                 {/* A moderation stop says its category on the state line, not who stopped it. */}
                 {account.hold?.kind === "suspended" && !isModerationStop(account) ? (

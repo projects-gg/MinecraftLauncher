@@ -1,14 +1,7 @@
-// SHEET-UX: an AFK account's settings panel (desktop and 24/7 Cloud) in a few sections, its change
-// bar, and the card's settings button while edits wait unsaved (docs/tasks/sheet-ux.md).
+// An AFK account's settings (desktop and 24/7 Cloud): their lists' rows, the change bar, and the
+// card's settings button while edits wait unsaved (docs/tasks/sheet-ux.md).
 export const enAfkPanel = {
-  sections: {
-    connection: "Connection",
-    commands: "Commands",
-    game: "Gameplay",
-    replies: "Auto-Reply",
-    log: "Alerts and Log",
-  },
-  unsavedSection: "unsaved changes",
+  sections: { replies: "Auto-Reply" },
   settingsUnsaved: "Settings, unsaved changes",
   use: "Use",
   makeSecret: "Make Secret",
@@ -32,7 +25,7 @@ export const enAfkPanel = {
     every: "Every Join",
     first: "First Join Only",
     never: "Only at Intervals",
-    neverRuns: "This task never runs: pick a join or a repeat.",
+    neverRuns: "Pick when it runs.",
   },
   wrongPassword: "The server didn't accept this password. Type the right one.",
   wrongPasswordSealed:
@@ -67,7 +60,6 @@ export const enAfkPanel = {
     ownerOnlyHelp: "Works only when {{name}} writes.",
     ownerFirst: "First write the name you play with above.",
     ownerDesktop: "Only replies to the account you play with.",
-    emptyReply: "An empty one gets no reply.",
     insert: "Add to the Reply",
     sender: "Sender's Name",
     insertSender: "Add the sender's name to the reply",

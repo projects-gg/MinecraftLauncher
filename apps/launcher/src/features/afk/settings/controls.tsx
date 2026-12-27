@@ -55,16 +55,6 @@ export function useGlide() {
     : ({ layout: false } as const);
 }
 
-/** The section's title at the top of its column, with a count or a link on the right. */
-export function SectionTitle({ title, aside }: { title: string; aside?: ReactNode }) {
-  return (
-    <header className="mb-1 flex min-h-8 items-center justify-between gap-3">
-      <h2 className="font-display text-[18px] leading-tight font-semibold text-bone-50">{title}</h2>
-      {aside}
-    </header>
-  );
-}
-
 /**
  * One feature: its lead row and the rows under it. Blocks part with a hairline and a little more
  * room than rows do, so a block reads as a group and not as one more row.
@@ -299,7 +289,9 @@ const parse = (text: string) => {
   return normalized === "" ? Number.NaN : Number(normalized);
 };
 
-const show = (value: number) => (Number.isFinite(value) ? String(value).replace(".", ",") : "");
+/** A number as its field shows it. */
+export const showNumber = (value: number) =>
+  Number.isFinite(value) ? String(value).replace(".", ",") : "";
 
 /**
  * Numeric input that keeps what is typed (a half-typed "1," stays) and reports NaN while the text
@@ -323,10 +315,10 @@ export function NumberField({
   invalid?: boolean;
   className?: string;
 }) {
-  const [text, setText] = useState(() => show(value));
+  const [text, setText] = useState(() => showNumber(value));
   // Follow outside changes (reset, swap) without fighting the user's typing.
   useEffect(() => {
-    setText((current) => (Object.is(parse(current), value) ? current : show(value)));
+    setText((current) => (Object.is(parse(current), value) ? current : showNumber(value)));
   }, [value]);
   return (
     <div className={cn("relative w-[104px]", className)}>

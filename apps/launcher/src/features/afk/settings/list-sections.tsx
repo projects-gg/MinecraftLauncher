@@ -1,14 +1,17 @@
-// The desktop AFK settings panel's list sections (SHEET-UX): Komutlar (login commands with stored
-// passwords, scheduler tasks) and Otomatik yanıt (rules). Each feature is a block led by its switch.
+// The lists in the settings of an account of this computer (AFK-PAGE): the login commands ("Nasıl
+// giriş yapsın?" those with a password, "Girince ne yapsın?" the rest; one list in the client), the
+// reply rules, and the commands on a clock. A list's switch shows beside its rows; the first row turns
+// it on, and an empty list is off.
 import { ArrowDown, ArrowUp, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { Button, cn, Field, IconButton, Input, Segmented } from "@pl/ui";
-import { useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { insertToken } from "../cloud/placeholders";
 import { useRuleAssist } from "../cloud/rule-assist";
+import { GameChat } from "../cloud/setup/game-chat";
+import { Advanced } from "../cloud/setup/question-list";
 import { SecretField, SecretKept } from "../secret";
 import {
-  Block,
   desktopTokens,
   ErrorText,
   Fold,
@@ -17,11 +20,12 @@ import {
   NumberField,
   RangeRow,
   SettingRow,
+  showNumber,
   ToggleRow,
   TokenField,
   TriggerField,
-  WideRow,
 } from "./controls";
+import { FoldRow, UseSwitch } from "./fold-row";
 import {
   isSecretLine,
   LIMITS,
@@ -33,17 +37,55 @@ import {
   type RuleRow,
   type TaskRow,
 } from "./model";
+import {
+  type LoginPlace,
+  moveLoginRow,
+  type PlaceOf,
+  plainWords,
+  ruleReply,
+  taskTimes,
+  withLoginRow,
+} from "./questions";
+import { ruleExample } from "./rule-example";
 import { type SectionProps, usePage } from "./sections";
 
-function move<T>(list: T[], from: number, to: number): T[] {
-  if (to < 0 || to >= list.length) return list;
-  const next = [...list];
-  const [item] = next.splice(from, 1);
-  if (item !== undefined) next.splice(to, 0, item);
-  return next;
+/** A list's end: one more, and while it has rows, its switch on the right edge as every switch here. */
+function ListFoot({
+  add,
+  onAdd,
+  label,
+  rows,
+  checked,
+  onCheckedChange,
+}: {
+  add: string;
+  onAdd: () => void;
+  /** What the switch rules, for a screen reader. */
+  label: string;
+  rows: number;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className={cn("flex items-center justify-between gap-3", rows > 0 && "mt-3")}>
+      <Button size="sm" variant="secondary" icon={<Plus size={14} />} onClick={onAdd}>
+        {add}
+      </Button>
+      {rows > 0 ? (
+        <UseSwitch label={label} checked={checked} onCheckedChange={onCheckedChange} />
+      ) : null}
+    </div>
+  );
 }
 
-const rowPanel = "rounded-[var(--radius-panel)] bg-white/[0.03] ring-1 ring-white/7";
+/** A list's rows, a step quieter while its switch is off. */
+function Rows({ off, children }: { off: boolean; children: ReactNode }) {
+  return (
+    <ul className={cn("flex flex-col gap-2 transition-opacity duration-150", off && "opacity-60")}>
+      {children}
+    </ul>
+  );
+}
 
 // --- Login commands --------------------------------------------------------------------------
 
@@ -52,12 +94,16 @@ function TextLine({
   sensitive,
   onChange,
   label,
+  placeholder,
+  autoFocus,
   error,
 }: {
   row: Extract<LoginRow, { kind: "text" }>;
   sensitive: string[];
   onChange: (text: string) => void;
   label: string;
+  placeholder: string;
+  autoFocus: boolean;
   error: string | null;
 }) {
   const { t } = useTranslation();
@@ -70,7 +116,8 @@ function TextLine({
         value={row.text}
         secret={secret}
         invalid={Boolean(error)}
-        placeholder={t("afkSettings.login.placeholder")}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
         onChange={onChange}
       />
       {error ? (
@@ -156,157 +203,170 @@ function StoredLine({
   );
 }
 
-function LoginBlock({ draft, setDraft, errorFor, view }: SectionProps) {
+/**
+ * The login commands of one question. The client keeps them in one list with one switch, one wait and
+ * one "first join only": those stand under "Gelişmiş" of both, and the order is the whole list's.
+ */
+export function LoginPart({
+  draft,
+  setDraft,
+  errorFor,
+  view,
+  place,
+  placeOf,
+  onAdded,
+}: SectionProps & {
+  place: LoginPlace;
+  placeOf: PlaceOf;
+  /** A new line's question, kept until it is saved. */
+  onAdded: (key: string, place: LoginPlace) => void;
+}) {
   const { t } = useTranslation();
   const page = usePage(setDraft);
   const login = draft.page.loginCommands;
-  const rows = draft.login;
+  const mine = draft.login.filter((row) => placeOf(row) === place);
   const setRows = (update: (rows: LoginRow[]) => LoginRow[]) =>
     setDraft((d) => ({ ...d, login: update(d.login) }));
   const setRow = (key: string, row: LoginRow) =>
     setRows((list) => list.map((r) => (r.key === key ? row : r)));
-  const hasStored = rows.some((r) => r.kind !== "text");
-  // "Değiştir" puts the caret in the new field (a draft reopened with one waits for a click).
+  // A new line and "Değiştirin" put the caret in the field (a draft reopened with one waits).
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  const add = () => {
+    const row = newLoginRow();
+    setFocusKey(row.key);
+    onAdded(row.key, place);
+    setDraft((d) => ({
+      ...d,
+      login: withLoginRow(d.login, row, place, placeOf),
+      page: d.login.length
+        ? d.page
+        : { ...d.page, loginCommands: { ...d.page.loginCommands, enabled: true } },
+    }));
+  };
+  const delayError = errorFor("login.delay");
 
   return (
-    <Block>
-      <ToggleRow
-        lead
-        title={t("afkSettings.sections.login")}
-        help={t("afkSettings.intro.login")}
-        checked={login.enabled}
-        onCheckedChange={(v) => page.patch("loginCommands", { enabled: v })}
-      />
-      <Fold open={login.enabled}>
-        <WideRow>
-          {view.keychainAvailable ? null : (
+    <div className="flex flex-col pt-1">
+      {mine.length ? (
+        <>
+          {place === "login" && !view.keychainAvailable ? (
             <Hint tone="warn" className="mb-3">
               {t("afkSettings.login.keychainMissing")}
             </Hint>
-          )}
-          {rows.length ? (
-            <ol className="flex flex-col gap-2">
-              {rows.map((row, i) => (
-                <li key={row.key} className="flex items-start gap-2">
-                  <span className="mt-2 w-5 shrink-0 text-right text-[12px] text-ash-400 tabular-nums">
-                    {i + 1}
-                  </span>
-                  {row.kind === "text" ? (
-                    <TextLine
-                      row={row}
-                      sensitive={view.sensitiveCommands}
-                      label={t("afkSettings.login.lineLabel", { n: i + 1 })}
-                      error={errorFor(`login.${row.key}`)}
-                      onChange={(text) => setRow(row.key, { ...row, text })}
-                    />
-                  ) : row.kind === "stored" ? (
-                    <StoredLine
-                      row={row}
-                      error={errorFor(`login.${row.key}`)}
-                      onReplace={() => {
-                        setFocusKey(row.key);
-                        setRow(row.key, { ...row, kind: "replace", args: "" });
-                      }}
-                    />
-                  ) : (
-                    <ReplaceLine
-                      row={row}
-                      autoFocus={focusKey === row.key}
-                      error={errorFor(`login.${row.key}`)}
-                      onChange={(args) => setRow(row.key, { ...row, args })}
-                      onUndo={() =>
-                        setRow(row.key, {
-                          key: row.key,
-                          kind: "stored",
-                          index: row.index,
-                          command: row.command,
-                        })
-                      }
-                    />
-                  )}
-                  <div className="flex shrink-0 items-center">
-                    <IconButton
-                      label={t("afkSettings.moveUp")}
-                      icon={<ArrowUp size={15} />}
-                      size="sm"
-                      disabled={i === 0}
-                      onClick={() => setRows((list) => move(list, i, i - 1))}
-                    />
-                    <IconButton
-                      label={t("afkSettings.moveDown")}
-                      icon={<ArrowDown size={15} />}
-                      size="sm"
-                      disabled={i === rows.length - 1}
-                      onClick={() => setRows((list) => move(list, i, i + 1))}
-                    />
-                    <IconButton
-                      label={t("afkSettings.login.remove")}
-                      icon={<Trash size={15} />}
-                      size="sm"
-                      className="hover:text-flare-400"
-                      onClick={() => setRows((list) => list.filter((r) => r.key !== row.key))}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className={cn(rowPanel, "px-4 py-3 text-[13px] text-ash-400")}>
-              {t("afkSettings.login.empty")}
-            </p>
-          )}
-          {errorFor("login.list") ? (
-            <div className="mt-2">
-              <ErrorText>{errorFor("login.list")}</ErrorText>
-            </div>
           ) : null}
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<Plus size={14} />}
-              onClick={() => setRows((list) => [...list, newLoginRow()])}
-            >
-              {t("afkSettings.login.add")}
-            </Button>
-            {rows.length ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<Trash size={14} />}
-                onClick={() => setRows(() => [])}
-              >
-                {t("afkSettings.login.clearAll")}
-              </Button>
-            ) : null}
-          </div>
-          {hasStored ? (
-            <Hint className="mt-3 max-w-[62ch]">{t("afkSettings.login.storedHint")}</Hint>
-          ) : null}
-        </WideRow>
-        <ToggleRow
-          title={t("afkSettings.login.onlyFirst")}
-          help={t("afkSettings.login.onlyFirstHelp")}
-          checked={login.onlyFirstLogin}
-          onCheckedChange={(v) => page.patch("loginCommands", { onlyFirstLogin: v })}
-        />
-        <SettingRow
-          title={t("afkSettings.login.delay")}
-          help={t("afkSettings.login.delayHelp")}
-          error={errorFor("login.delay")}
+          <Rows off={!login.enabled}>
+            {mine.map((row, i) => (
+              <li key={row.key} className="flex items-start gap-2">
+                {row.kind === "text" ? (
+                  <TextLine
+                    row={row}
+                    sensitive={view.sensitiveCommands}
+                    label={t("afkSettings.login.lineLabel", { n: i + 1 })}
+                    placeholder={
+                      place === "login"
+                        ? t("setup.account.loginPlaceholder")
+                        : t("afkSettings.login.placeholder")
+                    }
+                    autoFocus={focusKey === row.key}
+                    error={errorFor(`login.${row.key}`)}
+                    onChange={(text) => setRow(row.key, { ...row, text })}
+                  />
+                ) : row.kind === "stored" ? (
+                  <StoredLine
+                    row={row}
+                    error={errorFor(`login.${row.key}`)}
+                    onReplace={() => {
+                      setFocusKey(row.key);
+                      setRow(row.key, { ...row, kind: "replace", args: "" });
+                    }}
+                  />
+                ) : (
+                  <ReplaceLine
+                    row={row}
+                    autoFocus={focusKey === row.key}
+                    error={errorFor(`login.${row.key}`)}
+                    onChange={(args) => setRow(row.key, { ...row, args })}
+                    onUndo={() =>
+                      setRow(row.key, {
+                        key: row.key,
+                        kind: "stored",
+                        index: row.index,
+                        command: row.command,
+                      })
+                    }
+                  />
+                )}
+                <div className="flex shrink-0 items-center">
+                  {mine.length > 1 ? (
+                    <>
+                      <IconButton
+                        label={t("afkSettings.moveUp")}
+                        icon={<ArrowUp size={15} />}
+                        size="sm"
+                        disabled={i === 0}
+                        onClick={() => setRows((list) => moveLoginRow(list, row.key, -1, placeOf))}
+                      />
+                      <IconButton
+                        label={t("afkSettings.moveDown")}
+                        icon={<ArrowDown size={15} />}
+                        size="sm"
+                        disabled={i === mine.length - 1}
+                        onClick={() => setRows((list) => moveLoginRow(list, row.key, 1, placeOf))}
+                      />
+                    </>
+                  ) : null}
+                  <IconButton
+                    label={t("afkSettings.login.remove")}
+                    icon={<Trash size={15} />}
+                    size="sm"
+                    className="hover:text-flare-400"
+                    onClick={() => setRows((list) => list.filter((r) => r.key !== row.key))}
+                  />
+                </div>
+              </li>
+            ))}
+          </Rows>
+        </>
+      ) : null}
+      {errorFor("login.list") ? (
+        <div className="mt-2">
+          <ErrorText>{errorFor("login.list")}</ErrorText>
+        </div>
+      ) : null}
+      <ListFoot
+        add={place === "login" ? t("setup.account.loginAdd") : t("afkSettings.login.add")}
+        onAdd={add}
+        label={t("afkSettings.sections.login")}
+        rows={mine.length}
+        checked={login.enabled}
+        onCheckedChange={(v) => page.patch("loginCommands", { enabled: v })}
+      />
+      {mine.length ? (
+        <Advanced
+          summary={t(login.onlyFirstLogin ? "afkPage.login.firstOnly" : "afkPage.login.everyJoin", {
+            delay: showNumber(login.delaySeconds),
+          })}
+          open={Boolean(delayError)}
         >
-          <NumberField
-            label={t("afkSettings.login.delay")}
-            value={login.delaySeconds}
-            onChange={(v) => page.patch("loginCommands", { delaySeconds: v })}
-            limit={LIMITS.loginDelay}
-            unit={t("afkSettings.seconds")}
-            invalid={Boolean(errorFor("login.delay"))}
+          <SettingRow lead title={t("afkSettings.login.delay")} error={delayError}>
+            <NumberField
+              label={t("afkSettings.login.delay")}
+              value={login.delaySeconds}
+              onChange={(v) => page.patch("loginCommands", { delaySeconds: v })}
+              limit={LIMITS.loginDelay}
+              unit={t("afkSettings.seconds")}
+              invalid={Boolean(delayError)}
+            />
+          </SettingRow>
+          <ToggleRow
+            title={t("afkSettings.login.onlyFirst")}
+            help={t("afkSettings.login.onlyFirstHelp")}
+            checked={login.onlyFirstLogin}
+            onCheckedChange={(v) => page.patch("loginCommands", { onlyFirstLogin: v })}
           />
-        </SettingRow>
-      </Fold>
-    </Block>
+        </Advanced>
+      ) : null}
+    </div>
   );
 }
 
@@ -315,17 +375,23 @@ function LoginBlock({ draft, setDraft, errorFor, view }: SectionProps) {
 function TaskCard({
   task,
   index,
+  open,
+  onToggle,
   onChange,
   onRemove,
   errorFor,
+  sensitive,
 }: {
   task: TaskRow;
   index: number;
+  open: boolean;
+  onToggle: () => void;
+  sensitive: string[];
   onChange: (task: TaskRow) => void;
   onRemove: () => void;
   errorFor: SectionProps["errorFor"];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const set = (patch: Partial<TaskRow>) => onChange({ ...task, ...patch });
   const sec = t("afkSettings.seconds");
   const nameId = `task-${task.key}-name`;
@@ -340,8 +406,24 @@ function TaskCard({
   const shown = chat ? task.action.replace(SEND, "") : task.action;
   const join = task.onLogin ? "every" : task.onFirstLogin ? "first" : "never";
   const never = join === "never" && !task.intervalEnabled;
+  const problem = Boolean(minError ?? maxError ?? actionError);
   return (
-    <li className={cn(rowPanel, "px-3.5 pt-3.5 pb-0.5")}>
+    <FoldRow
+      title={task.name.trim() || plainWords(shown, sensitive) || t("afkPage.task.fresh")}
+      detail={taskTimes(task, t, i18n.language)}
+      open={open || problem}
+      onToggle={onToggle}
+      alert={problem}
+      tools={
+        <IconButton
+          label={t("afkSettings.scheduler.remove")}
+          icon={<Trash size={15} />}
+          size="sm"
+          className="hover:text-flare-400"
+          onClick={onRemove}
+        />
+      }
+    >
       <div className="flex items-start gap-3 pb-3">
         <Field label={t("afkSettings.scheduler.name")} htmlFor={nameId} className="w-[180px]">
           <Input
@@ -377,13 +459,6 @@ function TaskCard({
             }
           />
         </Field>
-        <IconButton
-          label={t("afkSettings.scheduler.remove")}
-          icon={<Trash size={15} />}
-          size="sm"
-          className="mt-6 hover:text-flare-400"
-          onClick={onRemove}
-        />
       </div>
       {/* When it runs: on every join, on the first one, or only at an interval (one choice, on the
           card's right edge: three like switches overlapped). A join may repeat at an interval too,
@@ -440,78 +515,68 @@ function TaskCard({
           {t("afkPanel.task.neverRuns")}
         </Hint>
       ) : null}
-    </li>
+    </FoldRow>
   );
 }
 
 /** The client's chat action: what follows it goes into the chat. */
 const SEND = /^send\s+/i;
 
-function SchedulerBlock({ draft, setDraft, errorFor }: SectionProps) {
+/** The commands on a clock, in "Diğer Ayarlar". */
+export function SchedulerList({ draft, setDraft, errorFor, view }: SectionProps) {
   const { t } = useTranslation();
   const page = usePage(setDraft);
+  const { tasks } = draft;
   const enabled = draft.page.scheduler.enabled;
+  const [open, setOpen] = useState<string | null>(null);
   const setTasks = (update: (tasks: TaskRow[]) => TaskRow[]) =>
     setDraft((d) => ({ ...d, tasks: update(d.tasks) }));
+  const add = () => {
+    const task = newTask();
+    setOpen(task.key);
+    setDraft((d) => ({
+      ...d,
+      tasks: [...d.tasks, task],
+      page: d.tasks.length
+        ? d.page
+        : { ...d.page, scheduler: { ...d.page.scheduler, enabled: true } },
+    }));
+  };
   return (
-    <Block>
-      <ToggleRow
-        lead
-        title={t("afkSettings.sections.scheduler")}
-        help={t("afkSettings.intro.scheduler")}
+    <div className="pb-3">
+      {tasks.length ? (
+        <Rows off={!enabled}>
+          {tasks.map((task, i) => (
+            <TaskCard
+              key={task.key}
+              task={task}
+              index={i}
+              open={open === task.key}
+              onToggle={() => setOpen((key) => (key === task.key ? null : task.key))}
+              errorFor={errorFor}
+              sensitive={view.sensitiveCommands}
+              onChange={(next) =>
+                setTasks((list) => list.map((x) => (x.key === task.key ? next : x)))
+              }
+              onRemove={() => setTasks((list) => list.filter((x) => x.key !== task.key))}
+            />
+          ))}
+        </Rows>
+      ) : null}
+      {errorFor("scheduler.list") ? (
+        <div className="mt-2">
+          <ErrorText>{errorFor("scheduler.list")}</ErrorText>
+        </div>
+      ) : null}
+      <ListFoot
+        add={t("afkSettings.login.add")}
+        onAdd={add}
+        label={t("afkPage.groups.tasks")}
+        rows={tasks.length}
         checked={enabled}
         onCheckedChange={(v) => page.patch("scheduler", { enabled: v })}
       />
-      <Fold open={enabled}>
-        <WideRow>
-          {draft.tasks.length ? (
-            <ul className="flex flex-col gap-3">
-              {draft.tasks.map((task, i) => (
-                <TaskCard
-                  key={task.key}
-                  task={task}
-                  index={i}
-                  errorFor={errorFor}
-                  onChange={(next) =>
-                    setTasks((list) => list.map((x) => (x.key === task.key ? next : x)))
-                  }
-                  onRemove={() => setTasks((list) => list.filter((x) => x.key !== task.key))}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className={cn(rowPanel, "px-4 py-3 text-[13px] text-ash-400")}>
-              {t("afkSettings.scheduler.empty")}
-            </p>
-          )}
-          {errorFor("scheduler.list") ? (
-            <div className="mt-2">
-              <ErrorText>{errorFor("scheduler.list")}</ErrorText>
-            </div>
-          ) : null}
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Plus size={14} />}
-            className="mt-3"
-            onClick={() => setTasks((list) => [...list, newTask()])}
-          >
-            {t("afkSettings.scheduler.add")}
-          </Button>
-          <Hint className="mt-3 max-w-[62ch]">{t("afkSettings.scheduler.help")}</Hint>
-        </WideRow>
-      </Fold>
-    </Block>
-  );
-}
-
-/** Komutlar: what the account types as it joins, and on its own schedule. */
-export function CommandsSection(props: SectionProps) {
-  return (
-    <>
-      <LoginBlock {...props} />
-      <SchedulerBlock {...props} />
-    </>
+    </div>
   );
 }
 
@@ -525,14 +590,21 @@ const NOT_OFFERED = () => Promise.reject(new Error("ProBot AI is not offered her
 
 function RuleCard({
   rule,
-  index,
+  name,
+  open,
+  onToggle,
   onChange,
   onRemove,
   errorFor,
   patterns,
+  sensitive,
 }: {
   rule: RuleRow;
-  index: number;
+  /** The account's name, in the chat the rule answers in. */
+  name: string;
+  open: boolean;
+  onToggle: () => void;
+  sensitive: string[];
   onChange: (rule: RuleRow) => void;
   onRemove: () => void;
   errorFor: SectionProps["errorFor"];
@@ -590,7 +662,9 @@ function RuleCard({
         onChange={(value) => set({ [field]: value } as Partial<RuleRow>)}
         tokens={tokens}
         maxLength={Number.MAX_SAFE_INTEGER}
-        placeholder={field === "reply" ? t("afkSettings.respond.replyPlaceholder") : undefined}
+        placeholder={t(
+          field === "reply" ? "afkSettings.respond.replyPlaceholder" : "afkPage.rule.noReply",
+        )}
         invalid={Boolean(replyError)}
         inputRef={refs[field]}
         onFocus={() => setLast(field)}
@@ -608,14 +682,27 @@ function RuleCard({
       ) : null}
     </div>
   );
+  const reply = ruleReply(rule);
+  const example = ruleExample(rule, {
+    me: name,
+    other: t("setup.plus.previewPlayer"),
+    server: t("afkPage.rule.server"),
+  });
+  const problem = Boolean(patternError ?? replyError ?? cooldownError);
   return (
-    <li className={cn(rowPanel, "px-3.5 pt-2 pb-0.5")}>
-      {/* Which rule it is, quietly, and its delete button in the card's corner, as a cloud
-          rule's: beside the first reply it read as "clear this reply" (SHEET-UX). */}
-      <div className="flex items-center gap-3 pb-1">
-        <span className="min-w-0 flex-1 text-[12.5px] font-medium text-ash-400">
-          {t("afkPanel.ruleOrdinal", { n: index + 1 })}
-        </span>
+    <FoldRow
+      title={
+        rule.isRegex
+          ? (assist?.sentence ?? rule.pattern.trim())
+          : rule.pattern.trim()
+            ? `"${rule.pattern.trim()}"`
+            : t("afkPage.rule.fresh")
+      }
+      detail={reply ? tokens.toShown(plainWords(reply, sensitive)) : t("afkPage.rule.noReply")}
+      open={open || problem}
+      onToggle={onToggle}
+      alert={problem}
+      tools={
         <IconButton
           label={t("afkSettings.respond.remove")}
           icon={<Trash size={15} />}
@@ -623,30 +710,29 @@ function RuleCard({
           className="hover:text-flare-400"
           onClick={onRemove}
         />
-      </div>
+      }
+    >
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-x-4">
         {/* A plain phrase; a pattern is the advanced way under it (SHEET-UX). */}
-        <TriggerField
-          id={id("pattern")}
-          value={rule.pattern}
-          regex={rule.isRegex}
-          onChange={(pattern, isRegex) => set({ pattern, isRegex })}
-          placeholder={t("afkSettings.respond.patternPlaceholder")}
-          error={patternError}
-          maxLength={MAX_PATTERN_CHARS}
-          assist={assist}
-        />
+        <div className="flex min-w-0 flex-col gap-3">
+          <TriggerField
+            id={id("pattern")}
+            value={rule.pattern}
+            regex={rule.isRegex}
+            onChange={(pattern, isRegex) => set({ pattern, isRegex })}
+            placeholder={t("afkSettings.respond.patternPlaceholder")}
+            error={patternError}
+            maxLength={MAX_PATTERN_CHARS}
+            assist={assist}
+          />
+          {/* What it does, as the game's chat shows it. */}
+          {example.length ? <GameChat messages={example} /> : null}
+        </div>
         <div className="flex min-w-0 flex-col gap-3">
           {replyField("reply", t("afkSettings.respond.reply"))}
           {replyField("privateReply", t("afkSettings.respond.privateReply"))}
           {replyField("otherReply", t("afkSettings.respond.otherReply"))}
-          <div className="-mt-1">
-            {replyError ? (
-              <ErrorText>{replyError}</ErrorText>
-            ) : (
-              <p className="text-[12px] text-ash-400">{t("afkPanel.rule.emptyReply")}</p>
-            )}
-          </div>
+          {replyError ? <ErrorText>{replyError}</ErrorText> : null}
         </div>
       </div>
       {box}
@@ -673,83 +759,86 @@ function RuleCard({
         checked={rule.ownersOnly}
         onCheckedChange={(v) => set({ ownersOnly: v })}
       />
-    </li>
+    </FoldRow>
   );
 }
 
-/** Otomatik yanıt: one block, so its switch says "use" rather than repeat the section's name. */
-export function RepliesSection({ draft, setDraft, errorFor, patterns }: SectionProps) {
+/** "Biri yazınca ne desin?": the rules, each folded to what it answers. */
+export function RepliesPart({ draft, setDraft, errorFor, patterns, name, view }: SectionProps) {
   const { t } = useTranslation();
   const page = usePage(setDraft);
   const r = draft.page.autoRespond;
+  const { rules } = draft;
+  // An unfinished rule opens by itself (one just added, or one a draft came back with).
+  const [open, setOpen] = useState<string | null>(
+    () => rules.find((rule) => !rule.pattern.trim())?.key ?? null,
+  );
   const setRules = (update: (rules: RuleRow[]) => RuleRow[]) =>
     setDraft((d) => ({ ...d, rules: update(d.rules) }));
+  const add = () => {
+    const rule = newRule();
+    setOpen(rule.key);
+    setDraft((d) => ({
+      ...d,
+      rules: [...d.rules, rule],
+      page: d.rules.length
+        ? d.page
+        : { ...d.page, autoRespond: { ...d.page.autoRespond, enabled: true } },
+    }));
+  };
+  // For patterns only: shown once a rule has one (or while it is on).
+  const colors = r.matchColors || rules.some((rule) => rule.isRegex);
   return (
-    <Block>
-      <ToggleRow
-        lead
-        title={t("afkSettings.respond.enabled")}
-        help={t("afkSettings.intro.respond")}
+    <div className="flex flex-col pt-1">
+      {rules.length ? (
+        <Rows off={!r.enabled}>
+          {rules.map((rule) => (
+            <RuleCard
+              key={rule.key}
+              rule={rule}
+              name={name}
+              open={open === rule.key}
+              onToggle={() => setOpen((key) => (key === rule.key ? null : rule.key))}
+              errorFor={errorFor}
+              patterns={patterns}
+              sensitive={view.sensitiveCommands}
+              onChange={(next) =>
+                setRules((list) => list.map((x) => (x.key === rule.key ? next : x)))
+              }
+              onRemove={() => setRules((list) => list.filter((x) => x.key !== rule.key))}
+            />
+          ))}
+        </Rows>
+      ) : null}
+      {errorFor("respond.list") ? (
+        <div className="mt-2">
+          <ErrorText>{errorFor("respond.list")}</ErrorText>
+        </div>
+      ) : null}
+      <ListFoot
+        add={t("afkSettings.respond.add")}
+        onAdd={add}
+        label={t("afkPanel.sections.replies")}
+        rows={rules.length}
         checked={r.enabled}
         onCheckedChange={(v) => page.patch("autoRespond", { enabled: v })}
       />
-      <Fold open={r.enabled}>
-        <ToggleRow
-          title={t("afkSettings.respond.sound")}
-          checked={r.soundEnabled}
-          onCheckedChange={(v) => page.patch("autoRespond", { soundEnabled: v })}
-        />
-        {/* For patterns only: shown once a rule has one (or while it is on). */}
-        {r.matchColors || draft.rules.some((rule) => rule.isRegex) ? (
+      {rules.length ? (
+        <Advanced summary={t("afkPage.rule.sound")}>
           <ToggleRow
-            title={t("afkSettings.respond.colors")}
-            help={t("afkSettings.respond.colorsHelp")}
-            checked={r.matchColors}
-            onCheckedChange={(v) => page.patch("autoRespond", { matchColors: v })}
+            title={t("afkSettings.respond.sound")}
+            checked={r.soundEnabled}
+            onCheckedChange={(v) => page.patch("autoRespond", { soundEnabled: v })}
           />
-        ) : null}
-        <WideRow>
-          <p className="mb-2 text-[13.5px] font-medium text-bone-100">
-            {t("afkSettings.respond.rules")}
-          </p>
-          {draft.rules.length ? (
-            <ul className="flex flex-col gap-3">
-              {draft.rules.map((rule, i) => (
-                <RuleCard
-                  key={rule.key}
-                  rule={rule}
-                  index={i}
-                  errorFor={errorFor}
-                  patterns={patterns}
-                  onChange={(next) =>
-                    setRules((list) => list.map((x) => (x.key === rule.key ? next : x)))
-                  }
-                  onRemove={() => setRules((list) => list.filter((x) => x.key !== rule.key))}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className={cn(rowPanel, "px-4 py-3 text-[13px] text-ash-400")}>
-              {t("afkSettings.respond.empty")}
-            </p>
-          )}
-          {errorFor("respond.list") ? (
-            <div className="mt-2">
-              <ErrorText>{errorFor("respond.list")}</ErrorText>
-            </div>
+          {colors ? (
+            <ToggleRow
+              title={t("afkSettings.respond.colors")}
+              checked={r.matchColors}
+              onCheckedChange={(v) => page.patch("autoRespond", { matchColors: v })}
+            />
           ) : null}
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Plus size={14} />}
-            className="mt-3"
-            onClick={() => setRules((list) => [...list, newRule()])}
-          >
-            {t("afkSettings.respond.add")}
-          </Button>
-          <Hint className="mt-3 max-w-[62ch]">{t("afkSettings.respond.help")}</Hint>
-        </WideRow>
-      </Fold>
-    </Block>
+        </Advanced>
+      ) : null}
+    </div>
   );
 }

@@ -1,18 +1,8 @@
-// SHEET-UX: an AFK account's settings panel (desktop and 7/24 Bulut) in a few sections, its change
-// bar, and the card's settings button while edits wait unsaved (docs/tasks/sheet-ux.md).
+// An AFK account's settings (desktop and 7/24 Bulut): their lists' rows, the change bar, and the
+// card's settings button while edits wait unsaved (docs/tasks/sheet-ux.md).
 export const trAfkPanel = {
-  /** The rail, by what the player asks: where it connects, what it types, what it does, ... */
-  sections: {
-    connection: "Bağlantı",
-    commands: "Komutlar",
-    /** Not "Oyunda": that is the card's word for an account in the game. */
-    game: "Oyun İçi",
-    replies: "Otomatik Yanıt",
-    /** Not "Kayıt": the servers' /kayıt is signing up. */
-    log: "Uyarılar ve Günlük",
-  },
-  /** A rail section holding edits not saved yet (read after its name). */
-  unsavedSection: "kaydedilmemiş değişiklik var",
+  /** The reply rules' switch, read out. */
+  sections: { replies: "Otomatik Yanıt" },
   /** The card's settings button while the panel was closed with edits in it. */
   settingsUnsaved: "Ayarlar, kaydedilmemiş değişiklik var",
   /** A list row's switch, right beside it ("Komutu kullan" is its name). */
@@ -56,7 +46,7 @@ export const trAfkPanel = {
     every: "Her Girişte",
     first: "Yalnız İlk Girişte",
     never: "Yalnız Aralıkla",
-    neverRuns: "Bu görev hiç çalışmaz: girişte ya da aralıkla çalışmasını seçin.",
+    neverRuns: "Ne zaman çalışacağını seçin.",
   },
   /** Under a cloud account's login line after the machine stopped it for a wrong password. */
   wrongPassword: "Sunucu bu şifreyi kabul etmedi. Doğrusunu yazın.",
@@ -107,8 +97,6 @@ export const trAfkPanel = {
     ownerFirst: "Önce yukarıda oynadığınız hesabın adını yazın.",
     /** The desktop: the client takes the launcher's account as its owner. */
     ownerDesktop: "Yalnız launcher'da oynadığınız hesap yazınca çalışır.",
-    /** The desktop's three replies, each to its own kind of message. */
-    emptyReply: "Boş bıraktığınız yerde yanıt verilmez.",
     insert: "Yanıta Ekleyin",
     sender: "Yazanın Adı",
     insertSender: "Yanıta yazanın adını ekleyin",

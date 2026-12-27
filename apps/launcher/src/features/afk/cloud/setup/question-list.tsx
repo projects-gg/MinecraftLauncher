@@ -6,13 +6,64 @@
 // once and the editor only fades. Edits wait in the one draft and its change bar; a question with
 // unsaved edits carries the small gold dot (design.md §5), one with a field to fix the flare mark.
 import { CaretDown, WarningCircle } from "@phosphor-icons/react";
-import { cn, easeOutExpo, SwapLabel, useMotionPrefs } from "@pl/ui";
+import { cn, easeOutExpo, Skeleton, SwapLabel, useMotionPrefs } from "@pl/ui";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DOCK_HEIGHT } from "../plus/change-dock";
 import { ItemSlot, useHasItemArt } from "./item-slot";
 
 const GLIDE = { layout: { duration: 0.3, ease: easeOutExpo } };
+
+/**
+ * The settings' own scroller: the questions, room at the end for the change bar (its coming and going
+ * never changes how far the list scrolls), and the bar's slot as the scroller's own child.
+ */
+export function SettingsColumn({
+  dockRef,
+  bar,
+  children,
+}: {
+  dockRef: (element: HTMLDivElement | null) => void;
+  bar: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <motion.div layoutScroll className="page-scroll relative min-h-0 flex-1 overscroll-contain">
+      <LayoutGroup>
+        <div className="flex max-w-[1200px] flex-col pt-4">
+          {children}
+          <div aria-hidden className="shrink-0" style={{ height: DOCK_HEIGHT + 16 }} />
+        </div>
+      </LayoutGroup>
+      <div ref={dockRef} className="sticky bottom-0 z-10 h-0" />
+      {bar}
+    </motion.div>
+  );
+}
+
+/** While the settings load: the questions' rows. */
+export function QuestionsSkeleton({ rows }: { rows: number }) {
+  return (
+    <div className="max-w-[1200px] flex-1 pt-4" aria-hidden>
+      <div className="rounded-[var(--radius-panel)] bg-white/[0.03] ring-1 ring-white/7 ring-inset">
+        {Array.from({ length: rows }, (_, i) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+            key={i}
+            className="flex items-start gap-3.5 border-t border-white/6 px-[18px] py-[14px] first:border-t-0"
+          >
+            <Skeleton className="size-[40px] shrink-0" />
+            <div className="flex-1 space-y-2 pt-1">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-3.5 w-[60%]" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function QuestionList({
   label,
@@ -49,6 +100,7 @@ export function QuestionRow({
   onToggle,
   dirty = false,
   alert = false,
+  saves = 0,
   children,
 }: {
   /** The row's name in the page (`question-<id>`): "Sınırlara git" scrolls to it. */
@@ -65,6 +117,8 @@ export function QuestionRow({
   dirty?: boolean;
   /** A field here must be fixed before saving: the flare mark. */
   alert?: boolean;
+  /** How many saves changed this question: each one plays its item and its answer once. */
+  saves?: number;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -72,12 +126,29 @@ export function QuestionRow({
   const body = useId();
   // The editor lines up with the question's words, past the item slot while there is one.
   const slotted = useHasItemArt();
+  // Opened at the end of the page, its fields come into view, once the question that closed for it
+  // has let go of its room (its fade out).
+  const row = useRef<HTMLDivElement>(null);
+  const before = useRef(open);
+  useEffect(() => {
+    const opened = open && !before.current;
+    before.current = open;
+    if (!opened) return;
+    const element = row.current;
+    const timer = window.setTimeout(
+      () => element?.scrollIntoView({ block: "nearest", behavior: layout ? "smooth" : "auto" }),
+      180,
+    );
+    return () => window.clearTimeout(timer);
+  }, [open, layout]);
   return (
     <motion.div
+      ref={row}
       layout={layout ? "position" : false}
       transition={GLIDE}
       id={`question-${id}`}
       data-question={id}
+      style={{ scrollMarginBottom: DOCK_HEIGHT + 16 }}
       className="scroll-mt-3 border-t border-white/6 first:border-t-0"
     >
       <button
@@ -87,7 +158,7 @@ export function QuestionRow({
         onClick={onToggle}
         className="group flex w-full cursor-pointer items-start gap-3.5 rounded-[var(--radius-panel)] px-[18px] py-[14px] text-left outline-none transition-colors duration-150 hover:bg-white/[0.025] focus-visible:ring-2 focus-visible:ring-gold-300 focus-visible:ring-inset"
       >
-        <ItemSlot item={item} />
+        <ItemSlot key={`item-${saves}`} item={item} pop={saves > 0} />
         <span className="flex min-w-0 flex-1 flex-col gap-[3px] pt-[2px]">
           <span className="flex items-center gap-2 text-[14.5px] leading-snug font-semibold text-bone-50">
             {question}
@@ -103,7 +174,15 @@ export function QuestionRow({
               </span>
             ) : null}
           </span>
-          <span className="text-[13px] leading-[1.45] text-pretty text-ash-300">{answer}</span>
+          <span
+            key={`answer-${saves}`}
+            className={cn(
+              "text-[13px] leading-[1.45] text-pretty text-ash-300",
+              saves > 0 && "line-in",
+            )}
+          >
+            {answer}
+          </span>
           {open ? null : extra}
         </span>
         <span

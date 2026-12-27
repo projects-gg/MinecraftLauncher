@@ -23,11 +23,14 @@ export function useHasItemArt(): boolean {
 export function ItemSlot({
   item,
   size = "md",
+  pop = false,
   className,
 }: {
   /** `minecraft:…`, as ItemSprite takes it. */
   item: string;
   size?: keyof typeof SIZES;
+  /** Plays once as it appears: the game's own little jump of an item just put in a slot. */
+  pop?: boolean;
   className?: string;
 }) {
   const shown = useHasItemArt();
@@ -44,7 +47,9 @@ export function ItemSlot({
       )}
       style={{ width: box, height: box }}
     >
-      <ItemSprite id={item} size={px} />
+      <span className={cn("flex", pop && "item-pop")}>
+        <ItemSprite id={item} size={px} />
+      </span>
     </span>
   );
 }

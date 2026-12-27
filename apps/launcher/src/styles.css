@@ -78,9 +78,43 @@ body[data-scroll-locked] > #layer-shield {
   pointer-events: auto;
 }
 
-/* The AFK panel leaves the title bar free (AFK-UX): the window moves and its buttons work. */
-body[data-scroll-locked][data-titlebar-free] > #layer-shield {
-  top: var(--spacing-titlebar);
+/* An AFK setting that was just saved (question-list.tsx): its item takes the game's own little
+   stretch of an item put in a slot, and its new answer rises in, as an account's new state does
+   (line-swap.ts). Each plays once, on the change. */
+@keyframes item-pop {
+  0% {
+    transform: scale(0.8, 1.35);
+  }
+  60% {
+    transform: scale(1.06, 0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes line-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.item-pop {
+  transform-origin: 50% 100%;
+  animation: item-pop 260ms var(--ease-out-expo);
+}
+
+.line-in {
+  animation: line-in 260ms var(--ease-out-expo);
+}
+
+html[data-motion="reduce"] .item-pop {
+  animation: none;
+}
+
+html[data-motion="reduce"] .line-in {
+  animation: fade-in 200ms ease-out;
 }
 
 ::view-transition-old(root),
@@ -103,6 +137,26 @@ body[data-scroll-locked][data-titlebar-free] > #layer-shield {
 }
 
 ::view-transition-new(page) {
+  animation: page-in 210ms var(--ease-drawer) 30ms both;
+}
+
+/* An AFK account's head between its card and its page (features/afk/account/shared-head.ts): it
+   travels while the page fades. Alone on one side (from or to any other page) it goes with the page. */
+::view-transition-group(afk-head) {
+  animation-duration: 280ms;
+  animation-timing-function: var(--ease-drawer);
+}
+
+::view-transition-old(afk-head),
+::view-transition-new(afk-head) {
+  animation-duration: 180ms;
+}
+
+::view-transition-old(afk-head):only-child {
+  animation: page-out 130ms var(--ease-out-expo) both;
+}
+
+::view-transition-new(afk-head):only-child {
   animation: page-in 210ms var(--ease-drawer) 30ms both;
 }
 

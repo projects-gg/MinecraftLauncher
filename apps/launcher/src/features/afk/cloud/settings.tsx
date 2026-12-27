@@ -10,10 +10,9 @@
 // server change seals the secrets this computer has again and asks for the others. The player may
 // leave at any time; the edits wait as a draft.
 import { Copy } from "@phosphor-icons/react";
-import { Button, Skeleton, toast } from "@pl/ui";
+import { Button, toast } from "@pl/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGroup, motion } from "motion/react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyErrorDetails } from "@/features/content/jobs";
 import { afkFailed, isFriendly } from "../errors";
@@ -25,7 +24,7 @@ import { type CloudEditData, cloudApi } from "./api";
 import { AutoAnswer, AutoQuestion } from "./auto/auto-settings";
 import { autoOffered } from "./auto/model";
 import { withoutRefusal } from "./moderation";
-import { DOCK_HEIGHT, PlusChangeDock } from "./plus/change-dock";
+import { PlusChangeDock } from "./plus/change-dock";
 import {
   type Command,
   type Draft,
@@ -58,8 +57,14 @@ import {
   accountNeedsSetup,
   type CommandPlace,
   commandPlace,
+  moreAnswer,
 } from "./setup/answers";
-import { QuestionList, QuestionRow } from "./setup/question-list";
+import {
+  QuestionList,
+  QuestionRow,
+  QuestionsSkeleton,
+  SettingsColumn,
+} from "./setup/question-list";
 import { type FrameStep, SetupDialog } from "./setup/setup-dialog";
 import { isCloudActive, stoppedOnPassword } from "./status";
 import { CLOUD_KEY, startOrAsk, storeAccount, useCloudPage } from "./use-cloud";
@@ -235,7 +240,7 @@ function Editor({
   const slot = draftKey("cloud", account.id);
   const hold = useAfkDrafts((s) => s.hold);
   const baseline = useMemo(() => toDraft(view), [view]);
-  // Edits left when the panel last closed come back over what is stored now.
+  // Edits left when the page was last left come back over what is stored now.
   const [draft, setDraftState] = useState<Draft>(() => {
     const held = useAfkDrafts.getState().held[slot] as HeldDraft<Draft> | undefined;
     return held ? rebaseDraft(held.draft, held.base, baseline) : baseline;
@@ -302,6 +307,8 @@ function Editor({
       ) ?? null
     );
   });
+  // How many saves changed each question: its row plays its item and its answer once.
+  const [saves, setSaves] = useState<Partial<Record<AccountQuestion, number>>>({});
   // "Kurulumu bitir": the first four questions one a step, while the account needs them.
   const [setup, setSetup] = useState<{ step: AccountStep; direction: 1 | -1 } | null>(null);
   const offerSetup = accountNeedsSetup(baseline.config) && !setupPutAway.has(account.id);
@@ -389,6 +396,11 @@ function Editor({
         readBack.expect();
         setSettling(true);
         setRevision((n) => n + 1);
+        setSaves((counts) => {
+          const next = { ...counts };
+          for (const question of unsaved) next[question] = (next[question] ?? 0) + 1;
+          return next;
+        });
         hold(slot, null);
         storeAccount(queryClient, result.account);
         void queryClient.invalidateQueries({ queryKey: CLOUD_KEY });
@@ -484,7 +496,10 @@ function Editor({
           ? t("afkClear.saveStart")
           : t("cloudAfk.settings.save");
   const busy = saving !== null;
-  const answers = accountAnswers(draft, placeOf, t);
+  const answers = {
+    ...accountAnswers(draft, placeOf, t),
+    more: moreAnswer(draft, account.features, placeOf, t),
+  };
 
   const bar = (
     <PlusChangeDock
@@ -570,57 +585,48 @@ function Editor({
   const lastStep = stepIndex === ACCOUNT_STEPS.length - 1;
 
   return (
-    <motion.div
-      layoutScroll
-      className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
-    >
-      <LayoutGroup>
-        <div className="panel-in flex flex-1 flex-col px-6 pt-5">
-          {offerSetup ? (
-            <div className="-mt-1 mb-2 flex justify-end">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setSetup({ step: "server", direction: 1 })}
-              >
-                {t("setup.account.finish")}
-              </Button>
-            </div>
-          ) : null}
-          <QuestionList label={t("setup.questionsLabel")}>
-            {questionsOf(account).map((question) => (
-              <QuestionRow
-                key={question}
-                id={question}
-                item={ACCOUNT_ITEMS[question]}
-                question={
-                  question === "more"
-                    ? t("setup.other")
-                    : question === "fishing" || question === "mining"
-                      ? t(`cloudAfkAuto.questions.${question}`)
-                      : t(`setup.account.questions.${question}`)
-                }
-                answer={
-                  question === "fishing" || question === "mining" ? (
-                    <AutoAnswer mode={question} draft={draft} view={view} />
-                  ) : (
-                    answers[question]
-                  )
-                }
-                open={open === question}
-                onToggle={() => setOpen((current) => (current === question ? null : question))}
-                dirty={unsaved.has(question)}
-                alert={marked.has(question)}
-              >
-                <QuestionFields question={question} part={part} rows={rows} />
-              </QuestionRow>
-            ))}
-          </QuestionList>
-          <div aria-hidden className="shrink-0" style={{ height: DOCK_HEIGHT + 16 }} />
+    <SettingsColumn dockRef={setDock} bar={bar}>
+      {offerSetup ? (
+        <div className="-mt-1 mb-2 flex justify-end">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setSetup({ step: "server", direction: 1 })}
+          >
+            {t("setup.account.finish")}
+          </Button>
         </div>
-      </LayoutGroup>
-      <div ref={setDock} className="sticky bottom-0 z-10 h-0" />
-      {bar}
+      ) : null}
+      <QuestionList label={t("setup.questionsLabel")}>
+        {questionsOf(account).map((question) => (
+          <QuestionRow
+            key={question}
+            id={question}
+            item={ACCOUNT_ITEMS[question]}
+            question={
+              question === "more"
+                ? t("setup.other")
+                : question === "fishing" || question === "mining"
+                  ? t(`cloudAfkAuto.questions.${question}`)
+                  : t(`setup.account.questions.${question}`)
+            }
+            answer={
+              question === "fishing" || question === "mining" ? (
+                <AutoAnswer mode={question} draft={draft} view={view} />
+              ) : (
+                answers[question]
+              )
+            }
+            open={open === question}
+            onToggle={() => setOpen((current) => (current === question ? null : question))}
+            dirty={unsaved.has(question)}
+            alert={marked.has(question)}
+            saves={saves[question]}
+          >
+            <QuestionFields question={question} part={part} rows={rows} />
+          </QuestionRow>
+        ))}
+      </QuestionList>
       <SetupDialog
         open={setup !== null}
         title={t("setup.account.title")}
@@ -653,30 +659,7 @@ function Editor({
       >
         {setup ? <QuestionFields question={setup.step} part={part} rows={rows} /> : null}
       </SetupDialog>
-    </motion.div>
-  );
-}
-
-/** While the account's settings load: the questions' rows. */
-function QuestionsSkeleton({ rows }: { rows: number }): ReactNode {
-  return (
-    <div className="flex-1 px-6 pt-5" aria-hidden>
-      <div className="rounded-[var(--radius-panel)] bg-white/[0.03] ring-1 ring-white/7 ring-inset">
-        {Array.from({ length: rows }, (_, i) => (
-          <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
-            key={i}
-            className="flex items-start gap-3.5 border-t border-white/6 px-[18px] py-[14px] first:border-t-0"
-          >
-            <Skeleton className="size-[40px] shrink-0" />
-            <div className="flex-1 space-y-2 pt-1">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-3.5 w-[60%]" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+    </SettingsColumn>
   );
 }
 

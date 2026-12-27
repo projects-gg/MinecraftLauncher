@@ -3,18 +3,14 @@ import type { SettingsPage } from "@/lib/api";
 import {
   fromDraft,
   fromServerIssues,
-  GROUP_OF,
-  GROUPS,
   isDirty,
   isSecretLine,
   isValidHost,
   newRule,
   newTask,
   passwordIssue,
-  SECTIONS,
   splitHostPort,
   toDraft,
-  unsavedGroups,
   validate,
 } from "./model";
 
@@ -135,7 +131,7 @@ describe("draft", () => {
 });
 
 describe("validation", () => {
-  it("reports format problems right away and empty lists after a save attempt", () => {
+  it("reports format problems right away; an emptied list needs no message", () => {
     const draft = toDraft(page());
     draft.page = {
       ...draft.page,
@@ -150,8 +146,6 @@ describe("validation", () => {
     const codes = issues.map((i) => `${i.field}:${i.code}${i.structural ? "*" : ""}`);
     expect(codes).toEqual([
       "serverHost:hostPort",
-      "login.list:loginEmpty*",
-      "scheduler.list:schedulerEmpty*",
       "antiAfk.max:range",
       "antiAfk.walkRange:integer",
     ]);
@@ -177,10 +171,25 @@ describe("validation", () => {
       `rule.${rule.key}.reply:ruleReply`,
     ]);
 
-    // Emptied lists get the list-level message instead.
+    // Emptied lists are saved as switched off: nothing is left to fix.
     draft.tasks = [];
     draft.rules = [];
-    expect(validate(draft).map((i) => i.code)).toEqual(["schedulerEmpty", "respondEmpty"]);
+    expect(validate(draft)).toEqual([]);
+    expect(fromDraft(draft)).toMatchObject({
+      scheduler: { enabled: false, tasks: [] },
+      autoRespond: { enabled: false, rules: [] },
+    });
+  });
+
+  it("saves an emptied command list as switched off, a filled one as it stands", () => {
+    const draft = toDraft(page());
+    draft.page = {
+      ...draft.page,
+      loginCommands: { ...draft.page.loginCommands, enabled: true },
+    };
+    expect(fromDraft(draft).loginCommands.enabled).toBe(true);
+    draft.login = [];
+    expect(fromDraft(draft).loginCommands).toMatchObject({ enabled: false, commands: [] });
   });
 
   it("maps backend issues to sections", () => {
@@ -229,36 +238,6 @@ it("recognizes password commands like the console does", () => {
   expect(isSecretLine("/login", sensitive)).toBe(false);
   expect(isSecretLine("/list", sensitive)).toBe(false);
   expect(isSecretLine("merhaba /login x", sensitive)).toBe(false);
-});
-
-describe("the panel's sections (SHEET-UX)", () => {
-  it("puts every feature in one of five sections, each holding something", () => {
-    expect(Object.keys(GROUP_OF).sort()).toEqual([...SECTIONS].sort());
-    for (const group of GROUPS) expect(Object.values(GROUP_OF)).toContain(group);
-  });
-
-  it("marks only the sections whose fields would change on save", () => {
-    const base = toDraft(page());
-    expect(unsavedGroups(base, base).size).toBe(0);
-    const host = {
-      ...base,
-      page: { ...base.page, serverHost: "mc.madenciler.net", serverPort: 25570 },
-    };
-    expect([...unsavedGroups(host, base)]).toEqual(["connection"]);
-    const eat = { ...base, page: { ...base.page, autoEat: { enabled: true, threshold: 6 } } };
-    expect([...unsavedGroups(eat, base)]).toEqual(["game"]);
-    const login = {
-      ...base,
-      login: [...base.login, { key: "x", kind: "text" as const, text: "/spawn" }],
-    };
-    expect([...unsavedGroups(login, base)]).toEqual(["commands"]);
-  });
-
-  it("ignores what saving would not change (spaces around the host)", () => {
-    const base = toDraft(page());
-    const spaced = { ...base, page: { ...base.page, serverHost: "  " } };
-    expect(unsavedGroups(spaced, base).size).toBe(0);
-  });
 });
 
 describe("a stop for a refused password (AFK-CLEAR)", () => {
@@ -321,6 +300,5 @@ describe("a stop for a refused password (AFK-CLEAR)", () => {
       field: `rule.${rule?.key}.reply`,
       code: "wrongPassword",
     });
-    expect(GROUP_OF.respond).toBe("replies");
   });
 });

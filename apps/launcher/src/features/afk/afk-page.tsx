@@ -17,7 +17,6 @@ import {
   cn,
   EmptyState,
   easeOutExpo,
-  Field,
   IconButton,
   Input,
   Menu,
@@ -30,9 +29,11 @@ import { type Ref, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAfkIdle } from "@/features/accounts/afk-match";
 import { type AfkAccount, api } from "@/lib/api";
+import { CARD_NAME, CARD_OPENS, cardPress } from "./account/card-press";
 import { useListScroll } from "./account/list-scroll";
 import { useOpenAccount } from "./account/nav";
 import { askRemove } from "./account/remove";
+import { cardHead, headKey, useHeadSettles } from "./account/shared-head";
 import { AfkHead } from "./afk-head";
 import { ClientRow, LiveStats } from "./card-parts";
 import { CloudCard } from "./cloud/card";
@@ -110,19 +111,27 @@ function AfkCard({
       className="flex"
     >
       <ContextMenu items={items} title={account.nickname}>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the name's button is the control; the card only widens its target */}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the name's button takes the keyboard */}
         <div
+          onClick={cardPress(onSettings)}
           className={cn(
             "glass relative flex w-full flex-col rounded-[var(--radius-panel)] p-3.5",
+            CARD_OPENS,
             connected && "shadow-[inset_0_0_0_1px_rgb(95_203_142/0.22)]",
           )}
         >
           <div className="flex items-start gap-3">
-            <AfkHead nickname={account.nickname} size={40} />
+            <span className="flex shrink-0" {...cardHead(headKey("here", account.id))}>
+              <AfkHead nickname={account.nickname} size={40} />
+            </span>
             <div className="min-w-0 flex-1">
               {/* The name alone: "connects when the launcher opens" is in the state line, where it
                   matters (SMALL10b; a pill beside the name read as a badge). */}
-              <h3 className="truncate font-display text-[15px] font-semibold text-bone-50">
-                {account.nickname}
+              <h3 className="font-display text-[15px] font-semibold text-bone-50">
+                <button type="button" className={CARD_NAME} onClick={onSettings}>
+                  {account.nickname}
+                </button>
               </h3>
               {/* The address alone: the game version is a setting, not a state, and a pill
                   beside it read as a badge with nothing to act on (SHEET-UX). */}
@@ -236,41 +245,48 @@ function AddForm({
   return (
     <form
       noValidate
-      className={cn("w-full max-w-[460px]", centered ? "mx-auto" : "mt-5")}
+      className={cn("w-full", centered ? "mx-auto max-w-[460px]" : "mt-4 max-w-[380px]")}
       onSubmit={(e) => {
         e.preventDefault();
         add();
       }}
     >
-      <Field
-        label={t("afk.nickname")}
-        help={t("afk.nicknameHelp")}
-        error={error}
+      {/* Beside accounts the field says itself what it takes; alone on the page it has its label. */}
+      <label
         htmlFor="afk-name"
+        className={centered ? "mb-1.5 block text-[13px] font-medium text-bone-100" : "sr-only"}
       >
-        <div className="flex gap-2">
-          <Input
-            id="afk-name"
-            value={name}
-            maxLength={16}
-            invalid={Boolean(error)}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(e) => {
-              setName(e.target.value);
-              setError(null);
-            }}
-          />
-          <Button
-            type="submit"
-            variant={centered ? "primary" : "secondary"}
-            icon={<UserPlus size={16} />}
-            disabled={busy}
-          >
-            {t("afk.add")}
-          </Button>
-        </div>
-      </Field>
+        {t("afk.nickname")}
+      </label>
+      <div className="flex gap-2">
+        <Input
+          id="afk-name"
+          value={name}
+          placeholder={centered ? undefined : t("afk.nickname")}
+          aria-describedby={error ? "afk-name-error" : undefined}
+          maxLength={16}
+          invalid={Boolean(error)}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(e) => {
+            setName(e.target.value);
+            setError(null);
+          }}
+        />
+        <Button
+          type="submit"
+          variant={centered ? "primary" : "ghost"}
+          icon={<UserPlus size={16} />}
+          disabled={busy}
+        >
+          {t("afk.add")}
+        </Button>
+      </div>
+      {error ? (
+        <p id="afk-name-error" role="alert" className="mt-1.5 text-[12.5px] text-flare-400">
+          {error}
+        </p>
+      ) : null}
     </form>
   );
 }
@@ -362,6 +378,7 @@ export function AfkPage() {
   const listed = local.length + visiting.length;
 
   const scroller = useListScroll(!isPending);
+  useHeadSettles();
 
   const online =
     local.filter((a) => a.state.kind === "connected").length +

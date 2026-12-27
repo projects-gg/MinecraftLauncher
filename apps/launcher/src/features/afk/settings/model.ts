@@ -1,6 +1,7 @@
-// Editing model of the AFK settings sheet: the page from the backend plus row keys and
-// in-progress password replacements, the dirty check, and the inline validation. The backend runs
-// the same rules again on save (crates/pl-afk/src/form.rs); the ranges here mirror its clamps.
+// Editing model of the settings of an account of this computer (which question holds what:
+// questions.ts): the page from the backend plus row keys and in-progress password replacements, the
+// dirty check, and the inline validation. The backend runs the same rules again on save
+// (crates/pl-afk/src/form.rs); the ranges here mirror its clamps.
 import type {
   AfkSettingsView,
   AutoRespondRule,
@@ -11,6 +12,7 @@ import type {
   ValidationIssue,
 } from "@/lib/api";
 
+/** The client's features, as its settings and its problems name them. */
 export const SECTIONS = [
   "server",
   "login",
@@ -24,50 +26,6 @@ export const SECTIONS = [
 ] as const;
 
 export type SectionId = (typeof SECTIONS)[number];
-
-/**
- * The panel's rail (SHEET-UX): the nine features in five sections, by what the player asks (where
- * it connects, what it types, what it does in the game, how it answers, what it records).
- */
-export const GROUPS = ["connection", "commands", "game", "replies", "log"] as const;
-
-export type GroupId = (typeof GROUPS)[number];
-
-export const GROUP_OF: Record<SectionId, GroupId> = {
-  server: "connection",
-  relog: "connection",
-  login: "commands",
-  scheduler: "commands",
-  antiAfk: "game",
-  eat: "game",
-  respond: "replies",
-  alerts: "log",
-  chatLog: "log",
-};
-
-/** The page's fields each section edits (every field belongs to one). */
-const GROUP_FIELDS: Record<GroupId, Array<keyof SettingsPage>> = {
-  connection: [
-    "serverHost",
-    "serverPort",
-    "minecraftVersion",
-    "autoStart",
-    "allowResourcePacks",
-    "autoRelog",
-  ],
-  commands: ["loginCommands", "scheduler"],
-  game: ["antiAfk", "autoEat"],
-  replies: ["autoRespond"],
-  log: ["alerts", "chatLog"],
-};
-
-/** The sections holding edits that saving would change. */
-export function unsavedGroups(draft: Draft, baseline: Draft): Set<GroupId> {
-  const now = JSON.parse(comparable(draft)) as Record<string, unknown>;
-  const saved = JSON.parse(comparable(baseline)) as Record<string, unknown>;
-  const differs = (field: string) => JSON.stringify(now[field]) !== JSON.stringify(saved[field]);
-  return new Set(GROUPS.filter((group) => GROUP_FIELDS[group].some(differs)));
-}
 
 /**
  * Number ranges (form.rs): the backend clamps into these, the sheet asks for them. `seconds`: a
@@ -129,12 +87,19 @@ export function toDraft(page: SettingsPage): Draft {
 
 const strip = <T extends { key: string }>({ key: _key, ...rest }: T) => rest;
 
-/** The page to send: rows without their keys, replacements as typed lines. */
+/**
+ * The page to send: rows without their keys, replacements as typed lines. A list with nothing in it is
+ * off (the client refuses one that is on and empty, and its switch shows only beside its rows).
+ */
 export function fromDraft(draft: Draft): SettingsPage {
+  const { page } = draft;
   return {
-    ...draft.page,
+    ...page,
     loginCommands: {
-      ...draft.page.loginCommands,
+      ...page.loginCommands,
+      enabled:
+        page.loginCommands.enabled &&
+        draft.login.some((row) => row.kind !== "text" || row.text.trim()),
       commands: draft.login.map((row): LoginCommandLine => {
         if (row.kind === "stored")
           return { kind: "stored", index: row.index, command: row.command };
@@ -143,8 +108,15 @@ export function fromDraft(draft: Draft): SettingsPage {
         return { kind: "text", text: row.text };
       }),
     },
-    scheduler: { ...draft.page.scheduler, tasks: draft.tasks.map(strip) },
-    autoRespond: { ...draft.page.autoRespond, rules: draft.rules.map(strip) },
+    scheduler: {
+      enabled: page.scheduler.enabled && draft.tasks.length > 0,
+      tasks: draft.tasks.map(strip),
+    },
+    autoRespond: {
+      ...page.autoRespond,
+      enabled: page.autoRespond.enabled && draft.rules.length > 0,
+      rules: draft.rules.map(strip),
+    },
   };
 }
 
@@ -180,7 +152,7 @@ const lines = (items: string[]) => items.map((s) => s.trim()).filter(Boolean);
  * "Değiştir" and nothing typed yet is still the stored one: the press alone brought up the change
  * bar, whose save would have asked for a password nobody had typed (AFK-CLEAR look 2).
  */
-function comparable(draft: Draft): string {
+export function comparable(draft: Draft): SettingsPage {
   const page = fromDraft({
     ...draft,
     login: draft.login.map(
@@ -190,7 +162,7 @@ function comparable(draft: Draft): string {
           : row,
     ),
   });
-  return JSON.stringify({
+  return {
     ...page,
     serverHost: page.serverHost.trim(),
     antiAfk: { ...page.antiAfk, command: page.antiAfk.command.trim() },
@@ -204,11 +176,11 @@ function comparable(draft: Draft): string {
       ...page.loginCommands,
       commands: page.loginCommands.commands.filter((c) => c.kind !== "text" || c.text.trim()),
     },
-  });
+  };
 }
 
 export function isDirty(draft: Draft, baseline: Draft): boolean {
-  return comparable(draft) !== comparable(baseline);
+  return JSON.stringify(comparable(draft)) !== JSON.stringify(comparable(baseline));
 }
 
 // --- Validation -----------------------------------------------------------------------------
@@ -298,20 +270,9 @@ export function validate(draft: Draft): Issue[] {
         structural: true,
       });
   }
-  const hasCommand = draft.login.some((row) => row.kind !== "text" || row.text.trim());
-  if (login.enabled && !hasCommand)
-    out.push({ section: "login", field: "login.list", code: "loginEmpty", structural: true });
 
-  // Scheduler (rows are only editable, so only checked, while it is on). Unfinished rows get
-  // their own message, so the list-level one only shows for an empty list.
+  // Scheduler: its rows count only while it is on.
   if (p.scheduler.enabled) {
-    if (!draft.tasks.length)
-      out.push({
-        section: "scheduler",
-        field: "scheduler.list",
-        code: "schedulerEmpty",
-        structural: true,
-      });
     for (const task of draft.tasks) {
       if (!task.action.trim())
         out.push({
@@ -343,13 +304,6 @@ export function validate(draft: Draft): Issue[] {
 
   // Auto respond
   if (p.autoRespond.enabled) {
-    if (!draft.rules.length)
-      out.push({
-        section: "respond",
-        field: "respond.list",
-        code: "respondEmpty",
-        structural: true,
-      });
     for (const rule of draft.rules) {
       if (!rule.pattern.trim())
         out.push({

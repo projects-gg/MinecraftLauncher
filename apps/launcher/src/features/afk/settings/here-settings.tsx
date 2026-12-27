@@ -1,72 +1,55 @@
-// The "Ayarlar" tab of an account of this computer: five sections in a rail, inline validation, and
-// the change bar docked under the section while something is unsaved. The player may leave at any
+// The "Ayarlar" tab of an account of this computer, as questions (AFK-PAGE): the ones a 7/24 Bulut
+// account and afk.projects.gg ask, each one line with what it holds now, opening in place into its
+// fields. A question with unsaved edits carries the gold dot, one with a field to fix the flare mark,
+// and the change bar docks under the list while something is unsaved. The player may leave at any
 // time; the edits wait as a draft.
-import {
-  ArrowsClockwise,
-  BellSimple,
-  ChatCircleText,
-  Copy,
-  Globe,
-  type Icon,
-  Keyboard,
-  PersonSimpleWalk,
-} from "@phosphor-icons/react";
+import { ArrowsClockwise, Copy } from "@phosphor-icons/react";
 import { Button, toast } from "@pl/ui";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ComponentType, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyErrorDetails } from "@/features/content/jobs";
 import { useDebounced } from "@/features/content/use-content";
 import { type AfkAccount, type AfkSettingsView, api } from "@/lib/api";
 import { cloudApi } from "../cloud/api";
 import { PlusChangeDock } from "../cloud/plus/change-dock";
+import { ACCOUNT_ITEMS } from "../cloud/setup/answers";
+import {
+  QuestionList,
+  QuestionRow,
+  QuestionsSkeleton,
+  SettingsColumn,
+} from "../cloud/setup/question-list";
 import { useGuardedConnect } from "../cloud/use-cloud";
 import { isFriendly, runAfk } from "../errors";
 import { stoppedOnLogin, stoppedOnPassword } from "../primary-action";
 import { useAfkReconnect } from "../reconnect";
-import { SectionTitle, useIssueText } from "./controls";
+import { useIssueText } from "./controls";
 import { draftKey, type HeldDraft, rebaseDraft, useAfkDrafts } from "./drafts";
-import { CommandsSection, RepliesSection } from "./list-sections";
+import { LoginPart, RepliesPart } from "./list-sections";
 import {
   type Draft,
   fromDraft,
   fromServerIssues,
-  GROUP_OF,
-  GROUPS,
-  type GroupId,
   type Issue,
   isDirty,
+  type LoginRow,
   passwordIssue,
   patternIssue,
   toDraft,
-  unsavedGroups,
   validate,
 } from "./model";
-import { PanelBody, PanelSkeleton } from "./panel";
-import { useReadBack } from "./read-back";
 import {
-  ConnectionSection,
-  GameSection,
-  LogSection,
-  type RulePatterns,
-  type SectionProps,
-} from "./sections";
-
-const ICONS: Record<GroupId, Icon> = {
-  connection: Globe,
-  commands: Keyboard,
-  game: PersonSimpleWalk,
-  replies: ChatCircleText,
-  log: BellSimple,
-};
-
-const BODIES: Record<GroupId, ComponentType<SectionProps>> = {
-  connection: ConnectionSection,
-  commands: CommandsSection,
-  game: GameSection,
-  replies: RepliesSection,
-  log: LogSection,
-};
+  hereAnswers,
+  type LoginPlace,
+  loginPlace,
+  QUESTIONS,
+  type Question,
+  questionOf,
+  unsavedQuestions,
+} from "./questions";
+import { useReadBack } from "./read-back";
+import { MorePart, type RulePatterns, type SectionProps, ServerPart } from "./sections";
 
 /** A client runs with the saved settings of its start: new ones apply after a reconnect. */
 const isActive = (account: AfkAccount) =>
@@ -218,33 +201,45 @@ function Editor({
     const held = useAfkDrafts.getState().held[slot] as HeldDraft<Draft> | undefined;
     return held ? rebaseDraft(held.draft, held.base, baseline) : baseline;
   });
-  // Stopped on a password the server refused: the panel opens where the login line is, marked
-  // (AFK-CLEAR, as the 7/24 Bulut panel); else where edits wait; else Bağlantı.
+  // Where each login command sits: as saved, or where it was added in this visit (until it is saved).
+  const [added, setAdded] = useState<ReadonlyMap<string, LoginPlace>>(new Map());
+  const saved = useMemo(() => new Map(baseline.login.map((row) => [row.key, row])), [baseline]);
+  const placeOf = useCallback(
+    (row: LoginRow) => loginPlace(row, saved, added, view.sensitiveCommands),
+    [saved, added, view.sensitiveCommands],
+  );
+  // Stopped on a password the server refused: the question holding the login line opens, marked
+  // (AFK-CLEAR, as a 7/24 Bulut account's); else the one where edits wait; else all stay folded.
   const onPassword = stoppedOnPassword(account.state);
-  const [section, setSection] = useState<GroupId>(() => {
-    const line = onPassword ? passwordIssue(draft, baseline, view.sensitiveCommands) : null;
-    if (line) return GROUP_OF[line.section];
-    // The login plugin's time ran out again and again: the login commands are what to fix.
-    if (onPassword || stoppedOnLogin(account.state)) return "commands";
-    return GROUPS.find((group) => unsavedGroups(draft, baseline).has(group)) ?? "connection";
+  const loginQuestion = (): Question => {
+    const line = passwordIssue(draft, baseline, view.sensitiveCommands);
+    return line ? questionOf(line, draft, placeOf) : "login";
+  };
+  const [open, setOpen] = useState<Question | null>(() => {
+    // The login plugin's time ran out again and again: the login is what to fix then too.
+    if (onPassword || stoppedOnLogin(account.state)) return loginQuestion();
+    const waiting = unsavedQuestions(draft, baseline, placeOf);
+    return QUESTIONS.find((question) => waiting.has(question)) ?? null;
   });
+  // How many saves changed each question: its row plays its item and its answer once.
+  const [saves, setSaves] = useState<Partial<Record<Question, number>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [serverIssues, setServerIssues] = useState<Issue[]>([]);
   const [saveError, setSaveError] = useState<Failure | null>(null);
   const [dock, setDock] = useState<HTMLElement | null>(null);
-  const scroller = useRef<HTMLDivElement | null>(null);
   const [settling, setSettling] = useState(false);
   const active = isActive(account);
   // Counts the saves the backend took and the edits dropped: the address field then shows what was
   // kept, not a pasted link (SMALLS-L3). Counted when the save is taken, not when it is read back.
   const [revision, setRevision] = useState(0);
   // A save is read back before the editor starts from it: meanwhile nothing is held and the bar's
-  // buttons wait, then the edits give way to the stored settings and the bar slides away (the
-  // editor stays: no section rises in again). An edit made meanwhile stays.
+  // buttons wait, then the edits give way to the stored settings and the bar slides away. An edit made
+  // meanwhile stays.
   const readBack = useReadBack(
     baseline,
     (stored) => {
       setDraftState(stored);
+      setAdded(new Map());
       setSubmitted(false);
       setServerIssues([]);
       setSaveError(null);
@@ -277,17 +272,20 @@ function Editor({
   const guardedConnect = useGuardedConnect();
   const errorFor = (field: string) => issueText(shown.find((i) => i.field === field));
   const openFolder = () => runAfk(api.afkOpenFolder(account.id), t("afk.openFolderFailed"));
-  const unsaved = unsavedGroups(draft, baseline);
+  const unsaved = unsavedQuestions(draft, baseline, placeOf);
+  const marked = new Set(shown.map((issue) => questionOf(issue, draft, placeOf)));
 
-  const goTo = (id: GroupId) => {
-    setSection(id);
-    scroller.current?.scrollTo({ top: 0 });
+  const goTo = (question: Question) => {
+    setOpen(question);
+    requestAnimationFrame(() =>
+      document.getElementById(`question-${question}`)?.scrollIntoView({ block: "nearest" }),
+    );
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the player asks for it
   useEffect(() => {
     if (!fix) return;
-    goTo("commands");
+    goTo(loginQuestion());
     onFixTaken();
   }, [fix]);
 
@@ -297,12 +295,17 @@ function Editor({
       if (result.status === "invalid") {
         const found = fromServerIssues(result.issues, draft);
         setServerIssues(found);
-        if (found[0]) goTo(GROUP_OF[found[0].section]);
+        if (found[0]) goTo(questionOf(found[0], draft, placeOf));
         return;
       }
       readBack.expect();
       setSettling(true);
       setRevision((n) => n + 1);
+      setSaves((counts) => {
+        const next = { ...counts };
+        for (const question of unsaved) next[question] = (next[question] ?? 0) + 1;
+        return next;
+      });
       hold(slot, null);
       void queryClient.invalidateQueries({ queryKey: ["afk"] });
       const done = t("afkSettings.saved", { name: account.nickname });
@@ -336,8 +339,8 @@ function Editor({
     setSubmitted(true);
     const found = [...validate(draft), ...patternIssues];
     if (found.length) {
-      const here = found.some((i) => GROUP_OF[i.section] === section);
-      if (!here && found[0]) goTo(GROUP_OF[found[0].section]);
+      const here = found.some((issue) => questionOf(issue, draft, placeOf) === open);
+      if (!here && found[0]) goTo(questionOf(found[0], draft, placeOf));
       return;
     }
     save.mutate(mode);
@@ -346,6 +349,7 @@ function Editor({
   const discard = () => {
     hold(slot, null);
     setDraftState(baseline);
+    setAdded(new Map());
     setRevision((n) => n + 1);
     setSubmitted(false);
     setServerIssues([]);
@@ -374,7 +378,6 @@ function Editor({
   // On a running account the main action applies the settings right away; on one stopped on its
   // password it connects again (saving alone left the stop in place).
   const mainMode: SaveMode = active ? "reconnect" : onPassword ? "connect" : "save";
-  const Body = BODIES[section];
 
   const bar = (
     <PlusChangeDock
@@ -427,36 +430,63 @@ function Editor({
     </PlusChangeDock>
   );
 
+  const part: SectionProps = {
+    draft,
+    setDraft,
+    errorFor,
+    view,
+    name: account.nickname,
+    onOpenFolder: openFolder,
+    revision,
+    patterns,
+  };
+  const loginPart = (place: LoginPlace) => (
+    <LoginPart
+      {...part}
+      place={place}
+      placeOf={placeOf}
+      onAdded={(key, at) => setAdded((map) => new Map(map).set(key, at))}
+    />
+  );
+  const fields = (question: Question) => {
+    switch (question) {
+      case "server":
+        return <ServerPart {...part} />;
+      case "login":
+      case "join":
+        return loginPart(question);
+      case "replies":
+        return <RepliesPart {...part} />;
+      case "more":
+        return <MorePart {...part} />;
+    }
+  };
+  const answers = hereAnswers(draft, view, placeOf, t);
+
   return (
-    <PanelBody
-      label={t("afkSettings.sectionsLabel")}
-      section={section}
-      onSection={goTo}
-      scrollerRef={(element) => {
-        scroller.current = element;
-      }}
-      dockRef={setDock}
-      bar={bar}
-      sections={GROUPS.map((id) => ({
-        id,
-        label: t(`afkPanel.sections.${id}`),
-        icon: ICONS[id],
-        unsaved: unsaved.has(id),
-        problem: shown.some((i) => GROUP_OF[i.section] === id),
-      }))}
-    >
+    <SettingsColumn dockRef={setDock} bar={bar}>
       <StaleBanner account={account} />
-      <SectionTitle title={t(`afkPanel.sections.${section}`)} />
-      <Body
-        draft={draft}
-        setDraft={setDraft}
-        errorFor={errorFor}
-        view={view}
-        onOpenFolder={openFolder}
-        revision={revision}
-        patterns={patterns}
-      />
-    </PanelBody>
+      <QuestionList label={t("setup.questionsLabel")}>
+        {QUESTIONS.map((question) => (
+          <QuestionRow
+            key={question}
+            id={question}
+            item={ACCOUNT_ITEMS[question]}
+            question={
+              question === "more" ? t("setup.other") : t(`setup.account.questions.${question}`)
+            }
+            answer={answers[question]}
+            open={open === question}
+            onToggle={() => setOpen((now) => (now === question ? null : question))}
+            dirty={unsaved.has(question)}
+            alert={marked.has(question)}
+            saves={saves[question]}
+          >
+            {fields(question)}
+          </QuestionRow>
+        ))}
+      </QuestionList>
+    </SettingsColumn>
   );
 }
 
@@ -515,5 +545,5 @@ export function HereSettings({
       />
     );
   }
-  return <PanelSkeleton rows={GROUPS.length} />;
+  return <QuestionsSkeleton rows={QUESTIONS.length} />;
 }

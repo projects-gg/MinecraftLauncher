@@ -4,6 +4,7 @@
 import { cn, SignalBars, usePerf } from "@pl/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useLineSwap } from "../line-swap";
 import type { CloudAccount } from "./api";
 import { useAccountReach } from "./reach";
 import { cloudStatus } from "./status";
@@ -34,6 +35,7 @@ export function CloudStateLine({
     const id = window.setTimeout(() => tick((n) => n + 1), wait);
     return () => window.clearTimeout(id);
   }, [wait, ticks]);
+  const swap = useLineSwap(`${status.signal} ${status.tone}`);
   return (
     <div className={cn("min-w-0", className)}>
       <p
@@ -43,8 +45,10 @@ export function CloudStateLine({
       >
         <SignalBars state={status.signal} />
         <span
+          key={swap.key}
           className={cn(
             "truncate",
+            swap.className,
             status.tone === "ok" && "text-ash-300",
             status.tone === "muted" && "text-ash-300",
             // "Süresi doldu": weight sets it apart, as "5 gün kaldı" does; gold is never a sentence,

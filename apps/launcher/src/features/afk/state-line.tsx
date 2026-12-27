@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AfkState } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
+import { useLineSwap } from "./line-swap";
 import { waitWords, waitWordsChangeIn } from "./spans";
 import { shortReason } from "./watch";
 
@@ -147,6 +148,7 @@ export function StateLine({
       ? t("afkConnect.percent", { value: Math.floor(state.percent) })
       : null;
   const failed = state.kind === "error" || state.kind === "clientFailed";
+  const swap = useLineSwap(state.kind);
   return (
     <p
       className={cn("flex min-w-0 items-center gap-2 text-[12.5px]", className)}
@@ -155,7 +157,12 @@ export function StateLine({
       title={failed ? (state.kind === "error" && state.cause ? state.reason : text) : undefined}
     >
       <SignalBars state={stateSignal(state)} />
-      <span className={cn("truncate", failed ? "text-flare-400" : "text-ash-300")}>{text}</span>
+      <span
+        key={swap.key}
+        className={cn("truncate", failed ? "text-flare-400" : "text-ash-300", swap.className)}
+      >
+        {text}
+      </span>
       {detail ? (
         <span className="shrink-0 text-ash-300 tabular-nums" aria-hidden>
           {detail}

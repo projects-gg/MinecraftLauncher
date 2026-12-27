@@ -10,7 +10,7 @@ import "@/lib/i18n";
 import type { AfkSettingsView, SettingsPage } from "@/lib/api";
 import type { PatternSuggestion } from "../cloud/api";
 import { savedSentence } from "../cloud/rule-assist";
-import { RepliesSection } from "./list-sections";
+import { RepliesPart } from "./list-sections";
 import { type Draft, toDraft } from "./model";
 import type { RulePatterns } from "./sections";
 
@@ -83,11 +83,12 @@ function Section({ patterns }: { patterns?: RulePatterns }) {
   // The rule's delete button has a tooltip: the app gives every screen its provider (main.tsx).
   return (
     <TooltipProvider>
-      <RepliesSection
+      <RepliesPart
         draft={draft}
         setDraft={(update) => setDraft(update)}
         errorFor={() => null}
-        view={{} as AfkSettingsView}
+        view={{ sensitiveCommands: ["/login"] } as AfkSettingsView}
+        name="KasaBekcisi"
         onOpenFolder={() => {}}
         revision={0}
         patterns={patterns}
@@ -121,6 +122,21 @@ afterAll(() => {
 
 beforeEach(() => localStorage.clear());
 afterEach(() => cleanup());
+
+describe("a rule, folded and open", () => {
+  it("opens an unfinished one, says what it answers, and folds to one line", () => {
+    render(<Section />);
+    const trigger = screen.getByPlaceholderText("selam");
+    fireEvent.change(trigger, { target: { value: "naber" } });
+    // The example under it: the player's line and the account's answer, as the chat shows them.
+    expect(screen.getByText(/naber KasaBekcisi: Şu an AFK'yım/)).toBeTruthy();
+    const row = screen.getByRole("button", { name: /"naber"/ });
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(row.textContent).toContain("Şu an AFK'yım");
+    fireEvent.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+  });
+});
 
 describe("ProBot AI in a desktop rule's trigger", () => {
   it("is not offered while the service has it not for this player", () => {

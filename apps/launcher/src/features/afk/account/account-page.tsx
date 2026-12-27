@@ -149,7 +149,7 @@ function HereAccount({
     >
       {(focus) => (
         <>
-          <TabPanel value="settings" className="flex flex-col overflow-hidden pt-0">
+          <TabPanel value="settings" className="flex flex-col overflow-visible pt-0">
             <HereSettings
               account={account}
               stored={stored}
@@ -271,7 +271,7 @@ function CloudAccountPage({
     >
       {(focus) => (
         <>
-          <TabPanel value="settings" className="flex flex-col overflow-hidden pt-0">
+          <TabPanel value="settings" className="flex flex-col overflow-visible pt-0">
             <CloudSettings
               stored={stored}
               fix={search.fix === "login"}

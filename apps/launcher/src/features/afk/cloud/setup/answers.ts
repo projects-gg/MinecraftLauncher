@@ -4,6 +4,7 @@
 // the two surfaces say the same thing about the same settings. Pure: answers.test.ts checks every
 // sentence against the settings it describes.
 import type { TFunction } from "i18next";
+import type { CloudAccountFeatures } from "@/bindings";
 import type { LimitField } from "../plus/model";
 import type {
   CloudNotifyPrefs,
@@ -412,6 +413,17 @@ function hostOf(draft: Pick<Draft, "host" | "port">): string {
  * One sentence per account question, from the draft as it stands (the auto modes' answers are
  * auto-settings.tsx's `AutoAnswer`: one may name a block from the game's item data).
  */
+/** The rules in a line, by the phrases they answer to; a pattern only counts, it reads as code. */
+export function rulesAnswer(rules: Array<{ pattern: string; plain: boolean }>, t: TFunction) {
+  const words = rules.filter((rule) => rule.plain).slice(0, 2);
+  return words.length
+    ? t("setup.account.answers.replies", {
+        count: rules.length,
+        words: words.map((rule) => `"${rule.pattern.trim()}"`).join(", "),
+      })
+    : t("afkPage.answers.rules", { count: rules.length });
+}
+
 export function accountAnswers(
   draft: Pick<Draft, "host" | "port" | "version" | "config">,
   place: (row: Command) => CommandPlace,
@@ -437,13 +449,10 @@ export function accountAnswers(
       : a("joinMany", { n: joins.length, text: rowWords(firstJoin) });
   const rules: Rule[] = draft.config.rules.filter((rule) => rule.pattern.trim());
   const replies = rules.length
-    ? a("replies", {
-        count: rules.length,
-        words: rules
-          .slice(0, 2)
-          .map((rule) => `"${rule.pattern.trim()}"`)
-          .join(", "),
-      })
+    ? rulesAnswer(
+        rules.map(({ pattern, regex }) => ({ pattern, plain: !regex })),
+        t,
+      )
     : a("noReplies");
   return {
     server: a("server", { host: hostOf(draft), version }),
@@ -452,6 +461,31 @@ export function accountAnswers(
     replies,
     more: a("more"),
   };
+}
+
+/**
+ * "Diğer Ayarlar": what of it is on now ("Açık: AFK engelleme, envanter, 1 tekrarlanan komut"), as the
+ * settings of an account of this computer say it.
+ */
+export function moreAnswer(
+  draft: Pick<Draft, "config">,
+  features: CloudAccountFeatures | null | undefined,
+  place: (row: Command) => CommandPlace,
+  t: TFunction,
+): string {
+  const { config } = draft;
+  const repeats = config.commands.filter((row) => row.enabled && place(row) === "repeat").length;
+  const inventory = features?.inventory;
+  const movement = features?.movement;
+  const on = [
+    config.antiAfk.enabled && t("afkPage.answers.antiAfk"),
+    (inventory?.mode ?? "off") !== "off" &&
+      (config.inventory ?? inventory?.on) &&
+      t("afkPage.answers.inventory"),
+    movement?.mode === "on" && (config.movement ?? movement.on) && t("afkPage.answers.movement"),
+    repeats > 0 && t("afkPage.answers.tasks", { count: repeats }),
+  ].filter((one): one is string => Boolean(one));
+  return on.length ? t("afkPage.answers.on", { list: on.join(", ") }) : t("afkPage.answers.allOff");
 }
 
 /** The account's setup: offered while it has no login-time command besides the login and no rule. */

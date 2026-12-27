@@ -66,6 +66,8 @@ function open(...entries: string[]) {
 const at = (router: ReturnType<typeof open>) => router.state.location.pathname;
 const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
 const tab = (name: string) => screen.findByRole("tab", { name: new RegExp(`^${name}`) });
+const question = (name: string) =>
+  screen.findByRole("button", { name: (label) => label.startsWith(name) });
 const press = (element: HTMLElement) => {
   fireEvent.pointerDown(element);
   fireEvent.mouseDown(element);
@@ -116,7 +118,8 @@ describe("an AFK account's page", () => {
   it("opens the login question for a refused password, once", async () => {
     const router = open(`${DESKTOP}?fix=login`);
     await heading("KasaBekcisi");
-    await screen.findByLabelText(t("afkSettings.login.delay"));
+    const row = await question(t("setup.account.questions.login"));
+    expect(row.getAttribute("aria-expanded")).toBe("true");
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty("fix", "login"));
     expect(at(router)).toBe(DESKTOP);
   });
@@ -124,6 +127,7 @@ describe("an AFK account's page", () => {
   it("holds edits while another tab or the list is open", async () => {
     const router = open("/afk", DESKTOP);
     await heading("KasaBekcisi");
+    fireEvent.click(await question(t("setup.other")));
     press(await screen.findByRole("switch", { name: t("afkSettings.server.autoStart") }));
     const held = () => draftKey("desktop", "afk1") in useAfkDrafts.getState().held;
     await waitFor(() => expect(held()).toBe(true));

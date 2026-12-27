@@ -33,6 +33,7 @@ import {
   TriggerField,
   WideRow,
 } from "../settings/controls";
+import { FoldRow, UseSwitch } from "../settings/fold-row";
 import { type CloudEditData, cloudApi } from "./api";
 import {
   pausedRows,
@@ -47,6 +48,7 @@ import { hasPlaceholder, insertToken } from "./placeholders";
 import { ReplyTools } from "./reply-tools";
 import { useRuleAssist } from "./rule-assist";
 import { WordsField } from "./secret-field";
+import { secretPreview } from "./sensitive";
 import {
   type Command,
   type Draft,
@@ -834,6 +836,8 @@ export function CommandList({
 function RuleRow({
   rule,
   index,
+  open,
+  onToggle,
   part,
   onChange,
   onRemove,
@@ -841,6 +845,8 @@ function RuleRow({
 }: {
   rule: Rule;
   index: number;
+  open: boolean;
+  onToggle: () => void;
   part: PartProps;
   onChange: (rule: Rule) => void;
   onRemove: () => void;
@@ -917,36 +923,44 @@ function RuleRow({
         : // The name waits under this question's "Gelişmiş" (SETUP-UX-L).
           t("setup.account.ownerFirst");
   const ownerLocked = rule.from === "server" || (!owner && !rule.ownerOnly);
+  const marked = part.issues.some((issue) => issue.place === "rules" && issue.index === index);
+  const said =
+    reply.kind === "sealed"
+      ? reply.preview
+      : reply.kind === "secret"
+        ? secretPreview(reply.text)
+        : tokens.toShown(reply.text.trim());
   return (
-    <li className={cn(rowPanel, "flex flex-col px-3.5 pt-2")}>
-      {/* The rule's own switch in words, on the card's right edge as every switch of the panel,
-          with its delete button: three unnamed switches in a row read alike (SHEET-UX). */}
-      <div className="flex items-center gap-3 py-1">
-        <span className="min-w-0 flex-1 text-[12.5px] font-medium text-ash-400">
-          {t("afkPanel.ruleOrdinal", { n: index + 1 })}
-        </span>
-        <IconButton
-          label={t("cloudAfk.settings.replies.remove")}
-          icon={<Trash size={15} />}
-          size="sm"
-          onClick={onRemove}
-        />
-        <span className="switch-row flex items-center gap-2 border-l border-white/8 pl-3">
-          <label
-            htmlFor={`${ids}-use`}
-            className="cursor-pointer text-[13px] font-medium text-bone-100"
-          >
-            {t("afkPanel.use")}
-          </label>
-          <Switch
-            id={`${ids}-use`}
+    <FoldRow
+      title={
+        rule.regex
+          ? (assist?.sentence ?? rule.pattern.trim())
+          : rule.pattern.trim()
+            ? `"${rule.pattern.trim()}"`
+            : t("afkPage.rule.fresh")
+      }
+      detail={said || t("afkPage.rule.noReply")}
+      open={open || marked}
+      onToggle={onToggle}
+      alert={marked || paused !== null}
+      off={!rule.enabled}
+      tools={
+        <>
+          <IconButton
+            label={t("cloudAfk.settings.replies.remove")}
+            icon={<Trash size={15} />}
+            size="sm"
+            className="hover:text-flare-400"
+            onClick={onRemove}
+          />
+          <UseSwitch
+            label={t("cloudAfk.settings.replies.use")}
             checked={rule.enabled}
             onCheckedChange={(enabled) => onChange({ ...rule, enabled })}
-            label={t("cloudAfk.settings.replies.use")}
-            hideLabel
           />
-        </span>
-      </div>
+        </>
+      }
+    >
       {/* A rule that is off stays readable, a step quieter; its switch above stays as it is. */}
       <div
         className={cn(
@@ -955,7 +969,7 @@ function RuleRow({
         )}
       >
         {/* "When a message says this" beside "reply with this". */}
-        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-x-4 pt-2">
+        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-x-4">
           <TriggerField
             id={`${ids}-match`}
             value={rule.pattern}
@@ -1055,7 +1069,7 @@ function RuleRow({
           </div>
         ) : null}
       </div>
-    </li>
+    </FoldRow>
   );
 }
 
@@ -1140,6 +1154,10 @@ export function RepliesPart(part: PartProps) {
   const owner = issueText(issueAt(issues, "general", null, "owner"));
   const [added, setAdded] = useState<string | null>(null);
   const rules = draft.config.rules;
+  // An unfinished rule opens by itself (one just added, or one a draft came back with).
+  const [open, setOpen] = useState<string | null>(
+    () => rules.find((rule) => !rule.pattern.trim())?.id ?? null,
+  );
   const max = ruleLimit(view);
   const set = (next: Rule[]) => setDraft((d) => ({ ...d, config: { ...d.config, rules: next } }));
   // What another player reads: the first rule with plain words, else the ready "away" rule.
@@ -1188,6 +1206,8 @@ export function RepliesPart(part: PartProps) {
               key={rule.id}
               rule={rule}
               index={index}
+              open={open === rule.id}
+              onToggle={() => setOpen((id) => (id === rule.id ? null : rule.id))}
               part={part}
               focus={rule.id === added}
               onChange={(next) => set(rules.map((r) => (r.id === rule.id ? next : r)))}
@@ -1207,6 +1227,7 @@ export function RepliesPart(part: PartProps) {
           onClick={() => {
             const row = newRule(draft.config, view.limits.minRuleCooldownSec ?? 10);
             setAdded(row.id);
+            setOpen(row.id);
             set([...rules, row]);
           }}
         >

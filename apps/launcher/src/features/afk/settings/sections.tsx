@@ -1,9 +1,10 @@
-// The desktop AFK settings panel's sections (SHEET-UX): Bağlantı (server, version, reconnecting),
-// Oyun içi (anti-AFK, eating), Uyarılar ve günlük (alerts, chat log); Komutlar and Otomatik yanıt
-// are the list sections in list-sections.tsx. Each feature is a block led by its switch, its fields
-// folded away while it is off.
+// The single fields of the settings of an account of this computer (AFK-PAGE): "Nereye girsin?" and
+// "Diğer Ayarlar", whose switches stand in four groups (the connection, the game, commands on a clock,
+// alerts and the log). A feature's own fields show only while it is on. The lists are in
+// list-sections.tsx.
 import { ArrowCounterClockwise } from "@phosphor-icons/react";
 import { Button, Input, Segmented, Select, Slider } from "@pl/ui";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AfkSettingsView, ChatLogFilter, SettingsPage } from "@/lib/api";
 import type { PatternSuggestion } from "../cloud/api";
@@ -20,6 +21,7 @@ import {
   ToggleRow,
   WideRow,
 } from "./controls";
+import { SchedulerList } from "./list-sections";
 import { DEFAULT_RETRIES, type Draft, LIMITS } from "./model";
 
 /**
@@ -39,6 +41,8 @@ export interface SectionProps {
   /** Visible problem of a field, already translated. */
   errorFor: (field: string) => string | null;
   view: AfkSettingsView;
+  /** The account's name, for the chat its rules answer in. */
+  name: string;
   /** Opens the account's folder (where the chat log and the alerts are written). */
   onOpenFolder: () => void;
   /** Changes when a save is taken or the edits are dropped (the address field's `revision`). */
@@ -63,7 +67,8 @@ export function usePage(setDraft: SectionProps["setDraft"]) {
   };
 }
 
-function ServerBlock({ draft, setDraft, errorFor, view, revision }: SectionProps) {
+/** "Nereye girsin?": the server it joins and the game version. */
+export function ServerPart({ draft, setDraft, errorFor, view, revision }: SectionProps) {
   const { t } = useTranslation();
   const page = usePage(setDraft);
   const p = draft.page;
@@ -71,19 +76,16 @@ function ServerBlock({ draft, setDraft, errorFor, view, revision }: SectionProps
   const recommended = versions.find((v) => v.recommended) ?? versions[0];
   const current = versions.find((v) => v.value === p.minecraftVersion);
   const isDefault = !recommended || p.minecraftVersion === recommended.value;
-  // A saved version the list no longer knows shows as the recommended one, said once here. The
-  // recommended version needs no words (its badge says it); the others say what can go wrong.
+  // Said only where the choice can go wrong: a saved version the list no longer knows (it shows as
+  // the recommended one), or one picked by hand.
   const hint =
     isDefault && view.unknownVersion
       ? t("afkSettings.server.versionUnknown", { version: view.unknownVersion })
-      : isDefault
+      : isDefault || current?.auto
         ? null
-        : current?.auto
-          ? t("afkSettings.server.versionHintAuto")
-          : t("afkSettings.server.versionHintPinned");
-
+        : t("afkSettings.server.versionHintPinned");
   return (
-    <Block>
+    <>
       <WideRow lead>
         <AddressField
           id="afk-host"
@@ -91,7 +93,6 @@ function ServerBlock({ draft, setDraft, errorFor, view, revision }: SectionProps
           host={p.serverHost}
           port={p.serverPort}
           placeholder="play.projects.gg"
-          help={t("afkSettings.server.hostHelp")}
           error={errorFor("serverHost") ?? errorFor("serverPort")}
           revision={revision}
           onChange={(host, port) =>
@@ -134,40 +135,37 @@ function ServerBlock({ draft, setDraft, errorFor, view, revision }: SectionProps
           }))}
         />
       </SettingRow>
-      <ToggleRow
-        title={t("afkSettings.server.autoStart")}
-        checked={p.autoStart}
-        onCheckedChange={(v) => page.set("autoStart", v)}
-      />
-      <ToggleRow
-        title={t("afkSettings.server.resourcePacks")}
-        help={t("afkSettings.server.resourcePacksHelp")}
-        checked={p.allowResourcePacks}
-        onCheckedChange={(v) => page.set("allowResourcePacks", v)}
-      />
+    </>
+  );
+}
+
+/** A few settings of one kind under their name. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Block>
+      <h3 className="pt-3 pb-2 text-[12.5px] font-semibold text-ash-300">{title}</h3>
+      {children}
     </Block>
   );
 }
 
-function RelogBlock({ draft, setDraft, errorFor }: SectionProps) {
+function RelogRows({ draft, setDraft, errorFor }: SectionProps) {
   const { t } = useTranslation();
   const page = usePage(setDraft);
   const r = draft.page.autoRelog;
   const sec = t("afkSettings.seconds");
   const unlimited = r.retries === -1;
   const noKickMessages = !r.kickMessages.some((m) => m.trim());
+  // A number that is wrong stays in sight, also with its switch off: it holds the save.
+  const wrong = ["relog.min", "relog.max", "relog.retries"].some((field) => errorFor(field));
   return (
-    <Block>
+    <>
       <ToggleRow
-        lead
         title={t("afkSettings.sections.relog")}
-        help={t("afkSettings.intro.relog")}
         checked={r.enabled}
         onCheckedChange={(v) => page.patch("autoRelog", { enabled: v })}
       />
-      <Fold open={r.enabled}>
-        {/* Which drops bring it back: a choice of two, not a second switch that sounded like the
-            first ("Her kopuşta yeniden bağlan" under "Otomatik yeniden bağlan"; SHEET-UX). */}
+      <Fold open={r.enabled || wrong}>
         <SettingRow title={t("afkSettings.relog.when")}>
           <Segmented<"any" | "listed">
             value={r.ignoreKickMessage ? "any" : "listed"}
@@ -183,7 +181,7 @@ function RelogBlock({ draft, setDraft, errorFor }: SectionProps) {
           <WideRow>
             <LinesField
               label={t("afkSettings.relog.kickMessages")}
-              help={t("afkSettings.relog.kickMessagesHelp")}
+              help={t("afkSettings.onePerLine")}
               value={r.kickMessages}
               onChange={(v) => page.patch("autoRelog", { kickMessages: v })}
               rows={5}
@@ -233,35 +231,25 @@ function RelogBlock({ draft, setDraft, errorFor }: SectionProps) {
           </SettingRow>
         </Fold>
       </Fold>
-    </Block>
-  );
-}
-
-/** Bağlantı: where the account connects, and how it comes back after a drop. */
-export function ConnectionSection(props: SectionProps) {
-  return (
-    <>
-      <ServerBlock {...props} />
-      <RelogBlock {...props} />
     </>
   );
 }
 
-function AntiAfkBlock({ draft, setDraft, errorFor }: SectionProps) {
+function AntiAfkRows({ draft, setDraft, errorFor }: SectionProps) {
   const { t } = useTranslation();
   const page = usePage(setDraft);
   const a = draft.page.antiAfk;
   const sec = t("afkSettings.seconds");
+  const range = errorFor("antiAfk.walkRange") ?? errorFor("antiAfk.walkRetries");
+  const wrong = Boolean(range ?? errorFor("antiAfk.min") ?? errorFor("antiAfk.max"));
   return (
-    <Block>
+    <>
       <ToggleRow
-        lead
         title={t("afkSettings.sections.antiAfk")}
-        help={t("afkSettings.intro.antiAfk")}
         checked={a.enabled}
         onCheckedChange={(v) => page.patch("antiAfk", { enabled: v })}
       />
-      <Fold open={a.enabled}>
+      <Fold open={a.enabled || wrong}>
         <RangeRow
           title={t("afkSettings.antiAfk.interval")}
           errors={[errorFor("antiAfk.min"), errorFor("antiAfk.max")]}
@@ -283,11 +271,7 @@ function AntiAfkBlock({ draft, setDraft, errorFor }: SectionProps) {
             invalid={Boolean(errorFor("antiAfk.max"))}
           />
         </RangeRow>
-        <SettingRow
-          title={t("afkSettings.antiAfk.command")}
-          help={t("afkSettings.antiAfk.commandHelp")}
-          htmlFor="afk-anti-command"
-        >
+        <SettingRow title={t("afkSettings.antiAfk.command")} htmlFor="afk-anti-command">
           <Input
             id="afk-anti-command"
             value={a.command}
@@ -311,11 +295,8 @@ function AntiAfkBlock({ draft, setDraft, errorFor }: SectionProps) {
         />
         {/* The client's tries to find a spot to walk to stay as they are: a number with no
             meaning for a player ("Deneme sayısı 20"; SHEET-UX). */}
-        <Fold open={a.useTerrainHandling}>
-          <SettingRow
-            title={t("afkSettings.antiAfk.walkRange")}
-            error={errorFor("antiAfk.walkRange") ?? errorFor("antiAfk.walkRetries")}
-          >
+        <Fold open={a.useTerrainHandling || Boolean(range)}>
+          <SettingRow title={t("afkSettings.antiAfk.walkRange")} error={range}>
             <NumberField
               label={t("afkSettings.antiAfk.walkRange")}
               value={a.walkRange}
@@ -328,20 +309,18 @@ function AntiAfkBlock({ draft, setDraft, errorFor }: SectionProps) {
           </SettingRow>
         </Fold>
       </Fold>
-    </Block>
+    </>
   );
 }
 
-function EatBlock({ draft, setDraft }: SectionProps) {
+function EatRows({ draft, setDraft }: SectionProps) {
   const { t } = useTranslation();
   const page = usePage(setDraft);
   const e = draft.page.autoEat;
   return (
-    <Block>
+    <>
       <ToggleRow
-        lead
         title={t("afkSettings.sections.eat")}
-        help={t("afkSettings.intro.eat")}
         checked={e.enabled}
         onCheckedChange={(v) => page.patch("autoEat", { enabled: v })}
       />
@@ -364,21 +343,11 @@ function EatBlock({ draft, setDraft }: SectionProps) {
           />
         </WideRow>
       </Fold>
-    </Block>
-  );
-}
-
-/** Oyun içi: what the account does while it waits in the game. */
-export function GameSection(props: SectionProps) {
-  return (
-    <>
-      <AntiAfkBlock {...props} />
-      <EatBlock {...props} />
     </>
   );
 }
 
-function AlertsBlock({ draft, setDraft, onOpenFolder }: SectionProps) {
+function AlertRows({ draft, setDraft, onOpenFolder }: SectionProps) {
   const { t } = useTranslation();
   const page = usePage(setDraft);
   const a = draft.page.alerts;
@@ -387,11 +356,9 @@ function AlertsBlock({ draft, setDraft, onOpenFolder }: SectionProps) {
   // tetikle" switched the same thing on), the words first, then what an alert does (SHEET-UX).
   const on = a.enabled && a.triggerByWords;
   return (
-    <Block>
+    <>
       <ToggleRow
-        lead
-        title={t("afkSettings.sections.alerts")}
-        help={t("afkSettings.intro.alerts")}
+        title={t("afkSettings.alerts.title")}
         checked={on}
         onCheckedChange={(v) =>
           page.patch("alerts", v ? { enabled: true, triggerByWords: true } : { enabled: false })
@@ -402,17 +369,16 @@ function AlertsBlock({ draft, setDraft, onOpenFolder }: SectionProps) {
           <div className="grid grid-cols-2 gap-4">
             <LinesField
               label={t("afkSettings.alerts.matches")}
-              help={t("afkSettings.alerts.matchesHelp")}
+              help={t("afkSettings.onePerLine")}
               value={a.matches}
               onChange={(v) => page.patch("alerts", { matches: v })}
-              rows={5}
+              rows={4}
             />
             <LinesField
               label={t("afkSettings.alerts.excludes")}
-              help={t("afkSettings.alerts.excludesHelp")}
               value={a.excludes}
               onChange={(v) => page.patch("alerts", { excludes: v })}
-              rows={5}
+              rows={4}
             />
           </div>
           {noWords ? (
@@ -428,38 +394,28 @@ function AlertsBlock({ draft, setDraft, onOpenFolder }: SectionProps) {
         />
         <ToggleRow
           title={t("afkSettings.alerts.file")}
-          help={
-            <>
-              {t("afkSettings.alerts.fileHelp")} <FolderLink onOpen={onOpenFolder} />
-            </>
-          }
+          help={a.logToFile ? <FolderLink onOpen={onOpenFolder} /> : null}
           checked={a.logToFile}
           onCheckedChange={(v) => page.patch("alerts", { logToFile: v })}
         />
       </Fold>
-    </Block>
+    </>
   );
 }
 
-function ChatLogBlock({ draft, setDraft, onOpenFolder }: SectionProps) {
+function ChatLogRows({ draft, setDraft, onOpenFolder }: SectionProps) {
   const { t } = useTranslation();
   const page = usePage(setDraft);
   const c = draft.page.chatLog;
   return (
-    <Block>
+    <>
       <ToggleRow
-        lead
-        title={t("afkSettings.sections.chatLog")}
-        help={t("afkSettings.intro.chatLog")}
+        title={t("afkSettings.chatLog.title")}
+        help={c.enabled ? <FolderLink onOpen={onOpenFolder} /> : null}
         checked={c.enabled}
         onCheckedChange={(v) => page.patch("chatLog", { enabled: v })}
       />
       <Fold open={c.enabled}>
-        <ToggleRow
-          title={t("afkSettings.chatLog.dateTime")}
-          checked={c.addDateTime}
-          onCheckedChange={(v) => page.patch("chatLog", { addDateTime: v })}
-        />
         <SettingRow title={t("afkSettings.chatLog.filter")}>
           <Select<ChatLogFilter>
             value={c.filter}
@@ -467,47 +423,59 @@ function ChatLogBlock({ draft, setDraft, onOpenFolder }: SectionProps) {
             label={t("afkSettings.chatLog.filter")}
             className="w-[240px]"
             options={[
-              {
-                value: "all",
-                label: t("afkSettings.chatLog.filterAll"),
-                hint: t("afkSettings.chatLog.filterAllHint"),
-              },
-              {
-                value: "messages",
-                label: t("afkSettings.chatLog.filterMessages"),
-                hint: t("afkSettings.chatLog.filterMessagesHint"),
-              },
-              {
-                value: "chat",
-                label: t("afkSettings.chatLog.filterChat"),
-                hint: t("afkSettings.chatLog.filterChatHint"),
-              },
+              { value: "all", label: t("afkSettings.chatLog.filterAll") },
+              { value: "messages", label: t("afkSettings.chatLog.filterMessages") },
+              { value: "chat", label: t("afkSettings.chatLog.filterChat") },
             ]}
           />
         </SettingRow>
-        <WideRow>
-          <Hint>
-            {t("afkSettings.chatLog.file")} <FolderLink onOpen={onOpenFolder} />
-          </Hint>
-        </WideRow>
+        <ToggleRow
+          title={t("afkSettings.chatLog.dateTime")}
+          checked={c.addDateTime}
+          onCheckedChange={(v) => page.patch("chatLog", { addDateTime: v })}
+        />
       </Fold>
       {/* The console's dates follow this even with the log off. */}
       <ToggleRow
         title={t("afkSettings.chatLog.showDate")}
-        help={t("afkSettings.chatLog.showDateHelp")}
         checked={c.showDate}
         onCheckedChange={(v) => page.patch("chatLog", { showDate: v })}
       />
-    </Block>
+    </>
   );
 }
 
-/** Uyarılar ve günlük: when the account calls the player and what it records. */
-export function LogSection(props: SectionProps) {
+/** "Diğer Ayarlar": what no question holds. */
+export function MorePart(props: SectionProps) {
+  const { t } = useTranslation();
+  const { draft, setDraft } = props;
+  const page = usePage(setDraft);
   return (
     <>
-      <AlertsBlock {...props} />
-      <ChatLogBlock {...props} />
+      <Group title={t("afkPage.groups.connection")}>
+        <ToggleRow
+          title={t("afkSettings.server.autoStart")}
+          checked={draft.page.autoStart}
+          onCheckedChange={(v) => page.set("autoStart", v)}
+        />
+        <RelogRows {...props} />
+        <ToggleRow
+          title={t("afkSettings.server.resourcePacks")}
+          checked={draft.page.allowResourcePacks}
+          onCheckedChange={(v) => page.set("allowResourcePacks", v)}
+        />
+      </Group>
+      <Group title={t("afkPage.groups.game")}>
+        <AntiAfkRows {...props} />
+        <EatRows {...props} />
+      </Group>
+      <Group title={t("afkPage.groups.tasks")}>
+        <SchedulerList {...props} />
+      </Group>
+      <Group title={t("afkPage.groups.log")}>
+        <AlertRows {...props} />
+        <ChatLogRows {...props} />
+      </Group>
     </>
   );
 }

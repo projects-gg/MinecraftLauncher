@@ -3,7 +3,7 @@
 // as the mouse's back button does (WebView2 follows the history itself); edits left behind wait as a
 // draft and one quiet toast says so.
 import { ArrowLeft } from "@phosphor-icons/react";
-import { type TabItem, TabPanel, Tabs } from "@pl/ui";
+import { type TabItem, TabPanel, Tabs, useMotionPrefs } from "@pl/ui";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +11,7 @@ import { AfkHead } from "../afk-head";
 import { draftKey, remindKept } from "../settings/drafts";
 import { useBackToList } from "./nav";
 import { type AccountPlace, type AccountSearch, type AccountTab, isAccountPath } from "./search";
+import { PAGE_HEAD } from "./shared-head";
 import type { Sibling } from "./subject";
 import { AccountSwitcher } from "./switcher";
 
@@ -86,6 +87,7 @@ export function AccountFrame({
   children: (focus: boolean) => ReactNode;
 }) {
   const { t } = useTranslation();
+  const { layout } = useMotionPrefs();
   const router = useRouter();
   const back = useBackToList();
   useEscape(back);
@@ -126,7 +128,10 @@ export function AccountFrame({
         <AccountSwitcher siblings={siblings} tab={tab} />
       </div>
       <header className="flex items-center gap-4">
-        <AfkHead nickname={name} size={52} />
+        {/* Its card's head, carried here and back; in reduced motion the page only fades. */}
+        <span className="flex shrink-0" style={layout ? PAGE_HEAD : undefined}>
+          <AfkHead nickname={name} size={52} />
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
             <h1 className="page-title truncate">{name}</h1>
