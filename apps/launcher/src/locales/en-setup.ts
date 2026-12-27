@@ -133,7 +133,7 @@ export const enSetup = {
       talk: "Introduction, tag, language, staying on topic",
     },
     ads: {
-      note: "It words each ad a little differently so the server doesn't see spam, and posts less often after a warning.",
+      note: "It words each ad a little differently and slows down after a warning.",
       everyHour: "every hour",
       everyHours: "every {{n}} hours",
       everyMinutes: "every {{n}} minutes",
@@ -152,9 +152,9 @@ export const enSetup = {
       replies: "What should it say when someone writes?",
     },
     ledes: {
-      server: "Your account joins this server and stays AFK there.",
+      server: "Your account stays AFK here.",
       login:
-        "If the server asks for a password, enter the login command. It's encrypted on this computer before it's sent.",
+        "If the server asks for a password, enter the login command. It's encrypted on this computer.",
       join: "Sent in order after joining.",
       replies: "When a word comes up in chat, your account replies.",
     },
@@ -177,7 +177,6 @@ export const enSetup = {
     loginPlaceholder: "/login yourpassword",
     loginEmpty: "If the server doesn't ask for a password, you can leave this empty.",
     repeatTitle: "Repeated Commands",
-    behaviourTitle: "Behaviour",
     ready: "Ready-Made Rules",
     templates: {
       away: {

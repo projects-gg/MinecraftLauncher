@@ -12,9 +12,7 @@ export const enCloudAfk = {
     start: "Start on afk.projects.gg",
     soldOut: "No free slots right now",
     salesClosed: "Not on sale right now",
-    remaining_one: "Last {{count}} slot",
-    remaining_other: "Last {{count}} slots",
-    signIn: "Have cloud accounts? Sign in to Friends with Discord to see them.",
+    signIn: "Already have one? Sign in to Friends with Discord.",
     signInAction: "Sign In",
   },
   count_one: "{{count}} cloud account",
@@ -174,7 +172,6 @@ export const enCloudAfk = {
     openConsole: "Open Console",
   },
   console: {
-    title: "{{name}}'s Console",
     input: "Command or chat message",
     send: "Send",
     offline: "The account isn't in the game. Start it to type here.",
@@ -194,7 +191,6 @@ export const enCloudAfk = {
     sendFailed: "Couldn't send the message.",
   },
   settings: {
-    title: "{{name}}'s Settings",
     loadFailed: "Couldn't load the settings.",
     name: "Player Name",
     host: "Server Address",
@@ -211,7 +207,7 @@ export const enCloudAfk = {
     antiAfkMin: "At Least",
     antiAfkMax: "At Most",
     owner: "The Name You Play With",
-    ownerHelp: 'With "Only reply to me" on, a rule answers only this player.',
+    ownerHelp: "Rules that only reply to you listen to this player.",
     seconds: "s",
     minutes: "min",
     commands: {
@@ -231,7 +227,6 @@ export const enCloudAfk = {
       later: "sec later",
       everyMin: "At Least",
       everyMax: "At Most",
-      times: "Times",
       timesHelp: "Turkey time.",
       addTime: "Add Time",
       timePlaceholder: "hh:mm",

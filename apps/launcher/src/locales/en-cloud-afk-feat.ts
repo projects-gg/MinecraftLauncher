@@ -55,10 +55,8 @@ export const enCloudAfkFeat = {
   },
   settings: {
     inventory: "Inventory View",
-    inventoryHelp:
-      "When on, you see the account's inventory in the launcher. It turns on at the next connection.",
-    legacyRules:
-      "Your replies still match the old way. Save the settings once to match the server's chat format.",
+    inventoryHelp: "Turns on at the next connection.",
+    legacyRules: "Your replies still match the old way. Save the settings once to renew them.",
     chips: {
       label: "Add to the Reply",
       sender: "Sender's Name",

@@ -12,7 +12,6 @@ export const trAfkPanel = {
    * that word folds a question away (TASTE-SWEEP SETUP-UX-L r1, one word for one job).
    */
   makeSecret: "Gizli Yapın",
-  ruleOrdinal: "{{n}}. kural",
   commandOrdinal: "{{n}}. komut",
   /** The change bar's region. */
   barLabel: "Kaydedilmemiş değişiklikler",
@@ -20,7 +19,7 @@ export const trAfkPanel = {
    * Under the one address field ("mc.sunucu.net:25570"), when the port is out of range. The colon
    * by its name and its sign: "iki nokta" alone read as the address's dots.
    */
-  portRange: "İki nokta üst üsteden (:) sonraki sayı 1 ile 65535 arasında olmalı.",
+  portRange: "Port 1 ile 65535 arasında olmalı.",
   /** Two numbers of one wait: "5 sn ile 10 sn arası". */
   rangeJoin: "ile",
   rangeAfter: "arası",
@@ -60,7 +59,7 @@ export const trAfkPanel = {
     match: "Mesajda Geçen Söz",
     pattern: "Özel Kalıp",
     patternPlaceholder: "(?i)^!davet \\w+$",
-    patternHelp: "Düzenli ifade. Büyük küçük harf fark etmesin diye başına (?i) yazın.",
+    patternHelp: "Büyük küçük harf fark etmesin diye başına (?i) yazın.",
     writeMyself: "Kalıbı Kendim Yazacağım",
     toPlain: "Düz Söze Dönün",
     /** A pattern ProBot AI made shows as its sentence under this label (7/24 Bulut). */
@@ -94,7 +93,6 @@ export const trAfkPanel = {
     ownerOnly: "Yalnız Bana Yanıt Versin",
     /** The cloud: the player's own name from above the rules. */
     ownerOnlyHelp: "Yalnız {{name}} yazınca çalışır.",
-    ownerFirst: "Önce yukarıda oynadığınız hesabın adını yazın.",
     /** The desktop: the client takes the launcher's account as its owner. */
     ownerDesktop: "Yalnız launcher'da oynadığınız hesap yazınca çalışır.",
     insert: "Yanıta Ekleyin",

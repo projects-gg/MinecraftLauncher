@@ -59,10 +59,9 @@ export const trCloudAfkFeat = {
   },
   settings: {
     inventory: "Envanter Görünümü",
-    inventoryHelp:
-      "Açıkken hesabın envanterini launcher'da görürsünüz. Bir sonraki bağlanmada açılır.",
+    inventoryHelp: "Bir sonraki bağlanmada açılır.",
     legacyRules:
-      "Yanıt kurallarınız eski eşleşmeyle çalışıyor. Ayarları bir kez kaydedin, sunucunun sohbet biçimiyle eşleşsin.",
+      "Yanıt kurallarınız eski eşleşmeyle çalışıyor. Yenilemek için ayarları bir kez kaydedin.",
     chips: {
       label: "Yanıta Ekleyin",
       sender: "Yazanın Adı",

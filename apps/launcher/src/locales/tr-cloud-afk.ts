@@ -14,8 +14,7 @@ export const trCloudAfk = {
     start: "afk.projects.gg'de Başlayın",
     soldOut: "Şu an boş yer yok",
     salesClosed: "Şu an satışta değil",
-    remaining: "Son {{count}} yer",
-    signIn: "Bulut hesabınız varsa görmek için Arkadaşlar'a Discord ile giriş yapın.",
+    signIn: "Hesabınız varsa Arkadaşlar'a Discord ile giriş yapın.",
     signInAction: "Giriş Yapın",
   },
   count: "{{count}} bulut hesabı",
@@ -178,7 +177,6 @@ export const trCloudAfk = {
     openConsole: "Konsolu Açın",
   },
   console: {
-    title: "{{name}} Konsolu",
     input: "Komut ya da sohbet mesajı",
     send: "Gönderin",
     offline: "Hesap oyunda değil. Başlatınca yazabilirsiniz.",
@@ -198,7 +196,6 @@ export const trCloudAfk = {
     sendFailed: "Mesaj gönderilemedi.",
   },
   settings: {
-    title: "{{name}} Ayarları",
     loadFailed: "Ayarlar yüklenemedi.",
     name: "Oyuncu Adı",
     host: "Sunucu Adresi",
@@ -215,8 +212,7 @@ export const trCloudAfk = {
     antiAfkMin: "En Az",
     antiAfkMax: "En Çok",
     owner: "Oynadığınız Hesabın Adı",
-    ownerHelp:
-      '"Yalnız bana yanıt versin" seçeneği açık kurallar yalnız bu oyuncu yazınca çalışır.',
+    ownerHelp: "Yalnız size yanıt veren kurallar bu oyuncuyu dinler.",
     seconds: "sn",
     /** An interval's unit, as on the site: "5 dk ile 10 dk arası". */
     minutes: "dk",
@@ -239,7 +235,6 @@ export const trCloudAfk = {
       later: "sn sonra",
       everyMin: "En Az",
       everyMax: "En Çok",
-      times: "Saatler",
       timesHelp: "Türkiye saatiyle.",
       addTime: "Saat Ekleyin",
       /** The empty time field says what goes in it, not a time of its own beside the chips. */

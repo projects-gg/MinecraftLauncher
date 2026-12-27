@@ -155,7 +155,7 @@ export const trSetup = {
       talk: "Tanıtım yazısı, mesaj etiketi, dil, konu sınırı",
     },
     ads: {
-      note: "Sunucu spam saymasın diye her ilanı biraz farklı yazar, uyarı gelirse daha seyrek ilan verir.",
+      note: "Her ilanı biraz farklı yazar, uyarı gelirse seyrekleştirir.",
       everyHour: "saatte",
       everyHours: "{{n}} saatte",
       everyMinutes: "{{n}} dakikada",
@@ -175,8 +175,8 @@ export const trSetup = {
       replies: "Biri yazınca ne desin?",
     },
     ledes: {
-      server: "Hesabınız bu sunucuya girer ve orada AFK kalır.",
-      login: "Sunucu şifre soruyorsa giriş komutunu yazın. Bu bilgisayarda şifrelenip gönderilir.",
+      server: "Hesabınız burada AFK kalır.",
+      login: "Sunucu şifre soruyorsa giriş komutunu yazın. Bu bilgisayarda şifrelenir.",
       join: "Girişten sonra sırayla yazar.",
       replies: "Sohbette bir söz geçince hesabınız yanıt verir.",
     },
@@ -202,7 +202,6 @@ export const trSetup = {
     loginPlaceholder: "/login şifreniz",
     loginEmpty: "Sunucu şifre sormuyorsa boş bırakabilirsiniz.",
     repeatTitle: "Tekrarlanan Komutlar",
-    behaviourTitle: "Davranış",
     // Two ready-made rules: the replies players set up most.
     ready: "Hazır Kurallar",
     templates: {

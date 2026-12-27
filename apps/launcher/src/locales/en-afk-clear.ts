@@ -28,13 +28,11 @@ export const enAfkClear = {
     runInCloud: "Run in the Cloud",
     moveTitle: "Run {{name}} on this PC?",
     moveBody:
-      "It stops in the cloud and its time keeps running. It leaves the game when this PC or the launcher closes.",
+      "It stops in the cloud, but its time keeps running. It leaves the game when the launcher closes.",
     timeLeft: "{{time}} in the cloud",
     hereSettings: "Settings on This PC",
     cloudSettings: "Cloud Settings",
     copyCloud: "Copy Cloud Settings",
-    hereTitle: "{{name}}'s Settings on This PC",
-    cloudTitle: "{{name}}'s Cloud Settings",
     removeHere: "Remove from This PC",
     removeTitle: "Remove {{name}} from this PC?",
     removeBody:

@@ -39,17 +39,13 @@ export const trAfkClear = {
     runInCloud: "Bulutta Çalıştırın",
     /** Asked while the account runs in the cloud (what the move leaves behind). */
     moveTitle: "{{name}} bu bilgisayarda çalışsın mı?",
-    moveBody:
-      "Bulutta durur, süresi işlemeye devam eder. Bu bilgisayar ya da launcher kapanınca oyundan çıkar.",
+    moveBody: "Bulutta durur ama süresi işler. Launcher kapanınca oyundan çıkar.",
     /** Its paid time, on its card while it runs on this computer ("18 gün kaldı"). */
     timeLeft: "Bulutta {{time}}",
     hereSettings: "Bu Bilgisayardaki Ayarlar",
     cloudSettings: "Buluttaki Ayarlar",
     /** Its menu's "Ayarlarını kopyala": the copy takes the cloud's set. */
     copyCloud: "Buluttaki Ayarları Kopyalayın",
-    /** The settings panel's title: which of the two it is. */
-    hereTitle: "Bu Bilgisayardaki {{name}} Ayarları",
-    cloudTitle: "Buluttaki {{name}} Ayarları",
     removeHere: "Bu Bilgisayardan Kaldırın",
     removeTitle: "{{name}} bu bilgisayardan kaldırılsın mı?",
     removeBody:
