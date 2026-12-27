@@ -16,6 +16,7 @@ import { showNotification, windowAway } from "@/lib/attention";
 import i18n from "@/lib/i18n";
 import { onWindowAwayChange } from "@/lib/window-away";
 import { usePrefs } from "@/stores/prefs";
+import { openAccount } from "../../account/nav";
 import { plusApi } from "./api";
 import { type NoticeWords, noticeWords, type Target } from "./notice-words";
 import { usePlusUi } from "./use-plus";
@@ -36,11 +37,19 @@ const IN_GAME_EVENTS = new Set([
   "paused",
 ]);
 
-/** Opens what a notice is about: the AFK page, and the account's AFK+ panel on its section. */
+/** Opens what a notice is about: the account's AFK+ tab on its section, or the account itself. */
 function open(notice: AfkNotice, target: Target) {
-  const account = notice.data.acct;
-  if ("panel" in target && account) usePlusUi.getState().openPanel(account, target.panel);
-  void import("@/router").then(({ router }) => router.navigate({ to: "/afk" }));
+  const id = notice.data.acct;
+  void import("@/router").then(({ router }) => {
+    if ("panel" in target && id) {
+      openAccount(router, { place: "cloud", id, tab: "plus" });
+      usePlusUi.getState().setSection(target.panel);
+    } else if (id) {
+      openAccount(router, { place: "cloud", id });
+    } else {
+      void router.navigate({ to: "/afk" });
+    }
+  });
 }
 
 const toastId = (notice: AfkNotice) => `afk:${notice.tag ?? notice.id}`;

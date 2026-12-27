@@ -9,7 +9,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import "@/lib/i18n";
 import { type AfkAccount, type AfkLogLine, api } from "@/lib/api";
 import { AfkConsole } from "./afk-console";
-import { useAfkPanelSize } from "./panel/side-panel";
 
 const NOW = "2026-10-30T18:00:00Z";
 
@@ -70,14 +69,13 @@ function renderConsole() {
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <AfkConsole account={ACCOUNT} onClose={() => {}} />
+        <AfkConsole account={ACCOUNT} />
       </TooltipProvider>
     </QueryClientProvider>,
   );
 }
 
 beforeEach(() => {
-  useAfkPanelSize.setState({ full: false });
   vi.spyOn(api, "afkLog").mockResolvedValue(LINES);
   vi.spyOn(api, "afkGlobalSettings").mockResolvedValue({ showScriptCommands: false });
 });

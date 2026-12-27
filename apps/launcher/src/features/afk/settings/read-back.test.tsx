@@ -11,10 +11,11 @@ const AFTER = { host: "mc.sunucu.net", port: 25565 };
 
 function editor() {
   const stored = vi.fn();
-  const hook = renderHook(({ base }) => useReadBack(base, stored), {
+  const moved = vi.fn();
+  const hook = renderHook(({ base }) => useReadBack(base, stored, moved), {
     initialProps: { base: BEFORE },
   });
-  return { stored, ...hook };
+  return { stored, moved, ...hook };
 }
 
 describe("a save's read-back", () => {
@@ -49,5 +50,16 @@ describe("a save's read-back", () => {
     const { stored, rerender } = editor();
     rerender({ base: AFTER });
     expect(stored).not.toHaveBeenCalled();
+  });
+
+  it("hands settings another place saved to the edits, not a save's own", () => {
+    const { moved, result, rerender } = editor();
+    rerender({ base: BEFORE });
+    expect(moved).not.toHaveBeenCalled();
+    rerender({ base: AFTER });
+    expect(moved).toHaveBeenCalledExactlyOnceWith(BEFORE, AFTER);
+    result.current.expect();
+    rerender({ base: { ...AFTER, port: 25570 } });
+    expect(moved).toHaveBeenCalledOnce();
   });
 });

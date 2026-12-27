@@ -1,8 +1,8 @@
-// AFK+'s state on the AFK page: which panel is open and on which section, the panel's first look
-// (read when it opens and after an action, never on a timer), the live stream while it is on screen
-// (the AI's state, new audit log entries, the orders' progress, approvals, new messages), and the
-// writes (settings, orders, the AI's switch, approvals). Nothing polls; a panel that leaves the
-// screen stops its stream.
+// AFK+'s state in an account's AFK+ tab: which section is open, the tab's first look (read when it
+// opens and after an action, never on a timer), the live stream while it is on screen (the AI's
+// state, new audit log entries, the orders' progress, approvals, new messages), and the writes
+// (settings, orders, the AI's switch, approvals). Nothing polls; a tab that leaves the screen stops
+// its stream.
 import { toast } from "@pl/ui";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -53,8 +53,6 @@ export interface PlusSetupChoices {
 }
 
 interface PlusUi {
-  /** The account whose AFK+ panel is open. */
-  panelId: string | null;
   section: PlusSection;
   /** The player whose conversation is open under their row in "Etkinlik" ("Cevap yaz"). */
   thread: string | null;
@@ -72,8 +70,8 @@ interface PlusUi {
   setupLater: string[];
   /** The first setup's choices per account, kept by "Daha sonra" until "Başlat". */
   setups: Record<string, PlusSetupChoices>;
-  openPanel: (id: string, section?: PlusSection) => void;
-  closePanel: () => void;
+  /** Another account opens: the conversation and the field that waited belong to the last one. */
+  forget: () => void;
   setSection: (section: PlusSection) => void;
   setThread: (name: string | null) => void;
   setWizard: (id: string | null) => void;
@@ -86,7 +84,6 @@ interface PlusUi {
 }
 
 export const usePlusUi = create<PlusUi>()((set) => ({
-  panelId: null,
   section: "feed",
   thread: null,
   wizardFor: null,
@@ -95,8 +92,7 @@ export const usePlusUi = create<PlusUi>()((set) => ({
   drafts: {},
   setupLater: [],
   setups: {},
-  openPanel: (panelId, section = "feed") => set({ panelId, section, thread: null }),
-  closePanel: () => set({ panelId: null, thread: null, focusGroup: null, focusField: null }),
+  forget: () => set({ thread: null, focusGroup: null, focusField: null }),
   setSection: (section) => set({ section, thread: null }),
   setThread: (thread) => set({ thread }),
   setWizard: (wizardFor) => set({ wizardFor }),
@@ -138,6 +134,26 @@ export function plusShown(data: CloudPageData | undefined): boolean {
   return Boolean(
     plusMe(overview)?.canBuy.ok || overview.accounts.some((account) => account.plusUntil !== null),
   );
+}
+
+/**
+ * The audit logs kept on this computer for accounts no longer on AFK+ go, once the accounts were
+ * read (`now`: a failed read lists none and says nothing about them).
+ */
+export function usePlusAuditPrune() {
+  const { data } = useCloudPage();
+  const plusIds =
+    plusShown(data) && data?.overview.now
+      ? data.overview.accounts
+          .filter(isPlusAccount)
+          .map((a) => a.id)
+          .sort()
+          .join(" ")
+      : null;
+  useEffect(() => {
+    if (plusIds === null) return;
+    void plusApi.auditPrune(plusIds ? plusIds.split(" ") : []).catch(() => undefined);
+  }, [plusIds]);
 }
 
 export type PlusFeatureFlags = PlusFeatures;

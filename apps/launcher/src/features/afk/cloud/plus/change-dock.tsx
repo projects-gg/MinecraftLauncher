@@ -21,7 +21,7 @@ export function PlusChangeDock({
   label,
   children,
 }: {
-  /** The panel's zero-height sticky slot at the bottom of the scroller (`plus-panel.tsx`). */
+  /** The panel's zero-height sticky slot at the bottom of the scroller (`plus-tab.tsx`). */
   dock: HTMLElement | null;
   open: boolean;
   /** Accessible name of the bar's region. */

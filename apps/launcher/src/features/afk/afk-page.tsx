@@ -5,29 +5,22 @@
 import {
   ArrowsClockwise,
   DotsThreeVertical,
-  FolderOpen,
-  GearSix,
-  Key,
   Play,
   StopCircle,
   Terminal,
-  Trash,
   UserPlus,
-  X,
 } from "@phosphor-icons/react";
 import {
   Button,
   ContentIcon,
   ContextMenu,
   cn,
-  Dialog,
   EmptyState,
   easeOutExpo,
   Field,
   IconButton,
   Input,
   Menu,
-  type MenuItem,
   Tooltip,
   useMotionPrefs,
 } from "@pl/ui";
@@ -37,19 +30,21 @@ import { type Ref, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAfkIdle } from "@/features/accounts/afk-match";
 import { type AfkAccount, api } from "@/lib/api";
-import { AfkConsole } from "./afk-console";
+import { useListScroll } from "./account/list-scroll";
+import { useOpenAccount } from "./account/nav";
+import { askRemove } from "./account/remove";
 import { AfkHead } from "./afk-head";
 import { ClientRow, LiveStats } from "./card-parts";
 import { CloudCard } from "./cloud/card";
-import { useCloudPlaces, useMoveMenuItem } from "./cloud/location";
-import { CloudSection, useCloudCardActions } from "./cloud/section";
+import { useCloudPlaces } from "./cloud/location";
+import { CloudSection, hereActions, useCloudCardActions } from "./cloud/section";
 import { foldedIds, twinsHere } from "./cloud/twins";
-import { useCloudPage, useConnectAll, useGuardedConnect } from "./cloud/use-cloud";
-import { afkFailed, isFriendly, runAfk } from "./errors";
-import { AfkPrimaryAction, primaryAction } from "./primary-action";
-import { draftKey, useAfkDrafts } from "./settings/drafts";
+import { useCloudPage, useConnectAll } from "./cloud/use-cloud";
+import { isFriendly, runAfk } from "./errors";
+import { useHereMenu } from "./here-menu";
+import { AfkPrimaryAction } from "./primary-action";
+import { useAfkReconnect } from "./reconnect";
 import { SettingsButton } from "./settings/settings-button";
-import { AfkSettingsSheet, useAfkReconnect } from "./settings/settings-sheet";
 import { StateLine } from "./state-line";
 
 const NAME = /^[A-Za-z0-9_]{3,16}$/;
@@ -67,16 +62,10 @@ const isActive = (account: AfkAccount) => !isAfkIdle(account.state);
 
 function AfkCard({
   account,
-  onConsole,
-  onSettings,
-  onRemove,
   index,
   ref,
 }: {
   account: AfkAccount;
-  onConsole: () => void;
-  onSettings: () => void;
-  onRemove: () => void;
   index: number;
   /** Set by the list's AnimatePresence (popLayout measures the leaving card). */
   ref?: Ref<HTMLLIElement>;
@@ -88,55 +77,17 @@ function AfkCard({
   const stale =
     account.settingsChanged && ["starting", "connecting", "connected"].includes(account.state.kind);
 
-  // Asks first when the same account runs in 7/24 Bulut (cloud/use-cloud.ts).
-  const guardedConnect = useGuardedConnect();
-  const connect = () => guardedConnect(account);
-  const moveItem = useMoveMenuItem(account);
-  const stop = () => runAfk(api.afkStop(account.id), t("afk.stopFailed"));
-  const openFolder = () => runAfk(api.afkOpenFolder(account.id), t("afk.openFolderFailed"));
-
-  // The main button's action leads the menu too.
-  const main: Record<ReturnType<typeof primaryAction>, MenuItem> = {
-    connect: { label: t("afk.connect"), icon: <Play size={16} />, onSelect: connect },
-    stop: { label: t("afk.stop"), icon: <StopCircle size={16} />, onSelect: stop },
-    cancel: { label: t("afkConnect.cancel"), icon: <X size={16} />, onSelect: stop },
-    retry: { label: t("common.retry"), icon: <ArrowsClockwise size={16} />, onSelect: connect },
-    fixPassword: {
-      label: t("afkClear.fixPassword"),
-      icon: <Key size={16} />,
-      onSelect: onSettings,
-    },
-    fixLogin: {
-      label: t("qol.afk.fixLogin"),
-      icon: <Key size={16} />,
-      onSelect: onSettings,
-    },
-  };
-
+  const open = useOpenAccount();
+  const onConsole = () => open({ place: "here", id: account.id, tab: "live" });
+  const onSettings = () => open({ place: "here", id: account.id });
+  const onFixLogin = () => open({ place: "here", id: account.id, fix: "login" });
   // One list for the "more" button and the right click.
-  const items: Array<MenuItem | null> = [
-    main[primaryAction(account.state)],
-    // Fixed in another way (on the server's site): connecting stays one press away.
-    ...(primaryAction(account.state) === "fixPassword" ||
-    primaryAction(account.state) === "fixLogin"
-      ? [{ label: t("afk.connect"), icon: <Play size={16} />, onSelect: connect }]
-      : []),
-    ...(connected
-      ? [
-          {
-            label: t("afk.reconnect"),
-            icon: <ArrowsClockwise size={16} />,
-            onSelect: () => reconnect.mutate(account.id),
-          },
-        ]
-      : []),
-    { label: t("afk.console"), icon: <Terminal size={16} />, onSelect: onConsole },
-    { label: t("afk.settings"), icon: <GearSix size={16} />, onSelect: onSettings },
-    { label: t("afk.openFolder"), icon: <FolderOpen size={16} />, onSelect: openFolder },
-    ...(moveItem ? [moveItem] : []),
-    null,
-    { label: t("afk.remove"), icon: <Trash size={16} />, danger: true, onSelect: onRemove },
-  ];
+  const items = useHereMenu(account, {
+    onConsole,
+    onSettings,
+    onFixLogin,
+    onRemove: () => askRemove(account),
+  });
 
   return (
     <motion.li
@@ -228,7 +179,7 @@ function AfkCard({
             <AfkPrimaryAction
               account={account}
               card
-              onFixPassword={onSettings}
+              onFixPassword={onFixLogin}
               className="flex-1"
             />
             <Button size="sm" variant="ghost" icon={<Terminal size={15} />} onClick={onConsole}>
@@ -390,9 +341,7 @@ export function AfkPage() {
     queryKey: ["afk"],
     queryFn: () => api.afkAccounts(),
   });
-  const [consoleId, setConsoleId] = useState<string | null>(null);
-  const [settingsId, setSettingsId] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<AfkAccount | null>(null);
+  const openAccount = useOpenAccount();
   const { data: cloud, isPending: cloudPending, skewMs } = useCloudPage();
   const cloudActions = useCloudCardActions(accounts);
   // The lists wait a moment for 7/24 Bulut's first answer, so an account in both places never shows
@@ -412,16 +361,11 @@ export function AfkPage() {
   const visiting = twinsHere(cloud, accounts);
   const listed = local.length + visiting.length;
 
-  useEffect(
-    () => api.onAfkChange(() => void queryClient.invalidateQueries({ queryKey: ["afk"] })),
-    [queryClient],
-  );
+  const scroller = useListScroll(!isPending);
 
   const online =
     local.filter((a) => a.state.kind === "connected").length +
     visiting.filter((twin) => twin.here.state.kind === "connected").length;
-  const consoleAccount = accounts.find((a) => a.id === consoleId);
-  const settingsAccount = accounts.find((a) => a.id === settingsId);
   const count =
     listed === 0
       ? // An account in both places idles here: its card is in 7/24 Bulut, so not "Hesap yok".
@@ -434,20 +378,9 @@ export function AfkPage() {
   // No account anywhere: the empty state says what the page is for (no heading over nothing).
   const empty = accounts.length === 0 && !places;
 
-  // Adding or removing an account sends no session event, so the list is asked again here.
+  // Adding an account sends no session event, so the list is asked again here.
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["afk"] });
 
-  const remove = (account: AfkAccount) => {
-    if (settingsId === account.id) setSettingsId(null);
-    if (consoleId === account.id) setConsoleId(null);
-    // Its unsaved settings go with it.
-    useAfkDrafts.getState().hold(draftKey("desktop", account.id), null);
-    api
-      .afkRemove(account.id)
-      .catch((error: unknown) => afkFailed(error, t("afk.removeFailed")))
-      .finally(refresh);
-  };
-  const removingTwin = removing !== null && folded.has(removing.id);
   const running = [
     ...local.filter(isActive),
     ...visiting.map((twin) => twin.here).filter(isActive),
@@ -462,7 +395,7 @@ export function AfkPage() {
 
       {/* Positioned: a removed card pops out of the flow here, so it fades where it was even
           when the list is scrolled, clipped with the list. */}
-      <div className="page-scroll relative min-h-0 flex-1 pb-5">
+      <div ref={scroller} className="page-scroll relative min-h-0 flex-1 pb-5">
         {/* This computer's list: its heading says where these accounts run (and stop with it). */}
         {isPending || empty ? null : (
           <header className="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -494,14 +427,7 @@ export function AfkPage() {
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
             <AnimatePresence initial={false} mode="popLayout">
               {local.map((a, i) => (
-                <AfkCard
-                  key={a.id}
-                  account={a}
-                  index={i}
-                  onConsole={() => setConsoleId(a.id)}
-                  onSettings={() => setSettingsId(a.id)}
-                  onRemove={() => setRemoving(a)}
-                />
+                <AfkCard key={a.id} account={a} index={i} />
               ))}
               {/* A 7/24 Bulut account running on this computer now: its card, its buttons. */}
               {visiting.map(({ cloud: account, here }, i) => (
@@ -512,9 +438,7 @@ export function AfkPage() {
                   skewMs={skewMs}
                   index={local.length + i}
                   {...cloudActions(account)}
-                  onHereConsole={() => setConsoleId(here.id)}
-                  onHereSettings={() => setSettingsId(here.id)}
-                  onHereRemove={() => setRemoving(here)}
+                  {...hereActions(openAccount, here)}
                 />
               ))}
             </AnimatePresence>
@@ -522,62 +446,8 @@ export function AfkPage() {
         ) : null}
         {isPending ? null : <AddForm accounts={accounts} centered={empty} onAdded={refresh} />}
         {/* Nothing of it shows unless 7/24 Bulut answers. */}
-        {isPending ? null : (
-          <CloudSection
-            desktop={accounts}
-            centered={empty}
-            onHereConsole={setConsoleId}
-            onHereSettings={setSettingsId}
-            onHereRemove={setRemoving}
-          />
-        )}
+        {isPending ? null : <CloudSection desktop={accounts} centered={empty} />}
       </div>
-
-      <AfkConsole
-        account={consoleAccount}
-        onClose={() => setConsoleId(null)}
-        onFixPassword={(id) => {
-          setConsoleId(null);
-          setSettingsId(id);
-        }}
-      />
-      <AfkSettingsSheet
-        account={settingsAccount}
-        // An account in both places: the title says these are this computer's settings.
-        twin={settingsAccount ? folded.has(settingsAccount.id) : false}
-        // "ProBot AI ile kalıp kur" in its rules, as in a 7/24 Bulut rule (PATTERN-L).
-        aiPatterns={Boolean(cloud?.overview.desktopPatterns)}
-        onClose={() => setSettingsId(null)}
-      />
-      <Dialog
-        open={Boolean(removing)}
-        onOpenChange={(open) => !open && setRemoving(null)}
-        // The copy here of an account also in 7/24 Bulut: the cloud account stays.
-        title={
-          removingTwin
-            ? t("afkClear.twin.removeTitle", { name: removing?.nickname ?? "" })
-            : t("afk.removeConfirm.title", { name: removing?.nickname ?? "" })
-        }
-        description={removingTwin ? t("afkClear.twin.removeBody") : t("afk.removeConfirm.body")}
-        closeLabel={t("common.close")}
-        width={440}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setRemoving(null)}>
-              {t("afk.removeConfirm.cancel")}
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                if (removing) remove(removing);
-                setRemoving(null);
-              }}
-            >
-              {removingTwin ? t("afkClear.twin.removeHere") : t("afk.removeConfirm.confirm")}
-            </Button>
-          </>
-        }
-      />
     </div>
   );
 }

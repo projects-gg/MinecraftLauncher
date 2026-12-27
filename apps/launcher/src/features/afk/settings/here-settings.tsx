@@ -1,6 +1,6 @@
-// Per-account desktop AFK settings in the shared settings panel (SHEET-UX): five sections in a rail,
-// inline validation, and the change bar docked under the section while something is unsaved. A
-// press outside, Esc or the close button closes the panel at any time; the edits wait as a draft.
+// The "Ayarlar" tab of an account of this computer: five sections in a rail, inline validation, and
+// the change bar docked under the section while something is unsaved. The player may leave at any
+// time; the edits wait as a draft.
 import {
   ArrowsClockwise,
   BellSimple,
@@ -21,10 +21,11 @@ import { type AfkAccount, type AfkSettingsView, api } from "@/lib/api";
 import { cloudApi } from "../cloud/api";
 import { PlusChangeDock } from "../cloud/plus/change-dock";
 import { useGuardedConnect } from "../cloud/use-cloud";
-import { afkFailed, isFriendly, runAfk } from "../errors";
+import { isFriendly, runAfk } from "../errors";
 import { stoppedOnLogin, stoppedOnPassword } from "../primary-action";
+import { useAfkReconnect } from "../reconnect";
 import { SectionTitle, useIssueText } from "./controls";
-import { draftKey, type HeldDraft, rebaseDraft, remindKept, useAfkDrafts } from "./drafts";
+import { draftKey, type HeldDraft, rebaseDraft, useAfkDrafts } from "./drafts";
 import { CommandsSection, RepliesSection } from "./list-sections";
 import {
   type Draft,
@@ -41,7 +42,7 @@ import {
   unsavedGroups,
   validate,
 } from "./model";
-import { PanelBody, PanelSkeleton, SettingsPanel } from "./panel";
+import { PanelBody, PanelSkeleton } from "./panel";
 import { useReadBack } from "./read-back";
 import {
   ConnectionSection,
@@ -82,15 +83,6 @@ const failure = (error: unknown, fallback: string): Failure => ({
   message: isFriendly(error) ? error.message : fallback,
   error,
 });
-
-/** Reconnect (stop + connect) with the same failure handling everywhere. */
-export function useAfkReconnect() {
-  const { t } = useTranslation();
-  return useMutation({
-    mutationFn: (id: string) => api.afkReconnect(id),
-    onError: (error) => afkFailed(error, t("afkSettings.reconnectFailed")),
-  });
-}
 
 /** The client still runs with older saved settings (saved without reconnecting). */
 function StaleBanner({ account }: { account: AfkAccount }) {
@@ -194,6 +186,8 @@ function Editor({
   view,
   onSaved,
   aiPatterns,
+  fix,
+  onFixTaken,
 }: {
   account: AfkAccount;
   view: AfkSettingsView;
@@ -201,6 +195,9 @@ function Editor({
   onSaved: () => Promise<unknown>;
   /** "ProBot AI ile kalıp kur" in the rules: the overview's `desktopPatterns` (PATTERN-L). */
   aiPatterns: boolean;
+  /** "Şifreyi Düzeltin": to the login commands, once. */
+  fix: boolean;
+  onFixTaken: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -244,12 +241,16 @@ function Editor({
   // A save is read back before the editor starts from it: meanwhile nothing is held and the bar's
   // buttons wait, then the edits give way to the stored settings and the bar slides away (the
   // editor stays: no section rises in again). An edit made meanwhile stays.
-  const readBack = useReadBack(baseline, (stored) => {
-    setDraftState(stored);
-    setSubmitted(false);
-    setServerIssues([]);
-    setSaveError(null);
-  });
+  const readBack = useReadBack(
+    baseline,
+    (stored) => {
+      setDraftState(stored);
+      setSubmitted(false);
+      setServerIssues([]);
+      setSaveError(null);
+    },
+    (before, stored) => setDraftState((held) => rebaseDraft(held, before, stored)),
+  );
 
   const dirty = isDirty(draft, baseline);
   useEffect(() => {
@@ -282,6 +283,13 @@ function Editor({
     setSection(id);
     scroller.current?.scrollTo({ top: 0 });
   };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the player asks for it
+  useEffect(() => {
+    if (!fix) return;
+    goTo("commands");
+    onFixTaken();
+  }, [fix]);
 
   const save = useMutation({
     mutationFn: (_mode: SaveMode) => api.afkSaveSettings(account.id, fromDraft(draft)),
@@ -452,69 +460,60 @@ function Editor({
   );
 }
 
-/** The settings panel of one desktop AFK account. */
-export function AfkSettingsSheet({
-  account,
-  twin = false,
-  aiPatterns = false,
-  onClose,
-}: {
-  account: AfkAccount | undefined;
-  /** The same account is a 7/24 Bulut account too: the title says these are this computer's. */
-  twin?: boolean;
-  /** "ProBot AI ile kalıp kur" in the rules: the overview's `desktopPatterns` (PATTERN-L). */
-  aiPatterns?: boolean;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const open = Boolean(account);
-  const close = () => {
-    if (account) remindKept(t, draftKey("desktop", account.id), account.nickname);
-    onClose();
-  };
-  const {
-    data: view,
-    error: loadError,
-    refetch,
-    isFetching,
-  } = useQuery({
-    queryKey: ["afk-settings", account?.id],
-    queryFn: () => api.afkSettings(account?.id ?? ""),
-    enabled: open,
+/** The stored settings, held by the account's page: a look at another tab never reads them anew. */
+export function useStoredSettings(id: string) {
+  return useQuery({
+    queryKey: ["afk-settings", id],
+    queryFn: () => api.afkSettings(id),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
+}
 
-  return (
-    <SettingsPanel
-      open={open}
-      onClose={close}
-      nickname={account?.nickname ?? ""}
-      title={
-        twin
-          ? t("afkClear.twin.hereTitle", { name: account?.nickname ?? "" })
-          : t("afkSettings.title", { name: account?.nickname ?? "" })
-      }
-      server={account?.server ?? ""}
-    >
-      {account && view ? (
-        <Editor
-          key={account.id}
-          account={account}
-          view={view}
-          onSaved={() => refetch()}
-          aiPatterns={aiPatterns}
-        />
-      ) : loadError ? (
-        <LoadFailed
-          failed={failure(loadError, t("afkSettings.loadFailedHint"))}
-          retrying={isFetching}
-          onRetry={() => void refetch()}
-        />
-      ) : (
-        <PanelSkeleton rows={GROUPS.length} />
-      )}
-    </SettingsPanel>
-  );
+/** How old the read settings may be when their tab opens again. */
+export const FRESH_MS = 30_000;
+
+export function HereSettings({
+  account,
+  stored,
+  aiPatterns,
+  fix,
+  onFixTaken,
+}: {
+  account: AfkAccount;
+  stored: ReturnType<typeof useStoredSettings>;
+  /** "ProBot AI ile kalıp kur" in the rules: the overview's `desktopPatterns` (PATTERN-L). */
+  aiPatterns: boolean;
+  fix: boolean;
+  onFixTaken: () => void;
+}) {
+  const { t } = useTranslation();
+  const { data: view, error: loadError, refetch, isFetching, dataUpdatedAt } = stored;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the tab opens
+  useEffect(() => {
+    if (dataUpdatedAt > 0 && Date.now() - dataUpdatedAt > FRESH_MS) void refetch();
+  }, []);
+  if (view) {
+    return (
+      <Editor
+        account={account}
+        view={view}
+        onSaved={() => refetch()}
+        aiPatterns={aiPatterns}
+        fix={fix}
+        onFixTaken={onFixTaken}
+      />
+    );
+  }
+  if (loadError) {
+    return (
+      <LoadFailed
+        failed={failure(loadError, t("afkSettings.loadFailedHint"))}
+        retrying={isFetching}
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+  return <PanelSkeleton rows={GROUPS.length} />;
 }

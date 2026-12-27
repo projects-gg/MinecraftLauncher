@@ -1,8 +1,7 @@
-// A cloud account's panel in the AFK side panel (sized by its left edge, AFK-UX). Its console, as
-// the desktop console: the machine's masked lines while the panel is on screen (the socket closes
-// when it is closed or the window leaves the screen), earlier lines on request, and a command line.
-// A password command is sealed by the backend before it leaves the launcher; nothing typed is
-// echoed, the server's answer shows.
+// A cloud account's "Canlı" tab on its page (AFK-PAGE). Its console, as the desktop console: the
+// machine's masked lines while the tab is on screen (the socket closes when it is left or the window
+// leaves the screen), earlier lines on request, and a command line. A password command is sealed by
+// the backend before it leaves the launcher; nothing typed is echoed, the server's answer shows.
 //
 // With the cloud features (CAFK-FEAT) and only while the service offers them: the console's kinds
 // (colours, the chips, "Adın geçenler", search, "İndir") and the status strip; the Envanter tab
@@ -10,11 +9,10 @@
 // console looks (CONSOLE-COLOR, Studio's switch, with the kinds or without) lines show in the
 // game's colours: a part's hover as the game's tooltip, a part's command or link waiting in the
 // command line's place for the player's word, a suggestion filling the command line, a copy
-// copying. Dialog cards (DIALOG-CARD) follow their own switch the same way. Across the whole
-// window the console keeps its place and the inventory and movement stand beside it instead of in
-// tabs. Auto-fishing and auto-mining (FISHMINE) add "Balık" and "Kazma" the same way, while the
+// copying. Dialog cards (DIALOG-CARD) follow their own switch the same way. With room for both
+// the console keeps its place and the inventory and movement stand beside it instead of in tabs. Auto-fishing and auto-mining (FISHMINE) add "Balık" and "Kazma" the same way, while the
 // account has them on; both tabs share one stream, on while either is on screen.
-import { ArrowDown, ArrowUp, Key, PaperPlaneRight, X } from "@phosphor-icons/react";
+import { ArrowDown, ArrowUp, Key, PaperPlaneRight } from "@phosphor-icons/react";
 import {
   Button,
   cn,
@@ -47,7 +45,6 @@ import {
 import { fill, safeInvItem } from "@pl/ui/inventory";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { Dialog } from "radix-ui";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -63,9 +60,8 @@ import { uiLocale } from "@/lib/format";
 import { openWebLink } from "@/lib/links";
 import { TEXT_LINK } from "@/lib/text-link";
 import { useWindowAway } from "@/lib/window-away";
-import { AfkHead } from "../afk-head";
+import { useWide } from "../account/use-wide";
 import { isFriendly } from "../errors";
-import { AfkSidePanel, PanelSizeButton, useAfkPanel } from "../panel/side-panel";
 import { SecretField } from "../secret";
 import { type CloudAccount, type CloudLiveEvent, cloudApi } from "./api";
 import { AutoPanel } from "./auto/auto-panel";
@@ -88,7 +84,6 @@ import { movementShown } from "./movement/use-cloud-movement";
 import { useAccountReach, useMachineAway } from "./reach";
 import { looksSensitive } from "./sensitive";
 import { issueKey, textProblem } from "./settings-model";
-import { CloudStateLine } from "./state-line";
 import { isInGame, stoppedOnPassword } from "./status";
 import { type PanelTab, storeAccount, useCloudUi } from "./use-cloud";
 
@@ -247,38 +242,43 @@ function LineText({
 export function CloudConsole({
   account,
   skewMs,
+  view: tab,
+  onView: setTab,
+  focus = false,
   onStart,
   onRestart,
   onOpenSettings,
-  onClose,
 }: {
-  account: CloudAccount | undefined;
+  account: CloudAccount;
   skewMs: number;
-  onStart: (account: CloudAccount) => void;
+  /** What the address asks for; one the account does not have falls back to the console. */
+  view: PanelTab;
+  onView: (view: PanelTab) => void;
+  /** Opened to type in (or to walk with): the command line or the movement panel takes the focus. */
+  focus?: boolean;
+  onStart: () => void;
   /** "Şimdi yeniden bağla" (the inventory comes at the next connection). */
-  onRestart: (account: CloudAccount) => void;
-  onOpenSettings: (id: string) => void;
-  onClose: () => void;
+  onRestart: () => void;
+  onOpenSettings: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language === "en" ? "en" : "tr";
   const { reduce } = useMotionPrefs();
   const away = useWindowAway();
   const queryClient = useQueryClient();
-  const tab = useCloudUi((s) => s.consoleTab);
-  const setTab = useCloudUi((s) => s.setConsoleTab);
-  const open = Boolean(account);
-  const id = account?.id;
-  const host = account?.host ?? null;
+  const id = account.id;
+  const host = account.host ?? null;
+  const [layoutRef, wide] = useWide(TWO_COLUMNS_PX);
+  const rootRef = useRef<HTMLElement>(null);
   // Each by its own switch: with console kinds off a 4.2.5 client still brings the looks and the
   // dialogs beside the classic console (afk-host 0.3.4's side events).
-  const { kinds, looks, dialogCards } = consoleShows(account?.features);
+  const { kinds, looks, dialogCards } = consoleShows(account.features);
   const [inventoryGone, setInventoryGone] = useState(false);
   const [movementGone, setMovementGone] = useState(false);
   const [fishingGone, setFishingGone] = useState(false);
   const [miningGone, setMiningGone] = useState(false);
   const inventory =
-    (account?.features?.inventory?.mode ?? "off") !== "off" && Boolean(host) && !inventoryGone;
+    (account.features?.inventory?.mode ?? "off") !== "off" && Boolean(host) && !inventoryGone;
   const movement = movementShown(account) && !movementGone;
   const fishing = autoShown(account, "fishing") && !fishingGone;
   const mining = autoShown(account, "mining") && !miningGone;
@@ -330,36 +330,30 @@ export function CloudConsole({
   const fishingUnavailable = useCallback(() => setFishingGone(true), []);
   const miningUnavailable = useCallback(() => setMiningGone(true), []);
 
-  // Another account (or a fresh open) starts empty, at its newest line.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: resets when the account changes
+  // This account's console is the one on screen (what the live sockets say of its machine counts
+  // for it: useCloudReachFeed).
   useEffect(() => {
-    setLines([]);
-    setSkipped(0);
-    setEarlierDone(false);
-    setText("");
-    setSendError(null);
-    setRecall(null);
-    setUnseen(false);
-    setStatus("connecting");
-    setHostOnline(true);
-    setFilter("all");
-    setQuery("");
-    setBars(null);
-    setPending(null);
-    setDialog(null);
-    setMenus({});
-    setMenuError(null);
-    setInventoryGone(false);
-    setMovementGone(false);
-    setFishingGone(false);
-    setMiningGone(false);
-    atEnd.current = true;
+    useCloudUi.getState().setConsole(id);
+    return () => {
+      if (useCloudUi.getState().consoleId === id) useCloudUi.getState().setConsole(null);
+    };
   }, [id]);
+
+  // Once, as the page opens on it: the movement panel, so W, A, S, D walk at once, else the
+  // command line.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the first render's word
+  useEffect(() => {
+    if (!focus) return;
+    const panel =
+      shownTab === "movement"
+        ? rootRef.current?.querySelector<HTMLElement>("[data-movement-panel]")
+        : null;
+    (panel ?? inputRef.current)?.focus({ preventScroll: true });
+  }, []);
 
   const onEvent = useCallback(
     (event: CloudLiveEvent) => {
       const current = accountRef.current;
-      if (!current) return;
       switch (event.kind) {
         case "status":
           if (event.host === current.host) setStatus(event.status);
@@ -433,15 +427,12 @@ export function CloudConsole({
     [queryClient],
   );
 
-  useEffect(() => {
-    if (!open) return;
-    return cloudApi.onLive(onEvent);
-  }, [open, onEvent]);
+  useEffect(() => cloudApi.onLive(onEvent), [onEvent]);
 
-  // The socket runs only while this panel is on screen.
+  // The socket runs only while this tab is on screen.
   useEffect(() => {
     void attempt;
-    if (!open || !id || !host || away) return;
+    if (!host || away) return;
     let alive = true;
     // A watch brings the strip again when the server shows one: nothing stale stays.
     setBars(null);
@@ -452,9 +443,9 @@ export function CloudConsole({
       alive = false;
       void cloudApi.unwatch(id);
     };
-  }, [open, id, host, away, attempt]);
+  }, [id, host, away, attempt]);
 
-  const shown = kinds ? visibleLines(lines, filter, account?.name ?? "", query) : lines;
+  const shown = kinds ? visibleLines(lines, filter, account.name, query) : lines;
   const last = shown.at(-1);
   const lastKey = `${shown.length}|${last?.at ?? ""}|${last?.text ?? ""}|${shownTab}`;
 
@@ -483,7 +474,7 @@ export function CloudConsole({
     if (atEnd.current) setUnseen(false);
   };
 
-  // The panel's width changes (its edge dragged or settled): the newest lines stay in view.
+  // The window's size changes: the newest lines stay in view.
   const attachList = useCallback((el: HTMLDivElement | null) => {
     listRef.current = el;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -506,7 +497,6 @@ export function CloudConsole({
   };
 
   const loadEarlier = async () => {
-    if (!id) return;
     setEarlierBusy(true);
     try {
       const first = lines[0];
@@ -526,7 +516,7 @@ export function CloudConsole({
     }
   };
 
-  const running = account ? isInGame(account) : false;
+  const running = isInGame(account);
   // Its machine out of reach (CLOUD-STALE): the title says what was known last, the strip goes, and
   // the line waits for the connection, since nothing typed could reach the game; so do a start and
   // a password fix, as on the card.
@@ -537,7 +527,7 @@ export function CloudConsole({
 
   /** A typed line, or a clicked command the player said yes to: the same checks, the same way. */
   const deliver = async (line: string, typed: boolean) => {
-    if (!line || !account || !canType || sending) return;
+    if (!line || !canType || sending) return;
     // The settings' rule and words (pl_cloud_afk::check_text): said here, nothing is sent.
     const problem = textProblem(line);
     if (problem) {
@@ -613,7 +603,7 @@ export function CloudConsole({
   // builds it; the service, the machine and the client check it again). The dialog's next frame
   // shows what came of it.
   const pressDialog = async (act: DialogAct) => {
-    if (!account || !dialog || pressing) return;
+    if (!dialog || pressing) return;
     setPressing(true);
     setSendError(null);
     try {
@@ -639,7 +629,7 @@ export function CloudConsole({
   // A menu of the server's pause screen or quick actions key: opens as the game opens it (its
   // dialog comes as a card).
   const openMenu = async (menu: DialogMenu) => {
-    if (!account || pressing) return;
+    if (pressing) return;
     setPressing(true);
     setMenuError(null);
     try {
@@ -655,7 +645,6 @@ export function CloudConsole({
   const waiting = dialogCards && dialog && !dialog.dialog && !pending ? dialog : null;
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (!account) return;
     const list = histories.get(account.id) ?? [];
     if (event.key === "ArrowUp" && list.length) {
       event.preventDefault();
@@ -676,7 +665,7 @@ export function CloudConsole({
     }
   };
 
-  const consoleBody = account ? (
+  const consoleBody = (
     <>
       {kinds ? (
         <>
@@ -870,7 +859,6 @@ export function CloudConsole({
               icon={<PaperPlaneRight size={18} weight="fill" />}
               type="submit"
               disabled={sending || !text.trim()}
-              className="bg-gold-500 text-gold-ink hover:bg-gold-400 hover:text-gold-ink"
             />
           ) : stoppedOnPassword(account) ? (
             // A start would stop again: the settings open on the login line (AFK-CLEAR). Its machine
@@ -878,10 +866,10 @@ export function CloudConsole({
             <Tooltip content={t("cloudStale.waits")} disabled={!unreachable}>
               <span className="inline-flex">
                 <Button
-                  variant={unreachable ? "secondary" : "primary"}
+                  variant={unreachable ? "secondary" : "bone"}
                   icon={<Key size={15} weight="bold" />}
                   disabled={unreachable}
-                  onClick={() => onOpenSettings(account.id)}
+                  onClick={onOpenSettings}
                 >
                   {t("afkClear.fixPassword")}
                 </Button>
@@ -889,7 +877,7 @@ export function CloudConsole({
             </Tooltip>
           ) : !unreachable && (account.desired !== "run" || account.hold?.kind === "cause") ? (
             // Its machine out of reach, a start waits as on the card (CLOUD-STALE).
-            <Button variant="primary" onClick={() => onStart(account)}>
+            <Button variant="secondary" onClick={onStart}>
               {t("cloudAfk.actions.start")}
             </Button>
           ) : null}
@@ -917,7 +905,7 @@ export function CloudConsole({
         </div>
       </form>
     </>
-  ) : null;
+  );
 
   const tabLabels: Record<SideTab, string> = {
     inventory: t("cloudAfkFeat.tabs.inventory"),
@@ -927,40 +915,37 @@ export function CloudConsole({
   };
   const tabItem = (value: SideTab) => ({ value, label: tabLabels[value] });
   /** The inventory, in a tab of its own or beside the console. */
-  const inventoryPart = (active: boolean) =>
-    account ? (
-      <InventoryPanel
-        account={account}
-        active={active}
-        link={attempt}
-        art={art.art}
-        titleGlyph={art.titleGlyph}
-        onReconnect={() => onRestart(account)}
-        onOpenSettings={() => onOpenSettings(account.id)}
-        onUnavailable={inventoryUnavailable}
-      />
-    ) : null;
-  const movementPart = (active: boolean) =>
-    account ? (
-      <MovementPanel
-        account={account}
-        active={active}
-        link={attempt}
-        onReconnect={() => onRestart(account)}
-        onUnavailable={movementUnavailable}
-      />
-    ) : null;
+  const inventoryPart = (active: boolean) => (
+    <InventoryPanel
+      account={account}
+      active={active}
+      link={attempt}
+      art={art.art}
+      titleGlyph={art.titleGlyph}
+      onReconnect={onRestart}
+      onOpenSettings={onOpenSettings}
+      onUnavailable={inventoryUnavailable}
+    />
+  );
+  const movementPart = (active: boolean) => (
+    <MovementPanel
+      account={account}
+      active={active}
+      link={attempt}
+      onReconnect={onRestart}
+      onUnavailable={movementUnavailable}
+    />
+  );
   /** A mode's panel: both read the console's one auto stream. */
-  const autoPart = (mode: AutoMode, auto: CloudAuto) =>
-    account ? (
-      <AutoPanel
-        mode={mode}
-        account={account}
-        auto={auto}
-        onReconnect={() => onRestart(account)}
-        onUnavailable={mode === "fishing" ? fishingUnavailable : miningUnavailable}
-      />
-    ) : null;
+  const autoPart = (mode: AutoMode, auto: CloudAuto) => (
+    <AutoPanel
+      mode={mode}
+      account={account}
+      auto={auto}
+      onReconnect={onRestart}
+      onUnavailable={mode === "fishing" ? fishingUnavailable : miningUnavailable}
+    />
+  );
   const sidePart = (value: SideTab, active: boolean, auto: CloudAuto) =>
     value === "inventory"
       ? inventoryPart(active)
@@ -970,136 +955,107 @@ export function CloudConsole({
   // Beside the console, the side tabs share one place (the first one while the console is chosen).
   const sideTab: SideTab = shownTab !== "console" ? shownTab : (sideTabs[0] ?? "inventory");
 
+  // What is on screen beside or instead of the console: the auto stream runs only then.
+  const beside = wide && tabbed;
+  const visible = beside ? sideTab : shownTab;
+  const attachRoot = useCallback(
+    (element: HTMLElement | null) => {
+      rootRef.current = element;
+      return layoutRef(element);
+    },
+    [layoutRef],
+  );
+
   return (
-    <AfkSidePanel
-      open={open}
-      onClose={onClose}
-      // The inventory's and the auto modes' item pixels stay crisp only on a solid surface: obsidian
-      // with the glass edge, no
-      // blur (docs/design.md §6 "Cloud inventory").
-      solid={inventory || fishing || mining}
-      onOpenAutoFocus={(event) => {
-        event.preventDefault();
-        const sheet = event.currentTarget as HTMLElement;
-        // Opened on Hareket: the panel itself, so W, A, S, D walk at once.
-        (
-          (shownTab === "movement"
-            ? sheet.querySelector<HTMLElement>("[data-movement-panel]")
-            : null) ??
-          sheet.querySelector<HTMLElement>("input:not(:disabled)") ??
-          sheet
-        ).focus({
-          preventScroll: true,
-        });
-      }}
+    <section
+      ref={attachRoot}
+      aria-label={t("cloudAfkFeat.tabs.label")}
+      className="flex min-h-0 flex-1 flex-col"
     >
-      {account ? (
-        <PanelLayout>
-          {(wide) => {
-            // What is on screen beside or instead of the console: the auto stream runs only then.
-            const visible = wide && tabbed ? sideTab : shownTab;
-            return (
-              <AutoStream
-                account={account}
-                visible={visible === "fishing" || visible === "mining"}
-                link={attempt}
-              >
-                {(auto) => (
-                  <>
-                    <header className="flex items-center gap-3 border-b border-white/8 px-5 py-4">
-                      <AfkHead nickname={account.name} size={36} />
-                      <div className="min-w-0 flex-1">
-                        <Dialog.Title className="truncate font-display text-[18px] leading-tight font-semibold text-bone-50">
-                          {tabbed
-                            ? account.name
-                            : t("cloudAfk.console.title", { name: account.name })}
-                        </Dialog.Title>
-                        <CloudStateLine account={account} skewMs={skewMs} className="mt-0.5" />
-                      </div>
-                      <PanelSizeButton />
-                      <Dialog.Close asChild>
-                        <IconButton label={t("common.close")} icon={<X size={18} />} size="sm" />
-                      </Dialog.Close>
-                    </header>
-                    <Banner
-                      status={status}
-                      hostOnline={hostOnline}
-                      noHost={!host}
-                      onReopen={() => {
-                        setStatus("connecting");
-                        setAttempt((n) => n + 1);
-                      }}
-                    />
-                    {wide && tabbed ? (
-                      // The whole window: the console and, beside it, the inventory and movement.
-                      <div className="flex min-h-0 flex-1">
-                        <section
-                          aria-label={t("cloudAfkFeat.tabs.console")}
-                          className="flex min-h-0 min-w-0 flex-1 flex-col pt-1"
-                        >
-                          {consoleBody}
-                        </section>
-                        <div className="flex w-[clamp(400px,36vw,580px)] shrink-0 flex-col border-l border-white/8">
-                          {sideTabs.length > 1 ? (
-                            <Tabs
-                              value={sideTab}
-                              onValueChange={setTab}
-                              label={t("cloudAfkFeat.tabs.label")}
-                              items={sideTabs.map(tabItem)}
-                              className="[&>[role=tablist]]:px-3.5"
-                            >
-                              {sideTabs.map((value) => (
-                                <TabPanel key={value} value={value} className="px-5 pt-5">
-                                  {sidePart(value, sideTab === value, auto)}
-                                </TabPanel>
-                              ))}
-                            </Tabs>
-                          ) : (
-                            <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-4">
-                              {sidePart(sideTab, true, auto)}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ) : tabbed ? (
-                      <Tabs
-                        value={shownTab}
-                        onValueChange={setTab}
-                        label={t("cloudAfkFeat.tabs.label")}
-                        items={[
-                          { value: "console", label: t("cloudAfkFeat.tabs.console") },
-                          ...sideTabs.map(tabItem),
-                        ]}
-                        className="[&>[role=tablist]]:px-3.5"
-                      >
-                        <TabPanel value="console" className="flex flex-col overflow-hidden pt-1">
-                          {consoleBody}
+      <AutoStream
+        account={account}
+        visible={visible === "fishing" || visible === "mining"}
+        link={attempt}
+      >
+        {(auto) => (
+          <>
+            <Banner
+              status={status}
+              hostOnline={hostOnline}
+              noHost={!host}
+              onReopen={() => {
+                setStatus("connecting");
+                setAttempt((n) => n + 1);
+              }}
+            />
+            {beside ? (
+              <div className="flex min-h-0 flex-1">
+                <section
+                  aria-label={t("cloudAfkFeat.tabs.console")}
+                  className="flex min-h-0 min-w-0 flex-1 flex-col pt-1"
+                >
+                  {consoleBody}
+                </section>
+                <div className="flex w-[clamp(400px,42%,560px)] shrink-0 flex-col border-l border-white/8">
+                  {sideTabs.length > 1 ? (
+                    <Tabs
+                      value={sideTab}
+                      onValueChange={setTab}
+                      label={t("cloudAfkFeat.tabs.label")}
+                      items={sideTabs.map(tabItem)}
+                      className="[&>[role=tablist]]:px-3.5"
+                    >
+                      {sideTabs.map((value) => (
+                        <TabPanel key={value} value={value} className="px-5 pt-5">
+                          {sidePart(value, sideTab === value, auto)}
                         </TabPanel>
-                        {sideTabs.map((value) => (
-                          <TabPanel key={value} value={value} className="px-5 pt-5">
-                            {sidePart(value, shownTab === value, auto)}
-                          </TabPanel>
-                        ))}
-                      </Tabs>
-                    ) : (
-                      consoleBody
-                    )}
-                  </>
-                )}
-              </AutoStream>
-            );
-          }}
-        </PanelLayout>
-      ) : null}
-    </AfkSidePanel>
+                      ))}
+                    </Tabs>
+                  ) : (
+                    <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-4">
+                      {sidePart(sideTab, true, auto)}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : tabbed ? (
+              <Tabs
+                value={shownTab}
+                onValueChange={setTab}
+                label={t("cloudAfkFeat.tabs.label")}
+                items={[
+                  { value: "console", label: t("cloudAfkFeat.tabs.console") },
+                  ...sideTabs.map(tabItem),
+                ]}
+                className="[&>[role=tablist]]:px-3.5"
+              >
+                <TabPanel value="console" className="flex flex-col overflow-hidden pt-1">
+                  {consoleBody}
+                </TabPanel>
+                {sideTabs.map((value) => (
+                  <TabPanel key={value} value={value} className="px-5 pt-5">
+                    {sidePart(value, shownTab === value, auto)}
+                  </TabPanel>
+                ))}
+              </Tabs>
+            ) : (
+              consoleBody
+            )}
+          </>
+        )}
+      </AutoStream>
+    </section>
   );
 }
 
 type SideTab = Exclude<PanelTab, "console">;
 
+/** From this width the console and what stands beside it both have room. */
+const TWO_COLUMNS_PX = 900;
+
 /**
- * The account's one auto stream for both tabs (inside the panel, where its width is known), so a
- * switch between "Balık" and "Kazma" keeps it and what it showed.
+ * The account's one auto stream for both tabs, so a switch between "Balık" and "Kazma" keeps it and
+ * what it showed.
  */
 function AutoStream({
   account,
@@ -1114,10 +1070,4 @@ function AutoStream({
 }) {
   const auto = useCloudAuto(account, visible, link);
   return <>{children(auto)}</>;
-}
-
-/** The surrounding panel's width class, for the layout inside it. */
-function PanelLayout({ children }: { children: (wide: boolean) => ReactNode }) {
-  const { wide } = useAfkPanel();
-  return <>{children(wide)}</>;
 }

@@ -1,5 +1,5 @@
-// A cloud account's settings as questions (SETUP-UX-L, the site's account page; SHEET-UX before it):
-// in the shared right sheet, one quiet panel of rows, each a question with its item and its answer in
+// A cloud account's "Ayarlar" tab as questions (SETUP-UX-L, the site's account page): one quiet panel
+// of rows, each a question with its item and its answer in
 // plain words, opening in place into its fields: Nereye girsin?, Nasıl giriş yapsın?, Girince ne
 // yapsın?, Biri yazınca ne desin? and Diğer ayarlar. Problems are marked on their question, a
 // question holding unsaved edits carries the gold dot, and the change bar docks under the list
@@ -7,8 +7,8 @@
 // "Kurulumu bitir" over the list asks the first four questions one a step (the same fields, the
 // same save). Secret rows show their words when this computer sealed them (the keychain copy), else
 // "Göster" asks the account's machine. Saving restarts a running account with the new settings; a
-// server change seals the secrets this computer has again and asks for the others. A press
-// outside, Esc or the close button closes the panel at any time; the edits wait as a draft.
+// server change seals the secrets this computer has again and asks for the others. The player may
+// leave at any time; the edits wait as a draft.
 import { Copy } from "@phosphor-icons/react";
 import { Button, Skeleton, toast } from "@pl/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,16 +18,10 @@ import { useTranslation } from "react-i18next";
 import { copyErrorDetails } from "@/features/content/jobs";
 import { afkFailed, isFriendly } from "../errors";
 import { Block } from "../settings/controls";
-import {
-  draftKey,
-  type HeldDraft,
-  rebaseDraft,
-  remindKept,
-  useAfkDrafts,
-} from "../settings/drafts";
-import { SettingsPanel } from "../settings/panel";
+import { draftKey, type HeldDraft, rebaseDraft, useAfkDrafts } from "../settings/drafts";
+import { FRESH_MS } from "../settings/here-settings";
 import { useReadBack } from "../settings/read-back";
-import { type CloudAccount, type CloudEditData, cloudApi } from "./api";
+import { type CloudEditData, cloudApi } from "./api";
 import { AutoAnswer, AutoQuestion } from "./auto/auto-settings";
 import { autoOffered } from "./auto/model";
 import { withoutRefusal } from "./moderation";
@@ -67,7 +61,7 @@ import {
 } from "./setup/answers";
 import { QuestionList, QuestionRow } from "./setup/question-list";
 import { type FrameStep, SetupDialog } from "./setup/setup-dialog";
-import { isCloudActive, serverLabel, stoppedOnPassword } from "./status";
+import { isCloudActive, stoppedOnPassword } from "./status";
 import { CLOUD_KEY, startOrAsk, storeAccount, useCloudPage } from "./use-cloud";
 
 const QUESTIONS: AccountQuestion[] = ["server", "login", "join", "replies", "more"];
@@ -224,12 +218,16 @@ function Editor({
   view,
   onReload,
   onSaved,
+  fix,
+  onFixTaken,
 }: {
   view: CloudEditData;
   /** Reads the stored settings again (after a conflict); the edits stay on top of them. */
   onReload: () => void;
   /** Saved: the stored settings are read again (the editor then starts from them). */
   onSaved: () => Promise<unknown>;
+  fix: boolean;
+  onFixTaken: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -267,14 +265,18 @@ function Editor({
   // A save is read back before the editor starts from it: meanwhile nothing is held and the bar's
   // button waits, then the edits give way to the stored settings and the bar slides away. An edit
   // made meanwhile stays.
-  const readBack = useReadBack(baseline, (stored) => {
-    setDraftState(stored);
-    setAdded(new Map());
-    setSubmitted(false);
-    setServerIssues([]);
-    setFailure(null);
-    setConflict(false);
-  });
+  const readBack = useReadBack(
+    baseline,
+    (stored) => {
+      setDraftState(stored);
+      setAdded(new Map());
+      setSubmitted(false);
+      setServerIssues([]);
+      setFailure(null);
+      setConflict(false);
+    },
+    (before, stored) => setDraftState((held) => rebaseDraft(held, before, stored)),
+  );
   // Studio's placeholder switch: its checks answer while typing too (the backend checks again).
   const page = useCloudPage().data;
   const features = page?.overview.features ?? null;
@@ -354,6 +356,13 @@ function Editor({
       document.getElementById(`question-${question}`)?.scrollIntoView({ block: "nearest" }),
     );
   };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the player asks for it
+  useEffect(() => {
+    if (!fix) return;
+    goTo(loginPart(view, draft) === "replies" ? "replies" : "login");
+    onFixTaken();
+  }, [fix]);
 
   /** Saves; true once the stored settings took it. */
   const save = async (start = false): Promise<boolean> => {
@@ -671,79 +680,65 @@ function QuestionsSkeleton({ rows }: { rows: number }): ReactNode {
   );
 }
 
-/** The settings panel of one cloud account. */
-export function CloudSettingsSheet({
-  account,
-  twin = false,
-  onClose,
-}: {
-  account: CloudAccount | undefined;
-  /** This computer has the same account: the title says these are the cloud's (AFK-CLEAR). */
-  twin?: boolean;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const open = Boolean(account);
-  const close = () => {
-    if (account) remindKept(t, draftKey("cloud", account.id), account.name);
-    onClose();
-  };
-  // Bumped once the stored settings were read again (after a save or a conflict).
-  const [generation, setGeneration] = useState(0);
-  const {
-    data: view,
-    error: loadError,
-    refetch,
-    isFetching,
-  } = useQuery({
-    queryKey: ["cloud-afk-edit", account?.id],
-    queryFn: () => cloudApi.edit(account?.id ?? ""),
-    enabled: open,
+/** The stored settings, held by the account's page: a look at another tab never reads them anew. */
+export function useStoredCloudSettings(id: string) {
+  return useQuery({
+    queryKey: ["cloud-afk-edit", id],
+    queryFn: () => cloudApi.edit(id),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const reload = () => {
-    void refetch().then(() => setGeneration((n) => n + 1));
-  };
+}
 
-  return (
-    <SettingsPanel
-      open={open}
-      onClose={close}
-      nickname={account?.name ?? ""}
-      title={
-        twin
-          ? t("afkClear.twin.cloudTitle", { name: account?.name ?? "" })
-          : t("cloudAfk.settings.title", { name: account?.name ?? "" })
-      }
-      server={account ? serverLabel(account.server) : ""}
-    >
-      {account && view ? (
-        <Editor
-          key={`${account.id}-${generation}`}
-          view={view}
-          onReload={reload}
-          onSaved={() => refetch()}
-        />
-      ) : loadError ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 p-10 text-center">
-          <p className="font-display text-lg font-semibold text-bone-50">
-            {t("cloudAfk.settings.loadFailed")}
-          </p>
-          {isFriendly(loadError) ? (
-            <p className="max-w-[46ch] text-[13px] text-ash-400">{loadError.message}</p>
-          ) : null}
-          <div className="mt-3 flex gap-2">
-            <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
-              {t("common.retry")}
-            </Button>
-          </div>
+/** The "Ayarlar" tab of one cloud account. */
+export function CloudSettings({
+  stored,
+  fix,
+  onFixTaken,
+}: {
+  stored: ReturnType<typeof useStoredCloudSettings>;
+  /** "Şifreyi Düzeltin": the login question opens, once. */
+  fix: boolean;
+  onFixTaken: () => void;
+}) {
+  const { t } = useTranslation();
+  // Bumped once the stored settings were read again after a conflict.
+  const [generation, setGeneration] = useState(0);
+  const { data: view, error: loadError, refetch, isFetching, dataUpdatedAt } = stored;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the tab opens
+  useEffect(() => {
+    if (dataUpdatedAt > 0 && Date.now() - dataUpdatedAt > FRESH_MS) void refetch();
+  }, []);
+  if (view) {
+    return (
+      <Editor
+        key={generation}
+        view={view}
+        onReload={() => void refetch().then(() => setGeneration((n) => n + 1))}
+        onSaved={() => refetch()}
+        fix={fix}
+        onFixTaken={onFixTaken}
+      />
+    );
+  }
+  if (loadError) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-10 text-center">
+        <p className="font-display text-lg font-semibold text-bone-50">
+          {t("cloudAfk.settings.loadFailed")}
+        </p>
+        {isFriendly(loadError) ? (
+          <p className="max-w-[46ch] text-[13px] text-ash-400">{loadError.message}</p>
+        ) : null}
+        <div className="mt-3 flex gap-2">
+          <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
+            {t("common.retry")}
+          </Button>
         </div>
-      ) : (
-        <QuestionsSkeleton rows={QUESTIONS.length} />
-      )}
-    </SettingsPanel>
-  );
+      </div>
+    );
+  }
+  return <QuestionsSkeleton rows={QUESTIONS.length} />;
 }

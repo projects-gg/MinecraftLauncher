@@ -11,25 +11,14 @@
 // and one line moves it: "Bu bilgisayarda çalıştır" / "Bulutta çalıştır" stops the other place.
 import {
   ArrowSquareOut,
-  ArrowsClockwise,
-  Backpack,
   CaretRight,
-  ChatsCircle,
   Cloud,
-  Copy,
   Desktop,
   DotsThreeVertical,
-  FishSimple,
-  GearSix,
-  Hammer,
   Key,
   Play,
-  SneakerMove,
   Stop,
-  StopCircle,
   Terminal,
-  Trash,
-  X,
 } from "@phosphor-icons/react";
 import {
   Button,
@@ -41,7 +30,6 @@ import {
   IconButton,
   leave,
   Menu,
-  type MenuItem,
   PixelBrackets,
   SwapLabel,
   Tooltip,
@@ -49,18 +37,18 @@ import {
   usePressGuard,
 } from "@pl/ui";
 import { AnimatePresence, motion, type Transition } from "motion/react";
-import { type MouseEvent, type Ref, useState } from "react";
+import type { MouseEvent, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Check } from "@/features/settings/cleanup/check";
-import { type AfkAccount, api } from "@/lib/api";
+import type { AfkAccount } from "@/lib/api";
 import { AfkHead } from "../afk-head";
 import { ClientRow, LiveStats } from "../card-parts";
-import { afkFailed, runAfk } from "../errors";
-import { AfkPrimaryAction, primaryAction } from "../primary-action";
+import { afkFailed } from "../errors";
+import { AfkPrimaryAction } from "../primary-action";
 import { SettingsButton } from "../settings/settings-button";
-import { useAfkReconnect } from "../settings/settings-sheet";
 import { StateLine } from "../state-line";
 import { type CloudAccount, cloudApi } from "./api";
+import { type TwinMove, useCloudMenu, useTwinMove } from "./menu";
 import { appealFirst, isModerationStop } from "./moderation";
 import { ModerationLine, openAppeal } from "./moderation-bits";
 import { AI_TONE, useAiSentence } from "./plus/rail";
@@ -77,7 +65,6 @@ import {
   timeLeft,
 } from "./status";
 import { type TwinPlace, twinPlace } from "./twins";
-import { useGuardedConnect, useRunHere, useRunInCloud } from "./use-cloud";
 
 const glide: Transition = { type: "spring", stiffness: 420, damping: 36, mass: 0.9 };
 const REST = "translateY(0px) scale(1)";
@@ -88,13 +75,15 @@ const ORDER: CloudPrimary[] = ["start", "stop", "renew", "fixPassword"];
  * which is at any time unless Studio keeps it to the last days (the site renews). Gold is the
  * link's: a gold time beside a gold link read as one more link (SHEET-UX).
  */
-function TimeRow({
+export function TimeRow({
   account,
   skewMs,
   here = false,
+  className,
 }: {
   account: CloudAccount;
   skewMs: number;
+  className?: string;
   /** The card stands under "Bu bilgisayarda": the time is the cloud's, and it says so. */
   here?: boolean;
 }) {
@@ -107,7 +96,12 @@ function TimeRow({
       .open("renew", account.id)
       .catch((error: unknown) => afkFailed(error, t("cloudAfk.actions.failed")));
   return (
-    <p className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 pl-[23px] text-[12px]">
+    <p
+      className={cn(
+        "mt-1.5 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 pl-[23px] text-[12px]",
+        className,
+      )}
+    >
       <span className={cn("tabular-nums", soon ? "font-semibold text-bone-50" : "text-ash-300")}>
         {here && !account.expired ? t("afkClear.twin.timeLeft", { time: left }) : left}
       </span>
@@ -130,47 +124,13 @@ function TimeRow({
   );
 }
 
-/** The move of an account in both places to the other one: its words and its run, or null. */
-function useTwinMove(account: CloudAccount, here: AfkAccount | null, place: TwinPlace) {
-  const { t } = useTranslation();
-  const runHere = useRunHere();
-  const runInCloud = useRunInCloud();
-  const [busy, setBusy] = useState(false);
-  if (!here) return null;
-  // The cloud one takes over only while nothing holds it (a stop to fix, the time up).
-  const toCloud = place === "here" && !account.hold && !account.expired;
-  const toHere = place === "cloud" && here.state.kind !== "stopping";
-  if (!toHere && !toCloud) return null;
-  const run = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await (toHere ? runHere(account, here) : runInCloud(account, here));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return {
-    toHere,
-    busy,
-    run,
-    label: toHere ? t("afkClear.twin.runHere") : t("afkClear.twin.runInCloud"),
-  };
-}
-
 /**
  * The line of an account this computer has too: its move to the other place in one plain phrase,
  * the place's mark before it ("Bu bilgisayarda çalıştır" stops the cloud one first; "Bulutta
  * çalıştır" the one here). A quiet text button, not gold: the card's gold is its main button.
  * `waits`: the cloud's machine is out of reach, so neither place can take over (CLOUD-STALE).
  */
-function PlaceRow({
-  move,
-  waits,
-}: {
-  move: NonNullable<ReturnType<typeof useTwinMove>>;
-  waits: boolean;
-}) {
+function PlaceRow({ move, waits }: { move: TwinMove; waits: boolean }) {
   const { t } = useTranslation();
   const Mark = move.toHere ? Desktop : Cloud;
   // A button's shape: as words with a place mark under the state lines it read as one more of
@@ -195,9 +155,10 @@ function PlaceRow({
   );
 }
 
-function PrimaryButton({
+export function CloudPrimaryAction({
   account,
   away,
+  size = "sm",
   plus = false,
   onStart,
   onStop,
@@ -207,6 +168,7 @@ function PrimaryButton({
   account: CloudAccount;
   /** Its machine is out of reach (CLOUD-STALE). */
   away: boolean;
+  size?: "sm" | "md";
   /**
    * An AFK+ account: "Durdur" sat right under "ProBot AI çalışıyor" and read as stopping the AI,
    * where it takes the whole account out of the game, so it says "Hesabı durdur" (TASTE-SWEEP,
@@ -229,7 +191,7 @@ function PrimaryButton({
     if (!appealFirst(account)) return null;
     return (
       <Button
-        size="sm"
+        size={size}
         variant="secondary"
         icon={<ArrowSquareOut size={14} weight="bold" />}
         onClick={() => openAppeal(account.id, t)}
@@ -280,7 +242,7 @@ function PrimaryButton({
     <Tooltip content={t("cloudStale.waits")} disabled={!waits}>
       <span className={cn("inline-flex", className)}>
         <Button
-          size="sm"
+          size={size}
           variant={needsPlayer && !waits ? "bone" : "secondary"}
           icon={icons[action]}
           disabled={waits}
@@ -350,58 +312,6 @@ function PlusLine({ account, onOpen }: { account: CloudAccount; onOpen: () => vo
   );
 }
 
-/** Menu items with a separator (null) only between groups: none first or last, never two in a row. */
-function separated(items: Array<MenuItem | null>): Array<MenuItem | null> {
-  const out: Array<MenuItem | null> = [];
-  for (const item of items) {
-    if (item === null && (out.length === 0 || out[out.length - 1] === null)) continue;
-    out.push(item);
-  }
-  if (out[out.length - 1] === null) out.pop();
-  return out;
-}
-
-/** What the copy here offers while the card speaks for this computer (its menu's first group). */
-function useHereItems(here: AfkAccount | null, onFixPassword: () => void): MenuItem[] {
-  const { t } = useTranslation();
-  const connect = useGuardedConnect();
-  const reconnect = useAfkReconnect();
-  if (!here) return [];
-  const stop = () => runAfk(api.afkStop(here.id), t("afk.stopFailed"));
-  const items: Record<ReturnType<typeof primaryAction>, MenuItem> = {
-    connect: { label: t("afk.connect"), icon: <Play size={16} />, onSelect: () => connect(here) },
-    stop: { label: t("afk.stop"), icon: <StopCircle size={16} />, onSelect: stop },
-    cancel: { label: t("afkConnect.cancel"), icon: <X size={16} />, onSelect: stop },
-    retry: {
-      label: t("common.retry"),
-      icon: <ArrowsClockwise size={16} />,
-      onSelect: () => connect(here),
-    },
-    fixPassword: {
-      label: t("afkClear.fixPassword"),
-      icon: <Key size={16} />,
-      onSelect: onFixPassword,
-    },
-    fixLogin: {
-      label: t("qol.afk.fixLogin"),
-      icon: <Key size={16} />,
-      onSelect: onFixPassword,
-    },
-  };
-  return [
-    items[primaryAction(here.state)],
-    ...(here.state.kind === "connected"
-      ? [
-          {
-            label: t("afk.reconnect"),
-            icon: <ArrowsClockwise size={16} />,
-            onSelect: () => reconnect.mutate(here.id),
-          },
-        ]
-      : []),
-  ];
-}
-
 export function CloudCard({
   account,
   skewMs,
@@ -411,6 +321,7 @@ export function CloudCard({
   onRestart,
   onConsole,
   onSettings,
+  onFixLogin,
   onPlus,
   onUpgrade,
   onInventory,
@@ -421,6 +332,7 @@ export function CloudCard({
   here = null,
   onHereConsole,
   onHereSettings,
+  onHereFixLogin,
   onHereRemove,
   selecting = false,
   selected = false,
@@ -435,7 +347,9 @@ export function CloudCard({
   onRestart: () => void;
   onConsole: () => void;
   onSettings: () => void;
-  /** An AFK+ account (while AFK+ shows): its line opens the panel. */
+  /** "Şifreyi Düzeltin": the settings on the login question. */
+  onFixLogin: () => void;
+  /** An AFK+ account (while AFK+ shows): its line opens the AFK+ tab. */
   onPlus?: () => void;
   /** A plain account the player may upgrade (the site does it). */
   onUpgrade?: () => void;
@@ -453,6 +367,7 @@ export function CloudCard({
   /** The copy here: its console, its settings, its removal (the cloud account stays). */
   onHereConsole?: () => void;
   onHereSettings?: () => void;
+  onHereFixLogin?: () => void;
   onHereRemove?: () => void;
   /** Several accounts are being chosen: a box instead of the menu, the card toggles it. */
   selecting?: boolean;
@@ -473,169 +388,31 @@ export function CloudCard({
   const action = cloudPrimary(account);
   const hereConsole = onHereConsole ?? onConsole;
   const hereSettings = onHereSettings ?? onSettings;
-  const hereItems = useHereItems(local, hereSettings);
   const move = useTwinMove(account, here, place);
-  const openSite = () =>
-    void cloudApi
-      .open("account", account.id)
-      .catch((error: unknown) => afkFailed(error, t("cloudAfk.actions.failed")));
   const settingsLabel = here ? t("afkClear.twin.cloudSettings") : t("cloudAfk.actions.settings");
 
-  // Groups: the account itself, where it runs, its panel's tabs, its settings, then the site, and
-  // last the copy here's removal. A separator stands only between groups (never first, last or
-  // twice: a group may be empty).
-  const items = separated([
-    ...(local
-      ? hereItems
-      : [
-          // Its machine out of reach, what needs the machine waits, as on the card (CLOUD-STALE).
-          action === "start"
-            ? {
-                label: t("cloudAfk.actions.start"),
-                icon: <Play size={16} />,
-                onSelect: onStart,
-                disabled: away,
-              }
-            : action === "stop"
-              ? {
-                  label: t("cloudAfk.actions.stop"),
-                  icon: <StopCircle size={16} />,
-                  onSelect: onStop,
-                  disabled: away,
-                }
-              : action === "fixPassword"
-                ? {
-                    label: t("afkClear.fixPassword"),
-                    icon: <Key size={16} />,
-                    onSelect: onSettings,
-                    disabled: away,
-                  }
-                : null,
-          // Fixed elsewhere (the site, another computer): starting stays one press away.
-          ...(action === "fixPassword"
-            ? [
-                {
-                  label: t("cloudAfk.actions.start"),
-                  icon: <Play size={16} />,
-                  onSelect: onStart,
-                  disabled: away,
-                },
-              ]
-            : []),
-          ...(isInGame(account)
-            ? [
-                {
-                  label: t("cloudAfk.actions.reconnect"),
-                  icon: <ArrowsClockwise size={16} />,
-                  onSelect: onRestart,
-                  disabled: away,
-                },
-              ]
-            : []),
-        ]),
-    ...(move
-      ? [
-          {
-            label: move.label,
-            icon: move.toHere ? <Desktop size={16} /> : <Cloud size={16} />,
-            onSelect: () => void move.run(),
-            disabled: away,
-          },
-        ]
-      : []),
-    null,
-    {
-      label: t("cloudAfk.actions.console"),
-      icon: <Terminal size={16} />,
-      onSelect: local ? hereConsole : onConsole,
-    },
-    ...(onInventory
-      ? [
-          {
-            label: t("cloudAfkFeat.tabs.inventory"),
-            icon: <Backpack size={16} />,
-            onSelect: onInventory,
-          },
-        ]
-      : []),
-    ...(onMovement
-      ? [{ label: t("cloudAfkMove.tab"), icon: <SneakerMove size={16} />, onSelect: onMovement }]
-      : []),
-    ...(onFishing
-      ? [
-          {
-            label: t("cloudAfkAuto.tabs.fishing"),
-            icon: <FishSimple size={16} />,
-            onSelect: onFishing,
-          },
-        ]
-      : []),
-    ...(onMining
-      ? [{ label: t("cloudAfkAuto.tabs.mining"), icon: <Hammer size={16} />, onSelect: onMining }]
-      : []),
-    null,
-    { label: settingsLabel, icon: <GearSix size={16} />, onSelect: onSettings },
-    ...(here
-      ? [
-          {
-            label: t("afkClear.twin.hereSettings"),
-            icon: <Desktop size={16} />,
-            onSelect: hereSettings,
-          },
-        ]
-      : []),
-    ...(onCopy
-      ? [
-          {
-            // A twin has two sets: the copy takes the cloud's, and says so.
-            label: here ? t("afkClear.twin.copyCloud") : t("cloudAfkFeat.copy.menu"),
-            icon: <Copy size={16} />,
-            onSelect: onCopy,
-          },
-        ]
-      : []),
-    ...(onPlus
-      ? [{ label: t("afkPlus.card.open"), icon: <ChatsCircle size={16} />, onSelect: onPlus }]
-      : []),
-    null,
-    ...(onUpgrade
-      ? [
-          {
-            label: t("afkPlus.card.upgrade"),
-            icon: <ArrowSquareOut size={16} />,
-            onSelect: onUpgrade,
-          },
-        ]
-      : []),
-    ...(account.renewal.open || account.expired
-      ? [
-          {
-            label: account.expired ? t("cloudAfk.actions.reactivate") : t("cloudAfk.actions.renew"),
-            icon: <ArrowSquareOut size={16} />,
-            onSelect: () =>
-              void cloudApi
-                .open("renew", account.id)
-                .catch((error: unknown) => afkFailed(error, t("cloudAfk.actions.failed"))),
-          },
-        ]
-      : []),
-    {
-      label: t("cloudAfk.actions.openSite"),
-      icon: <ArrowSquareOut size={16} />,
-      onSelect: openSite,
-    },
-    null,
-    ...(here && onHereRemove
-      ? [
-          {
-            label: t("afkClear.twin.removeHere"),
-            icon: <Trash size={16} />,
-            danger: true,
-            onSelect: onHereRemove,
-          },
-        ]
-      : []),
-  ]);
+  const items = useCloudMenu(account, {
+    here,
+    local,
+    away,
+    move,
+    onStart,
+    onStop,
+    onRestart,
+    onFixLogin,
+    onHereFixLogin,
+    onConsole: local ? hereConsole : onConsole,
+    onSettings,
+    onHereSettings: hereSettings,
+    onInventory,
+    onMovement,
+    onFishing,
+    onMining,
+    onCopy,
+    onPlus,
+    onUpgrade,
+    onHereRemove,
+  });
 
   return (
     <motion.li
@@ -762,17 +539,17 @@ export function CloudCard({
               <AfkPrimaryAction
                 account={local}
                 card
-                onFixPassword={hereSettings}
+                onFixPassword={onHereFixLogin}
                 className="flex-1"
               />
             ) : (
-              <PrimaryButton
+              <CloudPrimaryAction
                 account={account}
                 away={away}
                 plus={Boolean(onPlus)}
                 onStart={onStart}
                 onStop={onStop}
-                onFixPassword={onSettings}
+                onFixPassword={onFixLogin}
                 className="flex-1"
               />
             )}

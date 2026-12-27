@@ -1,5 +1,5 @@
-// Live console for one desktop AFK account in the AFK side panel (sized by its left edge, AFK-UX).
-// Closing it never stops the session.
+// The live console of an AFK account of this computer, in its page's "Canlı" tab (AFK-PAGE). Leaving
+// it never stops the session.
 //
 // With console looks (a client of 4.2.4 or later while Studio's switch was on at its launch:
 // pl-afk decides) lines show in the game's colours: a part's hover as the game's tooltip, a
@@ -8,7 +8,7 @@
 // card (dialog cards); a press goes to pl-afk and the client, which check it again and answer. A
 // client of 4.2.5 also shows the game's waiting screen there, and what the server's pause screen
 // and quick actions key open as a quiet row above the command line (CONSOLE-ANY).
-import { ArrowDown, PaperPlaneRight, X } from "@phosphor-icons/react";
+import { ArrowDown, PaperPlaneRight } from "@phosphor-icons/react";
 import { cn, enter, IconButton, leave, Switch, toast, useMotionPrefs } from "@pl/ui";
 import {
   CONSOLE_TEXTS,
@@ -28,7 +28,6 @@ import {
 import { fill } from "@pl/ui/inventory";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { Dialog } from "radix-ui";
 import {
   type KeyboardEvent,
   memo,
@@ -43,13 +42,10 @@ import { useTranslation } from "react-i18next";
 import { type AfkAccount, type AfkLogLine, api } from "@/lib/api";
 import { uiLocale } from "@/lib/format";
 import { openWebLink } from "@/lib/links";
-import { AfkHead } from "./afk-head";
 import { looksSensitive } from "./cloud/sensitive";
 import { afkFailed, isFriendly } from "./errors";
-import { AfkSidePanel, PanelSizeButton } from "./panel/side-panel";
 import { AfkPrimaryAction } from "./primary-action";
 import { SecretField } from "./secret";
-import { StateLine } from "./state-line";
 
 /** Lines typed per account this session, newest last: ↑ and ↓ walk through them. */
 const histories = new Map<string, string[]>();
@@ -149,16 +145,16 @@ const LineRow = memo(function LineRow({
   );
 });
 
-/** Live console for one AFK account in the side panel. Closing it never stops the session. */
 export function AfkConsole({
   account,
-  onClose,
+  focus = false,
   onFixPassword,
 }: {
-  account: AfkAccount | undefined;
-  onClose: () => void;
+  account: AfkAccount;
+  /** Opened to type in: the command line takes the focus. */
+  focus?: boolean;
   /** "Şifreyi düzelt" after the server turned the password down: the settings open instead. */
-  onFixPassword?: (id: string) => void;
+  onFixPassword?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language === "en" ? "en" : "tr";
@@ -179,21 +175,19 @@ export function AfkConsole({
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const atEnd = useRef(true);
-  const open = Boolean(account);
-  const id = account?.id;
-  const live = account ? isLive(account) : false;
+  const id = account.id;
+  const live = isLive(account);
 
   const { data: log = [] } = useQuery({
     queryKey: ["afk-log", id],
-    queryFn: () => api.afkLog(id ?? ""),
-    enabled: open,
+    queryFn: () => api.afkLog(id),
   });
 
   // The server's open dialog (pl-afk keeps it only while Studio's switch allows dialog cards).
   const { data: dialogView = null } = useQuery({
     queryKey: ["afk-dialog", id],
-    queryFn: () => api.afkDialog(id ?? ""),
-    enabled: open && live,
+    queryFn: () => api.afkDialog(id),
+    enabled: live,
   });
   const dialog = useMemo(() => {
     if (!dialogView) return null;
@@ -209,8 +203,8 @@ export function AfkConsole({
   // What the server's pause screen and quick actions key open (client 4.2.5).
   const { data: menusView = null } = useQuery({
     queryKey: ["afk-dialog-menus", id],
-    queryFn: () => api.afkDialogMenus(id ?? ""),
-    enabled: open && live,
+    queryFn: () => api.afkDialogMenus(id),
+    enabled: live,
   });
   const menus = useMemo(() => {
     try {
@@ -224,7 +218,6 @@ export function AfkConsole({
   const { data: global } = useQuery({
     queryKey: ["afk-global-settings"],
     queryFn: () => api.afkGlobalSettings(),
-    enabled: open,
   });
   const showScript = global?.showScriptCommands ?? false;
   const setShowScript = (show: boolean) => {
@@ -233,7 +226,13 @@ export function AfkConsole({
       .afkSetShowScriptCommands(show)
       .catch(() => void queryClient.invalidateQueries({ queryKey: ["afk-global-settings"] }));
   };
-  const format = account?.showDate ? DATE_TIME : TIME;
+  const format = account.showDate ? DATE_TIME : TIME;
+
+  // Once, as the page opens on it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the first render's word
+  useEffect(() => {
+    if (focus) inputRef.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(
     () => api.onAfkChange(() => void queryClient.invalidateQueries({ queryKey: ["afk-log", id] })),
@@ -258,17 +257,6 @@ export function AfkConsole({
   // Changes with every new line, also once the log is full and its length stays the same.
   const lastKey = `${visible.length}|${last?.time ?? ""}|${last?.text ?? ""}`;
 
-  // Another account (or a fresh open) starts at its newest line with an empty command line.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: resets when the account changes
-  useEffect(() => {
-    atEnd.current = true;
-    setUnseen(false);
-    setLine("");
-    setRecall(null);
-    setPending(null);
-    setDialogError(null);
-  }, [id]);
-
   // A new dialog (or its close): an error of an earlier press no longer applies.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the dialog changes
   useEffect(() => {
@@ -285,7 +273,7 @@ export function AfkConsole({
     else setUnseen(true);
   }, [lastKey]);
 
-  // The panel's width changes (its edge dragged or settled): the newest lines stay in view.
+  // The window's size changes: the newest lines stay in view.
   const attachList = useCallback((el: HTMLDivElement | null) => {
     listRef.current = el;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -316,7 +304,7 @@ export function AfkConsole({
 
   /** A typed line, or a clicked command the player said yes to: the same way to the client. */
   const deliver = (text: string, typed: boolean) => {
-    if (!text || !account || !live) return;
+    if (!text || !live) return;
     if (typed) {
       const list = histories.get(account.id) ?? [];
       // A password line is never kept for ↑ (it is masked while typed, as in the cloud console).
@@ -382,7 +370,7 @@ export function AfkConsole({
   // A press on the server's dialog card: a command only as the card asked the player (the card
   // builds it; pl-afk and the client check it again and answer).
   const pressDialog = async (act: DialogAct) => {
-    if (!account || !dialog || pressing) return;
+    if (!dialog || pressing) return;
     setPressing(true);
     setDialogError(null);
     try {
@@ -397,7 +385,7 @@ export function AfkConsole({
   // A menu of the server's pause screen or quick actions key: opens as the game opens it (its
   // dialog comes as a card).
   const openMenu = async (menu: DialogMenu) => {
-    if (!account || pressing) return;
+    if (pressing) return;
     setPressing(true);
     setMenuError(null);
     try {
@@ -420,7 +408,6 @@ export function AfkConsole({
   const waiting = live && dialog && !dialog.dialog && !pending ? dialog : null;
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (!account) return;
     const list = histories.get(account.id) ?? [];
     if (event.key === "ArrowUp" && list.length) {
       event.preventDefault();
@@ -442,201 +429,167 @@ export function AfkConsole({
   };
 
   return (
-    <AfkSidePanel
-      open={open}
-      onClose={onClose}
-      // Start in the command line, not on the close button (its tooltip would pop open).
-      onOpenAutoFocus={(event) => {
-        event.preventDefault();
-        const sheet = event.currentTarget as HTMLElement;
-        (sheet.querySelector<HTMLElement>("input:not(:disabled)") ?? sheet).focus({
-          preventScroll: true,
-        });
-      }}
-    >
-      {account ? (
-        <>
-          <header className="flex items-center gap-3 border-b border-white/8 px-5 py-4">
-            <AfkHead nickname={account.nickname} size={36} />
-            <div className="min-w-0 flex-1">
-              <Dialog.Title className="truncate font-display text-[18px] leading-tight font-semibold text-bone-50">
-                {t("afk.consoleTitle", { name: account.nickname })}
-              </Dialog.Title>
-              <StateLine state={account.state} className="mt-0.5" />
-            </div>
-            <Switch
-              checked={showScript}
-              onCheckedChange={setShowScript}
-              label={t("afk.showScript")}
-            />
-            <PanelSizeButton />
-            <Dialog.Close asChild>
-              <IconButton label={t("common.close")} icon={<X size={18} />} size="sm" />
-            </Dialog.Close>
-          </header>
-          <div className="relative min-h-0 flex-1">
-            <div
-              ref={attachList}
-              onScroll={onScroll}
-              className="absolute inset-0 overflow-y-auto px-5 py-3 font-mono text-[12.5px] leading-relaxed"
-              data-selectable
-              role="log"
-              aria-live="polite"
+    <section aria-label={t("afk.console")} className="flex min-h-0 flex-1 flex-col">
+      <div className="flex justify-end border-b border-white/8 px-5 py-2.5">
+        <Switch checked={showScript} onCheckedChange={setShowScript} label={t("afk.showScript")} />
+      </div>
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={attachList}
+          onScroll={onScroll}
+          className="absolute inset-0 overflow-y-auto px-5 py-3 font-mono text-[12.5px] leading-relaxed"
+          data-selectable
+          role="log"
+          aria-live="polite"
+        >
+          {rows.length ? (
+            rows.map(({ line: row, key }) => (
+              <LineRow
+                key={key}
+                line={row}
+                format={format}
+                lang={lang}
+                onPart={live ? onPart : undefined}
+              />
+            ))
+          ) : (
+            <p className="flex h-full items-center justify-center font-sans text-[13px] text-ash-400">
+              {t("afk.consoleEmpty")}
+            </p>
+          )}
+        </div>
+        <AnimatePresence>
+          {unseen ? (
+            <motion.div
+              key="unseen"
+              className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"
+              initial={{ opacity: 0, transform: reduce ? "none" : "translateY(6px)" }}
+              animate={{
+                opacity: 1,
+                transform: reduce ? "none" : "translateY(0px)",
+                transition: enter(0.2),
+              }}
+              exit={{ opacity: 0, transition: leave(0.14) }}
             >
-              {rows.length ? (
-                rows.map(({ line: row, key }) => (
-                  <LineRow
-                    key={key}
-                    line={row}
-                    format={format}
-                    lang={lang}
-                    onPart={live ? onPart : undefined}
-                  />
-                ))
-              ) : (
-                <p className="flex h-full items-center justify-center font-sans text-[13px] text-ash-400">
-                  {t("afk.consoleEmpty")}
-                </p>
-              )}
-            </div>
-            <AnimatePresence>
-              {unseen ? (
-                <motion.div
-                  key="unseen"
-                  className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"
-                  initial={{ opacity: 0, transform: reduce ? "none" : "translateY(6px)" }}
-                  animate={{
-                    opacity: 1,
-                    transform: reduce ? "none" : "translateY(0px)",
-                    transition: enter(0.2),
-                  }}
-                  exit={{ opacity: 0, transition: leave(0.14) }}
-                >
-                  <button
-                    type="button"
-                    onClick={toEnd}
-                    className="pointer-events-auto flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-obsidian-800/95 px-3 text-[12.5px] font-medium text-bone-50 shadow-[0_8px_24px_rgb(34_6_6/0.5)] ring-1 ring-white/12 transition-[background-color,transform,scale] duration-150 outline-none hover:bg-obsidian-700 focus-visible:ring-2 focus-visible:ring-gold-300 active:scale-[0.97]"
-                  >
-                    <ArrowDown size={14} weight="bold" aria-hidden />
-                    {t("afk.newMessages")}
-                  </button>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
-          </div>
-          {pending ? (
-            <div className="border-t border-white/8 px-5 py-4">
-              <ConsoleActionCard
-                click={pending.click}
-                lang={lang}
-                who={pending.who}
-                clock={pending.clock}
-                onConfirm={confirmPending}
-                onCancel={closePending}
-              />
-            </div>
+              <button
+                type="button"
+                onClick={toEnd}
+                className="pointer-events-auto flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-obsidian-800/95 px-3 text-[12.5px] font-medium text-bone-50 shadow-[0_8px_24px_rgb(34_6_6/0.5)] ring-1 ring-white/12 transition-[background-color,transform,scale] duration-150 outline-none hover:bg-obsidian-700 focus-visible:ring-2 focus-visible:ring-gold-300 active:scale-[0.97]"
+              >
+                <ArrowDown size={14} weight="bold" aria-hidden />
+                {t("afk.newMessages")}
+              </button>
+            </motion.div>
           ) : null}
-          {card ? (
-            <div className="border-t border-white/8 px-5 py-4">
-              <DialogCard
-                key={card.rev}
-                dialog={card.dialog}
-                lang={lang}
-                clock={clockOf(card.at)}
-                busy={pressing}
-                error={dialogError}
-                onAct={(act) => void pressDialog(act)}
-                onClick={onDialogClick}
-              />
-            </div>
-          ) : null}
-          {waiting ? (
-            <div className="border-t border-white/8 px-5 py-4">
-              <DialogWaiting
-                key={waiting.rev}
-                lang={lang}
-                busy={pressing}
-                error={dialogError}
-                onBack={() => void pressDialog({ cancel: true })}
-              />
-            </div>
-          ) : null}
-          <form
-            className={cn(
-              "flex flex-col gap-2 border-t border-white/8 px-5 py-4",
-              (pending || card || waiting) && "hidden",
-            )}
-            onSubmit={(e) => {
-              e.preventDefault();
-              send();
-            }}
-          >
-            {/* What the server's pause screen and quick actions key open (client 4.2.5). */}
-            {live ? (
-              <DialogMenus
-                menus={menus}
-                lang={lang}
-                busy={pressing}
-                onOpen={(menu) => void openMenu(menu)}
-              />
-            ) : null}
-            {live && menuError ? (
-              <p role="alert" className="text-[12.5px] text-flare-400">
-                {menuError}
-              </p>
-            ) : null}
-            <div className="flex gap-2">
-              {/* A password command turns secret as it is typed: the AFK surfaces' one look for
-                  secret lines (secret.tsx). */}
-              <SecretField
-                ref={inputRef}
-                aria-label={t("afk.consoleInput")}
-                placeholder={live ? t("afk.consoleInput") : t("afk.consoleOffline")}
-                value={line}
-                secret={live && looksSensitive(line)}
-                mono={live}
-                disabled={!live}
-                onChange={setLine}
-                onKeyDown={onKeyDown}
-                // The shared disabled look, a little brighter: the placeholder says why.
-                className="h-[34px] disabled:opacity-60"
-              />
-              {live ? (
-                <IconButton
-                  label={t("afk.send")}
-                  icon={<PaperPlaneRight size={18} weight="fill" />}
-                  type="submit"
-                  className="bg-gold-500 text-gold-ink hover:bg-gold-400 hover:text-gold-ink"
-                />
-              ) : (
-                // Bağla; İptal while its client is fetched; Tekrar dene after it could not be.
-                <AfkPrimaryAction
-                  account={account}
-                  size="md"
-                  onFixPassword={onFixPassword ? () => onFixPassword(account.id) : undefined}
-                />
-              )}
-            </div>
-            {/* One reserved line, as in the 7/24 Bulut console: the note fades in place. */}
-            <div className="grid min-h-[18px]">
-              <AnimatePresence initial={false}>
-                {live && looksSensitive(line) ? (
-                  <motion.p
-                    key="secret"
-                    role="status"
-                    className="[grid-area:1/1] text-[12.5px] leading-[18px] text-ash-400"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1, transition: enter(0.15) }}
-                    exit={{ opacity: 0, transition: leave(0.1) }}
-                  >
-                    {t("afkClear.secret.consoleNote")}
-                  </motion.p>
-                ) : null}
-              </AnimatePresence>
-            </div>
-          </form>
-        </>
+        </AnimatePresence>
+      </div>
+      {pending ? (
+        <div className="border-t border-white/8 px-5 py-4">
+          <ConsoleActionCard
+            click={pending.click}
+            lang={lang}
+            who={pending.who}
+            clock={pending.clock}
+            onConfirm={confirmPending}
+            onCancel={closePending}
+          />
+        </div>
       ) : null}
-    </AfkSidePanel>
+      {card ? (
+        <div className="border-t border-white/8 px-5 py-4">
+          <DialogCard
+            key={card.rev}
+            dialog={card.dialog}
+            lang={lang}
+            clock={clockOf(card.at)}
+            busy={pressing}
+            error={dialogError}
+            onAct={(act) => void pressDialog(act)}
+            onClick={onDialogClick}
+          />
+        </div>
+      ) : null}
+      {waiting ? (
+        <div className="border-t border-white/8 px-5 py-4">
+          <DialogWaiting
+            key={waiting.rev}
+            lang={lang}
+            busy={pressing}
+            error={dialogError}
+            onBack={() => void pressDialog({ cancel: true })}
+          />
+        </div>
+      ) : null}
+      <form
+        className={cn(
+          "flex flex-col gap-2 border-t border-white/8 px-5 py-4",
+          (pending || card || waiting) && "hidden",
+        )}
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        {/* What the server's pause screen and quick actions key open (client 4.2.5). */}
+        {live ? (
+          <DialogMenus
+            menus={menus}
+            lang={lang}
+            busy={pressing}
+            onOpen={(menu) => void openMenu(menu)}
+          />
+        ) : null}
+        {live && menuError ? (
+          <p role="alert" className="text-[12.5px] text-flare-400">
+            {menuError}
+          </p>
+        ) : null}
+        <div className="flex gap-2">
+          {/* A password command turns secret as it is typed: the AFK surfaces' one look for
+              secret lines (secret.tsx). */}
+          <SecretField
+            ref={inputRef}
+            aria-label={t("afk.consoleInput")}
+            placeholder={live ? t("afk.consoleInput") : t("afk.consoleOffline")}
+            value={line}
+            secret={live && looksSensitive(line)}
+            mono={live}
+            disabled={!live}
+            onChange={setLine}
+            onKeyDown={onKeyDown}
+            // The shared disabled look, a little brighter: the placeholder says why.
+            className="h-[34px] disabled:opacity-60"
+          />
+          {live ? (
+            <IconButton
+              label={t("afk.send")}
+              icon={<PaperPlaneRight size={18} weight="fill" />}
+              type="submit"
+              disabled={!line.trim()}
+            />
+          ) : (
+            // Bağla; İptal while its client is fetched; Tekrar dene after it could not be.
+            <AfkPrimaryAction account={account} size="md" card onFixPassword={onFixPassword} />
+          )}
+        </div>
+        {/* One reserved line, as in the 7/24 Bulut console: the note fades in place. */}
+        <div className="grid min-h-[18px]">
+          <AnimatePresence initial={false}>
+            {live && looksSensitive(line) ? (
+              <motion.p
+                key="secret"
+                role="status"
+                className="[grid-area:1/1] text-[12.5px] leading-[18px] text-ash-400"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, transition: enter(0.15) }}
+                exit={{ opacity: 0, transition: leave(0.1) }}
+              >
+                {t("afkClear.secret.consoleNote")}
+              </motion.p>
+            ) : null}
+          </AnimatePresence>
+        </div>
+      </form>
+    </section>
   );
 }

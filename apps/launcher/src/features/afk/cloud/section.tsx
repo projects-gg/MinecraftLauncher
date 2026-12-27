@@ -1,8 +1,7 @@
 // 7/24 Bulut on the AFK page, under the desktop accounts. Nothing of it renders unless the service
 // answered and is not off: with the service down the page is exactly what it was. Without a cloud
-// account (or signed out of Friends) it is one quiet intro card; with accounts, their cards. The
-// layers (intro, the account panel, settings, "Buluta taşı", the two-places question) live here
-// too. With a service of the cloud features and two accounts or more, "Hesap seç" chooses several
+// account (or signed out of Friends) it is one quiet intro card; with accounts, their cards, each the
+// way to its account's page. With a service of the cloud features and two accounts or more, "Hesap seç" chooses several
 // for one action at a time (CAFK-FEAT §3.4). An account this computer has too lists where it runs
 // (AFK-CLEAR): while its copy here is busy its card stands under "Bu bilgisayarda", with the same
 // actions (`useCloudCardActions`), and this list's count says so.
@@ -12,30 +11,26 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AfkAccount } from "@/lib/api";
+import { useOpenAccount } from "../account/nav";
+import { askRemove } from "../account/remove";
 import { afkFailed } from "../errors";
 import { type CloudAccount, cloudApi } from "./api";
 import { autoShown } from "./auto/model";
 import { BulkBar } from "./bulk-bar";
 import { CloudCard } from "./card";
-import { CloudConsole } from "./console";
 import { CopyDialog } from "./copy-dialog";
-import { CloudGuardDialog } from "./guard";
 import { CloudIntroCard, CloudIntroDialog } from "./intro";
-import { CloudMoveDialog } from "./move";
 import { movementShown } from "./movement/use-cloud-movement";
 import { PlusIntroCard, PlusIntroDialog } from "./plus/intro";
-import { PlusPanel } from "./plus/plus-panel";
 import { plusMe, plusOffer } from "./plus/types";
 import { isPlusAccount, plusShown, usePlusUi } from "./plus/use-plus";
 import { machineAway, useCloudReach } from "./reach";
-import { CloudSettingsSheet } from "./settings";
 import { localized } from "./status";
 import { hereCopy, twinsHere } from "./twins";
 import {
+  type PanelTab,
   useCloudAction,
   useCloudPage,
-  useCloudReachFeed,
-  useCloudSync,
   useCloudUi,
   useGuardedStart,
 } from "./use-cloud";
@@ -48,18 +43,16 @@ interface CopyRequest {
 }
 
 /**
- * What a cloud card's buttons do, the same in either list (one card per account; AFK-CLEAR): the
- * layers they open (console, settings, AFK+) live in the 7/24 Bulut section, reached through their
- * stores.
+ * What a cloud account's buttons do, the same in either list (one card per account; AFK-CLEAR) and on
+ * its page: what they open is a tab of that page.
  */
 export function useCloudCardActions(desktop: AfkAccount[]) {
   const { t } = useTranslation();
   const { data } = useCloudPage();
-  const ui = useCloudUi();
+  const open = useOpenAccount();
   const stop = useCloudAction("stop");
   const restart = useCloudAction("restart");
   const guardedStart = useGuardedStart();
-  const openPlus = usePlusUi((s) => s.openPanel);
   const overview = data?.overview;
   // AFK+ shows only while the service offers it (README: "off" means invisible).
   const plus = plusShown(data);
@@ -68,6 +61,8 @@ export function useCloudCardActions(desktop: AfkAccount[]) {
     Boolean(overview) &&
     plusMe(overview)?.canBuy.ok !== false &&
     plusOffer(overview)?.sales !== false;
+  const view = (id: string, shown: PanelTab) => () =>
+    open({ place: "cloud", id, tab: "live", view: shown });
   const upgrade = (id: string) =>
     cloudApi
       .open("plusBuy", id)
@@ -76,23 +71,42 @@ export function useCloudCardActions(desktop: AfkAccount[]) {
     onStart: () => void guardedStart(account, desktop),
     onStop: () => void stop(account),
     onRestart: () => void restart(account),
-    onConsole: () => ui.openConsole(account.id),
-    onSettings: () => ui.openSettings(account.id),
-    onPlus: plus && isPlusAccount(account) ? () => openPlus(account.id) : undefined,
+    onConsole: () => open({ place: "cloud", id: account.id, tab: "live" }),
+    onSettings: () => open({ place: "cloud", id: account.id }),
+    onFixLogin: () => open({ place: "cloud", id: account.id, fix: "login" }),
+    onPlus:
+      plus && isPlusAccount(account)
+        ? () => {
+            open({ place: "cloud", id: account.id, tab: "plus" });
+            // What waits for the player is in "Etkinlik".
+            usePlusUi.getState().setSection("feed");
+          }
+        : undefined,
     onUpgrade:
       canBuyPlus && !isPlusAccount(account) && !account.expired
         ? () => void upgrade(account.id)
         : undefined,
     onInventory:
       (account.features?.inventory?.mode ?? "off") !== "off" && account.host
-        ? () => ui.openConsole(account.id, "inventory")
+        ? view(account.id, "inventory")
         : undefined,
-    onMovement: movementShown(account) ? () => ui.openConsole(account.id, "movement") : undefined,
-    onFishing: autoShown(account, "fishing")
-      ? () => ui.openConsole(account.id, "fishing")
-      : undefined,
-    onMining: autoShown(account, "mining") ? () => ui.openConsole(account.id, "mining") : undefined,
+    onMovement: movementShown(account) ? view(account.id, "movement") : undefined,
+    onFishing: autoShown(account, "fishing") ? view(account.id, "fishing") : undefined,
+    onMining: autoShown(account, "mining") ? view(account.id, "mining") : undefined,
   });
+}
+
+/**
+ * The buttons of the copy on this computer of an account in both places (its card is the cloud one,
+ * AFK-CLEAR): its own page, and its removal.
+ */
+export function hereActions(open: ReturnType<typeof useOpenAccount>, here: AfkAccount) {
+  return {
+    onHereConsole: () => open({ place: "here", id: here.id, tab: "live" }),
+    onHereSettings: () => open({ place: "here", id: here.id }),
+    onHereFixLogin: () => open({ place: "here", id: here.id, fix: "login" }),
+    onHereRemove: () => askRemove(here),
+  };
 }
 
 /** The bulk bar's height, its gap to the bottom and some air above it. */
@@ -121,31 +135,18 @@ function revealChosen(list: HTMLElement | null, head: HTMLElement | null, reduce
 export function CloudSection({
   desktop,
   centered = false,
-  onHereConsole,
-  onHereSettings,
-  onHereRemove,
 }: {
   /** The desktop AFK accounts (the guard, "Buluta taşı" and the twins read them). */
   desktop: AfkAccount[];
   /** The page has no desktop account yet: the intro sits under its centred form. */
   centered?: boolean;
-  /**
-   * The copy on this computer of an account in both places (its card is the cloud one here,
-   * AFK-CLEAR): its console, its settings and its removal live on the page.
-   */
-  onHereConsole: (desktopId: string) => void;
-  onHereSettings: (desktopId: string) => void;
-  onHereRemove: (desktop: AfkAccount) => void;
 }) {
   const { t, i18n } = useTranslation();
-  useCloudSync();
-  useCloudReachFeed();
   const { data, skewMs, refetch, isFetching } = useCloudPage();
   const reach = useCloudReach();
   const ui = useCloudUi();
-  const restart = useCloudAction("restart");
-  const guardedStart = useGuardedStart();
   const actions = useCloudCardActions(desktop);
+  const openAccount = useOpenAccount();
   const [plusIntro, setPlusIntro] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -238,10 +239,6 @@ export function CloudSection({
     overview.mode === "paused"
       ? (localized(overview.maintenance, lang) ?? t("cloudAfk.maintenance"))
       : null;
-  // Its layers serve every cloud account, also one whose card stands in the other list.
-  const consoleAccount = all.find((a) => a.id === ui.consoleId);
-  const settingsAccount = all.find((a) => a.id === ui.settingsId);
-  const moveDesktop = desktop.find((d) => d.id === ui.moveFor);
   // Getting a new account starts on the site's front page, which explains the offer (owner, 23 Oct).
   const buy = () =>
     cloudApi
@@ -402,9 +399,7 @@ export function CloudSection({
                   key={account.id}
                   account={account}
                   here={here}
-                  onHereConsole={here ? () => onHereConsole(here.id) : undefined}
-                  onHereSettings={here ? () => onHereSettings(here.id) : undefined}
-                  onHereRemove={here ? () => onHereRemove(here) : undefined}
+                  {...(here ? hereActions(openAccount, here) : null)}
                   skewMs={skewMs}
                   index={index}
                   {...actions(account)}
@@ -444,10 +439,7 @@ export function CloudSection({
 
       <CloudIntroDialog overview={overview} open={ui.introOpen} onOpenChange={ui.setIntroOpen} />
       {plus ? (
-        <>
-          <PlusIntroDialog overview={overview} open={plusIntro} onOpenChange={setPlusIntro} />
-          <PlusPanel />
-        </>
+        <PlusIntroDialog overview={overview} open={plusIntro} onOpenChange={setPlusIntro} />
       ) : null}
       {bulk && selecting ? (
         <BulkBar
@@ -473,31 +465,6 @@ export function CloudSection({
           onClose={() => setCopy(null)}
         />
       ) : null}
-      <CloudConsole
-        account={consoleAccount}
-        skewMs={skewMs}
-        onStart={(account) => void guardedStart(account, desktop)}
-        onRestart={(account) => void restart(account)}
-        onOpenSettings={(id) => {
-          ui.openConsole(null);
-          ui.openSettings(id);
-        }}
-        onClose={() => ui.openConsole(null)}
-      />
-      <CloudSettingsSheet
-        account={settingsAccount}
-        // An account in both places: the title says these are the cloud's settings.
-        twin={settingsAccount ? hereCopy(data, settingsAccount.id, desktop) !== null : false}
-        onClose={() => ui.openSettings(null)}
-      />
-      <CloudMoveDialog
-        desktop={moveDesktop}
-        accounts={all}
-        skewMs={skewMs}
-        onClose={() => ui.openMove(null)}
-        onOpenConsole={(id) => ui.openConsole(id)}
-      />
-      <CloudGuardDialog />
     </section>
   );
 }

@@ -5,6 +5,7 @@ import {
   createRouter,
   lazyRouteComponent,
 } from "@tanstack/react-router";
+import { accountSearch } from "./features/afk/account/search";
 import { HomePage } from "./features/home/home-page";
 import { createHashRouteHistory } from "./lib/hash-history";
 import { AppShell } from "./shell/app-shell";
@@ -20,7 +21,9 @@ const InstancePage = lazyRouteComponent(
   "InstancePage",
 );
 const NewsPage = lazyRouteComponent(() => import("./features/news/news-page"), "NewsPage");
-const AfkPage = lazyRouteComponent(() => import("./features/afk/afk-page"), "AfkPage");
+const AfkLayout = lazyRouteComponent(() => import("./features/afk/routes"), "AfkLayout");
+const AfkPage = lazyRouteComponent(() => import("./features/afk/routes"), "AfkPage");
+const AfkAccountPage = lazyRouteComponent(() => import("./features/afk/routes"), "AccountPage");
 const SettingsPage = lazyRouteComponent(
   () => import("./features/settings/settings-page"),
   "SettingsPage",
@@ -95,7 +98,21 @@ const newsRoute = createRoute({
 const afkRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/afk",
+  component: AfkLayout,
+});
+
+const afkListRoute = createRoute({
+  getParentRoute: () => afkRoute,
+  path: "/",
   component: AfkPage,
+});
+
+// One account's page (AFK-PAGE): `here` for this computer's, `cloud` for a 7/24 Bulut one.
+const afkAccountRoute = createRoute({
+  getParentRoute: () => afkRoute,
+  path: "$place/$accountId",
+  validateSearch: accountSearch,
+  component: AfkAccountPage,
 });
 
 const settingsRoute = createRoute({
@@ -118,7 +135,7 @@ const routeTree = rootRoute.addChildren([
   libraryRoute,
   instanceRoute,
   newsRoute,
-  afkRoute,
+  afkRoute.addChildren([afkListRoute, afkAccountRoute]),
   settingsRoute,
 ]);
 

@@ -18,7 +18,7 @@ export const CLOUD_KEY = ["cloud-afk"] as const;
 
 /**
  * Signing in or out of Friends changes what the service shows: the overview is asked again then
- * (once, by the AFK page's 7/24 Bulut section; never on a timer).
+ * (once, by the AFK layout; never on a timer).
  */
 export function useCloudSync() {
   const queryClient = useQueryClient();
@@ -90,8 +90,8 @@ export function storeAccount(queryClient: QueryClient, account: CloudAccount) {
 const DROP_GRACE_MS = 5_000;
 
 /**
- * What the live sockets that already run say of the machines' reach, for the whole 7/24 Bulut
- * section (it calls this once; CLOUD-STALE): a machine away or back, a socket down past a moment,
+ * What the live sockets that already run say of the machines' reach, for the list and the account
+ * pages (their layout calls this once; CLOUD-STALE): a machine away or back, a socket down past a moment,
  * a refusal that names the machine, a streamed live state. A machine seen again reads the
  * overview once, so the cards turn live again by themselves; nothing reads on a timer.
  */
@@ -189,21 +189,17 @@ type GuardRequest =
   /** "Bu bilgisayarda çalıştır" while the account runs in the cloud (AFK-CLEAR). */
   | { where: "move"; desktop: AfkAccount; cloud: CloudAccount };
 
-/** The account panel's tabs (each feature's only while the service offers it). */
+/** What an account's "Canlı" tab shows (each feature's only while the service offers it). */
 export type PanelTab = "console" | "inventory" | "movement" | "fishing" | "mining";
 
 interface CloudUi {
+  /** The account whose live tab is on screen (its console streams). */
   consoleId: string | null;
-  /** The panel's tab: the card's "Envanter" opens it on the inventory. */
-  consoleTab: PanelTab;
-  settingsId: string | null;
   /** "Buluta taşı" is open for this desktop account. */
   moveFor: string | null;
   introOpen: boolean;
   guard: GuardRequest | null;
-  openConsole: (id: string | null, tab?: PanelTab) => void;
-  setConsoleTab: (tab: PanelTab) => void;
-  openSettings: (id: string | null) => void;
+  setConsole: (id: string | null) => void;
   openMove: (desktopId: string | null) => void;
   setIntroOpen: (open: boolean) => void;
   setGuard: (guard: GuardRequest | null) => void;
@@ -211,14 +207,10 @@ interface CloudUi {
 
 export const useCloudUi = create<CloudUi>()((set) => ({
   consoleId: null,
-  consoleTab: "console",
-  settingsId: null,
   moveFor: null,
   introOpen: false,
   guard: null,
-  openConsole: (consoleId, consoleTab = "console") => set({ consoleId, consoleTab }),
-  setConsoleTab: (consoleTab) => set({ consoleTab }),
-  openSettings: (settingsId) => set({ settingsId }),
+  setConsole: (consoleId) => set({ consoleId }),
   openMove: (moveFor) => set({ moveFor }),
   setIntroOpen: (introOpen) => set({ introOpen }),
   setGuard: (guard) => set({ guard }),

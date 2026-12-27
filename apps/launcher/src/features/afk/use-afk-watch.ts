@@ -1,6 +1,7 @@
 // Tells the player when an AFK account stops for good (watch.ts decides which): a system
 // notification while the launcher is not in front (in the tray, minimized, behind the game), a
-// toast with "Göster" while it is, and nothing on the AFK page, whose cards already say it. The
+// toast with "Göster" while it is, and nothing where it already shows: the AFK page's cards, the
+// account's own page. The
 // system notification follows Settings → Genel → Masaüstü bildirimleri (`notify`).
 import { toast } from "@pl/ui";
 import { useRouter } from "@tanstack/react-router";
@@ -8,6 +9,7 @@ import { useEffect } from "react";
 import { api } from "@/lib/api";
 import { notify, windowAway } from "@/lib/attention";
 import i18n from "@/lib/i18n";
+import { accountTo, isAccountPath } from "./account/search";
 import { type AfkSeen, type AfkStop, findStops, seenOf, stopNotice } from "./watch";
 
 /** Every console line is an AFK change too: the list is read at most this often. */
@@ -32,19 +34,29 @@ export function useAfkWatch() {
 
     const announce = () => {
       gatherTimer = undefined;
-      const [first, ...rest] = gathered;
+      const { pathname } = router.state.location;
+      // The window in front shows them already: all of them on the list, its own on a page.
+      const [first, ...rest] = windowAway()
+        ? gathered
+        : pathname === "/afk"
+          ? []
+          : gathered.filter((stop) => !isAccountPath(pathname, "here", stop.id));
       gathered = [];
       if (!first || closed) return;
       const { title, body } = stopNotice([first, ...rest], i18n.t);
       if (windowAway()) {
         void notify(title, body);
-      } else if (router.state.location.pathname !== "/afk") {
+      } else {
         toast.error(title, {
           description: body,
           duration: 10_000,
           action: {
             label: i18n.t("afkAlerts.show"),
-            onClick: () => void router.navigate({ to: "/afk" }),
+            // One account's page says why and how to fix it; several are the list's.
+            onClick: () =>
+              void router.navigate(
+                rest.length === 0 ? accountTo({ place: "here", id: first.id }) : { to: "/afk" },
+              ),
           },
         });
       }

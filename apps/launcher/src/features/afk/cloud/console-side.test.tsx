@@ -9,7 +9,6 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudAccountFeatures, CloudConsoleLine } from "@/bindings";
 import "@/lib/i18n";
-import { useAfkPanelSize } from "../panel/side-panel";
 import { type CloudAccount, type CloudLiveEvent, cloudApi } from "./api";
 import { CloudConsole } from "./console";
 
@@ -118,7 +117,8 @@ function renderConsole(features: CloudAccountFeatures) {
           onStart={() => {}}
           onRestart={() => {}}
           onOpenSettings={() => {}}
-          onClose={() => {}}
+          view="console"
+          onView={() => {}}
         />
       </TooltipProvider>
     </QueryClientProvider>,
@@ -132,7 +132,6 @@ const goldPart = () =>
   );
 
 beforeEach(() => {
-  useAfkPanelSize.setState({ full: false });
   vi.spyOn(cloudApi, "onLive").mockImplementation((listener) => {
     live = listener;
     return () => {
