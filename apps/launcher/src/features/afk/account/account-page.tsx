@@ -15,9 +15,11 @@ import { CloudPrimaryAction, TimeRow } from "../cloud/card";
 import { CloudConsole } from "../cloud/console";
 import { useCloudMenu, useTwinMove } from "../cloud/menu";
 import { ModerationLine } from "../cloud/moderation-bits";
+import { PlusEnded } from "../cloud/plus/ended";
 import { PlusItemArt } from "../cloud/plus/item-icon";
+import { isPlusAccount, wasPlusAccount } from "../cloud/plus/membership";
 import { PlusTab } from "../cloud/plus/plus-tab";
-import { isPlusAccount, plusShown, usePlusUi } from "../cloud/plus/use-plus";
+import { plusShown, usePlusUi } from "../cloud/plus/use-plus";
 import { useMachineAway } from "../cloud/reach";
 import { useCloudCardActions } from "../cloud/section";
 import { CloudSettings, useStoredCloudSettings } from "../cloud/settings";
@@ -190,7 +192,10 @@ function CloudAccountPage({
   const move = useTwinMove(account, twin, twin ? twinPlace(account, twin) : "cloud");
   const fixLogin = () => change({ fix: "login" });
   const plus = plusShown(data) && isPlusAccount(account);
-  const tab = search.tab === "plus" && !plus ? "settings" : (search.tab ?? "settings");
+  // AFK+ that ended keeps its tab: when it ended, the way back to it and what is kept.
+  const plusEnded = plusShown(data) && wasPlusAccount(account);
+  const plusTab = plus || plusEnded;
+  const tab = search.tab === "plus" && !plusTab ? "settings" : (search.tab ?? "settings");
   const menu = useCloudMenu(account, {
     here: twin,
     local: null,
@@ -257,13 +262,13 @@ function CloudAccountPage({
           marker: unsaved ? t("afkPanel.settingsUnsaved") : undefined,
         },
         { value: "live", label: t("afkPage.tabs.live") },
-        ...(plus
+        ...(plusTab
           ? [
               {
                 value: "plus" as const,
                 label: t("afkPlus.name"),
-                count: account.ai?.pendingApprovals || undefined,
-                marker: plusDraft ? t("afkPlus.settings.dirty") : undefined,
+                count: (plus && !away && account.ai?.pendingApprovals) || undefined,
+                marker: plus && plusDraft ? t("afkPlus.settings.dirty") : undefined,
               },
             ]
           : []),
@@ -299,9 +304,9 @@ function CloudAccountPage({
               onOpenSettings={fixLogin}
             />
           </SurfacePanel>
-          {plus ? (
+          {plusTab ? (
             <SurfacePanel value="plus">
-              <PlusTab account={account} />
+              {plus ? <PlusTab account={account} /> : <PlusEnded account={account} />}
             </SurfacePanel>
           ) : null}
         </>

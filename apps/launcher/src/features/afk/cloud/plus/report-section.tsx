@@ -280,14 +280,40 @@ function ReceiptRow({
   );
 }
 
+/** The account's trades, newest first, a page at a time. */
+export function useReceipts(id: string) {
+  return useInfiniteQuery({
+    queryKey: ["afk-plus", id, "receipts"],
+    queryFn: ({ pageParam }) => plusApi.receipts(id, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
+/** The last 30 days of what was read ("Son 30 gün"). */
+export function recentReceipts(
+  data: { pages: Array<{ receipts: PlusReceipt[] }> } | undefined,
+  from = Math.floor(Date.now() / 1000) - 30 * DAY,
+): PlusReceipt[] {
+  return (data?.pages.flatMap((page) => page.receipts) ?? []).filter(
+    (receipt) => receipt.at >= from * 1000,
+  );
+}
+
 export function ReportSection({
   account,
   namer,
   server,
+  week: weekly = true,
 }: {
   account: CloudAccount;
   namer: Namer;
   server: Pick<PlusServer, "money">;
+  /** Last week's statement over the trades (an AFK+ that ended has none). */
+  week?: boolean;
 }) {
   const { t } = useTranslation();
   const features = usePlusFeatures();
@@ -305,7 +331,7 @@ export function ReportSection({
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
     retry: false,
-    enabled: features.report,
+    enabled: features.report && weekly,
   });
   const summary = useQuery({
     queryKey: ["afk-plus", account.id, "summary", from],
@@ -314,23 +340,15 @@ export function ReportSection({
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const receipts = useInfiniteQuery({
-    queryKey: ["afk-plus", account.id, "receipts"],
-    queryFn: ({ pageParam }) => plusApi.receipts(account.id, pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next,
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
-    retry: false,
-  });
+  const receipts = useReceipts(account.id);
 
   const week = report.data?.accounts.find((one) => one.id === account.id) ?? null;
   const items = (summary.data?.items ?? []).filter(
     (one) => filter === "all" || one.side === filter,
   );
-  const list = (receipts.data?.pages.flatMap((page) => page.receipts) ?? [])
-    .filter((receipt) => receipt.at >= from * 1000)
-    .filter((receipt) => filter === "all" || receipt.side === filter);
+  const list = recentReceipts(receipts.data, from).filter(
+    (receipt) => filter === "all" || receipt.side === filter,
+  );
   const keyOf = (receipt: PlusReceipt) => `${receipt.at}-${receipt.counterpart}-${receipt.item}`;
 
   const download = async () => {
@@ -355,7 +373,7 @@ export function ReportSection({
 
   return (
     <div className="flex flex-col gap-8">
-      {features.report ? (
+      {features.report && weekly ? (
         <section aria-labelledby="afk-plus-week">
           <GroupTitle
             id="afk-plus-week"

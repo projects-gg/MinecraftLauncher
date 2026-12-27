@@ -5,11 +5,12 @@
 // never set up opens the setup wizard over it; "Sonra" leaves the tab usable. Unsaved "Ayarlar"
 // edits wait in the store, so the player may leave at any time.
 import { CloudSlash, Wrench } from "@phosphor-icons/react";
-import { Button, Skeleton } from "@pl/ui";
+import { Button } from "@pl/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isFriendly } from "../../errors";
 import type { CloudAccount } from "../api";
+import { useMachineAway } from "../reach";
 import { waitingThreads } from "./activity";
 import type { PlusApproval } from "./api";
 import { useJoinForTrade } from "./approval-card";
@@ -17,7 +18,7 @@ import { useApprovalNow, waitsNow } from "./approval-clock";
 import { AuditSection } from "./audit-section";
 import { type Namer, usePlusItemData } from "./items";
 import { OrdersSection } from "./orders-section";
-import { PlusRail, visibleSections } from "./rail";
+import { PanelSkeleton, PlusRail, visibleSections } from "./rail";
 import { ReportSection } from "./report-section";
 import { SettingsSection } from "./settings-section";
 import { PlusSetupWizard } from "./setup-wizard";
@@ -25,31 +26,6 @@ import { plusAi } from "./types";
 import { usePlusFeatures, usePlusInbox, usePlusLive, usePlusPanel, usePlusUi } from "./use-plus";
 
 const NONE: PlusApproval[] = [];
-
-function PanelSkeleton() {
-  return (
-    <div className="flex min-h-0 flex-1" aria-hidden>
-      <div className="flex w-[232px] shrink-0 flex-col gap-3 border-r border-white/7 px-4 py-4">
-        <Skeleton className="h-4 w-36" />
-        <Skeleton className="h-7 w-24" />
-        <div className="mt-3 space-y-2 border-t border-white/7 pt-4">
-          <Skeleton className="h-[30px] w-full" />
-          <Skeleton className="h-[30px] w-full" />
-          <Skeleton className="h-[30px] w-full" />
-          <Skeleton className="h-[30px] w-full" />
-          <Skeleton className="h-[30px] w-full" />
-        </div>
-      </div>
-      <div className="flex-1 space-y-4 px-6 pt-6">
-        <Skeleton className="h-5 w-40" />
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-4 w-[70%]" />
-        <Skeleton className="h-4 w-[82%]" />
-        <Skeleton className="h-4 w-[64%]" />
-      </div>
-    </div>
-  );
-}
 
 /**
  * Said once above the section, in the site's words: the machine cannot be reached (what still
@@ -119,7 +95,8 @@ export function PlusTab({ account }: { account: CloudAccount }) {
   const pending = waitingNow?.length ?? account.ai?.pendingApprovals ?? 0;
   const toAnswer = features.inbox ? waitingThreads(inbox.data?.threads ?? []).length : 0;
   const ai = plusAi(account);
-  const away = Boolean(panel?.machineAway) || ai?.state === "unknown";
+  const machineGone = useMachineAway(account);
+  const away = Boolean(panel?.machineAway) || machineGone;
   const maintenance = ai?.reason === "service" && ai.state === "paused";
   const awayNotice =
     away && (section === "feed" || section === "orders") ? (

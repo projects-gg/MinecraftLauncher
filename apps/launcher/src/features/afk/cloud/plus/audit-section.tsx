@@ -33,6 +33,7 @@ import {
   useMotionPrefs,
 } from "@pl/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -455,6 +456,73 @@ function ActivityRow({
   );
 }
 
+const DAY_LIST =
+  "divide-y divide-white/6 rounded-[var(--radius-panel)] bg-white/[0.025] ring-1 ring-white/7 ring-inset";
+
+/** The entries by day ("Bugün", "Dün", a date), in their order. */
+function auditDays(entries: readonly PlusAuditEntry[], nowMs: number, t: TFunction, lang: Lang) {
+  const days: Array<{ key: string; label: string; entries: PlusAuditEntry[] }> = [];
+  for (const entry of entries) {
+    const at = Math.floor(entry.t / 1000);
+    const key = dayGroup(at, nowMs);
+    const last = days.at(-1);
+    if (last?.key === key) {
+      last.entries.push(entry);
+      continue;
+    }
+    const label =
+      key === "today"
+        ? t("afkPlus.audit.today")
+        : key === "yesterday"
+          ? t("afkPlus.audit.yesterday")
+          : dayText(at, lang);
+    days.push({ key, label, entries: [entry] });
+  }
+  return days;
+}
+
+/** What this computer kept of an account whose AFK+ ended: the same rows, to read only. */
+export function KeptActivity({
+  entries,
+  namer,
+  server,
+}: {
+  entries: readonly PlusAuditEntry[];
+  namer: Namer;
+  server: Pick<PlusServer, "money">;
+}) {
+  const { t } = useTranslation();
+  const { layout } = useMotionPrefs();
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-3">
+      {auditDays(entries, Date.now(), t, currentLang()).map((day) => (
+        <div key={day.key}>
+          <h4 className="mb-1.5 text-[12px] font-semibold text-ash-300">{day.label}</h4>
+          <ul className={DAY_LIST}>
+            {activityGroups(day.entries).map((row) => {
+              const key = `${day.key}:${row.key}`;
+              return (
+                <ActivityRow
+                  key={key}
+                  group={row}
+                  namer={namer}
+                  server={server}
+                  open={open === key}
+                  onToggle={() => setOpen((last) => (last === key ? null : key))}
+                  glide={layout}
+                >
+                  {null}
+                </ActivityRow>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** A player whose message waits for the player's answer, among what waits: no gold, one action. */
 function WaitingMessage({ thread, onReply }: { thread: PlusInboxThread; onReply: () => void }) {
   const { t } = useTranslation();
@@ -564,23 +632,7 @@ export function AuditSection({
 
   // By day ("Bugün", "Dün", a date), then a player's day in one row.
   const now = Date.now();
-  const days: Array<{ key: string; label: string; entries: PlusAuditEntry[] }> = [];
-  for (const entry of items) {
-    const at = Math.floor(entry.t / 1000);
-    const key = dayGroup(at, now);
-    const last = days.at(-1);
-    if (last?.key === key) {
-      last.entries.push(entry);
-      continue;
-    }
-    const label =
-      key === "today"
-        ? t("afkPlus.audit.today")
-        : key === "yesterday"
-          ? t("afkPlus.audit.yesterday")
-          : dayText(at, lang);
-    days.push({ key, label, entries: [entry] });
-  }
+  const days = auditDays(items, now, t, lang);
   // The search finds an item by its name in either language or an alias ("elytra" finds Elitra).
   const itemNames = (ref: string): string[] => {
     const info = namer.data?.byId.get(ref);
@@ -786,6 +838,17 @@ export function AuditSection({
           >
             {t("afkPlus.audit.offlineEmpty")}
           </QuietEmpty>
+        ) : audit.data?.failed && !all.length ? (
+          <QuietEmpty
+            icon="logs"
+            action={
+              <Button size="sm" variant="ghost" disabled={retrying} onClick={() => void retry()}>
+                {t("afkPlus.audit.retry")}
+              </Button>
+            }
+          >
+            {t("afkPlus.audit.failed")}
+          </QuietEmpty>
         ) : !all.length ? (
           // Never started yet ("Daha sonra" in the setup): it cannot get a message, so say what
           // starts it; no slim line and no retention note over an empty log.
@@ -833,7 +896,7 @@ export function AuditSection({
               shownDays.map((day) => (
                 <div key={day.key}>
                   <h4 className="mb-1.5 text-[12px] font-semibold text-ash-300">{day.label}</h4>
-                  <ul className="divide-y divide-white/6 rounded-[var(--radius-panel)] bg-white/[0.025] ring-1 ring-white/7 ring-inset">
+                  <ul className={DAY_LIST}>
                     <AnimatePresence initial={false}>
                       {day.rows.map((row) => {
                         const key = `${day.key}:${row.key}`;

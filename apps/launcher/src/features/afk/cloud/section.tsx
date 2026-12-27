@@ -22,8 +22,8 @@ import { CopyDialog } from "./copy-dialog";
 import { CloudIntroCard, CloudIntroDialog } from "./intro";
 import { movementShown } from "./movement/use-cloud-movement";
 import { PlusIntroCard, PlusIntroDialog } from "./plus/intro";
-import { plusMe, plusOffer } from "./plus/types";
-import { isPlusAccount, plusShown, usePlusUi } from "./plus/use-plus";
+import { isPlusAccount, plusRefusal, wasPlusAccount } from "./plus/membership";
+import { plusShown, usePlusUi } from "./plus/use-plus";
 import { machineAway, useCloudReach } from "./reach";
 import { localized } from "./status";
 import { hereCopy, twinsHere } from "./twins";
@@ -56,11 +56,7 @@ export function useCloudCardActions(desktop: AfkAccount[]) {
   const overview = data?.overview;
   // AFK+ shows only while the service offers it (README: "off" means invisible).
   const plus = plusShown(data);
-  const canBuyPlus =
-    plus &&
-    Boolean(overview) &&
-    plusMe(overview)?.canBuy.ok !== false &&
-    plusOffer(overview)?.sales !== false;
+  const canBuyPlus = plus && plusRefusal(overview) === null;
   const view = (id: string, shown: PanelTab) => () =>
     open({ place: "cloud", id, tab: "live", view: shown });
   const upgrade = (id: string) =>
@@ -75,7 +71,7 @@ export function useCloudCardActions(desktop: AfkAccount[]) {
     onSettings: () => open({ place: "cloud", id: account.id }),
     onFixLogin: () => open({ place: "cloud", id: account.id, fix: "login" }),
     onPlus:
-      plus && isPlusAccount(account)
+      plus && (isPlusAccount(account) || wasPlusAccount(account))
         ? () => {
             open({ place: "cloud", id: account.id, tab: "plus" });
             // What waits for the player is in "Etkinlik".
@@ -246,9 +242,9 @@ export function CloudSection({
       .catch((error: unknown) => afkFailed(error, t("cloudAfk.actions.failed")));
   // AFK+ shows only while the service offers it (README: "off" means invisible).
   const plus = plusShown(data);
-  const canBuyPlus =
-    plus && plusMe(overview)?.canBuy.ok !== false && plusOffer(overview)?.sales !== false;
-  const plusIntroCard = plus && !all.some(isPlusAccount) && canBuyPlus;
+  // Not to someone who has AFK+ or had it: they know what it is.
+  const known = all.some((account) => isPlusAccount(account) || wasPlusAccount(account));
+  const plusIntroCard = plus && !known && plusRefusal(overview) === null;
   const chosenAccounts = accounts.filter((account) => chosen.has(account.id));
   const choose = (id: string, on: boolean) =>
     setChosen((current) => {

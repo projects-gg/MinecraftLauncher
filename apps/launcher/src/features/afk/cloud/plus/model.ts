@@ -831,15 +831,35 @@ export function boughtInUse(quota: PlusQuota): boolean {
   return windows <= 0 && gifts <= 0;
 }
 
-/** The assistant's state as one sentence's key (README "AFK+ tier": never a code). */
-export function aiState(ai: PlusAi | null | undefined): AiState {
+/**
+ * What is known of the account while its AI has said nothing: `away` its machine cannot be asked,
+ * `resting` the player keeps the account out of the game, `ready` neither (bought a moment ago, the
+ * machine has not reported yet).
+ */
+export type AiPlace = "ready" | "away" | "resting";
+
+/**
+ * The assistant's state as one sentence's key (README "AFK+ tier": never a code). Only a machine
+ * that cannot be asked is a state that cannot be had.
+ */
+export function aiState(ai: PlusAi | null | undefined, place: AiPlace = "ready"): AiState {
   const line = (
     key: string,
     tone: AiTone,
     extra: Partial<Omit<AiState, "key" | "tone">> = {},
   ): AiState => ({ key, tone, until: null, canStart: false, canStop: false, ...extra });
-  if (!ai || ai.state === "unknown" || !ai.state) return line("unknown", "muted");
-  if (ai.state === "on") return line("on", "ok", { canStop: true });
+  if (!ai?.state || ai.state === "unknown") {
+    return line(
+      place === "away" ? "unknown" : place === "resting" ? "resting" : "starting",
+      "muted",
+    );
+  }
+  if (ai.state === "on") {
+    // On, but its account is out of the game (stopped, held, its time up): nothing runs now.
+    return place === "resting"
+      ? line("resting", "muted", { canStop: true })
+      : line("on", "ok", { canStop: true });
+  }
   const paused = ai.state === "paused";
   switch (ai.reason) {
     case "restricted":
@@ -847,6 +867,8 @@ export function aiState(ai: PlusAi | null | undefined): AiState {
         ? line("restrictedUntil", "error", { until: { at: ai.until, how: "until" } })
         : line("restricted", "error");
     case "staff":
+    // Moderation's freeze: staff stopped it, the account's own line says what for.
+    case "moderation":
       return line("staff", "error");
     case "service":
       return line(paused ? "servicePaused" : "serviceOff", "muted");

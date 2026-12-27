@@ -1,80 +1,20 @@
 // @vitest-environment happy-dom
 // AFK-PAGE: an account's page over the preview's accounts: the way in and back, the tabs, the login
 // question of "Şifreyi Düzeltin", edits that wait, and streams that end with their tab.
-import { TooltipProvider } from "@pl/ui";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  Outlet,
-  RouterProvider,
-} from "@tanstack/react-router";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/lib/api";
 import i18n from "@/lib/i18n";
-import { AfkLayout } from "../afk-layout";
-import { AfkPage } from "../afk-page";
 import { cloudApi } from "../cloud/api";
 import { draftKey, useAfkDrafts } from "../settings/drafts";
-import { AccountPage } from "./account-page";
-import { accountSearch } from "./search";
+import { at, heading, open, press, question, quietAnimations, tab } from "./page-harness";
 
 vi.hoisted(() => window.history.replaceState(null, "", "/?cloud=accounts&feat=on&plus=on"));
 
 const t = i18n.t.bind(i18n);
 const DESKTOP = "/afk/here/afk1";
 
-// happy-dom rejects a cancelled animation's `finished` (motion's own, at unmount) and nobody
-// listens there (as afk-console.test.tsx).
-const cancel = Animation.prototype.cancel;
-beforeAll(() => {
-  Animation.prototype.cancel = function (this: Animation) {
-    this.finished.catch(() => undefined);
-    cancel.call(this);
-  };
-});
-
-function open(...entries: string[]) {
-  const root = createRootRoute({ component: Outlet });
-  const home = createRoute({ getParentRoute: () => root, path: "/", component: () => null });
-  const afk = createRoute({ getParentRoute: () => root, path: "/afk", component: AfkLayout });
-  const list = createRoute({ getParentRoute: () => afk, path: "/", component: AfkPage });
-  const account = createRoute({
-    getParentRoute: () => afk,
-    path: "$place/$accountId",
-    validateSearch: accountSearch,
-    component: AccountPage,
-  });
-  const router = createRouter({
-    routeTree: root.addChildren([home, afk.addChildren([list, account])]),
-    history: createMemoryHistory({ initialEntries: entries }),
-  });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        {/* biome-ignore lint/suspicious/noExplicitAny: the app's router type, not this small one */}
-        <RouterProvider router={router as any} />
-      </TooltipProvider>
-    </QueryClientProvider>,
-  );
-  return router;
-}
-
-const at = (router: ReturnType<typeof open>) => router.state.location.pathname;
-const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
-const tab = (name: string) => screen.findByRole("tab", { name: new RegExp(`^${name}`) });
-const question = (name: string) =>
-  screen.findByRole("button", { name: (label) => label.startsWith(name) });
-const press = (element: HTMLElement) => {
-  fireEvent.pointerDown(element);
-  fireEvent.mouseDown(element);
-  fireEvent.focus(element);
-  fireEvent.click(element);
-};
-
+beforeAll(quietAnimations);
 beforeEach(() => useAfkDrafts.setState({ held: {} }));
 afterEach(() => {
   cleanup();
@@ -140,6 +80,69 @@ describe("an AFK account's page", () => {
     await heading(t("afk.title"));
     expect(at(router)).toBe("/afk");
     expect(held()).toBe(true);
+  });
+
+  it("saves with Ctrl+S, and a refused save opens the question to fix", async () => {
+    const save = vi.spyOn(api, "afkSaveSettings");
+    open("/afk", DESKTOP);
+    await heading("KasaBekcisi");
+    fireEvent.click(await question(t("setup.other")));
+    press(await screen.findByRole("switch", { name: t("afkSettings.server.autoStart") }));
+    await screen.findByRole("region", { name: t("afkPanel.barLabel") });
+    save.mockResolvedValueOnce({ status: "invalid", issues: ["invalidServerHost"] });
+    const keys = { key: "s", ctrlKey: true };
+    fireEvent.keyDown(document.body, keys);
+    const server = await question(t("setup.account.questions.server"));
+    await waitFor(() => expect(server.getAttribute("aria-expanded")).toBe("true"));
+    expect(draftKey("desktop", "afk1") in useAfkDrafts.getState().held).toBe(true);
+    // Any edit takes the service's mark away; the next save goes through and nothing waits.
+    fireEvent.click(await question(t("setup.other")));
+    press(await screen.findByRole("switch", { name: t("afkSettings.sections.antiAfk") }));
+    fireEvent.keyDown(document.body, keys);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(draftKey("desktop", "afk1") in useAfkDrafts.getState().held).toBe(false),
+    );
+  });
+
+  it("opens from anywhere on its card, but not from the card's buttons", async () => {
+    vi.spyOn(cloudApi, "restart").mockResolvedValue(undefined as never);
+    const router = open("/afk");
+    const name = await screen.findByRole("button", { name: "TarlaBot_1" });
+    const card = name.closest(".glass") as HTMLElement;
+    const [action] = within(card)
+      .getAllByRole("button")
+      .filter((button) => button !== name);
+    if (!action) throw new Error("the card has its buttons");
+    fireEvent.click(action);
+    expect(at(router)).toBe("/afk");
+    fireEvent.click(card);
+    await heading("TarlaBot_1");
+    expect(at(router)).toBe("/afk/here/afk2");
+  });
+
+  it("opens an account of both places where its card speaks for it", async () => {
+    const router = open("/afk");
+    const name = await screen.findByRole("button", { name: "Madenci07" });
+    fireEvent.click(name.closest(".glass") as HTMLElement);
+    await heading("Madenci07");
+    expect(at(router)).toBe("/afk/cloud/a_7KQ2MZ3P9TW4XB1C");
+    // The copy on this computer is one press away.
+    const places = screen.getByRole("radiogroup", { name: t("afkPage.place.label") });
+    press(within(places).getByRole("radio", { name: t("afkPage.place.here") }));
+    await waitFor(() => expect(at(router)).toBe("/afk/here/afk3"));
+  });
+
+  it("reaches what waits in AFK+ with one press on the card", async () => {
+    const router = open("/afk");
+    const line = await screen.findByRole("button", {
+      name: t("afkPlus.card.openLabel", { name: "Firtina_AFK" }),
+    });
+    expect(line.textContent).toContain(t("afkPlus.card.approvals", { count: 4 }));
+    press(line);
+    await heading("Firtina_AFK");
+    expect(router.state.location.search).toMatchObject({ tab: "plus" });
+    await screen.findByRole("heading", { name: t("afkPlus.audit.approvalsTitle") });
   });
 
   it("ends a cloud account's stream with its tab", async () => {

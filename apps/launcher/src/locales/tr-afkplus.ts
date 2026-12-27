@@ -38,6 +38,24 @@ export const trAfkPlus = {
     anyServer:
       "AFK+, hesabınızın girebildiği her sunucuda çalışır. Projects dışındaki sunucularda takası siz yaparsınız.",
   },
+  // AFK+ ended (the site's words): said once, with the way back and what is kept.
+  ended: {
+    // {{day}} comes with its ending ("24 Aralık'ta").
+    title: "AFK+ {{day}} bitti",
+    kept: "Siparişleriniz ve ayarlarınız duruyor.",
+    accountFirst: "Önce hesabın süresini uzatın.",
+    renew: "AFK+'yı Yenileyin",
+  },
+  // Why AFK+ cannot be bought now, the site's words. {{when}} with its ending ("30 Ekim'e").
+  refusal: {
+    off: "AFK+ şu\u00a0an satışta değil.",
+    paused: "AFK+ bakımda, şu\u00a0an satış yok.",
+    salesClosed: "AFK+ satışı şu\u00a0an kapalı.",
+    soldOut: "Şu\u00a0an boş AFK+ yeri yok.",
+    inviteOnly: "AFK+ şu\u00a0an yalnız davetli oyunculara açık.",
+    restricted: "AFK+'yı şu\u00a0an kullanamazsınız.",
+    restrictedUntil: "AFK+'yı {{when}} kadar kullanamazsınız.",
+  },
   card: {
     open: "AFK+",
     openLabel: "{{name}} için AFK+ panelini açın",
@@ -106,6 +124,10 @@ export const trAfkPlus = {
     // AFK+ never starts by itself (the owner, 28 Oct): until the player's first "Başlat".
     ready: "ProBot AI hazır. Başlatınca çalışır.",
     unknown: "ProBot AI'ın durumu şu\u00a0an alınamıyor",
+    // Bought a moment ago: its machine is reached and has not said anything of it yet.
+    starting: "ProBot AI hazırlanıyor",
+    // The account is out of the game by the player's own stop.
+    resting: "ProBot AI hesap oyuna girince çalışır",
     restricted: "AFK+'dan uzaklaştırıldınız",
     restrictedUntil: "{{when}} kadar AFK+'dan uzaklaştırıldınız",
     staff: "ProBot AI'ı yetkililer durdurdu",
@@ -161,7 +183,6 @@ export const trAfkPlus = {
     failed: "ProBot AI şu an değiştirilemedi.",
   },
   panel: {
-    title: "{{name}} için ProBot AI",
     // The site's names in the site's order (PLUS-ACTIVITY, SETUP-UX): the feed is "Etkinlik" and
     // holds the conversations too, the week's statement "Özet".
     sections: {
@@ -175,15 +196,13 @@ export const trAfkPlus = {
     waiting: "{{count}} sizi bekliyor",
     sectionsLabel: "AFK+ bölümleri",
     loadFailed: "AFK+ ayarları yüklenemedi.",
-    site: "afk.projects.gg'de Açın",
     // The machine cannot be reached (README: the log and the messages are read live from it, answers
     // to approvals are kept and reach it on its return): said once, above the section, with the
     // product's name ("sunucu" would read as the Minecraft server, "makine" is far from a player).
     away: {
       title: "7/24 Bulut'a şu an ulaşılamıyor",
       body: "Hesabınız hâlâ oyunda olabilir.",
-      approvals:
-        "Onaylara verdiğiniz cevaplar kaydedilir. Bağlantı süre dolmadan dönerse uygulanır.",
+      approvals: "Onaylara verdiğiniz cevaplar kaydedilir, süre dolmadan dönerse uygulanır.",
     },
     // AFK+ under maintenance (`plusMode: paused`): said once, above the section.
     service: {
@@ -263,8 +282,9 @@ export const trAfkPlus = {
     empty: "Henüz bir şey yok. ProBot AI bir mesaj aldığında burada görürsünüz.",
     noneHere: "Bu türde bir şey yok.",
     off: "Etkinlik şu an kapalı.",
-    offline: "Daha önce gördükleriniz aşağıda. Yenileri bağlantı dönünce görünür.",
-    offlineEmpty: "Etkinlik bağlantı dönünce görünür.",
+    offline: "Yenileri 7/24 Bulut dönünce görünür.",
+    offlineEmpty: "Etkinlik 7/24 Bulut dönünce görünür.",
+    failed: "Etkinlik yüklenemedi.",
     kept: "Ayrıntı 7 gün saklanır, daha eskisi Özet'teki takas listesinde.",
     hidden: "Uygunsuz mesaj gizlendi.",
     show: "Gösterin",
@@ -476,7 +496,7 @@ export const trAfkPlus = {
     unblockedDone: "{{name}} engeli kaldırıldı",
     addFriend: "Arkadaşlarınıza Ekleyin",
     friendAdded: "{{name}} arkadaşlarınıza eklendi",
-    offline: "Yazışma bağlantı dönünce görünür.",
+    offline: "Yazışma 7/24 Bulut dönünce görünür.",
     sendAway: "7/24 Bulut'a şu an ulaşılamıyor. Mesaj gönderilmedi.",
     more: "Konuşma İşlemleri",
     rejected: {

@@ -37,6 +37,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useS
 import { useTranslation } from "react-i18next";
 import { afkFailed } from "../../errors";
 import type { CloudAccount } from "../api";
+import { useMachineAway } from "../reach";
 import {
   type PlusApproval,
   type PlusNewCustomItem,
@@ -1586,7 +1587,8 @@ export function OrdersSection({ account, panel }: { account: CloudAccount; panel
   );
   const activeOrders = activeCount(config.orders, states);
   const ai = plusAi(account);
-  const away = panel.machineAway || ai?.state === "unknown";
+  const machineGone = useMachineAway(account);
+  const away = panel.machineAway || machineGone;
   const maintenance = ai?.reason === "service" && ai.state === "paused";
   const [form, setForm] = useState<FormRequest | null>(null);
   const [picking, setPicking] = useState<{
@@ -1861,7 +1863,8 @@ export function OrderStarter({
     ]),
   );
   const ai = plusAi(account);
-  const away = panel.machineAway || ai?.state === "unknown";
+  const machineGone = useMachineAway(account);
+  const away = panel.machineAway || machineGone;
   const maintenance = ai?.reason === "service" && ai.state === "paused";
   const [form, setForm] = useState<FormRequest | null>(null);
   const [picking, setPicking] = useState<{

@@ -25,6 +25,21 @@ export const enAfkPlus = {
     anyServer:
       "AFK+ works on every server your account can join. On servers other than Projects you make the trades.",
   },
+  ended: {
+    title: "AFK+ ended on {{day}}",
+    kept: "Your orders and settings are still here.",
+    accountFirst: "Extend the account's time first.",
+    renew: "Renew AFK+",
+  },
+  refusal: {
+    off: "AFK+ isn't on sale right now.",
+    paused: "AFK+ is under maintenance, so it isn't on sale.",
+    salesClosed: "AFK+ sales are closed right now.",
+    soldOut: "There's no free AFK+ place right now.",
+    inviteOnly: "AFK+ is open to invited players only right now.",
+    restricted: "You can't use AFK+ right now.",
+    restrictedUntil: "You can't use AFK+ {{when}}.",
+  },
   card: {
     open: "AFK+",
     openLabel: "Open the AFK+ panel of {{name}}",
@@ -83,6 +98,8 @@ export const enAfkPlus = {
     setup: "ProBot AI runs on default settings",
     ready: "ProBot AI is ready. It runs once you start it.",
     unknown: "ProBot AI's state can't be read right now",
+    starting: "ProBot AI is getting ready",
+    resting: "ProBot AI runs once the account joins the game",
     restricted: "You're banned from AFK+",
     restrictedUntil: "You're banned from AFK+ {{when}}",
     staff: "Staff stopped ProBot AI",
@@ -132,7 +149,6 @@ export const enAfkPlus = {
     failed: "Couldn't change ProBot AI right now.",
   },
   panel: {
-    title: "{{name}}'s ProBot AI",
     sections: {
       feed: "Activity",
       orders: "Orders",
@@ -143,11 +159,10 @@ export const enAfkPlus = {
     waiting_other: "{{count}} waiting for you",
     sectionsLabel: "AFK+ sections",
     loadFailed: "Couldn't load the AFK+ settings.",
-    site: "Open on afk.projects.gg",
     away: {
       title: "Can't reach 24/7 Cloud right now",
       body: "Your account may still be in game.",
-      approvals: "Your answers to approvals are saved and apply if the connection is back in time.",
+      approvals: "Your answers to approvals are saved and apply if it is back in time.",
     },
     service: {
       title: "AFK+ is under maintenance",
@@ -213,8 +228,9 @@ export const enAfkPlus = {
     empty: "Nothing yet. You'll see it here when ProBot AI gets a message.",
     noneHere: "Nothing of this kind.",
     off: "Activity is off right now.",
-    offline: "What you saw before is below. New entries show once the connection is back.",
-    offlineEmpty: "Activity shows once the connection is back.",
+    offline: "New entries show once 24/7 Cloud is back.",
+    offlineEmpty: "Activity shows once 24/7 Cloud is back.",
+    failed: "Couldn't load the activity.",
     kept: "Details are kept for 7 days. Older trades are in Summary's trade list.",
     hidden: "Inappropriate message hidden.",
     show: "Show",
@@ -405,7 +421,7 @@ export const enAfkPlus = {
     unblockedDone: "{{name}} unblocked",
     addFriend: "Add to My Friends",
     friendAdded: "{{name}} added to your friends",
-    offline: "The conversation shows once the connection is back.",
+    offline: "The conversation shows once 24/7 Cloud is back.",
     sendAway: "Can't reach 24/7 Cloud right now. The message wasn't sent.",
     more: "Chat Actions",
     rejected: {

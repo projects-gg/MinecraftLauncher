@@ -11,6 +11,13 @@ export function isFriendly(error: unknown): error is Error & { details: string }
   return error instanceof Error && "details" in error && typeof error.details === "string";
 }
 
+/** The backend's code of a failed command ("BULUT-AG"), for the UI's own decisions, never shown. */
+export function errorCode(error: unknown): string | null {
+  return error instanceof Error && "code" in error && typeof error.code === "string"
+    ? error.code
+    : null;
+}
+
 export function afkFailed(error: unknown, fallback: string) {
   if (shownInPlace(error)) return;
   toast.error(isFriendly(error) ? error.message : fallback, {

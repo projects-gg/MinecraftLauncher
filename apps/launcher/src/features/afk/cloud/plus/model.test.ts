@@ -535,10 +535,27 @@ describe("AFK+ settings history", () => {
   });
 });
 
+describe("an AI that has said nothing", () => {
+  it("is out of reach only while its machine is", () => {
+    for (const nothing of [null, ai({ state: "unknown" })]) {
+      expect(aiState(nothing, "away")).toMatchObject({ key: "unknown", tone: "muted" });
+      // Bought a moment ago, or the account rests: neither is an error, and neither offers a control.
+      expect(aiState(nothing)).toMatchObject({ key: "starting", canStart: false, canStop: false });
+      expect(aiState(nothing, "resting")).toMatchObject({ key: "resting", canStart: false });
+    }
+    // Switched on while its account is out of the game: it does not claim to run.
+    expect(aiState(ai({}), "resting")).toMatchObject({ key: "resting", canStop: true });
+    // What the service says of itself stands, whatever the machine does.
+    expect(aiState(ai({ state: "off", reason: "moderation" }))).toMatchObject({ key: "staff" });
+    expect(aiState(ai({ state: "off", reason: "player" }), "away")).toMatchObject({
+      key: "player",
+    });
+  });
+});
+
 describe("the AI's state", () => {
   it("reads as one sentence with what the player can do", () => {
     expect(aiState(ai({}))).toMatchObject({ key: "on", tone: "ok", canStop: true });
-    expect(aiState(null)).toMatchObject({ key: "unknown" });
     expect(aiState(ai({ state: "off", reason: "player" }))).toMatchObject({
       key: "player",
       canStart: true,

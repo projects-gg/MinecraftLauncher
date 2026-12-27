@@ -8,7 +8,7 @@ import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
-import { afkFailed } from "@/features/afk/errors";
+import { afkFailed, errorCode } from "@/features/afk/errors";
 import { useWindowAway } from "@/lib/window-away";
 import { type CloudAccount, type CloudLiveEvent, type CloudPageData, cloudApi } from "../api";
 import { CLOUD_KEY, useCloudPage } from "../use-cloud";
@@ -23,6 +23,7 @@ import {
   type PlusSettings,
   plusApi,
 } from "./api";
+import { isPlusAccount, wasPlusAccount } from "./membership";
 import { configAfterControl, type LimitField, type SettingsDraft } from "./model";
 import { type PlusFeatures, plusMe, plusOffer } from "./types";
 
@@ -145,7 +146,8 @@ export function usePlusAuditPrune() {
   const plusIds =
     plusShown(data) && data?.overview.now
       ? data.overview.accounts
-          .filter(isPlusAccount)
+          // One whose AFK+ ended keeps its copy: it is what the page still shows of its activity.
+          .filter((a) => isPlusAccount(a) || wasPlusAccount(a))
           .map((a) => a.id)
           .sort()
           .join(" ")
@@ -192,11 +194,6 @@ export function usePlusTopupOpen(): boolean {
   const { data } = useCloudPage();
   const topup = plusOffer(data?.overview)?.topup ?? null;
   return Boolean(topup?.sales && topup.packs.length > 0);
-}
-
-/** The account has AFK+ now, or had it (its settings and history stay readable). */
-export function isPlusAccount(account: CloudAccount | null | undefined): boolean {
-  return Boolean(account && (account.tier === "plus" || account.plusUntil !== null));
 }
 
 /** Puts an account's AI state into the overview (a live `ai`, a control's answer). */
@@ -354,7 +351,14 @@ export interface AuditState {
   away: boolean;
   /** Studio switched the log off. */
   off: boolean;
+  /** It could not be read, and not for want of a connection. */
+  failed?: boolean;
 }
+
+/** The refusals that mean "not reachable now": no internet, the service or the machine away. */
+const UNREACHABLE = new Set(["BULUT-AG", "BULUT-YOK", "BULUT-SUNUCU"]);
+/** The service's `plus_not_active`: AFK+ ended since the accounts were read. */
+const PLUS_ENDED = "AFKPLUS-YOK";
 
 /** Newest first, without repeats. */
 export function mergeAudit(
@@ -381,11 +385,25 @@ export function usePlusAudit(id: string, enabled: boolean) {
     queryFn: async () => {
       const kept = await plusApi.auditKept(id).catch(() => [] as PlusAuditEntry[]);
       const newest = kept[0]?.s ?? null;
-      const outcome = await plusApi.audit(id, null, newest, null).catch(() => null);
+      let trouble: string | null = null;
+      const outcome = await plusApi.audit(id, null, newest, null).catch((error: unknown) => {
+        trouble = errorCode(error) ?? "";
+        return null;
+      });
       const live = queryClient.getQueryData<AuditState>(auditKey(id))?.items ?? [];
       if (!outcome || outcome.kind === "kept") {
         const items = outcome?.kind === "kept" ? outcome.items : kept;
-        return { items: mergeAudit(live, items), more: false, away: true, off: false };
+        const away = trouble === null || UNREACHABLE.has(trouble);
+        // Its AFK+ ended meanwhile: asking again changes nothing, the accounts say it.
+        const ended = trouble === PLUS_ENDED;
+        if (ended) void queryClient.invalidateQueries({ queryKey: CLOUD_KEY });
+        return {
+          items: mergeAudit(live, items),
+          more: false,
+          away,
+          off: false,
+          failed: !away && !ended,
+        };
       }
       if (outcome.kind === "off") return { items: [], more: false, away: false, off: true };
       if (outcome.kind === "limited") {

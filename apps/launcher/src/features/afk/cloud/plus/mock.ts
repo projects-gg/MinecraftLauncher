@@ -68,6 +68,15 @@ function machineAway(): Error {
   });
 }
 
+/** The service's refusal of what an ended AFK+ may not read (`plus_not_active`). */
+function notActive(): Error {
+  return Object.assign(new Error("Bu hesapta AFK+ yok."), {
+    code: "AFKPLUS-YOK",
+    details: "mock plus_not_active",
+  });
+}
+const ended = plusScenario === "ended";
+
 function settings() {
   return mockSettings(config, aiRev);
 }
@@ -206,7 +215,7 @@ const CHATTER: Array<[string, string, string]> = [
 export const mockPlusApi: PlusApi = {
   async panel(id) {
     await delay(220);
-    if (id !== PLUS_ID) throw new Error("plus_not_active");
+    if (id !== PLUS_ID || ended) throw notActive();
     return {
       settings: settings(),
       quota: offline ? null : mockQuota(),
@@ -380,6 +389,7 @@ export const mockPlusApi: PlusApi = {
   },
   async audit(_id, before, after) {
     await delay(260);
+    if (ended) throw notActive();
     if (offline) return { kind: "kept", items: audit.slice(4) };
     if (auditScenario === "off") return { kind: "off" };
     if (after !== null)
@@ -390,7 +400,7 @@ export const mockPlusApi: PlusApi = {
   async auditKept() {
     await delay(60);
     // The computer kept what it saw before (the offline preview shows them).
-    return offline ? audit.slice(4) : [];
+    return offline || ended ? audit.slice(4) : [];
   },
   async auditKeep() {},
   async auditPrune() {},
@@ -433,6 +443,7 @@ export const mockPlusApi: PlusApi = {
   },
   async inbox() {
     await delay(240);
+    if (ended) throw notActive();
     if (offline) throw machineAway();
     return { threads, next: null };
   },

@@ -8,6 +8,8 @@
 //   - `ready`: set up, waiting for its first "Başlat" (AFK+ never starts by itself);
 //   - `paused`: its AI allowance is used up until later today;
 //   - `offline`: its machine is not connected (the quota, the log and the messages wait);
+//   - `ended`: its AFK+ ran out three days ago (the account goes on; its settings and trades read);
+//   - `starting`: AFK+ bought a moment ago, the machine has said nothing of it yet;
 //   - `maintenance`: AFK+ is under maintenance (the field is closed, the list reads);
 //   - `owner`: the account is on a server without a trade profile (the player makes the trades);
 //   - `full`: the active orders are at Studio's cap;
@@ -65,6 +67,8 @@ export type PlusScenario =
   | "maintenance"
   | "owner"
   | "full"
+  | "ended"
+  | "starting"
   | "invite";
 
 const SCENARIOS: PlusScenario[] = [
@@ -77,6 +81,8 @@ const SCENARIOS: PlusScenario[] = [
   "maintenance",
   "owner",
   "full",
+  "ended",
+  "starting",
   "invite",
 ];
 
@@ -186,11 +192,14 @@ export function mockMe(): MePlus | null {
 export const hasPlusAccount = [
   "on",
   "setup",
+  "ready",
   "paused",
   "offline",
   "maintenance",
   "owner",
   "full",
+  "ended",
+  "starting",
 ].includes(plusScenario);
 
 export function mockAi(): PlusAi {
@@ -252,11 +261,14 @@ export function withPlus(accounts: CloudAccount[], make: () => CloudAccount): Cl
 
 export function plusAccountParts(): Partial<CloudAccount> {
   const now = nowSecs();
+  if (plusScenario === "ended") {
+    return { tier: "plain", plusUntil: now - 3 * DAY, expiresAt: now + 21 * DAY, ai: null };
+  }
   return {
     tier: "plus",
     plusUntil: now + 24 * DAY,
     expiresAt: now + 24 * DAY,
-    ai: mockAi(),
+    ai: plusScenario === "starting" ? null : mockAi(),
   };
 }
 

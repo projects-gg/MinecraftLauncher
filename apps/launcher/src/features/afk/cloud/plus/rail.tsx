@@ -12,7 +12,7 @@ import {
   Pulse,
   Stop,
 } from "@phosphor-icons/react";
-import { Button, cn, enter, leave, toast, usePressGuard } from "@pl/ui";
+import { Button, cn, enter, leave, Skeleton, toast, usePressGuard } from "@pl/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { AnimatePresence, motion } from "motion/react";
@@ -21,9 +21,12 @@ import { formatCount, formatPercent } from "@/lib/format";
 import { afkFailed } from "../../errors";
 import type { CloudAccount } from "../api";
 import { cloudApi } from "../api";
+import { useMachineAway } from "../reach";
+import { isCloudActive } from "../status";
 import type { PlusPanel, PlusQuota } from "./api";
 import { LimitLine } from "./limits-link";
 import {
+  type AiPlace,
   aiState,
   boughtInUse,
   boughtReplies,
@@ -70,6 +73,11 @@ export const AI_TONE = {
 } as const;
 const TONE = AI_TONE;
 
+function useAiPlace(account: CloudAccount): AiPlace {
+  const away = useMachineAway(account);
+  return away ? "away" : isCloudActive(account) ? "ready" : "resting";
+}
+
 /** The assistant's state in one sentence, with its "when" in the language's own phrase. */
 /**
  * The assistant's state in one sentence. `afterLabel`: the line follows the "AFK+" label (the
@@ -80,7 +88,7 @@ export function useAiSentence(
   afterLabel = false,
 ): { text: string; tone: keyof typeof TONE } {
   const { t } = useTranslation();
-  const state = aiState(plusAi(account));
+  const state = aiState(plusAi(account), useAiPlace(account));
   const lang = currentLang();
   const when = state.until
     ? state.until.how === "at"
@@ -106,7 +114,7 @@ function StateBlock({
 }) {
   const { t } = useTranslation();
   const sentence = useAiSentence(account);
-  const own = aiState(plusAi(account));
+  const own = aiState(plusAi(account), useAiPlace(account));
   // Waiting for its first start: one plain line and "ProBot AI'ı başlat" (a bare "Başlat" read as
   // the account's, beside its "Durdur"); after it, the state as ever.
   const state = startState(own, ready);
@@ -206,30 +214,60 @@ function StateBlock({
   );
 }
 
-function Nav({
+/** The tab's shape while it is read: the rail and a section. */
+export function PanelSkeleton() {
+  return (
+    <div className="flex min-h-0 flex-1" aria-hidden>
+      <div className="flex w-[232px] shrink-0 flex-col gap-3 border-r border-white/7 px-4 py-4">
+        <Skeleton className="h-4 w-36" />
+        <Skeleton className="h-7 w-24" />
+        <div className="mt-3 space-y-2 border-t border-white/7 pt-4">
+          <Skeleton className="h-[30px] w-full" />
+          <Skeleton className="h-[30px] w-full" />
+          <Skeleton className="h-[30px] w-full" />
+          <Skeleton className="h-[30px] w-full" />
+          <Skeleton className="h-[30px] w-full" />
+        </div>
+      </div>
+      <div className="flex-1 space-y-4 px-6 pt-6">
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-4 w-[70%]" />
+        <Skeleton className="h-4 w-[82%]" />
+        <Skeleton className="h-4 w-[64%]" />
+      </div>
+    </div>
+  );
+}
+
+export const RAIL =
+  "flex w-[232px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-white/7 px-4 py-4 [scrollbar-width:thin]";
+
+export function RailNav({
+  sections,
   section,
   onSection,
-  approvals,
-  waiting,
-  orders,
-  settingsDirty,
+  approvals = 0,
+  waiting = 0,
+  orders = 0,
+  settingsDirty = false,
 }: {
+  sections: readonly PlusSection[];
   section: PlusSection;
   onSection: (section: PlusSection) => void;
-  approvals: number;
-  waiting: number;
-  orders: number;
-  settingsDirty: boolean;
+  approvals?: number;
+  waiting?: number;
+  orders?: number;
+  settingsDirty?: boolean;
 }) {
   const { t } = useTranslation();
-  const features = usePlusFeatures();
   // "Etkinlik" counts what waits for the player's word there: approvals and the players whose
   // message waits for an answer (the site's count, said in full to a screen reader).
   const counts: Partial<Record<PlusSection, number>> = { feed: approvals + waiting, orders };
   return (
     <nav aria-label={t("afkPlus.panel.sectionsLabel")}>
       <ul className="space-y-0.5">
-        {visibleSections(features).map((value) => {
+        {sections.map((value) => {
           const on = value === section;
           const count = counts[value] ?? 0;
           const Icon = SECTION_ICONS[value];
@@ -487,11 +525,13 @@ export function PlusRail({
   onSetup?: () => void;
 }) {
   const { t } = useTranslation();
+  const features = usePlusFeatures();
   return (
-    <aside className="flex w-[232px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-white/7 px-4 py-4 [scrollbar-width:thin]">
+    <aside className={RAIL}>
       <StateBlock account={account} ready={ready} onSetup={onSetup} />
       <div className="border-t border-white/7 pt-4">
-        <Nav
+        <RailNav
+          sections={visibleSections(features)}
           section={section}
           onSection={onSection}
           approvals={approvals}

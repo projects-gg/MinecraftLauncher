@@ -27,6 +27,7 @@ import { afkFailed, runAfk } from "../errors";
 import { primaryAction } from "../primary-action";
 import { useAfkReconnect } from "../reconnect";
 import { type CloudAccount, cloudApi } from "./api";
+import { wasPlusAccount } from "./plus/membership";
 import { cloudPrimary, isInGame } from "./status";
 import type { TwinPlace } from "./twins";
 import { useGuardedConnect, useRunHere, useRunInCloud } from "./use-cloud";
@@ -257,7 +258,11 @@ export function useCloudMenu(
     ),
     ...entry(t("afkPlus.card.open"), <ChatsCircle size={16} />, onPlus),
     null,
-    ...entry(t("afkPlus.card.upgrade"), <ArrowSquareOut size={16} />, onUpgrade),
+    ...entry(
+      t(wasPlusAccount(account) ? "afkPlus.ended.renew" : "afkPlus.card.upgrade"),
+      <ArrowSquareOut size={16} />,
+      onUpgrade,
+    ),
     ...entry(
       account.expired ? t("cloudAfk.actions.reactivate") : t("cloudAfk.actions.renew"),
       <ArrowSquareOut size={16} />,

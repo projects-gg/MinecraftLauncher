@@ -340,8 +340,9 @@ function baseAccounts(which: Scenario): CloudAccount[] {
     account(PLUS_ID, PLUS_NAME, "play.projects.gg", 0, {
       ...plusAccountParts(),
       live: {
-        state: "running",
-        since: nowSecs() - 5 * 3_600 - 40 * 60,
+        // A machine that is away has no word of the account either.
+        state: plusScenario === "offline" ? "unknown" : "running",
+        since: plusScenario === "offline" ? null : nowSecs() - 5 * 3_600 - 40 * 60,
         reason: null,
         attempt: null,
         retryAt: null,

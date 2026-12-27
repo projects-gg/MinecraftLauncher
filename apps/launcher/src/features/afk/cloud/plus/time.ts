@@ -75,6 +75,12 @@ export function untilPhrase(at: number, nowMs: number, lang: Lang, time = false)
   return lang === "tr" ? trWith(day, "dat") : `until ${day}`;
 }
 
+/** When something ended: "24 Aralık'ta" / "24 December", the day and its month never apart. */
+export function endedDay(at: number, lang: Lang): string {
+  const day = dayText(at, lang).replace(/ /g, "\u00a0");
+  return lang === "tr" ? trWith(day, "loc") : day;
+}
+
 /** "30 Ekim" / "30 October": the day only. */
 export function dayText(at: number, lang: Lang): string {
   return new Intl.DateTimeFormat(locale(lang), { day: "numeric", month: "long" }).format(at * 1000);

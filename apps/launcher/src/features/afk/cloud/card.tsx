@@ -53,9 +53,11 @@ import { type CloudAccount, cloudApi } from "./api";
 import { type TwinMove, useCloudMenu, useTwinMove } from "./menu";
 import { appealFirst, isModerationStop } from "./moderation";
 import { ModerationLine, openAppeal } from "./moderation-bits";
+import { endedLately, isPlusAccount } from "./plus/membership";
 import { AI_TONE, useAiSentence } from "./plus/rail";
+import { endedDay } from "./plus/time";
 import { plusAi } from "./plus/types";
-import { firstClause } from "./plus/words";
+import { currentLang, firstClause } from "./plus/words";
 import { useAccountReach, useMachineAway } from "./reach";
 import { CloudStateLine } from "./state-line";
 import {
@@ -276,7 +278,8 @@ function PlusLine({ account, onOpen }: { account: CloudAccount; onOpen: () => vo
   const brief = firstClause(sentence.text);
   const ai = plusAi(account);
   // A machine that cannot be asked has no current count (the panel shows none either).
-  const approvals = ai && ai.state !== "unknown" ? ai.pendingApprovals : 0;
+  const away = useMachineAway(account);
+  const approvals = ai && !away ? ai.pendingApprovals : 0;
   return (
     <button
       type="button"
@@ -310,6 +313,26 @@ function PlusLine({ account, onOpen }: { account: CloudAccount; onOpen: () => vo
         aria-hidden
         className="shrink-0 text-ash-400 transition-[color,transform,translate] duration-150 ease-out group-hover/plus:translate-x-0.5 group-hover/plus:text-bone-100 motion-reduce:group-hover/plus:translate-x-0"
       />
+    </button>
+  );
+}
+
+/** An account whose AFK+ ended says so for a while, quietly; the line opens what is kept of it. */
+function EndedLine({ account, onOpen }: { account: CloudAccount; onOpen: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        "group/plus mt-3 flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-[7px] text-left text-[12.5px] text-ash-300 outline-none",
+        "transition-[background-color,color,transform,scale] duration-150 ease-out hover:bg-white/[0.05] hover:text-bone-100 active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-gold-300",
+      )}
+    >
+      <span className="min-w-0 flex-1 truncate">
+        {t("afkPlus.ended.title", { day: endedDay(account.plusUntil ?? 0, currentLang()) })}
+      </span>
+      <CaretRight size={14} weight="bold" aria-hidden className="shrink-0 text-ash-400" />
     </button>
   );
 }
@@ -351,7 +374,7 @@ export function CloudCard({
   onSettings: () => void;
   /** "Şifreyi Düzeltin": the settings on the login question. */
   onFixLogin: () => void;
-  /** An AFK+ account (while AFK+ shows): its line opens the AFK+ tab. */
+  /** An account that has or had AFK+ (while AFK+ shows): its line opens the AFK+ tab. */
   onPlus?: () => void;
   /** A plain account the player may upgrade (the site does it). */
   onUpgrade?: () => void;
@@ -541,7 +564,11 @@ export function CloudCard({
           <TimeRow account={account} skewMs={skewMs} here={local !== null} />
           <ModerationLine account={account} />
           {move ? <PlaceRow move={move} waits={away} /> : null}
-          {onPlus ? <PlusLine account={account} onOpen={onPlus} /> : null}
+          {onPlus && isPlusAccount(account) ? (
+            <PlusLine account={account} onOpen={onPlus} />
+          ) : onPlus && endedLately(account) ? (
+            <EndedLine account={account} onOpen={onPlus} />
+          ) : null}
 
           {/* Pinned to the bottom: the buttons of a row of cards line up. */}
           <div className="mt-auto flex gap-2 pt-3">
@@ -556,7 +583,7 @@ export function CloudCard({
               <CloudPrimaryAction
                 account={account}
                 away={away}
-                plus={Boolean(onPlus)}
+                plus={Boolean(onPlus) && isPlusAccount(account)}
                 onStart={onStart}
                 onStop={onStop}
                 onFixPassword={onFixLogin}
