@@ -64,8 +64,9 @@ const RULES = {
   cols: 2,
 };
 
-function renderConsole() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderConsole(
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -103,6 +104,32 @@ describe("the desktop console's looks", () => {
       fireEvent.click(screen.getByRole("button", { name: "Çalıştırın" }));
     });
     expect(sent).toHaveBeenCalledWith("afk-test", "/etkinlik");
+  });
+
+  it("shows what came while another tab was open, at once", async () => {
+    vi.spyOn(api, "afkDialog").mockResolvedValue(null);
+    // As in the app: what was read a moment ago counts as fresh.
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+    });
+    const first = renderConsole(client);
+    await screen.findByText(/Sunucuya bağlanılıyor/);
+    first.unmount();
+    const joined: AfkLogLine = {
+      id: 2,
+      time: NOW,
+      text: "KasaBekcisi oyuna katıldı",
+      kind: "chat",
+    };
+    vi.spyOn(api, "afkLog").mockResolvedValue([...LINES, joined]);
+    vi.spyOn(api, "afkDialog").mockResolvedValue({
+      rev: 4,
+      dialog: JSON.stringify(RULES),
+      at: NOW,
+    });
+    renderConsole(client);
+    await screen.findByText("KasaBekcisi oyuna katıldı");
+    await screen.findByText("Sunucu kuralları");
   });
 
   it("shows the server's dialog as a card and presses it through pl-afk", async () => {

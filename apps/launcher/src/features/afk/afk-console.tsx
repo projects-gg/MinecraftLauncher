@@ -174,9 +174,12 @@ export function AfkConsole({
   const id = account.id;
   const live = isLive(account);
 
+  // Read again whenever this view opens (as the dialog and the menus below): its events are heard
+  // only while it is open, so what the cache has may be from before another tab.
   const { data: log = [] } = useQuery({
     queryKey: ["afk-log", id],
     queryFn: () => api.afkLog(id),
+    staleTime: 0,
   });
 
   // The server's open dialog (pl-afk keeps it only while Studio's switch allows dialog cards).
@@ -184,6 +187,7 @@ export function AfkConsole({
     queryKey: ["afk-dialog", id],
     queryFn: () => api.afkDialog(id),
     enabled: live,
+    staleTime: 0,
   });
   const dialog = useMemo(() => {
     if (!dialogView) return null;
@@ -201,6 +205,7 @@ export function AfkConsole({
     queryKey: ["afk-dialog-menus", id],
     queryFn: () => api.afkDialogMenus(id),
     enabled: live,
+    staleTime: 0,
   });
   const menus = useMemo(() => {
     try {
