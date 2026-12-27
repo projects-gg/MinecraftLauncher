@@ -44,7 +44,6 @@ import { uiLocale } from "@/lib/format";
 import { openWebLink } from "@/lib/links";
 import { looksSensitive } from "./cloud/sensitive";
 import { afkFailed, isFriendly } from "./errors";
-import { AfkPrimaryAction } from "./primary-action";
 import { SecretField } from "./secret";
 
 /** Lines typed per account this session, newest last: ↑ and ↓ walk through them. */
@@ -148,13 +147,10 @@ const LineRow = memo(function LineRow({
 export function AfkConsole({
   account,
   focus = false,
-  onFixPassword,
 }: {
   account: AfkAccount;
   /** Opened to type in: the command line takes the focus. */
   focus?: boolean;
-  /** "Şifreyi düzelt" after the server turned the password down: the settings open instead. */
-  onFixPassword?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language === "en" ? "en" : "tr";
@@ -560,17 +556,12 @@ export function AfkConsole({
             // The shared disabled look, a little brighter: the placeholder says why.
             className="h-[34px] disabled:opacity-60"
           />
-          {live ? (
-            <IconButton
-              label={t("afk.send")}
-              icon={<PaperPlaneRight size={18} weight="fill" />}
-              type="submit"
-              disabled={!line.trim()}
-            />
-          ) : (
-            // Bağla; İptal while its client is fetched; Tekrar dene after it could not be.
-            <AfkPrimaryAction account={account} size="md" card onFixPassword={onFixPassword} />
-          )}
+          <IconButton
+            label={t("afk.send")}
+            icon={<PaperPlaneRight size={18} weight="fill" />}
+            type="submit"
+            disabled={!live || !line.trim()}
+          />
         </div>
         {/* One reserved line, as in the 7/24 Bulut console: the note fades in place. */}
         <div className="grid min-h-[18px]">

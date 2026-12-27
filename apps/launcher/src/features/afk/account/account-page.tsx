@@ -182,7 +182,7 @@ function HereAccount({
             />
           </TabPanel>
           <SurfacePanel value="live">
-            <AfkConsole account={account} focus={focus} onFixPassword={fixLogin} />
+            <AfkConsole account={account} focus={focus} />
           </SurfacePanel>
         </>
       )}
