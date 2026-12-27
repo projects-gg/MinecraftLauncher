@@ -2006,10 +2006,13 @@ mod tests {
         let server = MockServer::start(move |request: &Recorded| {
             if request.path == "/consumers/oauth2/v2.0/token" {
                 reached.store(true, Ordering::SeqCst);
-                let started = std::time::Instant::now();
-                while !held.load(Ordering::SeqCst) && started.elapsed().as_secs() < 30 {
-                    std::thread::sleep(tick);
-                }
+                // Gives this worker's queue away: the warm-up may wait in it.
+                tokio::task::block_in_place(|| {
+                    let started = std::time::Instant::now();
+                    while !held.load(Ordering::SeqCst) && started.elapsed().as_secs() < 30 {
+                        std::thread::sleep(tick);
+                    }
+                });
             }
             testutil::happy_chain(request)
         })
