@@ -1280,7 +1280,32 @@ async fn observe_records(
         .buffered(HASH_CONCURRENCY)
         .collect()
         .await;
-    paths.into_iter().cloned().zip(seen).collect()
+    let mut disk: HashMap<String, Seen> = paths.into_iter().cloned().zip(seen).collect();
+    for (path, record) in &prev.files {
+        if disk.get(path) == Some(&Seen::Missing)
+            && moved_on(game_dir, ext, prev, path, record).await
+        {
+            disk.insert(path.clone(), Seen::Present);
+        }
+    }
+    disk
+}
+
+/// An item's old file is gone and its new one is there without a record: an update ended after its
+/// deletions, before its state was written. The player removed nothing.
+async fn moved_on(
+    game_dir: &Path,
+    ext: &ProjectsExtension,
+    prev: &PackState,
+    path: &str,
+    record: &InstalledFile,
+) -> bool {
+    let item = record_item(ext, path, record).and_then(|id| ext.item(id));
+    let Some(item) = item.filter(|item| !record.disabled && !item.path.eq_ignore_ascii_case(path))
+    else {
+        return false;
+    };
+    !prev.files.contains_key(&item.path) && observe(game_dir, &item.path).await == Seen::Present
 }
 
 async fn observe(game_dir: &Path, path: &str) -> Seen {
@@ -2708,6 +2733,40 @@ mod tests {
         assert_eq!(saved, plan.next_state);
     }
 
+    /// Version 1 installed and version 2's new Sodium jar beside it, as an update that broke off
+    /// left them: the state of version 1, version 2 and what the mods folder shows.
+    async fn broken_off(game: &Path) -> (PackState, PackManifest, SyncPolicy) {
+        let v1 = item_manifest("mods/sodium-0.5.jar", &[]);
+        write(game, "mods/fabric-api.jar", b"fabric");
+        write(game, "mods/sodium-0.5.jar", b"sodium");
+        write(game, "config/sodium.json", b"{}");
+        let mut with_jars = SyncPolicy {
+            disk_mods: vec![
+                disk_jar("mods/fabric-api.jar", "fabric-api"),
+                disk_jar("mods/sodium-0.5.jar", "sodium"),
+            ],
+            ..SyncPolicy::default()
+        };
+        // Twice: the ids of the pack's jars are learned once they are recorded.
+        let mut installed = PackState::default();
+        for _ in 0..2 {
+            installed = plan_sync(&v1, game, Some(&installed), None, &with_jars)
+                .await
+                .unwrap()
+                .next_state;
+        }
+        assert_eq!(installed.item_mods["sodium"], ["sodium"]);
+        write(game, "mods/sodium-0.6.jar", b"sodium");
+        with_jars
+            .disk_mods
+            .push(disk_jar("mods/sodium-0.6.jar", "sodium"));
+        (
+            installed,
+            item_manifest("mods/sodium-0.6.jar", &[]),
+            with_jars,
+        )
+    }
+
     /// An update an older launcher broke off half way left a new jar beside the old one, without a
     /// record. A start that leaves the update for later takes it back, the finished update records
     /// it as the pack's (not as a jar of the player's), and the next one replaces it.
@@ -2715,32 +2774,7 @@ mod tests {
     async fn a_mod_of_a_broken_off_update_goes_back_and_stays_the_packs() {
         let dir = tempfile::tempdir().unwrap();
         let game = dir.path();
-        let v1 = item_manifest("mods/sodium-0.5.jar", &[]);
-        for file in ["mods/fabric-api.jar", "mods/sodium-0.5.jar"] {
-            let content: &[u8] = if file.contains("api") {
-                b"fabric"
-            } else {
-                b"sodium"
-            };
-            write(game, file, content);
-        }
-        write(game, "config/sodium.json", b"{}");
-        let quiet = SyncPolicy::default();
-        let installed = plan_sync(&v1, game, None, None, &quiet)
-            .await
-            .unwrap()
-            .next_state;
-
-        let v2 = item_manifest("mods/sodium-0.6.jar", &[]);
-        write(game, "mods/sodium-0.6.jar", b"sodium");
-        let with_jars = SyncPolicy {
-            disk_mods: vec![
-                disk_jar("mods/fabric-api.jar", "fabric-api"),
-                disk_jar("mods/sodium-0.5.jar", "sodium"),
-                disk_jar("mods/sodium-0.6.jar", "sodium"),
-            ],
-            ..SyncPolicy::default()
-        };
+        let (installed, v2, with_jars) = broken_off(game).await;
         let plan = plan_sync(&v2, game, Some(&installed), None, &with_jars)
             .await
             .unwrap();
@@ -2762,6 +2796,57 @@ mod tests {
             0,
             "once is enough"
         );
+    }
+
+    /// The same update, ended after its deletions: only the new jar is there. The player removed
+    /// nothing, so the mod stays on and is the pack's.
+    #[tokio::test]
+    async fn an_update_cut_off_after_its_deletions_switches_nothing_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        let (installed, v2, mut with_jars) = broken_off(game).await;
+        std::fs::remove_file(game.join("mods/sodium-0.5.jar")).unwrap();
+        with_jars.disk_mods.remove(1);
+        let plan = plan_sync(&v2, game, Some(&installed), None, &with_jars)
+            .await
+            .unwrap();
+        println!("STATE {}", serde_json::to_string(&plan.next_state).unwrap());
+        assert!(plan.adopted.is_empty(), "{:?}", plan.adopted);
+        let sodium = plan.items.iter().find(|item| item.id == "sodium").unwrap();
+        assert!(sodium.effectively_enabled);
+        assert!(plan.next_state.files.contains_key("mods/sodium-0.6.jar"));
+        assert!(deleted(&plan).is_empty());
+        assert_eq!(plan.take_back_arrivals(&installed).await, 0);
+
+        // Removed by the player, with nothing new in its place: that is their choice.
+        std::fs::remove_file(game.join("mods/sodium-0.6.jar")).unwrap();
+        with_jars.disk_mods.remove(1);
+        let plan = plan_sync(&v2, game, Some(&installed), None, &with_jars)
+            .await
+            .unwrap();
+        assert_eq!(plan.adopted.len(), 1);
+    }
+
+    /// 2.2.20 took the jar such an update left for the player's: its state has the item switched on
+    /// and no file for it. The next sync makes the jar the pack's again.
+    #[tokio::test]
+    async fn a_jar_2_2_20_took_for_the_players_is_the_packs_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        let (installed, v2, mut with_jars) = broken_off(game).await;
+        std::fs::remove_file(game.join("mods/sodium-0.5.jar")).unwrap();
+        with_jars.disk_mods.remove(1);
+        let mut state = installed;
+        state.version_id = v2.version_id.clone();
+        state.files.remove("mods/sodium-0.5.jar");
+        let plan = plan_sync(&v2, game, Some(&state), None, &with_jars)
+            .await
+            .unwrap();
+        let sodium = plan.items.iter().find(|item| item.id == "sodium").unwrap();
+        assert!(sodium.effectively_enabled && sodium.stand_in.is_none());
+        assert!(plan.next_state.files.contains_key("mods/sodium-0.6.jar"));
+        assert!(deleted(&plan).is_empty());
+        assert!(plan.downloads.is_empty());
     }
 
     /// A new mod of the pack's that is there already, with no older one of its own, may be the
