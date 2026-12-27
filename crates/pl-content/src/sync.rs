@@ -1543,8 +1543,9 @@ async fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// The files waiting for the rest of their sync go (they moved, or the player stopped the sync).
-pub(crate) async fn discard_incoming(game_dir: &Path) {
+/// The files waiting for the rest of their sync go: they moved, the player stopped the sync, or
+/// nothing is left to install.
+pub async fn discard_incoming(game_dir: &Path) {
     let incoming = game_dir.join(LAUNCHER_DIR).join(INCOMING_DIR);
     match tokio::fs::remove_dir_all(&incoming).await {
         Ok(()) => {}
@@ -1557,20 +1558,31 @@ pub(crate) async fn discard_incoming(game_dir: &Path) {
 /// replace. `rename` is `std::fs::rename` (tests stand in for a second disk).
 ///
 /// A folder of the game may be linked to another disk (`mods/` as a junction or a symbolic link),
-/// where no rename reaches: its files are copied beside their places first, all of them, and only
-/// then take them, so a disk that fills up leaves what is installed there whole.
+/// where no rename reaches: its files are copied beside their places before anything moves, and
+/// only then take them, so a disk that fills up leaves the whole installed set as it was.
 async fn put_in_place(arrivals: &[(PathBuf, PathBuf)], rename: RenameFn) -> Result<()> {
+    let mut reached: HashMap<&Path, bool> = HashMap::new();
+    let mut near: Vec<(&Path, &Path)> = Vec::new();
     let mut apart: Vec<(&Path, PathBuf, &Path)> = Vec::new();
     for (staged, dest) in arrivals {
-        if let Some(parent) = dest.parent() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .map_err(|e| Error::io(parent, e))?;
-        }
-        match rename_patiently(staged, dest, rename).await {
-            Ok(()) => {}
-            Err(e) if crosses_disks(&e) => apart.push((staged, part_beside(dest), dest)),
-            Err(e) => return Err(Error::io(dest, e)),
+        let there = match dest.parent() {
+            None => true,
+            Some(parent) => match reached.get(parent) {
+                Some(there) => *there,
+                None => {
+                    tokio::fs::create_dir_all(parent)
+                        .await
+                        .map_err(|e| Error::io(parent, e))?;
+                    let there = rename_reaches(staged, parent, rename).await;
+                    reached.insert(parent, there);
+                    there
+                }
+            },
+        };
+        if there {
+            near.push((staged, dest));
+        } else {
+            apart.push((staged, part_beside(dest), dest));
         }
     }
     let mut placed = Ok(());
@@ -1582,11 +1594,15 @@ async fn put_in_place(arrivals: &[(PathBuf, PathBuf)], rename: RenameFn) -> Resu
             break;
         }
     }
+    let moves = near
+        .iter()
+        .copied()
+        .chain(apart.iter().map(|(_, part, dest)| (part.as_path(), *dest)));
     if placed.is_ok() {
-        for (_, part, dest) in &apart {
-            placed = rename_patiently(part, dest, rename)
+        for (from, dest) in moves {
+            placed = rename_patiently(from, dest, rename)
                 .await
-                .map_err(|e| Error::io(*dest, e));
+                .map_err(|e| Error::io(dest, e));
             if placed.is_err() {
                 break;
             }
@@ -1598,6 +1614,27 @@ async fn put_in_place(arrivals: &[(PathBuf, PathBuf)], rename: RenameFn) -> Resu
         let _ = tokio::fs::remove_file(done).await;
     }
     placed
+}
+
+/// Whether a rename from the arriving files' folder reaches `parent`: an empty file goes there and
+/// back out. Anything but another disk's answer is left for the files' own renames to tell.
+async fn rename_reaches(staged: &Path, parent: &Path, rename: RenameFn) -> bool {
+    const PROBE: &str = ".projects-probe.part";
+    let from = staged.with_file_name(PROBE);
+    let to = parent.join(PROBE);
+    if tokio::fs::write(&from, b"").await.is_err() {
+        return true;
+    }
+    let (a, b) = (from.clone(), to.clone());
+    let moved = tokio::task::spawn_blocking(move || rename(&a, &b)).await;
+    let reaches = !matches!(&moved, Ok(Err(error)) if crosses_disks(error));
+    let left = if matches!(moved, Ok(Ok(()))) {
+        to
+    } else {
+        from
+    };
+    let _ = tokio::fs::remove_file(left).await;
+    reaches
 }
 
 /// The unfinished copy of a file, under the name a download gives it (no mod loader reads it).
@@ -1651,11 +1688,18 @@ fn crosses_disks(error: &std::io::Error) -> bool {
     error.kind() == std::io::ErrorKind::CrossesDevices
 }
 
-/// Copies a file and flushes the copy to its disk (the original goes right after).
+/// Copies a file and flushes the copy to its disk (the original goes right after). A disk that
+/// knows no flush (a network share, some USB sticks) keeps the copy all the same.
 async fn copy_durable(from: &Path, to: &Path) -> std::io::Result<()> {
     tokio::fs::copy(from, to).await?;
-    let copy = tokio::fs::OpenOptions::new().write(true).open(to).await?;
-    copy.sync_all().await
+    let flushed = match tokio::fs::OpenOptions::new().write(true).open(to).await {
+        Ok(copy) => copy.sync_all().await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = flushed {
+        tracing::debug!(%error, "a copied file was not flushed");
+    }
+    Ok(())
 }
 
 /// Gives the file of `path` (or its disabled copy) the spelling of `path` when the disk holds it
@@ -2619,16 +2663,17 @@ mod tests {
         ];
         let arrivals = arrived(game, &update);
 
-        // The other disk takes the first copy, not the second: the mods stay as they were.
+        // The other disk takes the first copy, not the second: everything stays as it was.
         std::fs::create_dir(game.join("mods/b.jar.part")).unwrap();
         assert!(put_in_place(&arrivals, mods_elsewhere).await.is_err());
+        assert!(!game.join("config/a.json").exists());
         assert_eq!(std::fs::read(game.join("mods/a.jar")).unwrap(), b"a 1");
         assert_eq!(std::fs::read(game.join("mods/b.jar")).unwrap(), b"b 1");
         assert!(!game.join("mods/a.jar.part").exists());
         std::fs::remove_dir(game.join("mods/b.jar.part")).unwrap();
 
         // The next try goes on from what came.
-        put_in_place(&arrivals[1..], mods_elsewhere).await.unwrap();
+        put_in_place(&arrivals, mods_elsewhere).await.unwrap();
         for (path, content) in update {
             assert_eq!(std::fs::read(game.join(path)).unwrap(), content, "{path}");
         }

@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use pl_content::{
     ContentSnapshot, PackLoader, PackManifest, PackRef, PackState, RootIndex, SyncProgress,
-    SyncProgressFn, apply_sync, plan_sync,
+    SyncProgressFn, apply_sync, discard_incoming, plan_sync,
 };
 use pl_lang::pick;
 use pl_mc::install::{LaunchBar, McContext};
@@ -1015,6 +1015,10 @@ pub(crate) async fn sync_pack_files(
     if pending && !previous.is_some_and(|state| state.installed_for(minecraft)) {
         let files = format!("{} files of a pack not installed yet", plan.downloads.len());
         return Err(pack_error(pl_content::Error::Offline(files)));
+    }
+    if plan.is_noop() && !offline {
+        // What an update that is not wanted any more left waiting (stopped, then taken back).
+        discard_incoming(game_dir).await;
     }
     if !plan.is_noop() {
         if pending {

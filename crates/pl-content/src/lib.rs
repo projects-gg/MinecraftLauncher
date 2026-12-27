@@ -92,8 +92,8 @@ pub use sync::{
     COPIED_DIRS, CategoryCounts, DownloadAction, DownloadEstimate, FileCategory, InstalledFile,
     KeepReason, KeptFile, PARKED_DIRS, PackState, PlannedDelete, PlannedDownload, PlannedRestore,
     SyncIssue, SyncIssueKind, SyncPhase, SyncPlan, SyncPolicy, SyncProgress, SyncProgressFn,
-    SyncReport, SyncSummary, VersionSwitch, apply_sync, apply_sync_into, estimate_downloads,
-    plan_sync,
+    SyncReport, SyncSummary, VersionSwitch, apply_sync, apply_sync_into, discard_incoming,
+    estimate_downloads, plan_sync,
 };
 pub use update::{
     DownloadTrouble, InstallFault, InstallTrouble, UPDATE_CAUSES, UpdateStage, download_trouble,

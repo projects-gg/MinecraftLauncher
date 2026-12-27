@@ -1117,6 +1117,9 @@ export function ModFlowDialog() {
     const named = crash?.turnOff?.file;
     const changed = repairChanged(named, result?.steps);
     const offAfterRepair = step.scope.kind === "crash" && Boolean(named) && !turnedOff && !changed;
+    // Nothing was repaired: playing again would only crash again (TELEM-2221).
+    const offFirst =
+      offAfterRepair && Boolean(result) && !result?.steps.some((s) => s.status === "done");
     dismissible = !running;
     titleKey = running
       ? "repair:running"
@@ -1142,7 +1145,7 @@ export function ModFlowDialog() {
       <div>
         <AnimatePresence initial={false}>
           {/* Nothing was left to do: say the game is ready (the steps say it otherwise). */}
-          {result && !result.cancelled && left.length === 0 && steps.length === 0 ? (
+          {result && !result.cancelled && left.length === 0 && steps.length === 0 && !offFirst ? (
             <motion.p
               key="ready"
               {...rise(prefs.reduce, 4, 0.26)}
@@ -1272,9 +1275,22 @@ export function ModFlowDialog() {
                   <Button variant="ghost" onClick={close}>
                     {t("modHealth.repair.close")}
                   </Button>
-                  <Button variant="primary" onClick={() => playNow()}>
+                  <Button variant={offFirst ? "secondary" : "primary"} onClick={() => playNow()}>
                     {t("modHealth.repair.play")}
                   </Button>
+                  {offFirst ? (
+                    <Button
+                      variant="primary"
+                      disabled={busy !== null}
+                      onClick={() =>
+                        void turnOff().then((off) => {
+                          if (off) back();
+                        })
+                      }
+                    >
+                      {turnOffLabel}
+                    </Button>
+                  ) : null}
                 </>
               ) : (
                 <Button variant="primary" onClick={close}>

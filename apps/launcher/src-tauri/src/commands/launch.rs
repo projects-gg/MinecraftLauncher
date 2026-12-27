@@ -582,10 +582,9 @@ pub async fn launch_instance(
             let _ = on_event.send(LaunchEventView::Error(error.clone()));
             Err(error)
         }
-        Ok(()) => {
-            crate::telemetry::launch_ended(Ok(()));
-            Ok(())
-        }
+        // Usage data counts the game once its window shows or it ended by itself: a start the
+        // player cancels meanwhile is none (TELEM-2221).
+        Ok(()) => Ok(()),
     }
 }
 
@@ -907,8 +906,9 @@ fn network_lost(error: &CmdError) -> bool {
 /// ask for Mojang's list. A network that goes later (or a list a look ahead confirmed, which is not
 /// asked for) is met by the downloads, which wait for a broken line far longer than a player with a
 /// playable game should: so the launch watches the line beside the steps, stops them once it is
-/// gone and runs them again offline. A game that was never installed has nothing to start with and
-/// keeps the downloads' patience and their error.
+/// gone and runs them again offline. A server that gives nothing while the internet works ends the
+/// same way: the update waits, the installed game starts. A game that was never installed has
+/// nothing to start with and keeps the downloads' patience and their error.
 pub(crate) async fn ready_game_files(
     app: &AppHandle,
     state: &AppState,
@@ -918,7 +918,7 @@ pub(crate) async fn ready_game_files(
     sink: &EventSink,
     cancel: &CancellationToken,
 ) -> CmdResult<Option<ReadyGame>> {
-    let gone = AtomicBool::new(false);
+    let gone = Gone::default();
     let players = matches!(readying, Readying::Launch(..) | Readying::Beside(..));
     if !players || !playable(instance, dirs).await {
         // On the heap, once: the launch's largest future (see `launch_instance`).
@@ -946,22 +946,54 @@ pub(crate) async fn ready_game_files(
         }
     };
     let error = match first {
-        Err(error) if !cancel.is_cancelled() && !gone.load(Ordering::Relaxed) => error,
+        Err(error) if !cancel.is_cancelled() && !gone.known() => error,
         first => return first,
     };
     // A failure of its own (a wrong checksum, a full disk, a file that is not there) stays one.
-    let network = network_lost(&error);
-    if !(lost && (network || error.code == CANCELLED)
-        || network && !internet_answers(&state.mc.http).await)
-    {
+    if !(network_lost(&error) || lost && error.code == CANCELLED) {
         return Err(error);
     }
-    tracing::warn!(code = %error.code, "no internet: going on with what is installed");
-    gone.store(true, Ordering::Relaxed);
+    if !lost && internet_answers(&state.mc.http).await {
+        // Told to nobody but usage data: the player's connection is fine, the next launch asks for
+        // the update again (TELEM-2221).
+        tracing::warn!(
+            kind = %error.usage_category(),
+            "a server is out of reach while the internet works: going on with what is installed"
+        );
+        crate::telemetry::failed(error.usage_category());
+        gone.set(false);
+    } else {
+        tracing::warn!(code = %error.code, "no internet: going on with what is installed");
+        gone.set(true);
+    }
     Box::pin(ready_steps(
         app, state, instance, dirs, readying, &gone, sink, cancel,
     ))
     .await
+}
+
+/// What a launch knows about its line while it goes on with what is installed.
+#[derive(Default)]
+struct Gone {
+    /// Nothing is asked for any more.
+    known: AtomicBool,
+    /// The internet itself is gone: the player is told.
+    internet: AtomicBool,
+}
+
+impl Gone {
+    fn known(&self) -> bool {
+        self.known.load(Ordering::Relaxed)
+    }
+
+    fn internet(&self) -> bool {
+        self.internet.load(Ordering::Relaxed)
+    }
+
+    fn set(&self, internet: bool) {
+        self.internet.store(internet, Ordering::Relaxed);
+        self.known.store(true, Ordering::Relaxed);
+    }
 }
 
 /// Whether the instance has a set of game files (and its pack's) that starts without the network.
@@ -977,17 +1009,17 @@ async fn playable(instance: &Instance, (instance_dir, game_dir): (&Path, &Path))
 /// How long nothing comes from any server before a launch asks whether the internet is gone.
 const QUIET_LINE: Duration = Duration::from_secs(3);
 
-/// Returns once the internet is gone, unless the steps found that out already (`known`).
-async fn internet_goes(http: &pl_net::Http, known: &AtomicBool) {
+/// Returns once the internet is gone, unless the steps found that out already.
+async fn internet_goes(http: &pl_net::Http, gone: &Gone) {
     http.internet_gone(&INTERNET_PROBES, QUIET_LINE, Duration::from_secs(4))
         .await;
-    if known.load(Ordering::Relaxed) {
+    if gone.known() {
         std::future::pending::<()>().await;
     }
 }
 
-/// The steps of [`ready_game_files`]. `gone`: the internet is known to be gone (nothing is asked
-/// for, and the player is told); set when the steps find it out themselves.
+/// The steps of [`ready_game_files`]. `gone`: nothing is asked for (and the player is told when it
+/// is the internet that went); set when the steps find that out themselves.
 #[allow(clippy::too_many_arguments)]
 async fn ready_steps(
     app: &AppHandle,
@@ -995,11 +1027,11 @@ async fn ready_steps(
     instance: &mut Instance,
     (instance_dir, game_dir): (&Path, &Path),
     readying: Readying<'_>,
-    gone: &AtomicBool,
+    gone: &Gone,
     sink: &EventSink,
     cancel: &CancellationToken,
 ) -> CmdResult<Option<ReadyGame>> {
-    let known_gone = gone.load(Ordering::Relaxed);
+    let known_gone = gone.known();
     let (settings, background_lock, beside, clock) = match readying {
         Readying::Launch(settings, clock) => (Some(settings), None, false, Some(clock)),
         Readying::Beside(settings, clock) => (Some(settings), None, true, Some(clock)),
@@ -1103,10 +1135,10 @@ async fn ready_steps(
             }
             tracing::warn!(%error, "no internet: going on with what is installed");
             offline = true;
-            gone.store(true, Ordering::Relaxed);
+            gone.set(true);
         }
     }
-    if gone.load(Ordering::Relaxed) {
+    if gone.internet() {
         sink(LaunchEventView::Offline);
     }
     lap(clock, "manifest");
@@ -2045,6 +2077,7 @@ async fn prepare_and_spawn(
                 account: started_account.clone(),
             }),
             GameEvent::WindowShown => {
+                crate::telemetry::launch_ended(Ok(()));
                 crate::telemetry::game_shown();
                 Some(LaunchEventView::WindowShown)
             }
@@ -2241,6 +2274,15 @@ async fn prepare_and_spawn(
         });
         if let Some(aot) = aot {
             crate::aot::game_ended(&app, aot, exit.crash.as_ref(), exit.play_time().is_some());
+        }
+        if exit.on_screen_secs.is_none() && !exit.killed {
+            crate::telemetry::launch_ended(Ok(()));
+            if exit.crash.is_none() {
+                // It ended before its window with nothing that says it failed: no crash to show,
+                // but the player got no game either (TELEM-2221).
+                tracing::warn!(code = ?exit.code, "the game ended before its window showed");
+                crate::telemetry::failed("open.closed");
+            }
         }
         // Usage data: the games a cache sped up (TELEM-JVM).
         crate::telemetry::game_ran(aot_use);
