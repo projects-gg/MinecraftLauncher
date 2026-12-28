@@ -1610,9 +1610,12 @@ The launcher records the active set of a game directory in
   file is not taken for the player's removal, and the item comes back once the jar goes. Items a
   launcher setting owns are left to it. Learned ids carry over to a version's first visit.
 - `leftJarsChecked` (desktop, omitted while `false`): the mods folder was asked once for jars that a
-  broken-off update of a launcher up to 2.2.19 left without a record. Such a jar (by content, name
-  and age: `crates/pl-content/src/left_jars.txt`) gets its record and follows the pack again; the
-  same file put there later is the player's.
+  broken-off update of a launcher up to 2.2.19 left without a record. Such a jar (by pack, content,
+  name and age: `crates/pl-content/src/left_jars.txt`) gets its record and follows the pack again;
+  the same file put there later is the player's.
+- `<game dir>/.projects/arriving.json` (desktop) is there only while a sync moves its files: pack id
+  → path → the record it is about to save. After a sync that was closed before it saved the state,
+  the next one gives those files their records.
 
 Which items are installed (the mod center rules):
 

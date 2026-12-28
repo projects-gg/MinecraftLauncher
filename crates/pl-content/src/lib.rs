@@ -31,6 +31,7 @@
 //! - [`update`]: why a launcher self-update failed, in closed words ([`update_failure`]) and as
 //!   the kind of line the player reads (UPD-RETRY).
 
+mod arriving;
 pub mod client;
 pub mod error;
 pub mod feed;

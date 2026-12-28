@@ -5,10 +5,10 @@
 //! stayed on that version for good. [`crate::overrides::own_stand_ins`] knows such a jar while the
 //! pack still names it; once the pack has moved on, only its content tells. `left_jars.txt` lists
 //! the mod jars of every pack version published up to 28 December 2026, a row each:
-//! `<sha1> <until> <item id> <path>`. `until` (Unix seconds) is when the pack moved on to another
+//! `<sha1> <pack id> <until> <item id> <path>`. `until` (Unix seconds) is when the pack moved on to another
 //! file, `-` while it had not: a jar written later was not left by an update but put there by the
-//! player. Launchers from 2.2.20 on stage an update first and leave nothing behind, so the list is
-//! closed.
+//! player, and so was a jar of another pack. Launchers from 2.2.20 on stage an update first and
+//! list what is about to arrive ([`crate::arriving`]), so this list is closed.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -16,22 +16,26 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use pl_net::HashAlgo;
 
+use crate::arriving::put_record;
 use crate::items::{LauncherItems, ManualChange, PackSelection, resolve_with};
 use crate::model::PackManifest;
 use crate::overrides::DiskJar;
 use crate::sync::{InstalledFile, PackState};
 
 const JARS: &str = include_str!("left_jars.txt");
-/// Rows for the sync's tests: their Sodium and Fabric API, both gone from the pack since 2001.
+/// Rows for the sync's tests: their Sodium and Fabric API, both gone from the pack since 2001, and
+/// one of another pack.
 #[cfg(test)]
 const TEST_JARS: &str =
-    "6f07dc1d0a287f925d7672e6884d85ceb3f339ed 1000000000 sodium mods/sodium-0.5.9.jar
-19d3cef9dd655b3cf778fe36d87069e8b8d1b0b4 1000000000 fabric-api mods/fabric api-0.1.jar";
+    "6f07dc1d0a287f925d7672e6884d85ceb3f339ed projects 1000000000 sodium mods/sodium-0.5.9.jar
+6f07dc1d0a287f925d7672e6884d85ceb3f339ed projects-26.3 - sodium mods/sodium-0.5.8.jar
+19d3cef9dd655b3cf778fe36d87069e8b8d1b0b4 projects 1000000000 fabric-api mods/fabric api-0.1.jar";
 #[cfg(not(test))]
 const TEST_JARS: &str = "";
 
 struct Row {
     sha1: &'static str,
+    pack: &'static str,
     /// Unix seconds.
     until: Option<u64>,
     item: &'static str,
@@ -41,9 +45,10 @@ struct Row {
 
 fn rows() -> impl Iterator<Item = Row> {
     JARS.lines().chain(TEST_JARS.lines()).filter_map(|line| {
-        let mut parts = line.splitn(4, ' ');
+        let mut parts = line.splitn(5, ' ');
         Some(Row {
             sha1: parts.next()?,
+            pack: parts.next()?,
             until: parts.next()?.parse().ok(),
             item: parts.next()?,
             path: parts.next()?,
@@ -91,6 +96,7 @@ pub(crate) async fn claim(
         let known: Vec<Row> = rows()
             .filter(|row| {
                 row.path.eq_ignore_ascii_case(&jar.path)
+                    && row.pack == manifest.projects.pack_id
                     && manifest.projects.item(row.item).is_some()
                     && !LauncherItems::owns(row.item)
                     && !previous.overrides.contains_key(row.item)
@@ -148,20 +154,9 @@ pub(crate) async fn claim(
         }
         claimed = true;
         tracing::info!(path, "a jar a broken-off update left is the pack's again");
-        // The item's older jar went with that update: the player removed nothing.
-        let mut gone = Vec::new();
-        for (old, record) in &state.files {
-            if record.item.as_deref() == Some(id) && !on_disk(game_dir, old).await {
-                gone.push(old.clone());
-            }
-        }
-        for old in gone {
-            state.files.remove(&old);
-        }
         let policy = manifest.projects.config_policy.policy_for(&path);
-        state
-            .files
-            .insert(path, InstalledFile::new(sha1, policy, Some(id.to_owned())));
+        let record = InstalledFile::new(sha1, policy, Some(id.to_owned()));
+        put_record(&mut state, game_dir, path, record).await;
     }
     Claim {
         state: claimed.then_some(state),
@@ -176,16 +171,6 @@ async fn written_at(path: &Path) -> Option<u64> {
     Some(since.unwrap_or(Duration::ZERO).as_secs())
 }
 
-/// The file is at its path, or beside it as the copy the player switched off.
-async fn on_disk(game_dir: &Path, path: &str) -> bool {
-    for path in [path.to_owned(), format!("{path}.disabled")] {
-        if tokio::fs::metadata(game_dir.join(path)).await.is_ok() {
-            return true;
-        }
-    }
-    false
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,6 +183,7 @@ mod tests {
         for row in rows() {
             assert!(row.sha1.len() == 40 && row.sha1.bytes().all(|b| b.is_ascii_hexdigit()));
             assert!(row.path.starts_with("mods/") && row.path.ends_with(".jar"));
+            assert!(row.pack == "projects" || row.pack == "projects-26.3");
         }
         assert!(rows().any(|row| row.until.is_none()));
         assert!(rows().any(|row| row.path.starts_with("mods/Resourcify (")));
