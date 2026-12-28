@@ -988,8 +988,12 @@ pub async fn plan_sync(
             item_mods: learned,
             // Not before the folder was read (a sync without its jars asks again).
             left_jars_checked: prev.left_jars_checked
-                || saved.is_none()
-                || (left.complete && !policy.disk_mods.is_empty()),
+                || if prev.files.is_empty() {
+                    // Jars of a first install that broke off are asked for once the state has files.
+                    saved.is_none() && tokio::fs::metadata(game_dir.join("mods")).await.is_err()
+                } else {
+                    left.complete && !policy.disk_mods.is_empty()
+                },
         },
         state_changed: false,
     };
@@ -2934,6 +2938,31 @@ mod tests {
             assert_eq!(plan.downloads[0].path, "mods/sodium-0.6.jar");
             assert!(plan.next_state.left_jars_checked && plan.next_state.manual.is_empty());
         }
+    }
+
+    /// The very first install broke off in an older launcher, so there is no state; the jar stands in
+    /// for the item until the sync after the one that writes it.
+    #[tokio::test]
+    async fn a_jar_a_broken_off_first_install_left_catches_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        let (_, v3, with_jars) = left_behind(game).await;
+        let first = plan_sync(&v3, game, None, None, &with_jars).await.unwrap();
+        assert!(!first.next_state.left_jars_checked);
+        let plan = plan_sync(&v3, game, Some(&first.next_state), None, &with_jars)
+            .await
+            .unwrap();
+        let sodium = plan.items.iter().find(|item| item.id == "sodium").unwrap();
+        assert!(sodium.effectively_enabled && sodium.stand_in.is_none());
+        assert_eq!(deleted(&plan), ["mods/sodium-0.5.9.jar"]);
+        assert!(plan.next_state.left_jars_checked);
+
+        // A set that starts from nothing has nothing to ask for.
+        let clean = tempfile::tempdir().unwrap();
+        let plan = plan_sync(&v3, clean.path(), None, None, &SyncPolicy::default())
+            .await
+            .unwrap();
+        assert!(plan.next_state.left_jars_checked);
     }
 
     /// A jar the player put there stays: written after the pack moved on, another content, a set
