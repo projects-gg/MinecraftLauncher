@@ -39,6 +39,7 @@ mod glob;
 pub mod images;
 pub mod items;
 pub mod json;
+mod left_jars;
 pub mod model;
 pub mod modsets;
 pub mod needs;

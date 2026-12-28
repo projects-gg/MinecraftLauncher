@@ -104,6 +104,10 @@ pub struct PackState {
     /// declares one of them stands in for the item ([`crate::overrides::own_stand_ins`]).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub item_mods: BTreeMap<String, Vec<String>>,
+    /// The mods folder was asked once for jars a broken-off update of an older launcher left
+    /// ([`crate::left_jars`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub left_jars_checked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -126,7 +130,7 @@ pub struct InstalledFile {
 }
 
 impl InstalledFile {
-    fn new(sha1: String, policy: FilePolicy, item: Option<String>) -> Self {
+    pub(crate) fn new(sha1: String, policy: FilePolicy, item: Option<String>) -> Self {
         Self {
             sha1,
             policy,
@@ -213,6 +217,7 @@ impl PackState {
             manual,
             overrides,
             item_mods,
+            left_jars_checked,
         } = self;
         let (parked_files, shared_files): (BTreeMap<_, _>, BTreeMap<_, _>) = files
             .into_iter()
@@ -255,6 +260,8 @@ impl PackState {
                     manual: BTreeMap::new(),
                     overrides: BTreeMap::new(),
                     item_mods: item_mods.clone(),
+                    // Its mods folder starts empty.
+                    left_jars_checked: true,
                 }
             }
         };
@@ -271,6 +278,7 @@ impl PackState {
                 manual,
                 overrides,
                 item_mods,
+                left_jars_checked,
             },
             active,
         }
@@ -822,6 +830,18 @@ pub async fn plan_sync(
     manifest.validate()?;
     let ext = &manifest.projects;
     let empty = PackState::default();
+    // Jars an older launcher's broken-off update left get their record first.
+    let saved = previous;
+    let left = crate::left_jars::claim(
+        manifest,
+        game_dir,
+        previous.unwrap_or(&empty),
+        selection,
+        &policy.items,
+        &policy.disk_mods,
+    )
+    .await;
+    let previous = left.state.as_ref().or(previous);
     let prev = previous.unwrap_or(&empty);
 
     // The player's own versions of items, and the player's jars that stand in for items.
@@ -964,6 +984,10 @@ pub async fn plan_sync(
             manual: BTreeMap::new(),
             overrides: overrides.clone(),
             item_mods: learned,
+            // Not before the folder was read (a sync without its jars asks again).
+            left_jars_checked: prev.left_jars_checked
+                || saved.is_none()
+                || (left.complete && !policy.disk_mods.is_empty()),
         },
         state_changed: false,
     };
@@ -1170,7 +1194,7 @@ pub async fn plan_sync(
     }
     plan.adopted = adoption.changes;
     plan.reset = reset;
-    plan.state_changed = previous != Some(&plan.next_state);
+    plan.state_changed = saved != Some(&plan.next_state);
     Ok(plan)
 }
 
@@ -2847,6 +2871,180 @@ mod tests {
         assert!(plan.next_state.files.contains_key("mods/sodium-0.6.jar"));
         assert!(deleted(&plan).is_empty());
         assert!(plan.downloads.is_empty());
+    }
+
+    /// The test rows of the list count only for files written before the pack moved on.
+    fn aged(game: &Path, path: &str) {
+        std::fs::File::options()
+            .write(true)
+            .open(game.join(path))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + Duration::from_secs(900_000_000))
+            .unwrap();
+    }
+
+    /// An older launcher left Sodium 0.5.9 behind and it was taken for the player's; the pack went on
+    /// to 0.6 since.
+    async fn left_behind(game: &Path) -> (PackState, PackManifest, SyncPolicy) {
+        let (mut state, v3, mut with_jars) = broken_off(game).await;
+        std::fs::remove_file(game.join("mods/sodium-0.5.jar")).unwrap();
+        std::fs::rename(
+            game.join("mods/sodium-0.6.jar"),
+            game.join("mods/sodium-0.5.9.jar"),
+        )
+        .unwrap();
+        aged(game, "mods/sodium-0.5.9.jar");
+        with_jars
+            .disk_mods
+            .retain(|jar| !jar.path.contains("sodium"));
+        with_jars
+            .disk_mods
+            .push(disk_jar("mods/sodium-0.5.9.jar", "sodium"));
+        state.left_jars_checked = false;
+        (state, v3, with_jars)
+    }
+
+    #[tokio::test]
+    async fn a_jar_left_behind_catches_up_after_the_pack_moved_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        // With the record of the jar the broken-off update had deleted, without it, and as 2.2.20
+        // could leave it: that deletion taken for the player's.
+        let (recorded, v3, with_jars) = left_behind(game).await;
+        let mut dropped = recorded.clone();
+        dropped.files.remove("mods/sodium-0.5.jar");
+        let mut off = dropped.clone();
+        off.items.insert("sodium".into(), false);
+        off.manual.insert("sodium".into(), ManualChange::Removed);
+        for state in [&recorded, &dropped, &off] {
+            let plan = plan_sync(&v3, game, Some(state), None, &with_jars)
+                .await
+                .unwrap();
+            assert!(plan.adopted.is_empty(), "{:?}", plan.adopted);
+            let sodium = plan.items.iter().find(|item| item.id == "sodium").unwrap();
+            assert!(sodium.effectively_enabled && sodium.stand_in.is_none());
+            assert_eq!(deleted(&plan), ["mods/sodium-0.5.9.jar"]);
+            assert_eq!(plan.downloads.len(), 1);
+            assert_eq!(plan.downloads[0].path, "mods/sodium-0.6.jar");
+            assert!(plan.next_state.left_jars_checked && plan.next_state.manual.is_empty());
+        }
+    }
+
+    /// A jar the player put there stays: written after the pack moved on, another content, a set
+    /// asked before, an item they switched off.
+    #[tokio::test]
+    async fn a_jar_the_player_put_there_is_not_taken_for_one_left_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        let (state, v3, with_jars) = left_behind(game).await;
+        let mut asked = state.clone();
+        asked.left_jars_checked = true;
+        let mut off = state.clone();
+        off.items.insert("sodium".into(), false);
+        for (what, state, content, old) in [
+            ("asked", &asked, b"sodium".as_slice(), true),
+            ("off", &off, b"sodium", true),
+            ("later", &state, b"sodium", false),
+            ("content", &state, b"my own build", true),
+        ] {
+            write(game, "mods/sodium-0.5.9.jar", content);
+            if old {
+                aged(game, "mods/sodium-0.5.9.jar");
+            }
+            let plan = plan_sync(&v3, game, Some(state), None, &with_jars)
+                .await
+                .unwrap();
+            assert!(plan.deletes.is_empty(), "{what}: {:?}", deleted(&plan));
+            assert!(plan.downloads.is_empty(), "{what}");
+            assert!(plan.next_state.left_jars_checked, "{what}");
+        }
+    }
+
+    /// A library left behind is updated while an item needs it; with none it may be there for a mod
+    /// of the player's and stays.
+    #[tokio::test]
+    async fn a_library_left_behind_stays_when_no_item_needs_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        let (mut state, v3, _) = left_behind(game).await;
+        std::fs::remove_file(game.join("mods/sodium-0.5.9.jar")).unwrap();
+        write(game, "mods/sodium-0.6.jar", b"sodium");
+        std::fs::rename(
+            game.join("mods/fabric-api.jar"),
+            game.join("mods/fabric api-0.1.jar"),
+        )
+        .unwrap();
+        aged(game, "mods/fabric api-0.1.jar");
+        state.files.remove("mods/fabric-api.jar");
+        let with_jars = SyncPolicy {
+            disk_mods: vec![
+                disk_jar("mods/fabric api-0.1.jar", "fabric-api"),
+                disk_jar("mods/sodium-0.6.jar", "sodium"),
+            ],
+            ..SyncPolicy::default()
+        };
+        let plan = plan_sync(&v3, game, Some(&state), None, &with_jars)
+            .await
+            .unwrap();
+        assert_eq!(deleted(&plan), ["mods/fabric api-0.1.jar"]);
+        assert_eq!(plan.downloads[0].path, "mods/fabric-api.jar");
+
+        for (state, selection) in [
+            (
+                {
+                    let mut off = state.clone();
+                    off.items.insert("sodium".into(), false);
+                    off
+                },
+                None,
+            ),
+            (state.clone(), Some(select(&[("sodium", false)]))),
+        ] {
+            let plan = plan_sync(&v3, game, Some(&state), selection.as_ref(), &with_jars)
+                .await
+                .unwrap();
+            assert!(!deleted(&plan).contains(&"mods/fabric api-0.1.jar"));
+            assert!(plan.downloads.is_empty());
+        }
+    }
+
+    /// The whole way: the sync replaces the jar, saves, and the next one has nothing to do.
+    #[tokio::test]
+    async fn a_jar_left_behind_is_replaced_on_disk() {
+        let server = TestServer::start().await;
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path();
+        let (state, mut v3, mut with_jars) = left_behind(game).await;
+        let served = sample_manifest(&server, &[("mods/sodium-0.6.jar", b"sodium".as_slice())]);
+        let file = served.files.into_iter().next().unwrap();
+        for wanted in &mut v3.files {
+            if wanted.path == file.path {
+                *wanted = file.clone();
+            }
+        }
+        let plan = plan_sync(&v3, game, Some(&state), None, &with_jars)
+            .await
+            .unwrap();
+        apply_sync(
+            &plan,
+            &Downloader::new(test_http()),
+            &DownloadOptions::default(),
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(!game.join("mods/sodium-0.5.9.jar").exists());
+        assert!(game.join("mods/sodium-0.6.jar").is_file());
+        with_jars.disk_mods.pop();
+        with_jars
+            .disk_mods
+            .push(disk_jar("mods/sodium-0.6.jar", "sodium"));
+        let saved = PackState::load(game).await.unwrap().unwrap();
+        assert!(saved.left_jars_checked);
+        let again = plan_sync(&v3, game, Some(&saved), None, &with_jars)
+            .await
+            .unwrap();
+        assert!(again.is_noop());
     }
 
     /// A new mod of the pack's that is there already, with no older one of its own, may be the

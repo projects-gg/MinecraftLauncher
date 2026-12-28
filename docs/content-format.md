@@ -1609,6 +1609,10 @@ The launcher records the active set of a game directory in
   the item's file is not installed, a copy the pack installed goes while unchanged, a missing pack
   file is not taken for the player's removal, and the item comes back once the jar goes. Items a
   launcher setting owns are left to it. Learned ids carry over to a version's first visit.
+- `leftJarsChecked` (desktop, omitted while `false`): the mods folder was asked once for jars that a
+  broken-off update of a launcher up to 2.2.19 left without a record. Such a jar (by content, name
+  and age: `crates/pl-content/src/left_jars.txt`) gets its record and follows the pack again; the
+  same file put there later is the player's.
 
 Which items are installed (the mod center rules):
 
