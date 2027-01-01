@@ -75,6 +75,88 @@
   }
 }
 
+/* Sevgililer Günü: blush roses in a wine-dark night. Pale and a little warm, far from an error's red,
+   the brand's maroon and an event's raspberry (ΔE 45, 56 and 40 at gold-500). */
+:root[data-season="valentine"] {
+  --color-gold-200: #fff3f1;
+  --color-gold-300: #fbdfdc;
+  --color-gold-400: #f5c6c4;
+  --color-gold-500: #eaa9aa;
+  --color-gold-600: #da9094;
+  --color-gold-700: #7d3340;
+  --color-gold-ink: #2d0812;
+
+  --color-obsidian-950: #0e070a;
+  --color-obsidian-900: #180d12;
+  --color-obsidian-850: #1e1117;
+  --color-obsidian-800: #291820;
+  --color-obsidian-700: #3b232e;
+  --color-obsidian-600: #573544;
+
+  --accent-light-rgb: 251 223 220;
+  --accent-mid-rgb: 234 169 170;
+  --accent-rgb: 204 126 134;
+  --accent-sheen-rgb: 255 250 248;
+  --shade-rgb: 24 4 12;
+  --socket-rgb: 62 16 32;
+  /* The climbing rose lies along that edge. */
+  --play-edge: 0.25;
+}
+
+/* The month of Ramazan: its bayram's turquoise under the moon, paler and quieter, for thirty days of
+   looking at it. The full glaze comes with the bayram. */
+:root[data-season="ramadan-month"] {
+  --color-gold-200: #ebf5f4;
+  --color-gold-300: #cfe5e5;
+  --color-gold-400: #acd0d3;
+  --color-gold-500: #86b6bc;
+  --color-gold-600: #6799a1;
+  --color-gold-700: #28505a;
+  --color-gold-ink: #04222a;
+
+  --color-obsidian-950: #060a0e;
+  --color-obsidian-900: #0b1218;
+  --color-obsidian-850: #0e171f;
+  --color-obsidian-800: #131f29;
+  --color-obsidian-700: #1c2e3b;
+  --color-obsidian-600: #2d4757;
+
+  --accent-light-rgb: 207 229 229;
+  --accent-mid-rgb: 134 182 188;
+  --accent-rgb: 88 138 148;
+  --accent-sheen-rgb: 246 253 252;
+  --shade-rgb: 2 12 20;
+  --socket-rgb: 10 40 52;
+}
+
+/* Paskalya: young leaves in the morning, yellower than a state's jade (ΔE 38) and greener than the
+   brand's gold (47), in a mossy shade. */
+:root[data-season="easter"] {
+  --color-gold-200: #f8fbdf;
+  --color-gold-300: #e9f3b8;
+  --color-gold-400: #d5e68c;
+  --color-gold-500: #bcd162;
+  --color-gold-600: #9fb647;
+  --color-gold-700: #4d5f1c;
+  --color-gold-ink: #161f05;
+
+  --color-obsidian-950: #080c09;
+  --color-obsidian-900: #0e1610;
+  --color-obsidian-850: #121c15;
+  --color-obsidian-800: #18261c;
+  --color-obsidian-700: #243829;
+  --color-obsidian-600: #39543e;
+
+  --accent-light-rgb: 233 243 184;
+  --accent-mid-rgb: 188 209 98;
+  --accent-rgb: 150 174 66;
+  --accent-sheen-rgb: 253 255 240;
+  --shade-rgb: 5 18 10;
+  --socket-rgb: 30 46 16;
+}
+
+/* 1 Nisan ("april-fools") sets nothing: the joke is that all is as ever, but for the dragon. */
+
 /* Ramazan Bayramı: the turquoise of çini tiles, with lamps in their own colours. A feast Studio picks
    outside the two bayrams wears it too, without the crescent. */
 :root[data-season="ramadan"],

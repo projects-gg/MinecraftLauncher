@@ -8,16 +8,22 @@ import {
 } from "react";
 import { cn } from "../lib/cn";
 import {
+  barNests,
   barWebs,
   bunting,
+  type CornerMotif,
   cornerWeb,
   lamps,
+  moonAndStars,
+  nests,
   type Stroke,
   smallWeb,
   type TileColumn,
   type TileMotif,
   tileColumns,
   tilePiece,
+  tracks,
+  vine,
 } from "../lib/ornament";
 import { type DriftShape, driftPath, type PileShape, pilesPath } from "../lib/snow";
 import { type SeasonSkin, useSeasonSkin } from "../season";
@@ -166,6 +172,12 @@ const MAHYA = { ...BAR, span: 168, dip: 6.5, size: 1.7 };
 /** On the rose of a button cream paper is lost: coral and teal alone. */
 const PAPER_ON_ROSE = { mix: ["coral", "teal"] } satisfies { mix: ("coral" | "teal")[] };
 
+/** The hen's feet along the bar, and on a button's face in the ink of its label. */
+const DUSTY = { step: 17, apart: 5, size: 7.4, fill: "#e9cf9c", opacity: 0.36 };
+const INKED = { step: 14, apart: 9, size: 10, fill: "currentColor", opacity: 0.55 };
+
+const FOOT = { ...INKED, step: 99, apart: 0, size: 8 };
+
 /** What hangs from the top edge in `skin` (snow lies on it: `Snow`); nothing at most places. */
 function hung(skin: SeasonSkin, place: TrimPlace, width: number): Stroke[] {
   if (place === "ledge") {
@@ -173,7 +185,22 @@ function hung(skin: SeasonSkin, place: TrimPlace, width: number): Stroke[] {
     if (skin === "sacrifice") return lamps(width, { ...MAHYA, sign: "tulip" });
     if (skin === "holiday") return lamps(width, MAHYA);
     if (skin === "halloween") return barWebs(width);
+    if (skin === "ramadan-month") return moonAndStars(width * 0.46);
+    if (skin === "valentine") return vine(width, { ...BAR, span: 148 });
+    if (skin === "easter") return barNests(width);
+    // It came from the middle of the bar, went to OYNA and walked over its end (`engraved`).
+    if (skin === "april-fools") {
+      return tracks({ x: width * 0.5, y: 7.6 }, { x: width - 12, y: 7.6 }, DUSTY);
+    }
     return bunting(width, { ...BAR, span: 176, dip: 6, flags: 8, size: 8.5 });
+  }
+  // The same rose over OYNA, a bloom to either side of its word.
+  if (skin === "valentine" && place === "play")
+    return vine(width, { from: 13, inset: 3, span: 92 });
+  // One more egg, on OYNA's far end.
+  if (skin === "easter" && place === "play") {
+    const egg = { at: 1, h: 13.5, lean: 0.14, look: 0 } as const;
+    return nests([{ x: width - 34, spread: 14, eggs: [egg] }]);
   }
   if (skin !== "event") return [];
   return place === "play"
@@ -208,12 +235,32 @@ const CORNER_WEBS = {
   button: smallWeb(13, "currentColor"),
 };
 
-type Face = { tiles: TileColumn[] } | { web: Stroke[] } | null;
+/** The one piece in the top right corner of a face: OYNA's too where it has no tiles. */
+const CORNERS: Partial<Record<SeasonSkin, CornerMotif>> = {
+  valentine: "rose",
+  easter: "daisy",
+  "ramadan-month": "star",
+};
+
+/** A drawing measured from the face's top right corner (`web`) or from its top left (`marks`). */
+type Face = { tiles: TileColumn[] } | { web: Stroke[] } | { marks: Stroke[] } | null;
 
 /** What is engraved on a button's face in `skin`, in the ink of its label and clear of it. */
 function engraved(skin: SeasonSkin, place: TrimPlace, size: Size, cut: number): Face {
   if (place === "ledge" || skin === "winter" || skin === "event") return null;
   if (skin === "halloween") return { web: CORNER_WEBS[place] };
+  if (skin === "april-fools") {
+    const { width, height } = size;
+    const corner = { x: width - 5, y: 4 };
+    // Three steps over OYNA's end, one off a small button's corner.
+    if (place === "button") return { marks: tracks({ x: width - 12, y: 10 }, corner, FOOT) };
+    return { marks: tracks({ x: width - 42, y: height - 9 }, corner, INKED) };
+  }
+  const corner = CORNERS[skin];
+  if (corner) {
+    if (place === "play" && skin !== "ramadan-month") return null;
+    return { tiles: tilePiece(corner, size) };
+  }
   const motif = skin === "sacrifice" ? "tulip" : "star";
   if (place === "button") return { tiles: tilePiece(motif, size) };
   const [face, tiles] = [{ ...size, cut }, TILES[motif]];
@@ -248,8 +295,9 @@ interface SeasonTrimProps {
 
 /**
  * What a season lays on a main button or along the command bar (SEASON-2220): settled snow in
- * winter, tiles and strung lamps with a crescent or a tulip on the feasts, webs at Halloween,
- * bunting for an event. Drawn, still and out of the pointer's way; nothing at all, and nothing measured, without a
+ * winter, tiles and strung lamps with a crescent or a tulip on the feasts, one crescent among stars
+ * in Ramazan, a climbing rose for Sevgililer Günü, painted eggs in the grass at Easter, a hen's
+ * tracks on 1 April, webs at Halloween, bunting for an event. Drawn, still and out of the pointer's way; nothing at all, and nothing measured, without a
  * skin. What hangs from the top edge is outside the clipped face, what is engraved is inside it,
  * and both move and dim with the control.
  */
@@ -284,6 +332,10 @@ function Trim({
         {"web" in face ? (
           <g style={DIMS} transform={`translate(${width} 0)`}>
             <Strokes of={face.web} />
+          </g>
+        ) : "marks" in face ? (
+          <g style={DIMS}>
+            <Strokes of={face.marks} />
           </g>
         ) : (
           <g style={DIMS} fill="none" stroke="currentColor" strokeWidth="0.9">

@@ -221,7 +221,7 @@ pub struct PackNotesView {
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SeasonView {
-    /// `none | halloween | winter | holiday | event`, or `unknown` for a newer Studio's look.
+    /// A `Season`'s wire name, or `unknown` for a newer Studio's look.
     pub season: String,
     /// When the look may change next (RFC 3339): the UI asks for the home content again then.
     pub until: Option<String>,

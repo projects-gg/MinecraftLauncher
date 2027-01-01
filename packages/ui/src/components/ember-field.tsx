@@ -19,16 +19,18 @@ interface Ember {
 
 /**
  * `lights` (SEASON-AUTO, a feast): a calm few soft lights that rise slowly and twinkle, larger and
- * paler than embers, so they read apart from the fire of the brand's art.
+ * paler than embers, so they read apart from the fire of the brand's art. `petals` (SEASON-2224):
+ * a few petals that come down on the wind, swaying and turning over.
  */
-export type ParticleKind = "embers" | "sparks" | "snow" | "lights" | "none";
+export type ParticleKind = "embers" | "sparks" | "snow" | "lights" | "petals" | "none";
 
 /**
  * The colours of embers and sparks (snow is white): the brand's fire, a season's own (SEASON-AUTO:
  * Halloween's pumpkin orange with witch violet, a feast's gold, an event's bright gold glints, drawn
- * with the lights' pale core so they show on the fiery art).
+ * with the lights' pale core so they show on the fiery art). Petals are a `rose`'s or spring
+ * `blossom`.
  */
-export type EmberPalette = "ember" | "halloween" | "gold" | "spark";
+export type EmberPalette = "ember" | "halloween" | "gold" | "spark" | "rose" | "blossom";
 
 /** Hue bands of a palette: each ember draws its hue from one band, chosen by weight. */
 const PALETTES: Record<EmberPalette, Array<{ min: number; span: number; weight: number }>> = {
@@ -39,6 +41,20 @@ const PALETTES: Record<EmberPalette, Array<{ min: number; span: number; weight: 
   ],
   gold: [{ min: 40, span: 12, weight: 1 }],
   spark: [{ min: 44, span: 10, weight: 1 }],
+  rose: [{ min: 348, span: 10, weight: 1 }],
+  blossom: [{ min: 340, span: 20, weight: 1 }],
+};
+
+/** A petal's two sides, each from its foot to its rim. */
+const PETALS: Partial<Record<EmberPalette, [foot: string, rim: string][]>> = {
+  rose: [
+    ["#7c1429", "#d4485d"],
+    ["#a93349", "#f0a3a8"],
+  ],
+  blossom: [
+    ["#f2c9cf", "#fffaf4"],
+    ["#e3e0b4", "#fdfbe9"],
+  ],
 };
 
 /** A hue from `palette` for the random numbers `pick` and `spread` (both 0 to 1). */
@@ -58,6 +74,7 @@ const HUE_STEP = 2;
 const SPRITE_PX = 64;
 const sprites = new Map<number, HTMLCanvasElement>();
 const lightSprites = new Map<number, HTMLCanvasElement>();
+const petalSprites = new Map<string, HTMLCanvasElement>();
 let flakeSprite: HTMLCanvasElement | null = null;
 
 /**
@@ -70,6 +87,8 @@ const SNOW_SOFT = 0.34;
 
 /** Lights are a calm few: this share of the embers' count. */
 const LIGHTS_SHARE = 0.6;
+/** Petals are fewer still: a shower of them is a wedding. */
+const PETALS_SHARE = 0.3;
 /**
  * Snow comes in under the title bar (`--spacing-titlebar`, 0 where there is none): no flake above
  * it, full strength this far below it.
@@ -141,15 +160,44 @@ function softFlake(): HTMLCanvasElement | null {
   return sprite;
 }
 
+/** A petal, round at its rim with a small notch and narrow at its foot, drawn once for each side. */
+function petalSprite(palette: EmberPalette, side: number): HTMLCanvasElement | null {
+  const tones = PETALS[palette]?.[side];
+  if (!tones) return null;
+  const key = `${palette} ${side}`;
+  const cached = petalSprites.get(key);
+  if (cached) return cached;
+  const sprite = document.createElement("canvas");
+  sprite.width = SPRITE_PX;
+  sprite.height = SPRITE_PX;
+  const ctx = sprite.getContext("2d");
+  if (!ctx) return null;
+  const g = ctx.createLinearGradient(0, 60, 0, 6);
+  g.addColorStop(0, tones[0]);
+  g.addColorStop(0.75, tones[1]);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(32, 60);
+  ctx.bezierCurveTo(14, 50, 6, 24, 18, 10);
+  ctx.quadraticCurveTo(26, 2, 32, 12);
+  ctx.quadraticCurveTo(38, 2, 46, 10);
+  ctx.bezierCurveTo(58, 24, 50, 50, 32, 60);
+  ctx.fill();
+  petalSprites.set(key, sprite);
+  return sprite;
+}
+
 /**
  * How strong a particle is at `t` of its life (0 to 1): embers flare up fast and die out slowly;
- * lights and snow hold their strength through most of their way (a flake that faded early read as
+ * lights, snow and petals hold their strength through most of their way (a flake that faded early read as
  * a sparse, peach-tinted snowfall over the fire); an event's glints flash up and fade over their
  * second half.
  */
 export function particleFade(kind: ParticleKind, t: number, palette?: EmberPalette): number {
   if (kind === "lights") return Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.3);
-  if (kind === "snow") return Math.min(1, t / 0.1) * Math.min(1, (1 - t) / 0.25);
+  if (kind === "snow" || kind === "petals") {
+    return Math.min(1, t / 0.1) * Math.min(1, (1 - t) / 0.25);
+  }
   if (palette === "spark") return Math.min(1, t / 0.08) * Math.min(1, (1 - t) / 0.5);
   return Math.min(1, t * 6) * (1 - t) ** 1.4;
 }
@@ -256,10 +304,13 @@ export function EmberField({
     let seeded = false;
     const particles: Ember[] = [];
     const snow = kind === "snow";
+    const petals = kind === "petals";
+    // What comes down from the sky instead of rising from the fire.
+    const falls = snow || petals;
     const lights = kind === "lights";
     // Lights and an event's glints draw with the pale, bright core.
     const pale = lights || palette === "spark";
-    // The title bar's height: snow comes in under it.
+    // The title bar's height: what falls comes in under it.
     let clearTop = 0;
     let boxes: CalmBox[] = [];
 
@@ -279,13 +330,15 @@ export function EmberField({
       Math.min(
         110,
         Math.round(
-          ((width * height) / 14000) * density * (lights ? LIGHTS_SHARE : snow ? SNOW_SHARE : 1),
+          ((width * height) / 14000) *
+            density *
+            (lights ? LIGHTS_SHARE : snow ? SNOW_SHARE : petals ? PETALS_SHARE : 1),
         ),
       );
 
     const spawn = (initial: boolean): Ember => {
-      const near = snow ? Math.random() ** 2.6 : 0;
-      const maxLife = snow
+      const near = falls ? Math.random() ** (snow ? 2.6 : 1.8) : 0;
+      const maxLife = falls
         ? // Long enough to reach the ground from the top at its own speed.
           14 + Math.random() * 14
         : lights
@@ -293,9 +346,9 @@ export function EmberField({
           : 3.5 + Math.random() * 4.5;
       return {
         x: Math.random() * width,
-        // Snow falls in from the top and embers rise from below; a light is lit where it floats
+        // Snow and petals fall in from the top and embers rise from below; a light is lit where it floats
         // (it fades in over the lower two thirds), so the few of them fill the scene.
-        y: snow
+        y: falls
           ? initial
             ? Math.random() * height
             : -10
@@ -304,14 +357,17 @@ export function EmberField({
             : lights
               ? height * (0.3 + Math.random() * 0.7)
               : height + 10,
-        vx: (Math.random() - 0.5) * (snow ? 8 + near * 16 : lights ? 6 : 10),
-        vy: snow
-          ? 15 + near * 44 + Math.random() * 8
+        // The wind takes petals to the right, the way the dragon looks.
+        vx: petals
+          ? 8 + near * 14 + Math.random() * 8
+          : (Math.random() - 0.5) * (snow ? 8 + near * 16 : lights ? 6 : 10),
+        vy: falls
+          ? 15 + near * (snow ? 44 : 22) + Math.random() * 8
           : lights
             ? -(8 + Math.random() * 14)
             : -(18 + Math.random() * 46),
-        size: snow
-          ? 0.7 + near * 3 + Math.random() * 0.4
+        size: falls
+          ? (snow ? 0.7 : 3.6) + near * (snow ? 3 : 4.6) + Math.random() * 0.4
           : kind === "sparks"
             ? 0.6 + Math.random() * 1.2
             : lights
@@ -358,15 +414,15 @@ export function EmberField({
       }
       const dt = dtMs / 1000;
       ctx.clearRect(0, 0, width, height);
-      ctx.globalCompositeOperation = snow ? "source-over" : "lighter";
+      ctx.globalCompositeOperation = falls ? "source-over" : "lighter";
 
       // Winding down, nothing new rises.
       if (want.on) {
         const count = target();
         while (particles.length < count) {
-          // Snow starts over the whole scene (a band of new flakes along the top read as a
+          // What falls starts over the whole scene (a band of new flakes along the top read as a
           // glitch); half the embers or lights start in the air, the rest rise from below.
-          particles.push(spawn(!seeded && (snow || particles.length < count / 2)));
+          particles.push(spawn(!seeded && (falls || particles.length < count / 2)));
         }
         if (count > 0) seeded = true;
       }
@@ -376,25 +432,43 @@ export function EmberField({
         if (!p) continue;
         p.life += dt;
         p.phase += dt * 2.2;
-        p.x += (p.vx + Math.sin(p.phase) * (snow ? 10 : lights ? 5 : 8)) * dt;
+        // A petal sways wider and slower than a flake.
+        const sway = petals
+          ? Math.sin(p.phase * 0.5) * 20
+          : Math.sin(p.phase) * (snow ? 10 : lights ? 5 : 8);
+        p.x += (p.vx + sway) * dt;
         p.y += p.vy * dt;
         const t = p.life / p.maxLife;
-        if (t >= 1 || p.y < -20 || p.y > height + 20) {
+        if (t >= 1 || p.y < -20 || p.y > height + 20 || (petals && p.x > width + 20)) {
           // A spent ember is replaced while the field is on; winding down, it is simply gone.
           if (want.on) particles[i] = spawn(false);
           else particles.splice(i, 1);
           continue;
         }
-        // Embers flicker and lights twinkle slowly; snow comes in under the title bar.
-        const flicker = snow
+        // Embers flicker and lights twinkle slowly; what falls comes in under the title bar.
+        const flicker = falls
           ? 1
           : lights
             ? 0.7 + Math.sin(p.phase * 1.4) * 0.3
             : 0.75 + Math.sin(p.phase * 3.1) * 0.25;
         const top =
-          (snow ? snowTopFade(p.y, clearTop) : 1) * (snow || pale ? calmFade(p.x, p.y, boxes) : 1);
+          (falls ? snowTopFade(p.y, clearTop) : 1) *
+          (falls || pale ? calmFade(p.x, p.y, boxes) : 1);
         const alpha = particleFade(kind, t, palette) * flicker * top * strength;
-        if (snow) {
+        if (petals) {
+          // It turns as it sways, and over and over about its own length: the far side shows then.
+          // Never quite edge-on: a sliver that small reads as a scratch.
+          const over = Math.cos(p.phase * 0.7 + p.hue);
+          const sprite = petalSprite(palette, over < 0 ? 1 : 0);
+          if (!sprite) continue;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.hue + Math.sin(p.phase * 0.5) * 0.9 + p.life * 0.25);
+          ctx.scale(Math.max(0.4, Math.abs(over)), 1);
+          ctx.globalAlpha = alpha * (0.62 + p.near * 0.34);
+          ctx.drawImage(sprite, -p.size, -p.size, p.size * 2, p.size * 2);
+          ctx.restore();
+        } else if (snow) {
           const shine = alpha * (0.5 + p.near * 0.42);
           const soft = p.near > SNOW_SOFT ? softFlake() : null;
           if (soft) {
