@@ -1946,9 +1946,25 @@ mod tests {
     /// answers slowly; a launch whose token is good past the launch margin does not wait for it.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_launch_does_not_wait_for_a_warm_up_it_does_not_need() {
-        let server = MockServer::start(|request: &Recorded| {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        // The refresh hangs until the launch has its answer (at most 30 s: a failed test must end).
+        let (asked, let_go) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        );
+        let (reached, held) = (asked.clone(), let_go.clone());
+        let tick = std::time::Duration::from_millis(5);
+        let server = MockServer::start(move |request: &Recorded| {
             if request.path == "/consumers/oauth2/v2.0/token" {
-                std::thread::sleep(std::time::Duration::from_millis(1500));
+                reached.store(true, Ordering::SeqCst);
+                // Gives this worker's queue away: the warm-up may wait in it.
+                tokio::task::block_in_place(|| {
+                    let started = std::time::Instant::now();
+                    while !held.load(Ordering::SeqCst) && started.elapsed().as_secs() < 30 {
+                        std::thread::sleep(tick);
+                    }
+                });
             }
             testutil::happy_chain(request)
         })
@@ -1965,17 +1981,15 @@ mod tests {
             })
         };
         // The warm-up holds the lock and waits for Microsoft.
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-        let started = std::time::Instant::now();
+        while !asked.load(Ordering::SeqCst) {
+            tokio::time::sleep(tick).await;
+        }
+        // A launch that waited for it would come back with the fresh session.
         let secrets = manager
             .ensure_fresh(account.id, &CancellationToken::new())
             .await
             .unwrap();
-        assert!(
-            started.elapsed() < std::time::Duration::from_millis(700),
-            "the launch waited {:?}",
-            started.elapsed()
-        );
+        let_go.store(true, Ordering::SeqCst);
         assert_eq!(secrets.access_token, "old-access");
         let warmed = warm.await.unwrap().unwrap();
         assert!(
