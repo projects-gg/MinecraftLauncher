@@ -8,10 +8,12 @@ export const trFastPack = {
   setting: "Hızlı Kaynak Paketi Yükleme",
   /** What it does, under the switch while it works for the install Play opens. */
   help: "Sunucuya girerken çıkan kaynak paketi yükleme ekranını kısaltır.",
-  /** In place of `help` while the launcher's pack has no fast-pack mod for the version Play opens. */
+  /** In place of `help` while nothing of it is made for the Minecraft version Play opens. */
   missing: "Minecraft {{version}} için henüz yok.",
-  /** In place of `help` while Play opens an install the launcher does not manage (the player's own). */
-  notHere: "Yalnız Projects paketiyle kurulan oyunlarda çalışır.",
+  /** In place of `help` while Play opens an install that is not Fabric. */
+  notFabric: "Yalnız Fabric kurulumlarında çalışır.",
+  /** In place of `help` while the overlay mod is out of the player's own installs (tr-overlay.ts). */
+  modOff: '"Oyun İçi Katman" açıkken çalışır.',
   /** The switch under it (PACK-MEMORY): on by default, shown only while the one above is on and works. */
   remember: "Sunucuların Kaynak Paketleri Hatırlansın",
   /**

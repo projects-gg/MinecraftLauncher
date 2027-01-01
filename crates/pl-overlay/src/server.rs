@@ -54,10 +54,11 @@ pub const EMOJI_ARG: &str = "-Dprojects.overlay.emoji=";
 /// place; never otherwise.
 pub const ROUTE_ARG: &str = "-Dprojects.overlay.route=";
 
-/// FASTPACK-LEAVE: `on` while "Hızlı kaynak paketi yükleme" is in effect for an official pack
-/// install ([`fast_packs_jvm_arg`]): a server pack pushed again unchanged within one connection
-/// (the same id and SHA-1, already applied: a network moving the player between its servers) is
-/// answered as applied, without reloading the game's resources. Everything else stays the game's
+/// FASTPACK-LEAVE: `on` while "Hızlı kaynak paketi yükleme" is in effect, in every install whose
+/// overlay mod is the launcher's own ([`fast_packs_jvm_arg`]; PACK-ALL): the glyphs of a reload's
+/// fonts are sorted on its worker threads, and a server pack pushed again unchanged within one
+/// connection (the same id and SHA-1, already applied: a network moving the player between its
+/// servers) is answered as applied, without reloading the game's resources. Everything else stays the game's
 /// own: a server's packs go when the player leaves. Never passed while off; a mod from before it
 /// ignores it and the game reloads the same pack, as without the mod.
 pub const FAST_PACKS_ARG: &str = "-Dprojects.overlay.fastpacks=";
@@ -68,7 +69,7 @@ pub fn fast_packs_jvm_arg() -> String {
 }
 
 /// PACK-MEMORY: "Sunucuların Kaynak Paketleri Hatırlansın", under "Hızlı kaynak paketi yükleme",
-/// for an official pack install whose overlay mod is the launcher's own ([`pack_memory_jvm_arg`]).
+/// for an install whose overlay mod is the launcher's own ([`pack_memory_jvm_arg`]).
 /// `on`, with [`FAST_PACKS_ARG`] on: the mod keeps the packs each server had the game apply (7
 /// days, per address and game version, the packs' ids and SHA-1s only), and a game started straight
 /// into one of those servers loads its packs with its own first load, so joining reloads nothing

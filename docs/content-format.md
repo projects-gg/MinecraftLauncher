@@ -505,7 +505,8 @@ news feed, the launcher's built-in recommended Minecraft version.
 - `features.fastPacks`: "Hızlı kaynak paketi yükleme" (FASTPACK): desktop launchers show the setting
   (on by default) in Settings → Genel and install the official pack's fast-pack item while both
   are on ([Modpacks](#modpacks): `pSISfJ4O`; launchers before 2.0.4 `d4phKsx2` too). While both
-  are on, an official pack install whose in-game overlay mod is the launcher's own also gets
+  are on, every install whose in-game overlay mod is the launcher's own also gets (launchers from
+  2.2.24; before it only the official pack's installs)
   `-Dprojects.overlay.fastpacks=on`: the mod answers a server pack pushed again unchanged within
   one connection (the same id and SHA-1, already applied) as applied, without reloading the
   game's resources (FASTPACK-LEAVE). Under the switch, "Sunucuların Kaynak Paketleri Hatırlansın"
@@ -520,7 +521,9 @@ news feed, the launcher's built-in recommended Minecraft version.
   that file, `true` when it sent other packs or took loaded ones away; older jars ignore both). A whole visit in
   which the server sent no pack forgets its packs, so the next join loads none ahead. With
   `fastpacks=on` they also sort the glyphs of a reload's fonts on its worker threads; the game did it
-  on the render thread at the end. Off by default, outside the friends feature. While it is `false` (or missing) launchers
+  on the render thread at the end. Overlay jars since PACK-ALL (launcher 2.2.24) also look a zipped
+  pack's folders up instead of going through the whole zip for each, and take the loading screen of
+  a finished reload away in half a second instead of two. Off by default, outside the friends feature. While it is `false` (or missing) launchers
   show no switch, pass only `-Dprojects.overlay.packmemory=off` (as while either switch is off: the
   mod deletes what it kept) and remove the copies a pack sync installed. Turn it on only after the FASTPACK measurement passed and the pack's family members
   list the item. Writers omit it while it is `false`; launchers that do not know the field ignore

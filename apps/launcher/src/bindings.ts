@@ -6223,14 +6223,22 @@ export type FamilyMemberView = {
 export type FastPacksView = {
 	/**  The signed config's `features.fastPacks`: the switch shows. */
 	shown: boolean,
-	/**  The install follows the official pack (the switch works there only). */
-	official: boolean,
-	/**
-	 *  Its pack lists quick-pack for the install's Minecraft version; true while that cannot be
-	 *  read (offline without a cache), so no line claims what is not known.
-	 */
-	available: boolean,
+	/**  What it does for that install. */
+	work: FastPacksWork,
 };
+
+/**  What the switch does for one install, for the line under it in Settings. */
+export type FastPacksWork = 
+/**  It works, or nothing says it does not. */
+"works" | 
+/**  The install is not Fabric. */
+"notFabric" | 
+/**  Fabric on a Minecraft version nothing of it is made for. */
+"noVersion" | 
+/**
+ *  The player switched off everything the overlay mod does, so it is not in the game.
+ */
+"modOff";
 
 /**  What one check found. */
 export type Finding = {

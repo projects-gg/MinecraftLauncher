@@ -21,9 +21,7 @@ const tauriFastPack: FastPackApi = {
     if (result.status === "ok") return result.data;
     // The install could not be read: the switch still shows, without a line.
     const flagOnly = await commands.fastPacksState(null);
-    return flagOnly.status === "ok"
-      ? flagOnly.data
-      : { shown: false, official: true, available: true };
+    return flagOnly.status === "ok" ? flagOnly.data : { shown: false, work: "works" };
   },
 };
 

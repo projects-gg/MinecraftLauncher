@@ -13,9 +13,10 @@ import { fastPackLine, fastPackRow, packMemoryRow } from "./line";
 const NO_INSTANCES: InstanceSummary[] = [];
 
 /**
- * Settings → Genel "Hızlı kaynak paketi yükleme" (FASTPACK, on by default): the official pack's
- * fast-pack mods (quick-pack) on the versions Studio lists them for, shown while the signed
- * config's `features.fastPacks` is on. Its one place: no mod list shows the mods. The line under
+ * Settings → Genel "Hızlı kaynak paketi yükleme" (FASTPACK, on by default): what the overlay
+ * mod does in every install that has it, and the official pack's fast-pack mod (quick-pack) on the
+ * versions Studio lists it for, shown while the signed config's `features.fastPacks` is on. Its
+ * one place: no mod list shows the mods. The line under
  * it says what it does; for the install Play opens (the command bar's rule) where it does
  * nothing, the reason takes the line's place and the switch is held off and dimmed (the stored
  * preference stays for the installs where it works). The view is the command bar's, read from

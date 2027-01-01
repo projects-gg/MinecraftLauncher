@@ -505,15 +505,23 @@ pub async fn prepare_mod(
 /// mod runs as for the picker alone, sub-server and all): only then is a sub-server offered beside
 /// "Doğrudan sunucuya bağlan". The start itself decides again ([`PreparedMod::ours`]).
 pub fn fits(state: &AppState, instance: &Instance) -> bool {
+    let (fabric, jar, wanted) = carries(state, instance);
+    fabric && jar && wanted
+}
+
+/// What [`fits`] asks for, apart: the instance is Fabric, a jar is made for its Minecraft version,
+/// and a switch of the player's asks for the mod.
+pub fn carries(state: &AppState, instance: &Instance) -> (bool, bool, bool) {
     let content = content_jars();
-    state.overlay.wants_mod()
-        && instance.loader.kind == LoaderKind::Fabric
-        && Jars {
-            bundle: bundle(),
-            content: &content,
-        }
-        .jar_for(&instance.mc_version)
-        .is_some()
+    let jars = Jars {
+        bundle: bundle(),
+        content: &content,
+    };
+    (
+        instance.loader.kind == LoaderKind::Fabric,
+        jars.jar_for(&instance.mc_version).is_some(),
+        state.overlay.wants_mod(),
+    )
 }
 
 /// [`prepare_mod`] for a game started beside another game of the same folder (PLAY-AGAIN): the

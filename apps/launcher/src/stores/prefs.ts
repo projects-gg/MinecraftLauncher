@@ -88,9 +88,9 @@ interface PrefsState {
    */
   dialogWheel: boolean;
   /**
-   * Settings → Genel "Hızlı kaynak paketi yükleme" (FASTPACK): the official pack installs its
-   * fast-pack mods while Studio's `features.fastPacks` is on too (features/fastpack, src-tauri
-   * fastpack.rs).
+   * Settings → Genel "Hızlı kaynak paketi yükleme" (FASTPACK): the overlay mod loads servers' packs
+   * quicker and the official pack installs its fast-pack mod, while Studio's `features.fastPacks`
+   * is on too (features/fastpack, src-tauri fastpack.rs).
    */
   fastPacks: boolean;
   /**

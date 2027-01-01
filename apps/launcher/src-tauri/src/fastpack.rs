@@ -1,7 +1,8 @@
 //! "Hızlı kaynak paketi yükleme" (FASTPACK): Settings → Genel's switch over the official pack's
 //! fast-pack item (quick-pack; its ResourcePackCached item is never installed, FASTPACK-LEAVE)
-//! and, in a game whose overlay mod is the launcher's own, the same server pack again within one
-//! connection without a reload (`pl_overlay::FAST_PACKS_ARG`, passed by the launch), and its
+//! and, in every game whose overlay mod is the launcher's own (PACK-ALL: the player's own installs
+//! too), quicker reloads and the same server pack again within one connection without one
+//! (`pl_overlay::FAST_PACKS_ARG`, passed by the launch), and its
 //! sub-switch "Sunucuların Kaynak Paketleri Hatırlansın" (PACK-MEMORY,
 //! `pl_overlay::PACK_MEMORY_ARG`): the mod keeps the packs of the servers joined in the last 7 days
 //! and loads a server's with the game's start when the game starts straight into it. Shown while
@@ -17,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use pl_content::{FAST_PACK_ITEM, FastPackTaken, LauncherItems, PackState, fast_pack_taken};
 use pl_mc::mods::scan::ModScanner;
+use pl_overlay::{FastPacksWork, fast_packs_work};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -166,11 +168,8 @@ pub fn fast_packs_remember(state: State<'_, AppState>, enabled: bool) {
 pub struct FastPacksView {
     /// The signed config's `features.fastPacks`: the switch shows.
     pub shown: bool,
-    /// The install follows the official pack (the switch works there only).
-    pub official: bool,
-    /// Its pack lists quick-pack for the install's Minecraft version; true while that cannot be
-    /// read (offline without a cache), so no line claims what is not known.
-    pub available: bool,
+    /// What it does for that install.
+    pub work: FastPacksWork,
 }
 
 #[tauri::command]
@@ -181,8 +180,7 @@ pub async fn fast_packs_state(
 ) -> CmdResult<FastPacksView> {
     let mut view = FastPacksView {
         shown: FLAG.load(Ordering::Relaxed),
-        official: true,
-        available: true,
+        work: FastPacksWork::Works,
     };
     let Some(instance_id) = instance_id.filter(|_| view.shown) else {
         return Ok(view);
@@ -196,12 +194,13 @@ pub async fn fast_packs_state(
         .instances
         .game_dir(&instance_id)
         .map_err(CmdError::from)?;
-    match pack_source(&state, &instance, &game_dir).await {
-        PackSource::NotManaged => view.official = false,
-        PackSource::Ready { manifest, .. } => {
-            view.available = manifest.projects.item(FAST_PACK_ITEM).is_some();
-        }
-        PackSource::Unavailable | PackSource::Dropped(_) => {}
-    }
+    let quick_pack = match pack_source(&state, &instance, &game_dir).await {
+        PackSource::NotManaged => false,
+        PackSource::Ready { manifest, .. } => manifest.projects.item(FAST_PACK_ITEM).is_some(),
+        // Not known (offline without a cache): no line claims it.
+        PackSource::Unavailable | PackSource::Dropped(_) => true,
+    };
+    let (fabric, jar, wanted) = crate::overlay::carries(&state, &instance);
+    view.work = fast_packs_work(quick_pack, fabric, jar, wanted);
     Ok(view)
 }

@@ -1874,10 +1874,12 @@ async fn prepare_and_spawn(
     if let Some(arg) = crate::overlay::tweaks_arg(state, overlay_mod) {
         options.launcher_jvm_args.push(arg);
     }
-    // "Hızlı kaynak paketi yükleme" within one connection (FASTPACK-LEAVE): our overlay mod keeps
-    // a server pack that comes again unchanged instead of reloading it. Only for the official
-    // pack's installs, as the setting says; a server's pack still goes when the player leaves.
-    if overlay_mod.ours && instance.managed_pack.is_some() && crate::fastpack::on() {
+    // "Hızlı kaynak paketi yükleme": our overlay mod sorts a reload's fonts on its worker threads
+    // and keeps a server pack that comes again unchanged instead of reloading it (FASTPACK-LEAVE).
+    // In every install that has the mod, on every server (PACK-ALL: the same pack took a player's
+    // own install 40 seconds and the official one 5); a server's pack still goes when the player
+    // leaves.
+    if overlay_mod.ours && crate::fastpack::on() {
         options
             .launcher_jvm_args
             .push(pl_overlay::fast_packs_jvm_arg());
@@ -1886,7 +1888,7 @@ async fn prepare_and_spawn(
     // remembered packs of a server with the game's start (straight joins) or while the game joins
     // it from the menu. Off is
     // passed too, so the mod deletes what it kept once the player (or Studio's flag) turns it off.
-    if overlay_mod.ours && instance.managed_pack.is_some() {
+    if overlay_mod.ours {
         options
             .launcher_jvm_args
             .push(pl_overlay::pack_memory_jvm_arg(crate::fastpack::remember()));
