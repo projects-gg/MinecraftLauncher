@@ -5,6 +5,7 @@ import {
   optionsDoneText,
   optionsLabel,
   repairChanged,
+  repairHelped,
   saysDriver,
   stepHint,
 } from "./crash-steps";
@@ -71,6 +72,14 @@ describe("repairChanged", () => {
     expect(repairChanged(file, [step("redownload:sodium.jar", "redownload")])).toBe(false);
     expect(repairChanged(file, [step("disable:indium.jar", "disable")])).toBe(false);
     expect(repairChanged(undefined, [step("disable:sodium.jar", "disable")])).toBe(false);
+  });
+
+  it("helped only once some step came through", () => {
+    const failed = step("update:sodium.jar", "update", "failed");
+    expect(repairHelped([failed])).toBe(false);
+    expect(repairHelped([failed, step("update:iris.jar", "update", "skipped")])).toBe(false);
+    expect(repairHelped([failed, step("disable:iris.jar", "disable")])).toBe(true);
+    expect(repairHelped(undefined)).toBe(false);
   });
 });
 

@@ -2441,6 +2441,7 @@ export const en: DeepPartial<Strings> = {
     repair: {
       working: "Repairing mods",
       done: "Mods repaired",
+      failed: "The repair did not help",
       partial: "Some problems remain",
       stopped: "Repair stopped",
       nothing: "Nothing left to repair",

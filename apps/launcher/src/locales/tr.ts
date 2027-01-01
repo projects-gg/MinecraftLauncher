@@ -2139,6 +2139,7 @@ export const tr = {
     repair: {
       working: "Modlar onarılıyor",
       done: "Modlar onarıldı",
+      failed: "Onarım işe yaramadı",
       partial: "Bazı sorunlar kaldı",
       stopped: "Onarım durduruldu",
       nothing: "Onarılacak bir şey kalmadı",
