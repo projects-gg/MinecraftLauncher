@@ -62,9 +62,11 @@ export function repairChanged(file: string | undefined, steps: RepairStep[] | un
   );
 }
 
-/** Some step of the repair came through: without one it must not say the mods are repaired. */
-export function repairHelped(steps: RepairStep[] | undefined): boolean {
-  return Boolean(steps?.some((s) => s.status === "done"));
+/** The repair tried and nothing came through: it must not say the mods are repaired. */
+export function repairFailed(steps: RepairStep[] | undefined): boolean {
+  return Boolean(
+    steps?.some((s) => s.status === "failed") && !steps.some((s) => s.status === "done"),
+  );
 }
 
 /** The button that makes a change to the game's options. */

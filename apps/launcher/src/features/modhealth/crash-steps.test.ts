@@ -5,7 +5,7 @@ import {
   optionsDoneText,
   optionsLabel,
   repairChanged,
-  repairHelped,
+  repairFailed,
   saysDriver,
   stepHint,
 } from "./crash-steps";
@@ -74,12 +74,15 @@ describe("repairChanged", () => {
     expect(repairChanged(undefined, [step("disable:sodium.jar", "disable")])).toBe(false);
   });
 
-  it("helped only once some step came through", () => {
+  it("failed once a step did and none came through", () => {
     const failed = step("update:sodium.jar", "update", "failed");
-    expect(repairHelped([failed])).toBe(false);
-    expect(repairHelped([failed, step("update:iris.jar", "update", "skipped")])).toBe(false);
-    expect(repairHelped([failed, step("disable:iris.jar", "disable")])).toBe(true);
-    expect(repairHelped(undefined)).toBe(false);
+    const skipped = step("update:iris.jar", "update", "skipped");
+    expect(repairFailed([failed])).toBe(true);
+    expect(repairFailed([failed, skipped])).toBe(true);
+    expect(repairFailed([failed, step("disable:iris.jar", "disable")])).toBe(false);
+    // Nothing had to be done after all.
+    expect(repairFailed([skipped])).toBe(false);
+    expect(repairFailed(undefined)).toBe(false);
   });
 });
 

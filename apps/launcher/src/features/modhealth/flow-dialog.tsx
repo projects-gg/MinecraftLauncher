@@ -58,7 +58,7 @@ import {
   optionsDoneText,
   optionsLabel,
   repairChanged,
-  repairHelped,
+  repairFailed,
   saysDriver,
   stepHint,
 } from "./crash-steps";
@@ -1119,7 +1119,8 @@ export function ModFlowDialog() {
     const changed = repairChanged(named, result?.steps);
     const offAfterRepair = step.scope.kind === "crash" && Boolean(named) && !turnedOff && !changed;
     // Nothing was repaired: playing again would only crash again (TELEM-2221).
-    const offFirst = offAfterRepair && Boolean(result) && !repairHelped(result?.steps);
+    const offFirst =
+      offAfterRepair && Boolean(result) && !result?.steps.some((s) => s.status === "done");
     dismissible = !running;
     titleKey = running
       ? "repair:running"
@@ -1129,9 +1130,9 @@ export function ModFlowDialog() {
           ? "repair:partial"
           : steps.length === 0
             ? "repair:nothing"
-            : repairHelped(steps)
-              ? "repair:done"
-              : "repair:failed";
+            : repairFailed(steps)
+              ? "repair:failed"
+              : "repair:done";
     title = running
       ? t("modHealth.repair.working")
       : repair.error
@@ -1142,9 +1143,9 @@ export function ModFlowDialog() {
             ? t("modHealth.repair.partial")
             : steps.length === 0
               ? t("modHealth.repair.nothing")
-              : repairHelped(steps)
-                ? t("modHealth.repair.done")
-                : t("modHealth.repair.failed");
+              : repairFailed(steps)
+                ? t("modHealth.repair.failed")
+                : t("modHealth.repair.done");
     body = (
       <div>
         <AnimatePresence initial={false}>
