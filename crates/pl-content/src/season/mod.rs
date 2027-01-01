@@ -65,7 +65,8 @@ pub struct SeasonOutlook {
     pub until: Option<Timestamp>,
     /// The dates' run today (also while a pick covers it).
     pub current: Option<SeasonSpan>,
-    /// The next run by the dates that starts after today.
+    /// The next run by the dates: one that starts after today, or the one today's covers, from the
+    /// day it comes back.
     pub next: Option<SeasonSpan>,
     /// The moving occasions' days that begin this year or next year, in order.
     pub feasts: Vec<FeastDays>,
@@ -127,6 +128,20 @@ impl Theme {
                 (span.first, std::cmp::Reverse(wins))
             })
             .copied();
+        // A run that today's lies over (Ramazan under 14 February) comes back when it ends, unless
+        // another starts first.
+        let back = running.and_then(|now| {
+            let day = add_days(now.last, 1);
+            let under = look_on(&spans, day).filter(|span| span.first <= today)?;
+            Some(SeasonSpan {
+                first: day,
+                ..*under
+            })
+        });
+        let next = match (back, next) {
+            (Some(back), Some(next)) if next.first < back.first => Some(next),
+            (back, next) => back.or(next),
+        };
         SeasonOutlook {
             season: current.season,
             picked: calendar.pick_running(now.timestamp()).is_some(),

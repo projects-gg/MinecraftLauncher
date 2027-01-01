@@ -512,6 +512,47 @@ fn feast_margins_move_both_ends() {
 }
 
 #[test]
+fn what_comes_next_is_also_a_run_that_comes_back() {
+    let theme = themed(calendar());
+    let next = |day: &str| {
+        let outlook = theme.season_outlook(&at(day));
+        let next = outlook.next.unwrap();
+        (outlook.season, next.occasion, next.first, next.last)
+    };
+    // 14 February lies over Ramazan, which goes on afterwards until its bayram's days.
+    assert_eq!(
+        next("2027-02-13T12:00"),
+        (
+            Season::Valentine,
+            Occasion::Ramadan,
+            date(2027, 2, 15),
+            date(2027, 3, 8)
+        )
+    );
+    assert_eq!(
+        next("2027-02-20T12:00"),
+        (
+            Season::Ramadan,
+            Occasion::RamadanFeast,
+            date(2027, 3, 6),
+            date(2027, 3, 11)
+        )
+    );
+    // The bayram outlasts the month: nothing comes back after it.
+    assert_eq!(next("2027-03-07T12:00").1, Occasion::Easter);
+    // 1 April on Easter Sunday: Easter Monday is Easter's again.
+    assert_eq!(
+        next("2029-04-01T12:00"),
+        (
+            Season::AprilFools,
+            Occasion::Easter,
+            date(2029, 4, 2),
+            date(2029, 4, 2)
+        )
+    );
+}
+
+#[test]
 fn studio_sees_now_next_and_the_feasts() {
     let theme = themed(calendar());
     let outlook = theme.season_outlook(&at("2026-11-01T10:00"));
