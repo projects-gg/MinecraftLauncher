@@ -179,7 +179,7 @@ const INKED = { step: 14, apart: 9, size: 10, fill: "currentColor", opacity: 0.5
 const FOOT = { ...INKED, step: 99, apart: 0, size: 8 };
 
 /** What hangs from the top edge in `skin` (snow lies on it: `Snow`); nothing at most places. */
-function hung(skin: SeasonSkin, place: TrimPlace, width: number): Stroke[] {
+function hung(skin: SeasonSkin, place: TrimPlace, width: number, overText: boolean): Stroke[] {
   if (place === "ledge") {
     if (skin === "ramadan") return lamps(width, { ...MAHYA, sign: "crescent" });
     if (skin === "sacrifice") return lamps(width, { ...MAHYA, sign: "tulip" });
@@ -187,7 +187,8 @@ function hung(skin: SeasonSkin, place: TrimPlace, width: number): Stroke[] {
     if (skin === "halloween") return barWebs(width);
     if (skin === "ramadan-month") return moonAndStars(width * 0.46);
     if (skin === "valentine") return vine(width, { ...BAR, span: 148 });
-    if (skin === "easter") return barNests(width);
+    // Eggs stand on the edge: over Home's painting, never over a page's words.
+    if (skin === "easter") return overText ? [] : barNests(width);
     // It came from the middle of the bar, went to OYNA and walked over its end (`engraved`).
     if (skin === "april-fools") {
       return tracks({ x: width * 0.5, y: 7.6 }, { x: width - 12, y: 7.6 }, DUSTY);
@@ -290,6 +291,8 @@ interface SeasonTrimProps {
   seed?: number;
   /** The control's cut corner (px): the snow starts where the edge does. */
   cut?: number;
+  /** Words scroll by right above the edge: nothing stands on it. */
+  overText?: boolean;
   className?: string;
 }
 
@@ -297,9 +300,9 @@ interface SeasonTrimProps {
  * What a season lays on a main button or along the command bar (SEASON-2220): settled snow in
  * winter, tiles and strung lamps with a crescent or a tulip on the feasts, one crescent among stars
  * in Ramazan, a climbing rose for Sevgililer Günü, painted eggs in the grass at Easter, a hen's
- * tracks on 1 April, webs at Halloween, bunting for an event. Drawn, still and out of the pointer's way; nothing at all, and nothing measured, without a
- * skin. What hangs from the top edge is outside the clipped face, what is engraved is inside it,
- * and both move and dim with the control.
+ * tracks on 1 April, webs at Halloween, bunting for an event. Drawn, still and out of the pointer's
+ * way; nothing at all, and nothing measured, without a skin. What hangs from the top edge is outside
+ * the clipped face, what is engraved is inside it, and both move and dim with the control.
  */
 export function SeasonTrim(props: SeasonTrimProps) {
   const skin = useSeasonSkin();
@@ -311,11 +314,12 @@ function Trim({
   place,
   seed = 1,
   cut = 0,
+  overText = false,
   className,
 }: SeasonTrimProps & { skin: SeasonSkin }) {
   const [ref, size] = useControlSize(place);
   const { width } = size;
-  const edge = useMemo(() => hung(skin, place, width), [skin, place, width]);
+  const edge = useMemo(() => hung(skin, place, width, overText), [skin, place, width, overText]);
   const face = useMemo(() => engraved(skin, place, size, cut), [skin, place, size, cut]);
   if (face) {
     return (

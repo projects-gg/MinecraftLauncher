@@ -196,7 +196,7 @@ export function AppShell() {
         {/* What the season lays along the bar's top edge (`SeasonTrim`): nothing outside one. It
             ends before OYNA, which wears its own. */}
         <div aria-hidden className="pointer-events-none relative z-[21] mr-[236px] h-0">
-          <SeasonTrim place="ledge" seed={11} />
+          <SeasonTrim place="ledge" seed={11} overText={!home} />
         </div>
         <CommandBar />
       </div>

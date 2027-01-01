@@ -93,6 +93,18 @@ describe("a season's skin", () => {
     expect(trims()).toHaveLength(0);
   });
 
+  it("stands Easter's eggs on the bar over Home's painting, never over a page's words", () => {
+    act(() => setSeasonSkin("easter"));
+    const { container, rerender } = render(<SeasonTrim place="ledge" />);
+    const drawn = () => container.querySelectorAll("path").length;
+    expect(drawn()).toBeGreaterThan(0);
+    rerender(<SeasonTrim place="ledge" overText />);
+    expect(drawn()).toBe(0);
+    // What hangs inside the bar stays on every page.
+    act(() => setSeasonSkin("valentine"));
+    expect(drawn()).toBeGreaterThan(0);
+  });
+
   it("draws the same snow every time, another drift for another button", () => {
     act(() => setSeasonSkin("winter"));
     const paths = (label: string) => {
