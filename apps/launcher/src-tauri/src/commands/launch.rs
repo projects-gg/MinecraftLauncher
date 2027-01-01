@@ -2371,7 +2371,7 @@ async fn prepare_and_spawn(
                     &state,
                     &crashed_instance,
                     &diagnosis,
-                    exit.play_time().is_none(),
+                    exit.play_time().is_none() || diagnosis.trace.loading,
                     exit.on_screen_secs.unwrap_or(0),
                 )
                 .await;

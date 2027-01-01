@@ -52,6 +52,9 @@ pub struct CrashTrace {
     pub closed: bool,
     /// A texture was asked for with more mipmap levels than it has room for.
     pub mipmaps: bool,
+    /// The game's own report says it was still loading, however long its window had shown: a slow
+    /// computer sits on the loading screen for minutes (TELEM-2224).
+    pub loading: bool,
 }
 
 impl CrashTrace {
@@ -1583,6 +1586,7 @@ pub(super) fn trace(
             path_letters: false,
             closed: false,
             mipmaps: false,
+            loading: false,
         };
     }
     if let Some(report) = game_report {
@@ -1609,6 +1613,7 @@ pub(super) fn trace(
             path_letters: false,
             closed: false,
             mipmaps: false,
+            loading: false,
         };
     }
     CrashTrace {
@@ -1620,6 +1625,7 @@ pub(super) fn trace(
         path_letters: false,
         closed: false,
         mipmaps: false,
+        loading: false,
     }
 }
 
@@ -1953,6 +1959,33 @@ mod tests {
             Some(-1),
         );
         assert_eq!(d.trace.phase, None);
+    }
+
+    /// TELEM-2224: a slow computer loads for longer than a start is given, its window shown all
+    /// along. The game's own report tells it was no game yet.
+    #[test]
+    fn a_report_from_the_loading_screen_is_a_start_however_long_it_took() {
+        let stack = "java.lang.IllegalStateException: boom\n\
+            \tat net.minecraft.client.Minecraft.run(Minecraft.java:1)";
+        let crash = |output: &str, phase: &str| {
+            analyze_crash(&CrashInput {
+                output,
+                crash_report: Some(&report(phase, stack)),
+                exit_code: Some(-1),
+                runtime: Duration::from_secs(400),
+                window_shown: true,
+                ..CrashInput::default()
+            })
+            .trace
+            .loading
+        };
+        let loading = "[18:02:11] [Render thread/INFO]: Reloading ResourceManager: vanilla\n";
+        assert!(crash(loading, "Initializing game"));
+        assert!(crash(loading, "Rendering overlay"));
+        // A reload while playing shows the same screen.
+        assert!(!crash(PLAYING, "Rendering overlay"));
+        assert!(!crash(loading, "Unexpected error"));
+        assert!(!shown(PLAYING, None, Some(1)).trace.loading);
     }
 
     #[test]

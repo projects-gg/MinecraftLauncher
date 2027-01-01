@@ -1249,6 +1249,8 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     );
     trace.path_letters = path_letters;
     trace.mipmaps = report.is_some_and(reload::too_many_mipmaps);
+    trace.loading = trace.phase == Some("Initializing game")
+        || (report.is_some_and(on_loading_screen) && !entered_world(input.output));
     trace.closed = !window_refused(input.output)
         && trace::closed(input.output, input.crash_report.is_some(), input.exit_code);
     if let Some(freeze) = freeze {
