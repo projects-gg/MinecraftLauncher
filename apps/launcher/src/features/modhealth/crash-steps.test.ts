@@ -110,6 +110,15 @@ describe("stepHint", () => {
 
   it("leads to a step the kind's words do not name", () => {
     expect(stepHint(t, "unknown", { kind: "files" })).toBe("crashEnds.filesLead");
+    // TELEM-2224: the shader's own failure, too many mipmap levels, a freeze in one mod.
+    expect(stepHint(t, "graphicsDriver", { kind: "options", fix: "shader", count: 1 })).toBe(
+      "crashEnds.shaderLead",
+    );
+    expect(stepHint(t, "unknown", { kind: "options", fix: "mipmaps", count: 4 })).toBe(
+      "crashEnds.mipmapsLead",
+    );
+    expect(stepHint(t, "notResponding", { kind: "turnOff" })).toBe("crashEnds.frozenLead");
+    expect(stepHint(t, "modCrash", { kind: "turnOff" })).toBeNull();
     expect(stepHint(t, "modCrash", { kind: "options", fix: "packs", count: 1 })).toBe(
       "crashEnds.packsLead",
     );

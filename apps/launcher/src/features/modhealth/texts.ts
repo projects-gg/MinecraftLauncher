@@ -112,7 +112,11 @@ export function currentStep(steps: RepairStep[]): RepairStep | undefined {
 }
 
 /** Why a crash suspect is suspected. */
-export function suspectText(t: TFunction, suspect: CrashSuspect): string {
+export function suspectText(t: TFunction, suspect: CrashSuspect, kind?: CrashKind): string {
+  // A freeze leaves no error log: the mod's code was running when the game stood still.
+  if (kind === "notResponding" && suspect.reason === "inStackTrace") {
+    return t("crashJava.reasons.frozenIn");
+  }
   if (suspect.reason === "skipsLoading") return t("crashJava.reasons.skipsLoading");
   const withRelated = [
     "requiresMissing",

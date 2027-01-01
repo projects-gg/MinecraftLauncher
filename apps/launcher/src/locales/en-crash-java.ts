@@ -12,6 +12,7 @@ export const enCrashJava = {
   },
   reasons: {
     skipsLoading: "Skips the loading screen, so the game opens before it's ready",
+    frozenIn: "Was running when the game froze",
   },
   packsOff_one: "Turn Off the Resource Pack",
   packsOff_other: "Turn Off the Resource Packs",

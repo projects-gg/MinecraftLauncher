@@ -78,6 +78,12 @@ pub(super) fn textures_did_not_fit(report: &str) -> bool {
     stack.contains("StitcherException") || stack.contains("Unable to fit: ")
 }
 
+/// The report's own failure is a texture asked for with more mipmap levels than its size has room
+/// for (Minecraft 26.2 and later check it themselves, TELEM-2224): fewer levels are the answer.
+pub(super) fn too_many_mipmaps(report: &str) -> bool {
+    report_stack(report).contains("mipLevels must be at most")
+}
+
 /// The mod that hid the loading screen when the report's crash is the game drawing before its
 /// models were made: its id when such a mod is in the mod lists of `text`.
 pub(super) fn loading_skipper(report: &str, text: &str) -> Option<&'static str> {

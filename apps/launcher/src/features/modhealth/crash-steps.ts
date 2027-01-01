@@ -126,6 +126,9 @@ export function stepHint(
     }
     case "files":
       return t("crashEnds.filesLead");
+    case "turnOff":
+      // The kind's own words say to make the graphics lighter.
+      return kind === "notResponding" ? t("crashEnds.frozenLead") : null;
     case "options": {
       // Their own words (`crashNative`) lead to them.
       if (step.fix === "soundDevice" || step.fix === "splash") return null;
@@ -134,7 +137,10 @@ export function stepHint(
       const lighter = t(`crashEnds.memoryLead.${step.fix}`);
       if (kind === "outOfMemory") return `${t("crashEnds.noMoreMemory")} ${lighter}`;
       if (kind === "memoryReserve") return lighter;
+      // The driver failed on the shader's own programs, or while one was on.
+      if (kind === "graphicsDriver" && step.fix === "shader") return t("crashEnds.shaderLead");
       if (kind === "notResponding" || kind === "graphicsDriver") return t("crashEnds.heavyLead");
+      if (step.fix === "mipmaps" && kind !== "texturesTooLarge") return t("crashEnds.mipmapsLead");
       if (
         step.fix === "packs" &&
         (kind === "unknown" || kind === "modCrash" || kind === "modError")

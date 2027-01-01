@@ -336,7 +336,8 @@ pub struct CrashInput<'a> {
     /// crash with no graphics driver frame is a graphics driver failure only before that: once
     /// the window is up the driver works, and the crash is the game's or a mod's (CRASH-EXIT).
     pub window_shown: bool,
-    /// What the overlay mod saw of the freeze this run never came back from (FREEZE).
+    /// What the overlay mod, or the launcher's own look ([`super::hang`]), saw of the freeze this
+    /// run never came back from (FREEZE).
     pub freeze: Option<&'a Freeze>,
     /// The computer's memory in all (MB): a freeze on one short of it is told so.
     pub system_memory_mb: Option<u64>,
@@ -401,17 +402,35 @@ pub fn find_jvm_error_log(game_dir: &Path, since: SystemTime) -> Option<PathBuf>
 /// `#@!@# Game crashed! Crash report saved to: #@!@# <path>`.
 const CRASH_SAVED_MARK: &str = "Crash report saved to: #@!@#";
 
-/// How Minecraft 1.21.2 to 1.21.11 describe the report of their own watch over their closing: the
+/// How Minecraft 1.21.2 and later describe the report of their own watch over their closing: the
 /// player closed the window and the game still ran 15 seconds later. Nothing failed, the game goes
-/// on closing (TELEM-2221: every slow close was told as a crash).
+/// on closing (TELEM-2221: every slow close was told as a crash). Since 26.2 the description says
+/// what started the watch too (TELEM-2224): `Client shutdown from window close callback`, or
+/// `Client shutdown from post-main` once the game had let go of everything and only some thread kept
+/// the process alive, which the watch then ends itself ([`SLOW_CLOSE_EXIT`]).
 const SLOW_CLOSE: &str = "Description: Client shutdown";
+/// What follows [`SLOW_CLOSE`] since 26.2.
+const SLOW_CLOSE_FROM: &str = " from ";
+/// The code Minecraft 26.2 and later end themselves with when closing took too long after the game
+/// was done: `System.exit(-8)`, of which macOS and Linux keep the low byte.
+const SLOW_CLOSE_EXIT: i32 = if cfg!(windows) { -8 } else { 248 };
 /// A report's description stands in its first lines; its thread dump is long.
 const REPORT_HEAD_BYTES: u64 = 4096;
 
 /// The report says only that the game took long to close after the player closed it.
 fn is_slow_close(report: &str) -> bool {
     report.contains(trace::REPORT_HEADER)
-        && report.lines().any(|line| line.trim_end() == SLOW_CLOSE)
+        && report.lines().any(|line| {
+            line.trim_end()
+                .strip_prefix(SLOW_CLOSE)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(SLOW_CLOSE_FROM))
+        })
+}
+
+/// The game ended itself because closing took too long ([`SLOW_CLOSE_EXIT`]), whether or not it
+/// could save the report that says so.
+pub fn gave_up_closing(exit_code: Option<i32>) -> bool {
+    exit_code == Some(SLOW_CLOSE_EXIT)
 }
 
 /// [`is_slow_close`] of a report on disk.
@@ -1164,7 +1183,7 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     } else {
         (CrashKind::Unknown, Vec::new(), None)
     };
-    // The overlay mod watched the freeze: with the heap full and the collector at work it was
+    // The freeze was watched: with the heap full and the collector at work it was
     // memory that held the game, not what it drew.
     let freeze = input
         .freeze
@@ -1180,6 +1199,14 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
     } else {
         collect_suspects(&text, kind)
     };
+    // The game stood still inside a mod's own code: a weak sign, which counts when the same freeze
+    // comes back (TELEM-2224).
+    if kind == CrashKind::NotResponding
+        && !stuck_closing
+        && let Some(stood_in) = freeze.and_then(trace::frozen_mod)
+    {
+        suspects = suspects_of_stack(vec![stood_in], "");
+    }
     // The JVM died in native code: Java stack traces in the output are of earlier errors the game
     // lived through, not of this crash.
     if has("a fatal error has been detected by the java runtime environment")
@@ -1221,6 +1248,7 @@ pub fn analyze_crash(input: &CrashInput<'_>) -> CrashDiagnosis {
         !input.window_shown,
     );
     trace.path_letters = path_letters;
+    trace.mipmaps = report.is_some_and(reload::too_many_mipmaps);
     trace.closed = !window_refused(input.output)
         && trace::closed(input.output, input.crash_report.is_some(), input.exit_code);
     if let Some(freeze) = freeze {
@@ -4541,6 +4569,20 @@ Stacktrace:\n\tat TRANSFORMER/create@0.5.1.f/com.simibubi.create.content.Foo.tic
         assert!(closed_slowly(&format!(
             "{saving}[20:10:02] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved\n{report}"
         )));
+        // Minecraft 26.2 and later say what started the watch (TELEM-2224).
+        for reason in ["window close callback", "post-main"] {
+            let named =
+                report.replace("Client shutdown", &format!("Client shutdown from {reason}"));
+            assert!(is_slow_close(&named), "{reason}");
+            assert!(is_slow_close(&named.replace('\n', "\r\n")), "{reason}");
+            let d = analyze_shown(&format!("{saving}{named}"), Some(&named), Some(1));
+            assert_eq!(d.kind, CrashKind::NotResponding, "{reason}");
+            assert!(d.suspects.is_empty(), "{:?}", d.suspects);
+            assert_eq!(d.trace.phase, Some("Client shutdown"), "{reason}");
+        }
+        assert!(!is_slow_close(
+            &report.replace("Client shutdown", "Client shutdown handler")
+        ));
         // A world whose save never ended: the game stood still, and no mod of the thread dump is
         // blamed for it.
         let d = analyze_shown(&format!("{saving}{report}"), Some(&report), Some(1));

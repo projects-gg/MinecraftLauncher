@@ -444,6 +444,8 @@ fn facts(
         kind: d.kind,
         advice: d.advice,
         graphics: d.trace.near_graphics(),
+        shaders: d.trace.in_shaders(),
+        mipmaps: d.trace.mipmaps,
         java_report: d.trace.sig.starts_with("java/"),
         opening: d.trace.opening,
         startup: case.startup,

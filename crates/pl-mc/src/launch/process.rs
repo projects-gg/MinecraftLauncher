@@ -26,10 +26,11 @@ use crate::error::{Error, Result};
 use crate::launch::command::{LaunchCommand, java_argfile};
 use crate::launch::crash::{
     CrashDiagnosis, CrashInput, SHORT_RUN, analyze_crash, closed_slowly, crash_report_for,
-    exit_code, failed_after_quit, is_failure, jvm_error_log_for, slow_close_report_for,
-    window_refused,
+    exit_code, failed_after_quit, gave_up_closing, is_failure, jvm_error_log_for,
+    slow_close_report_for, window_refused,
 };
 use crate::launch::freeze::read_freeze;
+use crate::launch::hang;
 use crate::launch::log::{Log4jParser, LogLine};
 use crate::launch::window::{GIVE_UP_AFTER, ShownBy, WindowProbe, log_marker, probe_interval};
 use crate::mask::mask_secrets;
@@ -82,6 +83,9 @@ pub struct SpawnOptions {
     pub max_memory_mb: Option<u32>,
     /// Looks for the game's window while it opens (Windows); without one the log alone tells.
     pub window_probe: Option<WindowProbe>,
+    /// Asks whether the system holds the game's window for hung (Windows): then the launcher looks
+    /// once at what the game's threads are doing ([`super::hang`]).
+    pub hung_probe: Option<WindowProbe>,
     /// Set (by the launcher) once another game runs in the same folder beside this one
     /// (PLAY-AGAIN): a crash report or JVM log this run's output does not name could then be the
     /// other game's, so none is taken by its date alone.
@@ -465,6 +469,7 @@ impl GameProcess {
             exit: tx,
             started,
             started_at,
+            java: program,
             game_dir: command.cwd.clone(),
             argfile,
             player_jvm_args: command.player_jvm_options().to_vec(),
@@ -825,6 +830,8 @@ struct Supervision {
     exit: tokio::sync::watch::Sender<Option<GameExit>>,
     started: Instant,
     started_at: SystemTime,
+    /// The Java the game runs on, as it was started.
+    java: PathBuf,
     game_dir: PathBuf,
     argfile: Option<PathBuf>,
     /// The JVM arguments the player typed (crash analysis).
@@ -869,6 +876,13 @@ async fn supervise(mut s: Supervision) {
     tokio::pin!(look);
     let give_up = tokio::time::sleep(GIVE_UP_AFTER);
     tokio::pin!(give_up);
+    // Once it is on screen, whether it stands still is looked at now and then: a freeze leaves
+    // nothing behind that says what it was.
+    let mut watch = s.options.hung_probe.zip(pid).and_then(|(hung, pid)| {
+        hang::Watch::new(pid, &s.java, &s.game_dir, s.started_at).map(|watch| (hung, pid, watch))
+    });
+    let hang_look = tokio::time::sleep(hang::LOOK);
+    tokio::pin!(hang_look);
     let mut killed = false;
     let status = loop {
         let opening = !killed && !s.shared.window_shown.load(Ordering::Relaxed);
@@ -895,6 +909,12 @@ async fn supervise(mut s: Supervision) {
                 }
             }
             _ = &mut give_up, if opening => s.shared.mark_window_shown(ShownBy::GaveUp),
+            _ = &mut hang_look, if watch.is_some() && !opening && !killed => {
+                if let Some((hung, pid, watch)) = &mut watch {
+                    watch.look(hung(*pid));
+                }
+                hang_look.as_mut().reset(tokio::time::Instant::now() + hang::LOOK);
+            }
         }
     };
     s.shared.ending.store(true, Ordering::SeqCst);
@@ -959,7 +979,12 @@ async fn supervise(mut s: Supervision) {
             || (!opened && window_refused(&output)));
     let crash = if failed
         && (quit_before_failing(&output, on_screen)
-            || (slow_close.is_some() && closed_slowly(&output)))
+            || (only_closed_slowly(
+                slow_close.is_some(),
+                crash_report.is_some() || jvm_log.is_some(),
+                opened,
+                code,
+            ) && closed_slowly(&output)))
     {
         // The player quit and the game failed only while closing (CRASH-EXIT): nothing to show.
         // Its log and the JVM's error log stay.
@@ -973,7 +998,13 @@ async fn supervise(mut s: Supervision) {
     } else if failed {
         let report_path = crash_report.or(jvm_log).or(slow_close);
         let report_text = report_path.as_deref().and_then(read_report);
-        let freeze = read_freeze(&s.game_dir, pid, s.started_at);
+        let freeze = match read_freeze(&s.game_dir, pid, s.started_at) {
+            Some(freeze) => Some(freeze),
+            None => match watch.take() {
+                Some((_, _, watch)) => watch.finish().await,
+                None => None,
+            },
+        };
         let mut diagnosis = analyze_crash(&CrashInput {
             output: &output,
             crash_report: report_text.as_deref(),
@@ -1004,6 +1035,13 @@ async fn supervise(mut s: Supervision) {
         crash,
         log_file,
     }));
+}
+
+/// The run's only failure is the game's own watch over its closing: its report says so
+/// (`slow_close`), or the game that had been on screen (`opened`) ended itself with the watch's code
+/// and could save no report at all (TELEM-2224).
+fn only_closed_slowly(slow_close: bool, reported: bool, opened: bool, code: Option<i32>) -> bool {
+    slow_close || (opened && !reported && gave_up_closing(code))
 }
 
 /// A failed run the player had ended themselves (CRASH-EXIT): they played (the window was on
@@ -1505,6 +1543,23 @@ mod tests {
             "#  EXCEPTION_ACCESS_VIOLATION (0xc0000005)\n",
             Some(secs(2690))
         ));
+    }
+
+    #[test]
+    fn a_game_its_own_watch_ended_while_closing_only_closed_slowly() {
+        let code = Some(if cfg!(windows) { -8 } else { 248 });
+        assert!(only_closed_slowly(false, false, true, code));
+        assert!(only_closed_slowly(true, false, true, Some(1)));
+        assert!(
+            !only_closed_slowly(false, true, true, code),
+            "it failed first"
+        );
+        assert!(
+            !only_closed_slowly(false, false, false, code),
+            "it never opened"
+        );
+        assert!(!only_closed_slowly(false, false, true, Some(1)));
+        assert!(!only_closed_slowly(false, false, true, None));
     }
 
     #[test]

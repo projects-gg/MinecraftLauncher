@@ -115,6 +115,11 @@ pub struct StepFacts {
     pub advice: Option<CrashAdvice>,
     /// The crash is near the graphics ([`super::CrashTrace::near_graphics`]).
     pub graphics: bool,
+    /// ... in the shader mod's own drawing ([`super::CrashTrace::in_shaders`]).
+    pub shaders: bool,
+    /// A texture was asked for with more mipmap levels than it has room for
+    /// ([`super::CrashTrace::mipmaps`]).
+    pub mipmaps: bool,
     /// The game's own Java crash report (`java/…`): its resources may be in it.
     pub java_report: bool,
     /// The game's window had not shown: it failed while it opened.
@@ -232,6 +237,8 @@ fn driver_left(f: &StepFacts) -> CrashLeft {
 fn lighter(f: &StepFacts, again: bool) -> &'static [OptionsFix] {
     use OptionsFix::{Mipmaps, Packs, Shader, SoundDevice, Splash, ViewDistance};
     match f.kind {
+        // The crash's own words: fewer mipmap levels, else the pack whose textures are that small.
+        _ if f.mipmaps => &[Mipmaps, Packs],
         // Memory the computer cannot give more of: the game loads less. The view distance only
         // counts in a world.
         CrashKind::OutOfMemory if f.startup => &[Packs, Shader],
@@ -247,6 +254,11 @@ fn lighter(f: &StepFacts, again: bool) -> &'static [OptionsFix] {
         CrashKind::Unknown if f.advice == Some(CrashAdvice::MacWindow) => &[Splash],
         CrashKind::NotResponding if again => &[Packs, Shader, ViewDistance],
         CrashKind::NotResponding => &[Shader, ViewDistance],
+        // The driver failed on the shader mod's own work: without the shader pack there is none
+        // (TELEM-2224: Intel's compiler on Iris' programs). The player's packs come after it.
+        CrashKind::GraphicsDriver if f.shaders && !again => &[Shader],
+        CrashKind::GraphicsDriver if f.shaders && !f.opening => &[Shader, Packs, ViewDistance],
+        CrashKind::GraphicsDriver if f.shaders => &[Shader, Packs],
         CrashKind::GraphicsDriver if again && !f.opening => &[Packs, Shader, ViewDistance],
         // A crash in the game's own Java code or near the graphics that keeps coming back: the
         // player's packs (a reload that failed on them is the most common one, CRASH-JAVA).
@@ -477,6 +489,8 @@ mod tests {
             kind,
             advice: None,
             graphics: false,
+            shaders: false,
+            mipmaps: false,
             java_report: !startup,
             opening: startup,
             startup,
@@ -841,6 +855,45 @@ mod tests {
         // With no mod to turn off the search answers.
         f.turn_off = false;
         assert_eq!(next_step(&f), CrashStep::Search);
+    }
+
+    /// The driver failed on the shader mod's own work: its pack goes first, already the first time
+    /// (TELEM-2224).
+    #[test]
+    fn a_driver_that_fails_on_the_shaders_gets_none() {
+        let mut f = cell(K::GraphicsDriver, true, false);
+        (f.startup, f.opening, f.shaders) = (false, false, true);
+        let steps = walk(f);
+        assert_eq!(steps[..2], [options(Shader, 1), options(Packs, 1)]);
+        // Before the window opened as well, and with no shader pack on as any other driver crash.
+        (f.startup, f.opening) = (true, true);
+        assert_eq!(next_step(&f), options(Shader, 1));
+        f.options.shader = false;
+        assert_eq!(next_step(&f), again(None));
+    }
+
+    /// The game says it itself: more mipmap levels than the texture has room for.
+    #[test]
+    fn too_many_mipmap_levels_go_first() {
+        let mut f = cell(K::Unknown, true, false);
+        f.mipmaps = true;
+        let steps = walk(f);
+        assert_eq!(steps[..2], [options(Mipmaps, 4), options(Packs, 1)]);
+        f.options.mipmaps = 0;
+        assert_eq!(next_step(&f), options(Packs, 1));
+    }
+
+    /// A freeze inside one mod's own code, twice in a row: that mod goes off before the graphics
+    /// are made lighter for nothing.
+    #[test]
+    fn a_freeze_that_comes_back_in_one_mod_turns_it_off() {
+        let mut f = StepFacts {
+            turn_off_weak: true,
+            ..cell(K::NotResponding, true, false)
+        };
+        assert_eq!(next_step(&f), options(Shader, 1));
+        f.repeated = 2;
+        assert_eq!(next_step(&f), CrashStep::TurnOff);
     }
 
     #[test]

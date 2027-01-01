@@ -14,6 +14,13 @@ pub fn probe() -> Option<fn(u32) -> bool> {
     cfg!(windows).then_some(game_window_shown as fn(u32) -> bool)
 }
 
+/// The probe for a game that stands still: whether the system holds a window of the game started as
+/// a process id for hung (it has not looked at its messages for five seconds). `None` where windows
+/// cannot be asked.
+pub fn hung_probe() -> Option<fn(u32) -> bool> {
+    cfg!(windows).then_some(game_window_hung as fn(u32) -> bool)
+}
+
 /// Window classes Minecraft draws in. GLFW's own hidden helper window is not one.
 pub fn is_game_window_class(class: &str) -> bool {
     let class = class.to_ascii_lowercase();
@@ -67,6 +74,20 @@ pub fn game_window_shown(root: u32) -> bool {
     }
 }
 
+/// Whether the system holds a window of the game started as `root` for hung now.
+pub fn game_window_hung(root: u32) -> bool {
+    #[cfg(windows)]
+    {
+        let owners = win::hung_window_owners();
+        owners.contains(&root) || owners.iter().any(|&pid| win::started_by(pid, root))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = root;
+        false
+    }
+}
+
 #[cfg(windows)]
 mod win {
     use std::collections::HashMap;
@@ -74,7 +95,8 @@ mod win {
 
     use windows::Win32::Foundation::{HWND, LPARAM, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetClassNameW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
+        EnumWindows, GetClassNameW, GetWindowRect, GetWindowThreadProcessId, IsHungAppWindow,
+        IsWindowVisible,
     };
     use windows::core::BOOL;
 
@@ -87,23 +109,43 @@ mod win {
     /// The smallest window side that counts: a minimized window is 28 px tall.
     const MIN_SIDE: i32 = 100;
 
+    /// Which game-kind windows an enumeration looks for, and the process ids owning them.
+    struct Look {
+        /// Hung ones; else the ones on screen. A hung window the system put its own "not
+        /// responding" copy over may not say it is visible.
+        hung: bool,
+        owners: Vec<u32>,
+    }
+
     /// Process ids owning a visible, game-kind top-level window.
     pub fn game_window_owners() -> Vec<u32> {
-        let mut owners: Vec<u32> = Vec::new();
-        // SAFETY: `visit` only reads the windows it is given and writes into `owners`, which
+        owners(false)
+    }
+
+    /// Process ids owning a game-kind top-level window the system holds for hung.
+    pub fn hung_window_owners() -> Vec<u32> {
+        owners(true)
+    }
+
+    fn owners(hung: bool) -> Vec<u32> {
+        let mut look = Look {
+            hung,
+            owners: Vec::new(),
+        };
+        // SAFETY: `visit` only reads the windows it is given and writes into `look`, which
         // outlives the enumeration (EnumWindows returns once every window was visited).
-        let _ = unsafe { EnumWindows(Some(visit), LPARAM(&raw mut owners as isize)) };
-        owners
+        let _ = unsafe { EnumWindows(Some(visit), LPARAM(&raw mut look as isize)) };
+        look.owners
     }
 
     /// Called by the system for every top-level window. Nothing in it may panic: a panic cannot
     /// leave a function the system calls, so it would end the process.
-    unsafe extern "system" fn visit(hwnd: HWND, owners: LPARAM) -> BOOL {
-        // SAFETY: `owners` is the vector `game_window_owners` passed for this enumeration.
-        let owners = unsafe { &mut *(owners.0 as *mut Vec<u32>) };
+    unsafe extern "system" fn visit(hwnd: HWND, look: LPARAM) -> BOOL {
+        // SAFETY: `look` is the one `owners` passed for this enumeration.
+        let Look { hung, owners } = unsafe { &mut *(look.0 as *mut Look) };
         // SAFETY: plain reads of a window handle EnumWindows handed out; none sends a message.
         unsafe {
-            if !IsWindowVisible(hwnd).as_bool() {
+            if !*hung && !IsWindowVisible(hwnd).as_bool() {
                 return BOOL(1);
             }
             let mut pid = 0u32;
@@ -117,6 +159,13 @@ mod win {
                 return BOOL(1);
             };
             if class.is_empty() || !is_game_window_class(&String::from_utf16_lossy(class)) {
+                return BOOL(1);
+            }
+            if *hung {
+                // Only reads what the system knows: no message goes to the window.
+                if IsHungAppWindow(hwnd).as_bool() {
+                    owners.push(pid);
+                }
                 return BOOL(1);
             }
             let mut rect = RECT::default();
@@ -202,6 +251,79 @@ mod tests {
     #[test]
     fn only_windows_has_a_probe() {
         assert_eq!(probe().is_some(), cfg!(windows));
+        assert_eq!(hung_probe().is_some(), cfg!(windows));
+    }
+
+    /// A window of this process that does not look at its messages is hung to the system after five
+    /// seconds, and no longer once it does. Far off screen and never focused.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "waits for the system to give a window up"]
+    fn a_window_that_does_not_answer_is_hung() {
+        use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE,
+            PeekMessageW, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, WNDCLASSW,
+            WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+        };
+        use windows::core::w;
+
+        unsafe extern "system" fn procedure(
+            hwnd: windows::Win32::Foundation::HWND,
+            message: u32,
+            wparam: windows::Win32::Foundation::WPARAM,
+            lparam: windows::Win32::Foundation::LPARAM,
+        ) -> windows::Win32::Foundation::LRESULT {
+            // SAFETY: the default handling of a message for a window of this thread.
+            unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+        }
+        // SAFETY: plain window creation and message handling on this thread.
+        let pump = || unsafe {
+            let mut message = MSG::default();
+            while PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&raw const message);
+            }
+        };
+        let window = unsafe {
+            let instance = GetModuleHandleW(None).unwrap();
+            let class = WNDCLASSW {
+                lpfnWndProc: Some(procedure),
+                hInstance: instance.into(),
+                lpszClassName: w!("SDL_app"),
+                ..Default::default()
+            };
+            let _ = RegisterClassW(&raw const class);
+            let window = CreateWindowExW(
+                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                w!("SDL_app"),
+                w!("hang"),
+                WS_POPUP,
+                -30_000,
+                -30_000,
+                320,
+                200,
+                None,
+                None,
+                Some(instance.into()),
+                None,
+            )
+            .unwrap();
+            let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+            window
+        };
+        let me = std::process::id();
+        pump();
+        assert!(!game_window_hung(me));
+        std::thread::sleep(std::time::Duration::from_secs(8));
+        assert!(game_window_hung(me), "eight seconds without a look");
+        pump();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        pump();
+        assert!(!game_window_hung(me), "it answers again");
+        // SAFETY: the window of this thread, created above.
+        unsafe {
+            let _ = DestroyWindow(window);
+        }
     }
 
     /// Real windows of this test process: a visible GLFW-class window counts, a hidden one and a
@@ -273,6 +395,7 @@ mod tests {
             let _ = ShowWindow(game, SW_SHOWNOACTIVATE);
         }
         assert!(game_window_shown(me));
+        assert!(!game_window_hung(me), "a window just shown is not hung");
         // No process has this id, so this window is not its game's.
         assert!(!game_window_shown(u32::MAX - 15), "another game's window");
         unsafe {

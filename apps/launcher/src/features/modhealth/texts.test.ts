@@ -154,6 +154,10 @@ describe("mod health texts", () => {
     expect(crashTitle(t, "otherProgram", "x")).toBe("Başka bir program oyunu kapattı");
     expect(crashTitle(t, "modCrash", "x")).toBe("Bir mod oyunu çökertti");
     expect(crashHint(t, "notResponding", "")).toContain("Görüş mesafesini");
+    // TELEM-2224: the mod whose code a freeze stood in.
+    const frozen = { name: "Xaero", reason: "inStackTrace", strong: false } as const;
+    expect(suspectText(t, frozen, "notResponding")).toBe("Oyun donduğunda çalışıyordu");
+    expect(suspectText(t, frozen, "modCrash")).toBe("Hata kaydında adı geçiyor");
     expect(crashHint(t, "otherProgram", "")).toContain("FPS göstergesi");
   });
 

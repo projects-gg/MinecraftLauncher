@@ -160,7 +160,8 @@ pub fn shape(diagnosis: &CrashDiagnosis) -> String {
 
 /// Counts a crash of the instance's game: one more when it is the same as the last one. `startup`:
 /// it came before the game got to play; `on_screen_secs`: how long its window had shown. Returns
-/// what the dialog had offered when that did not help: the start it was for failed again.
+/// what the dialog had offered when that did not help: the start it was for failed again, or the
+/// same crash came back in game.
 pub async fn crash_seen(
     instance_dir: &Path,
     minecraft: &str,
@@ -172,10 +173,13 @@ pub async fn crash_seen(
     let signature = signature(diagnosis);
     let _writing = WRITING.lock().await;
     let mut streak = load(&path).await;
-    // A crash in game says nothing of a step offered for a start: that one worked.
-    let failed_again = streak.startup && startup;
+    let same = streak.minecraft == minecraft && streak.signature == signature;
+    // A crash in game says nothing of a step offered for a start: that one worked. Of one offered
+    // for a crash in game, only the same crash does (TELEM-2224: steps taken in game never counted
+    // as failed, whatever came back).
+    let failed_again = streak.startup == startup && (startup || same);
     let offered = std::mem::take(&mut streak.offered);
-    if streak.minecraft == minecraft && streak.signature == signature {
+    if same {
         streak.count = streak.count.saturating_add(1);
     } else {
         streak = Streak {
@@ -335,6 +339,8 @@ mod tests {
             kind: CrashKind::Unknown,
             advice: None,
             graphics: false,
+            shaders: false,
+            mipmaps: false,
             java_report: false,
             opening: true,
             startup: streak.startup,
@@ -513,7 +519,19 @@ mod tests {
         offered(dir, "repair").await;
         assert_eq!(seen(false).await, None, "the game opened");
         offered(dir, "packs").await;
-        assert_eq!(seen(false).await, None);
+        assert_eq!(
+            seen(false).await.as_deref(),
+            Some("packs"),
+            "the same crash in game came back"
+        );
+        offered(dir, "view").await;
+        let other = crash(true);
+        assert_eq!(
+            crash_seen(dir, MINECRAFT, &other, false, 0).await,
+            None,
+            "another crash in game says nothing of the step for the first"
+        );
+        offered(dir, "shader").await;
         assert_eq!(seen(true).await, None, "that offer was for a crash in game");
         offered(dir, "search").await;
         assert_eq!(game_worked(dir, Some(60)).await.as_deref(), Some("search"));

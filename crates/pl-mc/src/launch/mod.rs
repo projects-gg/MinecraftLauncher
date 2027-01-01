@@ -15,6 +15,7 @@ pub mod crash;
 pub mod crash_file;
 pub mod detached;
 pub mod freeze;
+mod hang;
 pub mod identity;
 pub mod log;
 pub mod opening;

@@ -12,6 +12,7 @@ export const trCrashJava = {
   },
   reasons: {
     skipsLoading: "Yükleme ekranını atlıyor, oyun hazır olmadan açılıyor",
+    frozenIn: "Oyun donduğunda çalışıyordu",
   },
   packsOff_one: "Kaynak Paketini Kapatın",
   packsOff_other: "Kaynak Paketlerini Kapatın",

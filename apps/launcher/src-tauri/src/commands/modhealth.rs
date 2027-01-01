@@ -1523,18 +1523,19 @@ pub(crate) async fn crash_view(
     let modded = instance.loader.kind != LoaderKind::Vanilla;
     // Graphics drivers, memory, JVM options and security software: no mod actions, and no
     // suspects to find (the analyzer names none), so the mods folder is not read and a JVM
-    // that did not start is reported at once.
-    let not_mods = matches!(
-        diagnosis.kind,
-        CrashKind::GraphicsDriver
-            | CrashKind::OutOfMemory
-            | CrashKind::MemoryReserve
-            | CrashKind::InvalidJvmArgument
-            | CrashKind::AccessDenied
-            | CrashKind::NoOutput
-            | CrashKind::NotResponding
-            | CrashKind::OtherProgram
-    );
+    // that did not start is reported at once. A freeze inside one mod's code names that mod.
+    let not_mods = diagnosis.suspects.is_empty()
+        && matches!(
+            diagnosis.kind,
+            CrashKind::GraphicsDriver
+                | CrashKind::OutOfMemory
+                | CrashKind::MemoryReserve
+                | CrashKind::InvalidJvmArgument
+                | CrashKind::AccessDenied
+                | CrashKind::NoOutput
+                | CrashKind::NotResponding
+                | CrashKind::OtherProgram
+        );
     if modded && not_mods {
         health(app)
             .crashes
@@ -1570,6 +1571,13 @@ pub(crate) async fn crash_view(
             &ctx,
             &tried_for(app, &instance.id),
         );
+        // What the mod check finds says nothing of a freeze: only the mod it stood in counts.
+        if diagnosis.kind == CrashKind::NotResponding {
+            answer = ModAnswer {
+                turn_off_weak: answer.turn_off_weak,
+                ..ModAnswer::default()
+            };
+        }
         // "Onarın" that ran and did not end this crash gives way to the next step (CRASH-2220).
         answer.repair &= !(repeated >= 2 && streak.tried.repair);
         // The launcher's own mod is not the player's to turn off for a stack that crosses it.
@@ -1674,6 +1682,8 @@ pub(crate) async fn crash_view(
         kind: diagnosis.kind,
         advice: diagnosis.advice,
         graphics: diagnosis.trace.near_graphics(),
+        shaders: diagnosis.trace.in_shaders(),
+        mipmaps: diagnosis.trace.mipmaps,
         java_report: diagnosis.trace.sig.starts_with("java/"),
         opening: diagnosis.trace.opening,
         startup: streak.startup,

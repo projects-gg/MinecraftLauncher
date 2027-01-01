@@ -2140,6 +2140,7 @@ async fn prepare_and_spawn(
             max_memory_mb: Some(memory.max_mb),
             // "Oyunda" once the game's own window is on screen (Windows; elsewhere its log).
             window_probe: pl_desktop::game_window::probe(),
+            hung_probe: pl_desktop::game_window::hung_probe(),
             shared_folder: Arc::clone(&shared_folder),
             goes_first: crate::ahead::goes_first(),
         },

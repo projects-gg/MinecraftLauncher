@@ -50,6 +50,8 @@ pub struct CrashTrace {
     pub path_letters: bool,
     /// Nothing says that the game itself failed: somebody may have closed it ([`closed`]).
     pub closed: bool,
+    /// A texture was asked for with more mipmap levels than it has room for.
+    pub mipmaps: bool,
 }
 
 impl CrashTrace {
@@ -59,6 +61,16 @@ impl CrashTrace {
     pub fn in_jvm(&self) -> bool {
         matches!(self.sig.as_str(), "native/jvm" | "native/java-code")
             && self.fault.is_none_or(|fault| fault.error() != "oom")
+    }
+
+    /// The graphics failed in the shader mod's own drawing (Iris, Oculus): the shader pack goes
+    /// first, whatever else is drawn.
+    pub fn in_shaders(&self) -> bool {
+        self.sig.starts_with("java/") && self.sig.ends_with("/iris")
+            || self
+                .at
+                .as_deref()
+                .is_some_and(|at| at.ends_with(" by iris"))
     }
 
     /// The crash is near the graphics, where a driver update can help (CRASH-ENDS): a native one
@@ -1383,13 +1395,31 @@ fn culprit(suspects: &[CrashSuspect], frames: &[StackMod]) -> &'static str {
 /// The game's own code the failure began in: the first frame of Minecraft's (or of Mojang's
 /// libraries) under the exception that caused the others, as `Class::method`. These are the names
 /// every copy of the game has; a frame with anything else in its name is passed over.
+///
+/// A check of the graphics layer's own (`FrontendGpuDevice::verifyTextureCreationArgs`) says only
+/// that it was asked for something wrong: who asked comes after it, `… in TextureAtlas::upload`.
 fn game_frame(report: &str) -> Option<String> {
     let stack = report_stack(report);
     let root = stack
         .rfind("\nCaused by: ")
         .map_or(stack, |at| &stack[at..]);
-    first_frame(root, GAME_CODE).or_else(|| first_frame(stack, GAME_CODE))
+    let found = |packages| first_frame(root, packages).or_else(|| first_frame(stack, packages));
+    let at = found(GAME_CODE)?;
+    if found(GRAPHICS_CHECKS).as_ref() != Some(&at) {
+        return Some(at);
+    }
+    Some(match found(&["net.minecraft."]) {
+        Some(asked) => format!("{at} in {asked}"),
+        None => at,
+    })
 }
+
+/// The packages of the graphics layer that check what they are asked for: 26.2 and older, 26.3 and
+/// later.
+const GRAPHICS_CHECKS: &[&str] = &[
+    "com.mojang.blaze3d.systems.",
+    "com.mojang.renderpearl.frontend.",
+];
 
 /// Minecraft's code and Mojang's libraries.
 const GAME_CODE: &[&str] = &["net.minecraft.", "com.mojang."];
@@ -1453,6 +1483,24 @@ pub(super) fn frozen(freeze: &Freeze) -> String {
     format!("{why}{}", place("at", stack))
 }
 
+/// The mod whose own code a frozen game stood in (or the thread that held the lock it waited for):
+/// the innermost frame past Java's own is the mod's. A frame of the game or of a library there says
+/// nothing of the mods further out, and neither does a library mod's.
+pub(super) fn frozen_mod(freeze: &Freeze) -> Option<StackMod> {
+    const JAVA: [&str; 3] = ["java.", "jdk.", "sun."];
+    let stack = if freeze.owner.is_empty() {
+        &freeze.stack
+    } else {
+        &freeze.owner
+    };
+    let inner = stack.lines().find(|line| {
+        FRAME_CLASS
+            .captures(line)
+            .is_some_and(|frame| !JAVA.iter().any(|java| frame[1].starts_with(java)))
+    })?;
+    frame_mod(inner).filter(|stood_in| !stood_in.carrier())
+}
+
 /// Where a stack was: the innermost frame of Java, the graphics library or the game, after `word`
 /// (unless it is the game's own), the game's own under it, and the known mod among the top frames
 /// (` at Unsafe::park in ChunkMap::tick by sodium`). Each part starts with a space; empty when the
@@ -1502,7 +1550,8 @@ fn native_caller(log: &str) -> Option<String> {
 /// Where the game was: the crash report's description, when it is one the game writes.
 fn phase(report: &str) -> Option<&'static str> {
     let said = DESCRIPTION.captures(report)?;
-    let said = said[1].trim();
+    // `Client shutdown from post-main` (26.2 and later) is a `Client shutdown`.
+    let said = said[1].split(" from ").next().unwrap_or_default().trim();
     PHASES
         .iter()
         .find(|phase| phase.eq_ignore_ascii_case(said))
@@ -1533,6 +1582,7 @@ pub(super) fn trace(
             fault: Some(NativeFault::new(fault_error(log), fault_thread(log))),
             path_letters: false,
             closed: false,
+            mipmaps: false,
         };
     }
     if let Some(report) = game_report {
@@ -1558,6 +1608,7 @@ pub(super) fn trace(
             fault: None,
             path_letters: false,
             closed: false,
+            mipmaps: false,
         };
     }
     CrashTrace {
@@ -1568,6 +1619,7 @@ pub(super) fn trace(
         fault: None,
         path_letters: false,
         closed: false,
+        mipmaps: false,
     }
 }
 
@@ -2213,6 +2265,122 @@ mod tests {
             Some(1),
         );
         assert_eq!(d.advice, None);
+    }
+
+    /// TELEM-2224: a check of the graphics layer's says who asked for the texture, and a texture
+    /// with too many mipmap levels is told apart from one that is wrong otherwise.
+    #[test]
+    fn a_refused_texture_says_who_asked_for_it() {
+        let refused = |words: &str, class: &str| {
+            let failure = format!(
+                "java.lang.IllegalArgumentException: {words}\n\
+                 \tat {class}.verifyTextureCreationArgs(FrontendGpuDevice.java:212)\n\
+                 \tat {class}.createTexture(FrontendGpuDevice.java:180)\n\
+                 \tat net.minecraft.client.renderer.texture.TextureAtlas.upload(TextureAtlas.java:91)"
+            );
+            shown(
+                PLAYING,
+                Some(&report("Initializing game", &failure)),
+                Some(-1),
+            )
+        };
+        let levels = "mipLevels must be at most 4 for a texture of width 8 and height 8 (asked for 5 mipLevels)";
+        for (class, name) in [
+            (
+                "com.mojang.renderpearl.frontend.FrontendGpuDevice",
+                "FrontendGpuDevice",
+            ),
+            ("com.mojang.blaze3d.systems.GpuDevice", "GpuDevice"),
+        ] {
+            let d = refused(levels, class);
+            assert_eq!(d.trace.sig, "java/IllegalArgumentException/none");
+            assert_eq!(
+                d.trace.at,
+                Some(format!(
+                    "{name}::verifyTextureCreationArgs in TextureAtlas::upload"
+                ))
+            );
+            assert!(d.trace.mipmaps);
+            assert!(
+                !refused("depthOrLayers must be at least 1", class)
+                    .trace
+                    .mipmaps
+            );
+        }
+    }
+
+    #[test]
+    fn the_shader_mods_own_work_is_told_apart() {
+        let trace = |sig: &str, at: Option<&str>| CrashTrace {
+            sig: sig.to_owned(),
+            at: at.map(str::to_owned),
+            ..CrashTrace::default()
+        };
+        assert!(
+            trace(
+                "native/gpu-intel",
+                Some("from GL20C::nglLinkProgram in GlStateManager::glLinkProgram by iris")
+            )
+            .in_shaders()
+        );
+        assert!(trace("java/IllegalStateException/iris", None).in_shaders());
+        assert!(
+            !trace(
+                "native/gpu-intel",
+                Some("from GL11C::nglDrawElements by sodium")
+            )
+            .in_shaders()
+        );
+        assert!(!trace("native/gpu-intel", None).in_shaders());
+    }
+
+    #[test]
+    fn a_freeze_names_the_mod_it_stood_in() {
+        let freeze = |stack: &str, owner: &str| Freeze {
+            pid: 1,
+            time_ms: 1,
+            blocked_ms: 12_000,
+            in_world: true,
+            heap_used_mb: 0,
+            heap_max_mb: 0,
+            gc_ms: 0,
+            held_ms: 0,
+            recovered: false,
+            sample_ms: 0,
+            state: "RUNNABLE".into(),
+            stack: stack.to_owned(),
+            owner: owner.to_owned(),
+        };
+        let game = "\tat net.minecraft.client.Minecraft.runTick(Minecraft.java:1226)";
+        let in_mod = format!(
+            "\tat java.net.Socket.connect(java.base@25.0.1/Socket.java:633)\n\
+             \tat com.example.slowmod.Sync.take(Sync.java:41)\n{game}"
+        );
+        let class = StackMod::Class("com.example.slowmod.Sync".into());
+        assert_eq!(frozen_mod(&freeze(&in_mod, "")), Some(class.clone()));
+        // The lock's owner says more than the thread that waits for it.
+        assert_eq!(frozen_mod(&freeze(game, &in_mod)), Some(class));
+        // The game's own code, or a library's under a mod, blames nobody.
+        assert_eq!(frozen_mod(&freeze(&format!("{game}\n{in_mod}"), "")), None);
+        let driver = format!("\tat org.lwjgl.glfw.GLFW.glfwSwapBuffers(Native Method)\n{in_mod}");
+        assert_eq!(frozen_mod(&freeze(&driver, "")), None);
+        assert_eq!(frozen_mod(&freeze("", "")), None);
+        // It reaches the diagnosis as a weak suspect.
+        let stood = freeze(&in_mod, "");
+        let d = analyze_crash(&CrashInput {
+            output: PLAYING,
+            exit_code: Some(NOT_RESPONDING_EXIT),
+            window_shown: true,
+            freeze: Some(&stood),
+            ..CrashInput::default()
+        });
+        assert_eq!(d.kind, CrashKind::NotResponding);
+        assert_eq!(d.suspects.len(), 1);
+        assert_eq!(d.suspects[0].reason, SuspectReason::InStackTrace);
+        assert_eq!(
+            d.suspects[0].class_name.as_deref(),
+            Some("com.example.slowmod.Sync")
+        );
     }
 
     #[test]

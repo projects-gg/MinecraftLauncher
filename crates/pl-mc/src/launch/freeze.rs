@@ -100,6 +100,20 @@ fn read_freeze_at(
     (this_run && unanswered).then_some(freeze)
 }
 
+/// The overlay mod writes this run's freezes itself: its report of the game `pid`, started at
+/// `since`, is there, whatever it says.
+pub(super) fn watched(game_dir: &Path, pid: u32, since: SystemTime) -> bool {
+    std::fs::read(game_dir.join(FOLDER).join(FILE))
+        .ok()
+        .and_then(|bytes| parse(&String::from_utf8_lossy(&bytes)))
+        .is_some_and(|freeze| {
+            let since = since
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |t| t.as_millis());
+            freeze.pid == pid && u128::from(freeze.time_ms) >= since
+        })
+}
+
 /// One look at the render thread.
 struct Sample {
     at_ms: u64,
@@ -295,6 +309,22 @@ Owner:
         let freeze = read_at(WRITTEN + 20_000).expect("moved just before it ended");
         assert!(freeze.recovered);
         assert_eq!(read_at(WRITTEN + 31_000), None);
+    }
+
+    #[test]
+    fn a_run_the_mod_writes_about_is_watched() {
+        let recovered = game(REPORT.replace("recovered: false", "recovered: true"));
+        assert!(watched(recovered.path(), 4711, at(WRITTEN)));
+        assert!(!watched(recovered.path(), 4712, at(WRITTEN)));
+        assert!(
+            !watched(recovered.path(), 4711, at(WRITTEN + 1)),
+            "an earlier run's"
+        );
+        assert!(!watched(
+            tempfile::tempdir().unwrap().path(),
+            4711,
+            UNIX_EPOCH
+        ));
     }
 
     #[test]

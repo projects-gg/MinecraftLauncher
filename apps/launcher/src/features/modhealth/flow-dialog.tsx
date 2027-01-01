@@ -647,7 +647,7 @@ export function ModFlowDialog() {
                     {suspect.name}
                   </span>
                   <span className="min-w-0 text-[13px] text-ash-400">
-                    {suspectText(t, suspect)}
+                    {suspectText(t, suspect, kind)}
                   </span>
                 </motion.li>
               ))}
