@@ -8,6 +8,8 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.ints.IntSet;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -97,18 +99,32 @@ public final class FontAhead {
      * is ready: every glyph the font shows was asked for then, as the game does next to have them loaded.
      */
     public static boolean loaded(List<GlyphProvider.Conditional> providers) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (broken || minecraft == null || minecraft.options == null || !SamePack.enabled()) {
+        if (!on()) {
             return false;
         }
         try {
-            keep(providers, options(minecraft.options));
+            keep(providers, options(Minecraft.getInstance().options));
             return true;
         } catch (RuntimeException e) {
             broken = true;
             LOG.warn("A font's glyphs could not be sorted ahead; the game does it.", e);
             return false;
         }
+    }
+
+    /** Whether fonts are sorted ahead: the game need not gather a font's glyphs first ({@link #glyphs}). */
+    public static boolean on() {
+        Minecraft minecraft = Minecraft.getInstance();
+        return !broken && minecraft != null && minecraft.options != null && SamePack.enabled();
+    }
+
+    /** Every glyph of {@code providers}, as the game gathers them for its own pass. */
+    public static IntSet glyphs(List<GlyphProvider.Conditional> providers) {
+        IntSet glyphs = new IntOpenHashSet();
+        for (GlyphProvider.Conditional provider : providers) {
+            glyphs.addAll(provider.provider().getSupportedGlyphs());
+        }
+        return glyphs;
     }
 
     /** Works out the answer for {@code providers} (lowest first) and keeps it until the game takes it. */

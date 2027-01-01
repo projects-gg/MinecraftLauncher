@@ -2,7 +2,13 @@
   "required": false,
   "package": "gg.projects.overlay.packs.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["FontManagerMixin", "FontSetMixin", "SpaceProviderDefinitionMixin"],
+  "client": [
+    "FilePackResourcesMixin",
+    "FontManagerMixin",
+    "FontSetMixin",
+    "LoadingOverlayMixin",
+    "SpaceProviderDefinitionMixin"
+  ],
   "injectors": {
     "defaultRequire": 0
   }

@@ -7,6 +7,7 @@ import com.mojang.blaze3d.font.GlyphProvider;
 import gg.projects.overlay.packs.FontAhead;
 import it.unimi.dsi.fastutil.ints.IntConsumer;
 import it.unimi.dsi.fastutil.ints.IntSet;
+import it.unimi.dsi.fastutil.ints.IntSets;
 import java.util.List;
 import net.minecraft.client.gui.font.FontManager;
 import org.spongepowered.asm.mixin.Mixin;
@@ -31,8 +32,19 @@ abstract class FontManagerMixin {
     private void projects$sorted(
         IntSet glyphs, IntConsumer load, Operation<Void> game, @Local(argsOnly = true) List<GlyphProvider.Conditional> providers) {
         if (!FontAhead.loaded(providers)) {
-            game.call(glyphs, load);
+            game.call(glyphs.isEmpty() ? FontAhead.glyphs(providers) : glyphs, load);
         }
+    }
+
+    // The glyphs of all the font's providers together, gathered for that pass alone: the whole Unicode font's again for
+    // nearly every font.
+    @WrapOperation(
+        method = "finalizeProviderLoading",
+        at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/font/GlyphProvider;getSupportedGlyphs()Lit/unimi/dsi/fastutil/ints/IntSet;"),
+        require = 0
+    )
+    private IntSet projects$gathered(GlyphProvider provider, Operation<IntSet> game) {
+        return FontAhead.on() ? IntSets.EMPTY_SET : game.call(provider);
     }
 
     @Inject(method = "finalizeProviderLoading", at = @At("RETURN"), require = 0)
