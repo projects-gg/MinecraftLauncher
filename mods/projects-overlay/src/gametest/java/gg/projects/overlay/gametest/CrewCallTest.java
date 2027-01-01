@@ -59,7 +59,8 @@ public final class CrewCallTest implements FabricClientGameTest {
             TestDedicatedServerContext server = context.worldBuilder().createServer(properties);
             // Its type has another name in Fabric API before Minecraft 26.2.
             var elsewhere = server.connect()) {
-            context.waitTicks(20);
+            // The game's own first notices stand where the panel draws: they go by themselves.
+            context.waitTicks(260);
             context.getInput().pressKey(InputConstants.KEY_F7);
             context.waitForScreen(OverlayScreen.class);
             context.waitFor(mc -> launcher.greeted(), LONG_TICKS);

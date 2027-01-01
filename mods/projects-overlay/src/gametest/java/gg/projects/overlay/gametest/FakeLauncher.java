@@ -20,7 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 final class FakeLauncher implements AutoCloseable {
     private static final String WELCOME = "{\"t\":\"welcome\",\"proto\":1,\"launcher\":\"gametest\","
-        + "\"me\":{\"name\":\"KumPasta\"},\"dnd\":false,\"reducedMotion\":false,"
+        + "\"me\":{\"name\":\"KumPasta\"},\"dnd\":false,\"reducedMotion\":false,\"lang\":\"tr\","
         + "\"features\":[\"friends\",\"chat\",\"calls\"]}";
 
     private final ServerSocket server;
