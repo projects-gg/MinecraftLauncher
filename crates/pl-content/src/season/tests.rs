@@ -38,6 +38,22 @@ fn range(from: &str, to: &str) -> SeasonRule {
     }
 }
 
+fn off() -> SeasonRule {
+    SeasonRule {
+        off: true,
+        ..SeasonRule::default()
+    }
+}
+
+/// The look on a day and the day it next changes, as an open launcher's timer sees it.
+fn day_and_change(calendar: &SeasonCalendar, day: &str) -> (Season, Option<String>) {
+    let now = calendar.season_at(&at(&format!("{day}T12:00")));
+    let change = now
+        .until
+        .map(|t| t.to_zoned(TimeZone::fixed(offset(3))).date().to_string());
+    (now.season, change)
+}
+
 #[test]
 fn without_a_calendar_the_season_is_a_fixed_pick() {
     let theme = Theme {
@@ -70,8 +86,9 @@ fn automatic_dates_and_the_next_change() {
     assert_eq!(winter.until, Some(midnight_of("2027-01-07")));
     assert_eq!(look(&calendar, "2026-12-31T23:00"), Season::Winter);
     assert_eq!(look(&calendar, "2027-01-07T00:00"), Season::None);
-    // Ramazan Bayramı 2026 (20-22 March): from two days before the eve through its last day.
-    assert_eq!(look(&calendar, "2026-03-16T12:00"), Season::None);
+    // Ramazan Bayramı 2026 (20-22 March): from two days before the eve through its last day, over
+    // the last days of Ramazan.
+    assert_eq!(look(&calendar, "2026-03-16T12:00"), Season::Ramadan);
     let feast = calendar.season_at(&at("2026-03-17T00:00"));
     assert_eq!(feast.season, Season::Holiday);
     assert_eq!(feast.until, Some(midnight_of("2026-03-23")));
@@ -90,8 +107,10 @@ fn automatic_dates_and_the_next_change() {
 
 #[test]
 fn a_studio_range_repeats_every_year() {
+    // Without Ramazan, which comes to these months in 2036 and to February in 2027.
     let calendar = SeasonCalendar {
         halloween: range("10-10", "11-09"),
+        ramadan: off(),
         ..calendar()
     };
     // Years whose feasts stay clear of October and early November.
@@ -206,6 +225,191 @@ fn the_range_that_started_last_wins_then_event_halloween_winter() {
 }
 
 #[test]
+fn a_year_of_automatic_looks() {
+    // Every change of 2027 by the dates alone, as a launcher left open all year would show them.
+    let calendar = calendar();
+    let mut day = "2027-01-01".to_string();
+    let mut changes = Vec::new();
+    while day.as_str() < "2028-01-01" {
+        let (season, change) = day_and_change(&calendar, &day);
+        changes.push((day, season));
+        day = change.expect("automatic dates always change again");
+    }
+    let changes: Vec<(&str, Season)> = changes.iter().map(|(d, s)| (d.as_str(), *s)).collect();
+    assert_eq!(
+        changes,
+        [
+            ("2027-01-01", Season::Winter),
+            ("2027-01-07", Season::None),
+            ("2027-02-08", Season::Ramadan),
+            ("2027-02-12", Season::Valentine),
+            ("2027-02-15", Season::Ramadan),
+            // Ramazan Bayramı: 9-11 March.
+            ("2027-03-06", Season::Holiday),
+            ("2027-03-12", Season::None),
+            // Good Friday to Easter Monday.
+            ("2027-03-26", Season::Easter),
+            ("2027-03-30", Season::None),
+            ("2027-04-01", Season::AprilFools),
+            ("2027-04-02", Season::None),
+            // Kurban Bayramı: 16-19 May.
+            ("2027-05-13", Season::Holiday),
+            ("2027-05-20", Season::None),
+            ("2027-10-20", Season::Halloween),
+            ("2027-11-03", Season::None),
+            ("2027-12-15", Season::Winter),
+        ]
+    );
+}
+
+#[test]
+fn valentines_days_show_inside_ramadan_but_not_over_the_bayram() {
+    let calendar = calendar();
+    let day = |day: &str| day_and_change(&calendar, day);
+    // 2028: Ramazan is 28 January - 25 February.
+    assert_eq!(
+        day("2028-02-11"),
+        (Season::Ramadan, Some("2028-02-12".into()))
+    );
+    assert_eq!(
+        day("2028-02-14"),
+        (Season::Valentine, Some("2028-02-15".into()))
+    );
+    assert_eq!(
+        day("2028-02-15"),
+        (Season::Ramadan, Some("2028-02-23".into()))
+    );
+    // 2029: 14 February is the bayram's first day, its look on since the 11th.
+    assert_eq!(
+        day("2029-02-10"),
+        (Season::Ramadan, Some("2029-02-11".into()))
+    );
+    assert_eq!(
+        day("2029-02-14"),
+        (Season::Holiday, Some("2029-02-17".into()))
+    );
+}
+
+#[test]
+fn april_fools_day_stands_before_easter_but_not_before_a_bayram() {
+    let calendar = calendar();
+    let day = |day: &str| day_and_change(&calendar, day);
+    // 2029: 1 April is Easter Sunday.
+    assert_eq!(
+        day("2029-03-30"),
+        (Season::Easter, Some("2029-04-01".into()))
+    );
+    assert_eq!(
+        day("2029-04-01"),
+        (Season::AprilFools, Some("2029-04-02".into()))
+    );
+    assert_eq!(
+        day("2029-04-02"),
+        (Season::Easter, Some("2029-04-03".into()))
+    );
+    // 2067: it is Good Friday, both begin that day.
+    assert_eq!(easter_sunday(2067), Some(date(2067, 4, 3)));
+    assert_eq!(
+        day("2067-04-01"),
+        (Season::AprilFools, Some("2067-04-02".into()))
+    );
+    // 2031: it is the eve of Kurban Bayramı.
+    assert_eq!(
+        day("2031-04-01"),
+        (Season::Holiday, Some("2031-04-06".into()))
+    );
+}
+
+#[test]
+fn ramadan_over_the_new_year() {
+    let calendar = calendar();
+    let day = |day: &str| day_and_change(&calendar, day);
+    // 2030 has two: 5 January - 3 February and 26 December - 23 January 2031.
+    let months: Vec<(Date, Date)> = calendar
+        .spans(2030..=2030)
+        .into_iter()
+        .filter(|span| span.occasion == Occasion::Ramadan)
+        .map(|span| (span.first, span.last))
+        .collect();
+    assert_eq!(
+        months,
+        [
+            (date(2030, 1, 5), date(2030, 2, 3)),
+            (date(2030, 12, 26), date(2031, 1, 23)),
+        ]
+    );
+    assert_eq!(
+        day("2030-12-25"),
+        (Season::Winter, Some("2030-12-26".into()))
+    );
+    assert_eq!(
+        day("2031-01-10"),
+        (Season::Ramadan, Some("2031-01-21".into()))
+    );
+    // 2031: Ramazan and winter both begin on 15 December.
+    assert_eq!(
+        day("2031-12-15"),
+        (Season::Ramadan, Some("2032-01-11".into()))
+    );
+    // 2032: winter starts inside it.
+    assert_eq!(
+        day("2032-12-04"),
+        (Season::Ramadan, Some("2032-12-15".into()))
+    );
+}
+
+#[test]
+fn a_moving_look_follows_its_margins() {
+    let calendar = SeasonCalendar {
+        ramadan: SeasonRule {
+            days_before: Some(1),
+            ..SeasonRule::default()
+        },
+        easter: SeasonRule {
+            days_before: Some(7),
+            days_after: Some(1),
+            ..SeasonRule::default()
+        },
+        ..calendar()
+    };
+    let day = |day: &str| day_and_change(&calendar, day);
+    assert_eq!(
+        day("2027-02-07"),
+        (Season::Ramadan, Some("2027-02-12".into()))
+    );
+    assert_eq!(
+        day("2027-03-21"),
+        (Season::Easter, Some("2027-03-31".into()))
+    );
+}
+
+#[test]
+fn a_calendar_from_before_the_new_occasions_gets_them_by_date() {
+    // The live config's calendar, and one a Studio before SEASON-2224 wrote.
+    for text in [
+        "{}",
+        r#"{"halloween":{"from":"10-10","to":"11-09"},"ramadanFeast":{"daysBefore":1}}"#,
+    ] {
+        let calendar: SeasonCalendar = serde_json::from_str(text).unwrap();
+        assert!(calendar.problems().is_empty());
+        assert_eq!(look(&calendar, "2027-02-13T12:00"), Season::Valentine);
+        assert_eq!(look(&calendar, "2027-02-20T12:00"), Season::Ramadan);
+        assert_eq!(look(&calendar, "2027-03-28T12:00"), Season::Easter);
+        assert_eq!(look(&calendar, "2027-04-01T12:00"), Season::AprilFools);
+        // Nothing new is written back.
+        assert_eq!(serde_json::to_string(&calendar).unwrap(), text);
+    }
+    // Studio's words for them.
+    let calendar: SeasonCalendar = serde_json::from_str(
+        r#"{"pick":"aprilFools","valentine":{"off":true},"ramadan":{"off":true},"aprilFools":{"off":true},"easter":{"daysBefore":0}}"#,
+    )
+    .unwrap();
+    assert_eq!(calendar.pick, Some(Season::AprilFools));
+    assert!(calendar.valentine.off && calendar.ramadan.off && calendar.april_fools.off);
+    assert_eq!(calendar.easter.days_before, Some(0));
+}
+
+#[test]
 fn a_manual_pick_wins_while_it_runs() {
     let mut calendar = SeasonCalendar {
         pick: Some(Season::Event),
@@ -273,6 +477,7 @@ fn broken_rules_fall_back_to_the_automatic_dates() {
             days_after: Some(1),
             ..SeasonRule::default()
         },
+        ramadan: off(),
         ..calendar()
     };
     assert_eq!(look(&calendar, "2026-10-15T12:00"), Season::None);
@@ -307,6 +512,47 @@ fn feast_margins_move_both_ends() {
 }
 
 #[test]
+fn what_comes_next_is_also_a_run_that_comes_back() {
+    let theme = themed(calendar());
+    let next = |day: &str| {
+        let outlook = theme.season_outlook(&at(day));
+        let next = outlook.next.unwrap();
+        (outlook.season, next.occasion, next.first, next.last)
+    };
+    // 14 February lies over Ramazan, which goes on afterwards until its bayram's days.
+    assert_eq!(
+        next("2027-02-13T12:00"),
+        (
+            Season::Valentine,
+            Occasion::Ramadan,
+            date(2027, 2, 15),
+            date(2027, 3, 8)
+        )
+    );
+    assert_eq!(
+        next("2027-02-20T12:00"),
+        (
+            Season::Ramadan,
+            Occasion::RamadanFeast,
+            date(2027, 3, 6),
+            date(2027, 3, 11)
+        )
+    );
+    // The bayram outlasts the month: nothing comes back after it.
+    assert_eq!(next("2027-03-07T12:00").1, Occasion::Easter);
+    // 1 April on Easter Sunday: Easter Monday is Easter's again.
+    assert_eq!(
+        next("2029-04-01T12:00"),
+        (
+            Season::AprilFools,
+            Occasion::Easter,
+            date(2029, 4, 2),
+            date(2029, 4, 2)
+        )
+    );
+}
+
+#[test]
 fn studio_sees_now_next_and_the_feasts() {
     let theme = themed(calendar());
     let outlook = theme.season_outlook(&at("2026-11-01T10:00"));
@@ -332,13 +578,17 @@ fn studio_sees_now_next_and_the_feasts() {
     assert_eq!(
         feasts,
         [
+            (Occasion::Ramadan, date(2026, 2, 19), date(2026, 3, 19)),
             (Occasion::RamadanFeast, date(2026, 3, 20), date(2026, 3, 22)),
+            (Occasion::Easter, date(2026, 4, 5), date(2026, 4, 6)),
             (
                 Occasion::SacrificeFeast,
                 date(2026, 5, 27),
                 date(2026, 5, 30)
             ),
+            (Occasion::Ramadan, date(2027, 2, 8), date(2027, 3, 8)),
             (Occasion::RamadanFeast, date(2027, 3, 9), date(2027, 3, 11)),
+            (Occasion::Easter, date(2027, 3, 28), date(2027, 3, 29)),
             (
                 Occasion::SacrificeFeast,
                 date(2027, 5, 16),

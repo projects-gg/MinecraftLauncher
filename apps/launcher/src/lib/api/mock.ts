@@ -42,25 +42,26 @@ import { mockSocial } from "./mock-social";
 import { mockInstanceSubServers, mockSubServersTester } from "./mock-subservers";
 import { mockTrashedInstances } from "./mock-trash";
 import { mockWorldFromTitle } from "./mock-world-entry";
-import type {
-  ContentLinks,
-  HomeContent,
-  HomeStatus,
-  InstanceDetail,
-  InstanceSummary,
-  LaunchEvent,
-  LaunchOptions,
-  LaunchStage,
-  LoaderKind,
-  LoaderVersion,
-  McVersion,
-  MinecraftNewsItem,
-  ModEntry,
-  NewInstance,
-  NewsItem,
-  SeasonKind,
-  SeasonState,
-  ServerStatus,
+import {
+  type ContentLinks,
+  type HomeContent,
+  type HomeStatus,
+  type InstanceDetail,
+  type InstanceSummary,
+  type LaunchEvent,
+  type LaunchOptions,
+  type LaunchStage,
+  type LoaderKind,
+  type LoaderVersion,
+  type McVersion,
+  type MinecraftNewsItem,
+  type ModEntry,
+  type NewInstance,
+  type NewsItem,
+  SEASON_KINDS,
+  type SeasonKind,
+  type SeasonState,
+  type ServerStatus,
 } from "./types";
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
@@ -308,8 +309,8 @@ function mockMinecraft(): MinecraftNewsItem[] {
  * `?status=outage|major|degraded|notice|expiring`, `?maintenance=1`, `?projects=<count>` (keeps
  * the first Projects news), `?mc=<count>` (Minecraft updates, 3 by default), `?join=offline` (no
  * Projects instance and its pack cannot be fetched: "Katıl" fails),
- * `?season=halloween|winter|holiday|event` (the season look; `&feast=ramadan|sacrifice` says which
- * feast, `&seasonFor=<seconds>` ends it then).
+ * `?season=halloween|winter|valentine|ramadan|aprilFools|easter|holiday|event` (the season look;
+ * `&feast=ramadan|sacrifice` says which feast, `&seasonFor=<seconds>` ends it then).
  */
 function mockFlag(key: string): string {
   try {
@@ -332,7 +333,7 @@ const previewLoadedAt = Date.now();
  */
 function mockSeason(): SeasonState | undefined {
   const kind = mockFlag("season") as SeasonKind;
-  if (!["halloween", "winter", "holiday", "event"].includes(kind)) return undefined;
+  if (kind === "none" || !SEASON_KINDS.includes(kind)) return undefined;
   const named = mockFlag("feast");
   const feast = named === "ramadan" || named === "sacrifice" ? named : undefined;
   const seconds = Number.parseFloat(mockFlag("seasonFor"));

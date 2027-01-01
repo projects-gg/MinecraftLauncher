@@ -1,12 +1,14 @@
 //! Season themes by date (SEASON-AUTO): which look ([`Season`]) the launcher wears on the player's
 //! local date, from the config's [`SeasonCalendar`]. Fixed-date occasions follow a yearly range
-//! (Studio's, else their automatic one); Ramazan and Kurban Bayramı follow Diyanet's lunar
-//! calendar ([`feast_first_days`]). When occasions overlap, a feast wins, then the one that
-//! started last (a short range inside a long one shows during its days), then `event`, Halloween,
-//! winter. A manual pick wins over all of them while it runs. See `docs/content-format.md`,
+//! (Studio's, else their automatic one); Ramazan, its bayram and Kurban Bayramı follow Diyanet's
+//! lunar calendar ([`ramadan_months`], [`feast_first_days`]), Paskalya the Gregorian computus
+//! ([`easter_sunday`]). When occasions overlap, a bayram wins, then the one that started last (a
+//! short run inside a long one shows during its days: 14 February inside Ramazan), then the order
+//! of [`rank`]. A manual pick wins over all of them while it runs. See `docs/content-format.md`,
 //! "Season calendar".
 
 mod astro;
+mod easter;
 mod hijri;
 
 use jiff::civil::Date;
@@ -14,12 +16,10 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, Zoned};
 use serde::Serialize;
 
-pub use hijri::{Feast, feast_first_days};
+pub use easter::easter_sunday;
+pub use hijri::{Feast, feast_first_days, ramadan_months};
 
-use crate::model::{
-    FEAST_DAYS_AFTER, FEAST_DAYS_BEFORE, MAX_FEAST_MARGIN_DAYS, Occasion, Season, SeasonCalendar,
-    Theme,
-};
+use crate::model::{MAX_MARGIN_DAYS, Occasion, Season, SeasonCalendar, Theme};
 
 /// How far ahead the next change is looked for.
 const LOOKAHEAD_DAYS: usize = 400;
@@ -43,7 +43,8 @@ pub struct SeasonNow {
     pub until: Option<Timestamp>,
 }
 
-/// A feast's days in one year (the eve not counted).
+/// A moving occasion's own days, its margins not counted (a bayram without its eve, Easter Sunday
+/// and Monday, the month of Ramazan).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeastDays {
@@ -64,9 +65,10 @@ pub struct SeasonOutlook {
     pub until: Option<Timestamp>,
     /// The dates' run today (also while a pick covers it).
     pub current: Option<SeasonSpan>,
-    /// The next run by the dates that starts after today.
+    /// The next run by the dates: one that starts after today, or the one today's covers, from the
+    /// day it comes back.
     pub next: Option<SeasonSpan>,
-    /// Both feasts' days this year and next year, in order.
+    /// The moving occasions' days that begin this year or next year, in order.
     pub feasts: Vec<FeastDays>,
     /// Without a calendar the config's `season` is a fixed pick.
     pub automatic: bool,
@@ -91,17 +93,15 @@ impl Theme {
         let mut feasts: Vec<FeastDays> = [year, year.saturating_add(1)]
             .into_iter()
             .flat_map(|year| {
-                [Feast::Ramadan, Feast::Sacrifice]
-                    .into_iter()
-                    .flat_map(move |feast| {
-                        feast_first_days(feast, year)
-                            .into_iter()
-                            .map(move |first| FeastDays {
-                                occasion: feast.occasion(),
-                                first,
-                                last: add_days(first, feast.days() - 1),
-                            })
-                    })
+                Occasion::ALL.into_iter().flat_map(move |occasion| {
+                    moving_days(occasion, year)
+                        .into_iter()
+                        .map(move |(first, last)| FeastDays {
+                            occasion,
+                            first,
+                            last,
+                        })
+                })
             })
             .collect();
         feasts.sort_by_key(|f| f.first);
@@ -124,10 +124,24 @@ impl Theme {
             .iter()
             .filter(|span| span.first > today && Some(**span) != running)
             .min_by_key(|span| {
-                let wins = (span.occasion.is_feast(), rank(span));
+                let wins = (span.occasion.wins(), rank(span));
                 (span.first, std::cmp::Reverse(wins))
             })
             .copied();
+        // A run that today's lies over (Ramazan under 14 February) comes back when it ends, unless
+        // another starts first.
+        let back = running.and_then(|now| {
+            let day = add_days(now.last, 1);
+            let under = look_on(&spans, day).filter(|span| span.first <= today)?;
+            Some(SeasonSpan {
+                first: day,
+                ..*under
+            })
+        });
+        let next = match (back, next) {
+            (Some(back), Some(next)) if next.first < back.first => Some(next),
+            (back, next) => back.or(next),
+        };
         SeasonOutlook {
             season: current.season,
             picked: calendar.pick_running(now.timestamp()).is_some(),
@@ -169,23 +183,20 @@ impl SeasonCalendar {
             if rule.off {
                 continue;
             }
-            if let Some(feast) = Feast::of(occasion) {
+            if occasion.moves() {
                 let margin = |value: Option<u8>, default: u8| {
-                    i64::from(
-                        value
-                            .filter(|d| *d <= MAX_FEAST_MARGIN_DAYS)
-                            .unwrap_or(default),
-                    )
+                    i64::from(value.filter(|d| *d <= MAX_MARGIN_DAYS).unwrap_or(default))
                 };
-                let before = margin(rule.days_before, FEAST_DAYS_BEFORE);
-                let after = margin(rule.days_after, FEAST_DAYS_AFTER);
+                let (before, after) = occasion.margins();
+                let before = margin(rule.days_before, before);
+                let after = margin(rule.days_after, after);
                 for year in years.clone() {
-                    for first in feast_first_days(feast, year) {
+                    for (first, last) in moving_days(occasion, year) {
                         spans.push(SeasonSpan {
                             occasion,
                             season: occasion.season(),
                             first: add_days(first, -before),
-                            last: add_days(first, feast.days() - 1 + after),
+                            last: add_days(last, after),
                         });
                     }
                 }
@@ -242,20 +253,45 @@ impl SeasonCalendar {
     }
 }
 
-/// The run that sets the look on `day`: a feast first, then the one that started last, then by
-/// occasion.
+/// A moving occasion's own days that begin in `year`: each time its first and its last day, the
+/// rule's margins not counted. Empty for fixed-date occasions.
+pub fn moving_days(occasion: Occasion, year: i16) -> Vec<(Date, Date)> {
+    if occasion == Occasion::Ramadan {
+        return ramadan_months(year);
+    }
+    if occasion == Occasion::Easter {
+        let days = easter_sunday(year).map(|sunday| (sunday, add_days(sunday, 1)));
+        return days.into_iter().collect();
+    }
+    let Some(feast) = Feast::of(occasion) else {
+        return Vec::new();
+    };
+    feast_first_days(feast, year)
+        .into_iter()
+        .map(|first| (first, add_days(first, feast.days() - 1)))
+        .collect()
+}
+
+/// The run that sets the look on `day`: a bayram first, then the one that started last, then by
+/// [`rank`].
 fn look_on(spans: &[SeasonSpan], day: Date) -> Option<&SeasonSpan> {
     spans
         .iter()
         .filter(|span| span.first <= day && day <= span.last)
-        .max_by_key(|span| (span.occasion.is_feast(), span.first, rank(span)))
+        .max_by_key(|span| (span.occasion.wins(), span.first, rank(span)))
 }
 
-/// Ties between runs that start on the same day: `event`, then Halloween, then winter.
+/// Ties between runs that start on the same day: Studio's own `event`, then the shorter occasion,
+/// so a few days never vanish under a long look; Ramazan goes before winter, which comes back the
+/// same every year.
 fn rank(span: &SeasonSpan) -> u8 {
     match span.occasion {
-        Occasion::Event => 3,
-        Occasion::Halloween => 2,
+        Occasion::Event => 7,
+        Occasion::AprilFools => 6,
+        Occasion::Valentine => 5,
+        Occasion::Easter => 4,
+        Occasion::Halloween => 3,
+        Occasion::Ramadan => 2,
         Occasion::Winter => 1,
         Occasion::RamadanFeast | Occasion::SacrificeFeast => 0,
     }

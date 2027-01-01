@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use super::Season;
 
-/// Most days a feast's theme may start before its first day or end after its last one.
-pub const MAX_FEAST_MARGIN_DAYS: u8 = 30;
+/// Most days a moving occasion's theme may start before its first day or end after its last one.
+pub const MAX_MARGIN_DAYS: u8 = 30;
 
 /// When the season looks come by themselves. Missing from a config: `theme.season` is a fixed
 /// pick, as before SEASON-AUTO. Every field is optional; rules left at their automatic dates are
@@ -35,7 +35,15 @@ pub struct SeasonCalendar {
     #[serde(skip_serializing_if = "SeasonRule::is_automatic")]
     pub winter: SeasonRule,
     #[serde(skip_serializing_if = "SeasonRule::is_automatic")]
+    pub valentine: SeasonRule,
+    #[serde(skip_serializing_if = "SeasonRule::is_automatic")]
+    pub ramadan: SeasonRule,
+    #[serde(skip_serializing_if = "SeasonRule::is_automatic")]
     pub ramadan_feast: SeasonRule,
+    #[serde(skip_serializing_if = "SeasonRule::is_automatic")]
+    pub april_fools: SeasonRule,
+    #[serde(skip_serializing_if = "SeasonRule::is_automatic")]
+    pub easter: SeasonRule,
     #[serde(skip_serializing_if = "SeasonRule::is_automatic")]
     pub sacrifice_feast: SeasonRule,
     #[serde(skip_serializing_if = "SeasonRule::is_automatic")]
@@ -56,11 +64,11 @@ pub struct SeasonRule {
     /// Last day of the yearly range, `MM-DD`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
-    /// Feasts only: the theme starts this many days before the feast's first day (automatic: 3,
-    /// two days before the eve).
+    /// Moving occasions only: the theme starts this many days before the first day (automatic:
+    /// [`Occasion::margins`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub days_before: Option<u8>,
-    /// Feasts only: the theme ends this many days after the feast's last day (automatic: 0).
+    /// Moving occasions only: the theme ends this many days after the last day (automatic: 0).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub days_after: Option<u8>,
 }
@@ -88,9 +96,18 @@ pub enum Occasion {
     Halloween,
     /// Kış, the new year: automatically 15 December – 6 January.
     Winter,
+    /// Sevgililer Günü: automatically 12–14 February.
+    Valentine,
+    /// The month of Ramazan (Diyanet's dates): automatically from its first day to the eve of
+    /// Ramazan Bayramı, whose own look takes over before that.
+    Ramadan,
     /// Ramazan Bayramı (1–3 Şevval, Diyanet's dates): automatically from two days before the eve
     /// through its last day.
     RamadanFeast,
+    /// 1 Nisan: automatically that one day.
+    AprilFools,
+    /// Paskalya (the Western date, Easter Sunday and Monday): automatically from Good Friday.
+    Easter,
     /// Kurban Bayramı (10–13 Zilhicce): as Ramazan Bayramı.
     SacrificeFeast,
     /// Etkinlik: no automatic dates, only a yearly range.
@@ -98,10 +115,14 @@ pub enum Occasion {
 }
 
 impl Occasion {
-    pub const ALL: [Occasion; 5] = [
+    pub const ALL: [Occasion; 9] = [
         Occasion::Halloween,
         Occasion::Winter,
+        Occasion::Valentine,
+        Occasion::Ramadan,
         Occasion::RamadanFeast,
+        Occasion::AprilFools,
+        Occasion::Easter,
         Occasion::SacrificeFeast,
         Occasion::Event,
     ];
@@ -111,37 +132,65 @@ impl Occasion {
         match self {
             Occasion::Halloween => Season::Halloween,
             Occasion::Winter => Season::Winter,
+            Occasion::Valentine => Season::Valentine,
+            Occasion::Ramadan => Season::Ramadan,
+            Occasion::AprilFools => Season::AprilFools,
+            Occasion::Easter => Season::Easter,
             Occasion::RamadanFeast | Occasion::SacrificeFeast => Season::Holiday,
             Occasion::Event => Season::Event,
         }
     }
 
-    /// A feast that follows the lunar (Hijri) calendar: its rule takes day margins, not a range.
-    pub fn is_feast(self) -> bool {
+    /// Its date moves from year to year (the lunar calendar's days and Easter): the rule takes day
+    /// margins, not a range.
+    pub fn moves(self) -> bool {
+        matches!(
+            self,
+            Occasion::Ramadan
+                | Occasion::RamadanFeast
+                | Occasion::Easter
+                | Occasion::SacrificeFeast
+        )
+    }
+
+    /// Shows over every other occasion while it runs: the two bayrams.
+    pub fn wins(self) -> bool {
         matches!(self, Occasion::RamadanFeast | Occasion::SacrificeFeast)
     }
 
-    /// The automatic yearly range of a fixed-date occasion (`None` for feasts and `event`).
+    /// A moving occasion's automatic margins: how many days before its first day the look starts
+    /// and how many after its last day it ends. A bayram begins two days before its eve, Easter on
+    /// Good Friday, Ramazan on its first day.
+    pub fn margins(self) -> (u8, u8) {
+        match self {
+            Occasion::RamadanFeast | Occasion::SacrificeFeast => (3, 0),
+            Occasion::Easter => (2, 0),
+            _ => (0, 0),
+        }
+    }
+
+    /// The automatic yearly range of a fixed-date occasion (`None` for moving ones and `event`).
     pub fn automatic_range(self) -> Option<(MonthDay, MonthDay)> {
         match self {
             Occasion::Halloween => Some((MonthDay::new(10, 20), MonthDay::new(11, 2))),
             Occasion::Winter => Some((MonthDay::new(12, 15), MonthDay::new(1, 6))),
+            Occasion::Valentine => Some((MonthDay::new(2, 12), MonthDay::new(2, 14))),
+            Occasion::AprilFools => Some((MonthDay::new(4, 1), MonthDay::new(4, 1))),
             _ => None,
         }
     }
 }
-
-/// Default of [`SeasonRule::days_before`] for feasts.
-pub const FEAST_DAYS_BEFORE: u8 = 3;
-/// Default of [`SeasonRule::days_after`] for feasts.
-pub const FEAST_DAYS_AFTER: u8 = 0;
 
 impl SeasonCalendar {
     pub fn rule(&self, occasion: Occasion) -> &SeasonRule {
         match occasion {
             Occasion::Halloween => &self.halloween,
             Occasion::Winter => &self.winter,
+            Occasion::Valentine => &self.valentine,
+            Occasion::Ramadan => &self.ramadan,
             Occasion::RamadanFeast => &self.ramadan_feast,
+            Occasion::AprilFools => &self.april_fools,
+            Occasion::Easter => &self.easter,
             Occasion::SacrificeFeast => &self.sacrifice_feast,
             Occasion::Event => &self.event,
         }
@@ -151,7 +200,11 @@ impl SeasonCalendar {
         match occasion {
             Occasion::Halloween => &mut self.halloween,
             Occasion::Winter => &mut self.winter,
+            Occasion::Valentine => &mut self.valentine,
+            Occasion::Ramadan => &mut self.ramadan,
             Occasion::RamadanFeast => &mut self.ramadan_feast,
+            Occasion::AprilFools => &mut self.april_fools,
+            Occasion::Easter => &mut self.easter,
             Occasion::SacrificeFeast => &mut self.sacrifice_feast,
             Occasion::Event => &mut self.event,
         }
@@ -174,12 +227,12 @@ impl SeasonCalendar {
         for occasion in Occasion::ALL {
             let rule = self.rule(occasion);
             let has_range = rule.from.is_some() || rule.to.is_some();
-            if occasion.is_feast() {
+            if occasion.moves() {
                 if has_range {
-                    problems.push(SeasonProblem::RangeOnFeast(occasion));
+                    problems.push(SeasonProblem::RangeOnMoving(occasion));
                 }
                 let margins = [rule.days_before, rule.days_after];
-                if margins.iter().flatten().any(|d| *d > MAX_FEAST_MARGIN_DAYS) {
+                if margins.iter().flatten().any(|d| *d > MAX_MARGIN_DAYS) {
                     problems.push(SeasonProblem::MarginTooLong(occasion));
                 }
             } else {
@@ -205,11 +258,11 @@ impl SeasonCalendar {
 pub enum SeasonProblem {
     /// `from`/`to` missing one end or not a real `MM-DD` day.
     BadRange(Occasion),
-    /// A feast follows the lunar calendar: a fixed range does not apply to it.
-    RangeOnFeast(Occasion),
-    /// Day margins apply to feasts only.
+    /// Its date moves from year to year: a fixed range does not apply to it.
+    RangeOnMoving(Occasion),
+    /// Day margins apply to moving occasions only.
     MarginOnFixed(Occasion),
-    /// A margin above [`MAX_FEAST_MARGIN_DAYS`].
+    /// A margin above [`MAX_MARGIN_DAYS`].
     MarginTooLong(Occasion),
     /// `pickUntil` is not after `pickFrom`.
     PickEndsBeforeStart,
@@ -219,10 +272,12 @@ impl fmt::Display for SeasonProblem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::BadRange(o) => write!(f, "{o:?}: the range is not two MM-DD days"),
-            Self::RangeOnFeast(o) => write!(f, "{o:?}: a feast takes day margins, not a range"),
-            Self::MarginOnFixed(o) => write!(f, "{o:?}: day margins are for feasts only"),
+            Self::RangeOnMoving(o) => {
+                write!(f, "{o:?}: a moving date takes day margins, not a range")
+            }
+            Self::MarginOnFixed(o) => write!(f, "{o:?}: day margins are for moving dates only"),
             Self::MarginTooLong(o) => {
-                write!(f, "{o:?}: a margin is over {MAX_FEAST_MARGIN_DAYS} days")
+                write!(f, "{o:?}: a margin is over {MAX_MARGIN_DAYS} days")
             }
             Self::PickEndsBeforeStart => f.write_str("the pick ends before it starts"),
         }
@@ -354,6 +409,10 @@ mod tests {
         calendar.ramadan_feast.from = Some("03-01".into());
         calendar.ramadan_feast.to = Some("03-05".into());
         calendar.sacrifice_feast.days_after = Some(31);
+        calendar.valentine.days_before = Some(2);
+        calendar.ramadan.to = Some("03-05".into());
+        calendar.april_fools.to = Some("04-02".into());
+        calendar.easter.days_before = Some(31);
         calendar.pick = Some(Season::Event);
         calendar.pick_from = Some("2026-11-10T00:00:00Z".parse().unwrap());
         calendar.pick_until = Some("2026-11-10T00:00:00Z".parse().unwrap());
@@ -362,13 +421,17 @@ mod tests {
             vec![
                 SeasonProblem::BadRange(Occasion::Halloween),
                 SeasonProblem::BadRange(Occasion::Winter),
-                SeasonProblem::RangeOnFeast(Occasion::RamadanFeast),
+                SeasonProblem::MarginOnFixed(Occasion::Valentine),
+                SeasonProblem::RangeOnMoving(Occasion::Ramadan),
+                SeasonProblem::RangeOnMoving(Occasion::RamadanFeast),
+                SeasonProblem::BadRange(Occasion::AprilFools),
+                SeasonProblem::MarginTooLong(Occasion::Easter),
                 SeasonProblem::MarginTooLong(Occasion::SacrificeFeast),
                 SeasonProblem::MarginOnFixed(Occasion::Event),
                 SeasonProblem::PickEndsBeforeStart,
             ]
         );
-        calendar.sacrifice_feast.days_after = Some(MAX_FEAST_MARGIN_DAYS);
+        calendar.sacrifice_feast.days_after = Some(MAX_MARGIN_DAYS);
         assert!(
             !calendar
                 .problems()

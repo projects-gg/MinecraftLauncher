@@ -4,7 +4,13 @@ import {
   type SeasonSkin,
   setSeasonSkin,
 } from "@pl/ui";
-import type { Feast, ParticleKind, SeasonKind, SeasonState } from "@/lib/api/types";
+import {
+  type Feast,
+  type ParticleKind,
+  SEASON_KINDS,
+  type SeasonKind,
+  type SeasonState,
+} from "@/lib/api/types";
 import { isWindowAway, onWindowAwayChange } from "@/lib/window-away";
 
 /** One layer a season lays over the art: a background and how it blends with the picture. */
@@ -70,6 +76,18 @@ export const FEAST_PAGE_TINT = "rgb(74 106 112)";
 export const SACRIFICE_TINT =
   "linear-gradient(180deg, rgb(46 90 148) 0%, rgb(46 90 148 / 0.9) 40%, rgb(46 90 148 / 0.42) 68%, rgb(46 90 148 / 0.12) 100%)";
 export const SACRIFICE_PAGE_TINT = "rgb(80 93 126)";
+/** Ramazan's nights: the feasts' petrol, darker and with less of the fire left. */
+export const RAMADAN_TINT =
+  "linear-gradient(180deg, rgb(28 78 104) 0%, rgb(28 78 104 / 0.94) 46%, rgb(28 78 104 / 0.6) 72%, rgb(28 78 104 / 0.3) 100%)";
+export const RAMADAN_PAGE_TINT = "rgb(68 92 106)";
+/** Sevgililer Günü's evening: a wine sky, the fire under it turned to rose. */
+export const VALENTINE_TINT =
+  "linear-gradient(180deg, rgb(138 62 82) 0%, rgb(138 62 82 / 0.8) 42%, rgb(138 62 82 / 0.4) 74%, rgb(138 62 82 / 0.2) 100%)";
+export const VALENTINE_PAGE_TINT = "rgb(106 90 98)";
+/** Paskalya's morning: a clear green light, the fire left as low sun. */
+export const EASTER_TINT =
+  "linear-gradient(180deg, rgb(52 116 104) 0%, rgb(70 120 84 / 0.9) 42%, rgb(96 126 66 / 0.55) 72%, rgb(96 126 66 / 0.25) 100%)";
+export const EASTER_PAGE_TINT = "rgb(88 102 88)";
 /** Halloween's ground: witch mist over the forest, under the pumpkin-lit dragon. */
 export const MIST_GRADE =
   "linear-gradient(0deg, rgb(104 74 146) 0%, rgb(104 74 146 / 0.85) 22%, rgb(104 74 146 / 0.3) 46%, transparent 60%)";
@@ -120,6 +138,46 @@ export function seasonLook(kind: SeasonKind | undefined, feast?: Feast): SeasonL
         grade: [{ blend: "color", background: WINTER_TINT, opacity: 0.78 }],
         pageGrade: [{ blend: "color", background: WINTER_PAGE_TINT, opacity: 0.94 }],
       };
+    case "valentine":
+      // Petals of the castle's roses on the wind, over a wine-dark evening.
+      return {
+        skin: "valentine",
+        particles: "petals",
+        palette: "rose",
+        scrim: "30 7 16",
+        grade: [{ blend: "color", background: VALENTINE_TINT, opacity: 0.88 }],
+        pageGrade: [{ blend: "color", background: VALENTINE_PAGE_TINT, opacity: 0.92 }],
+      };
+    case "ramadan":
+      // The month: a still night with nothing in the air. The lights rise on the bayram.
+      return {
+        skin: "ramadan-month",
+        particles: "none",
+        palette: "gold",
+        scrim: "4 17 25",
+        grade: [
+          { blend: "soft-light", background: NIGHT_GRADE, opacity: 0.7 },
+          { blend: "color", background: RAMADAN_TINT, opacity: 0.9 },
+        ],
+        pageGrade: [{ blend: "color", background: RAMADAN_PAGE_TINT, opacity: 0.94 }],
+      };
+    case "aprilFools":
+      // The brand's look to the last ember; only the dragon is another animal (hero-art.ts).
+      return { skin: "april-fools", palette: "ember", scrim: DEFAULT_SCRIM };
+    case "easter":
+      // Blossom drifting through a spring morning.
+      return {
+        skin: "easter",
+        particles: "petals",
+        palette: "blossom",
+        scrim: "7 22 14",
+        grade: [{ blend: "color", background: EASTER_TINT, opacity: 0.86 }],
+        // The one painting with a daylight sky: blurred behind the pages' text it is taken down.
+        pageGrade: [
+          { blend: "multiply", background: "rgb(168 176 168)", opacity: 1 },
+          { blend: "color", background: EASTER_PAGE_TINT, opacity: 0.94 },
+        ],
+      };
     case "holiday":
       // Bayram: warm lights floating up, in a petrol night or over Kurban's cobalt morning.
       if (feast === "sacrifice") {
@@ -168,7 +226,6 @@ export function homeParticles(playerOn: boolean, hero: ParticleKind, look: Seaso
 /** Where the last season is kept for the next start's first paint. */
 const MEMORY_KEY = "pl.season";
 
-const KINDS: SeasonKind[] = ["none", "halloween", "winter", "holiday", "event"];
 const FEASTS: Feast[] = ["ramadan", "sacrifice"];
 
 const NO_SEASON: SeasonState = { kind: "none" };
@@ -189,7 +246,7 @@ export function rememberedSeason(raw: string | null, now: number): SeasonState {
   if (!raw) return NO_SEASON;
   try {
     const kept = JSON.parse(raw) as Partial<SeasonState> | null;
-    if (!kept || !KINDS.includes(kept.kind as SeasonKind)) return NO_SEASON;
+    if (!kept || !SEASON_KINDS.includes(kept.kind as SeasonKind)) return NO_SEASON;
     if (kept.until !== undefined) {
       const at = Date.parse(kept.until);
       if (Number.isNaN(at) || now >= at) return NO_SEASON;

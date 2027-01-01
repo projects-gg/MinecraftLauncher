@@ -1,6 +1,6 @@
 /**
- * The seasons' drawn ornaments besides snow (SEASON-2220): strings of lamps, bunting, webs and
- * tile work, each as a few long paths, one per colour, so a trim is a handful of elements however
+ * The seasons' drawn ornaments besides snow (SEASON-2220): strings of lamps, bunting, webs, tile
+ * work, a climbing rose, eggs in the grass and a hen's tracks, each as a few long paths, one per colour, so a trim is a handful of elements however
  * wide the window is. Every one is drawn to the exact length of its control and ends whole: a span
  * is stretched or squeezed a little until a round number of them fits.
  */
@@ -115,6 +115,206 @@ export function lamps(
         ]
       : []),
   ];
+}
+
+/**
+ * The month of Ramazan (SEASON-2224): one crescent between four small stars, each on its own
+ * thread. The strings of lamps wait for the bayram.
+ */
+export function moonAndStars(x: number): Stroke[] {
+  const stars = [
+    { x: x - 46, y: 4.4, r: 2 },
+    { x: x - 25, y: 8.2, r: 2.9 },
+    { x: x + 25, y: 8.2, r: 2.9 },
+    { x: x + 46, y: 4.4, r: 2 },
+  ];
+  const threads = [...stars.map((one) => ({ x: one.x, y: one.y - one.r })), { x, y: 3.4 }];
+  return [
+    {
+      d: threads.map((t) => `M${n(t.x)} 0V${n(t.y)}`).join(""),
+      stroke: "#c8a45a",
+      width: 0.7,
+      opacity: 0.7,
+    },
+    { d: stars.map((one) => star(one.x, one.y, one.r)).join(""), fill: "#e9cf94" },
+    { d: crescent(x, 10, 6.9), fill: "#f8e6b8" },
+  ];
+}
+
+/** A ring of round petals, `r` px to their tips around `x y`: a rose's rings seen from above. */
+function petals(x: number, y: number, r: number, count: number, turn = 0): string {
+  const at = (i: number, reach: number) => {
+    const angle = turn + (i * 2 * Math.PI) / count;
+    return `${n(x + Math.cos(angle) * reach)} ${n(y + Math.sin(angle) * reach)}`;
+  };
+  let d = `M${at(0, r * 0.84)}`;
+  for (let i = 0; i < count; i++) d += `Q${at(i + 0.5, r * 1.24)} ${at(i + 1, r * 0.84)}`;
+  return `${d}z`;
+}
+
+/**
+ * A leaf from its stalk at `x y`, `l` px long, pointing at `angle` (0 is right, down is positive);
+ * `wide` bows its sides.
+ */
+function leaf(x: number, y: number, l: number, angle: number, wide = 0.42): string {
+  const p = (along: number, side: number) =>
+    `${n(x + Math.cos(angle) * along * l - Math.sin(angle) * side * l)} ${n(y + Math.sin(angle) * along * l + Math.cos(angle) * side * l)}`;
+  return `M${p(0, 0)}Q${p(0.45, wide)} ${p(1, 0)}Q${p(0.45, -wide)} ${p(0, 0)}z`;
+}
+
+/** Sevgililer Günü: the castle's climbing rose along the command bar, a bloom every few leaves. */
+export function vine(
+  length: number,
+  { from, inset, span }: { from: number; inset: number; span: number },
+): Stroke[] {
+  const room = Math.max(0, length - inset - from);
+  const blooms = Math.max(1, Math.round(room / span));
+  const each = room / blooms;
+  // The stem swings twice between two blooms, and bears a leaf on both sides of every swing.
+  const swing = each / 4;
+  let stem = `M${n(from)} 2.6`;
+  let [light, dark] = ["", ""];
+  for (let i = 0; i < blooms * 4; i++) {
+    const down = i % 2 === 0;
+    stem += `q${n(swing / 2)} ${down ? 5.2 : -4.4} ${n(swing)} ${i % 4 === 0 ? 0.4 : i % 4 === 2 ? -0.4 : 0}`;
+    const x = from + (i + 0.5) * swing;
+    const y = down ? 5.2 : 0.6;
+    const long = 6.4 + ((i * 7) % 5) * 0.5;
+    light += leaf(x - 1, y, long, down ? 0.9 : 0.5);
+    dark += leaf(x + 1, y, long * 0.86, down ? 2.3 : 2.5);
+  }
+  const roses = Array.from({ length: blooms }, (_, i) => ({
+    x: from + (i + 0.5) * each,
+    y: 5.6,
+    r: i % 2 === 0 ? 5.6 : 4.7,
+  }));
+  const ring = (share: number, count: number, turn: number) =>
+    roses.map(({ x, y, r }) => petals(x, y, r * share, count, turn)).join("");
+  return [
+    { d: stem, stroke: "#5d7a4e", width: 1.1 },
+    { d: dark, fill: "#3f5f40" },
+    { d: light, fill: "#6d8f59" },
+    { d: ring(1, 5, 0.3), fill: "#8d1a30" },
+    { d: ring(0.76, 5, 0.95), fill: "#b92a42" },
+    { d: ring(0.48, 4, 0.2), fill: "#d84c5f" },
+    { d: ring(0.24, 3, 0.6), fill: "#8d1a30" },
+  ];
+}
+
+/** An egg's shell and the bands painted on it. */
+const SHELLS = [
+  { shell: "#fbeedb", paint: "#d9654c" },
+  { shell: "#8ec3cd", paint: "#fdf3dc" },
+  { shell: "#f3d585", paint: "#3f8f94" },
+];
+
+/** An egg `h` px high standing on `x y`, leaning by `lean`, with two bands and a zigzag between. */
+function paintedEgg(x: number, y: number, h: number, lean: number) {
+  const [cos, sin] = [Math.cos(lean), Math.sin(lean)];
+  const p = (dx: number, up: number) =>
+    `${n(x + (dx * cos + up * sin) * h)} ${n(y - (up * cos - dx * sin) * h)}`;
+  const zigzag = [-0.35, -0.21, -0.07, 0.07, 0.21, 0.35]
+    .map((dx, i) => `${i === 0 ? "M" : "L"}${p(dx, i % 2 === 0 ? 0.32 : 0.47)}`)
+    .join("");
+  return {
+    shell: `M${p(0, 1)}C${p(0.25, 1)} ${p(0.39, 0.62)} ${p(0.39, 0.38)}C${p(0.39, 0.14)} ${p(0.21, 0)} ${p(0, 0)}C${p(-0.21, 0)} ${p(-0.39, 0.14)} ${p(-0.39, 0.38)}C${p(-0.39, 0.62)} ${p(-0.25, 1)} ${p(0, 1)}z`,
+    paint: `M${p(-0.29, 0.66)}Q${p(0, 0.6)} ${p(0.29, 0.66)}${zigzag}M${p(-0.3, 0.16)}Q${p(0, 0.1)} ${p(0.3, 0.16)}`,
+  };
+}
+
+/** A tuft of grass: its middle, how far it spreads to either side, and the eggs hidden in it. */
+interface Nest {
+  x: number;
+  spread: number;
+  eggs: { at: number; h: number; lean: number; look: 0 | 1 | 2 }[];
+}
+
+/** Paskalya: painted eggs in tufts of spring grass, standing on an edge. */
+export function nests(tufts: Nest[]): Stroke[] {
+  let [back, front] = ["", ""];
+  const eggs = SHELLS.map((look) => ({ ...look, d: "", bands: "" }));
+  for (const { x, spread, eggs: hidden } of tufts) {
+    const blades = Math.round(spread / 1.5);
+    for (let i = 0; i <= blades; i++) {
+      // Highest in the middle; every blade leans outwards, a little unlike its neighbours.
+      const out = (i / blades) * 2 - 1;
+      const foot = x + out * spread;
+      const high = (11 - Math.abs(out) * 6.5) * (0.72 + ((i * 5) % 7) * 0.05);
+      const tip = `${n(foot + out * 4 + ((i % 3) - 1))} ${n(0.6 - high)}`;
+      const blade = `M${n(foot - 1)} 0.6Q${n(foot - 0.6)} ${n(0.6 - high * 0.6)} ${tip}Q${n(foot + 1)} ${n(0.6 - high * 0.5)} ${n(foot + 1)} 0.6z`;
+      if (i % 2 === 0) back += blade;
+      else
+        front += `M${n(foot - 0.9)} 0.6Q${n(foot - 0.5)} ${n(0.6 - high * 0.34)} ${n(foot + out * 2.4)} ${n(0.6 - high * 0.56)}Q${n(foot + 0.9)} ${n(0.6 - high * 0.3)} ${n(foot + 0.9)} 0.6z`;
+    }
+    for (const { at, h, lean, look } of hidden) {
+      const { shell, paint } = paintedEgg(x + at, 0.4, h, lean);
+      const one = eggs[look];
+      if (!one) continue;
+      one.d += shell;
+      one.bands += paint;
+    }
+  }
+  return [
+    { d: back, fill: "#56783a" },
+    ...eggs
+      .filter((one) => one.d)
+      .flatMap((one) => [
+        { d: one.d, fill: one.shell },
+        { d: one.bands, stroke: one.paint, width: 1.1 },
+      ]),
+    { d: front, fill: "#8fb04f" },
+  ];
+}
+
+/** Along the command bar: three tufts at uneven places, however long it is; the last hides nothing. */
+export function barNests(length: number): Stroke[] {
+  return nests([
+    { x: length * 0.13, spread: 15, eggs: [{ at: 1, h: 13, lean: 0.16, look: 0 }] },
+    {
+      x: length * 0.49,
+      spread: 21,
+      eggs: [
+        { at: -6, h: 12, lean: -0.2, look: 2 },
+        { at: 6, h: 14, lean: 0.12, look: 1 },
+      ],
+    },
+    { x: length * 0.8, spread: 11, eggs: [] },
+  ]);
+}
+
+/** A hen's footprint around its heel `x y`, `s` px long, walking towards `angle`. */
+function footprint(x: number, y: number, s: number, angle: number): string {
+  const toe = (turn: number, reach: number) => leaf(x, y, s * reach, angle + turn, 0.17);
+  return toe(0, 1) + toe(-0.74, 0.84) + toe(0.74, 0.84) + toe(Math.PI, 0.44);
+}
+
+interface Spot {
+  x: number;
+  y: number;
+}
+
+/** 1 Nisan: a hen walked here, left foot, right foot, straight from one spot to another. */
+export function tracks(
+  from: Spot,
+  to: Spot,
+  {
+    step,
+    apart,
+    size,
+    fill,
+    opacity,
+  }: { step: number; apart: number; size: number; fill: string; opacity: number },
+): Stroke[] {
+  const way = Math.atan2(to.y - from.y, to.x - from.x);
+  const steps = Math.floor(Math.hypot(to.x - from.x, to.y - from.y) / step);
+  const d = Array.from({ length: steps + 1 }, (_, i) => {
+    const side = ((i % 2 === 0 ? -1 : 1) * apart) / 2;
+    const x = from.x + Math.cos(way) * i * step - Math.sin(way) * side;
+    const y = from.y + Math.sin(way) * i * step + Math.cos(way) * side;
+    // Hens turn their toes in a little.
+    return footprint(x, y, size, way - Math.sign(side) * 0.16);
+  }).join("");
+  return [{ d, fill, opacity }];
 }
 
 /** An event's paper: coral, teal and, over a dark ground, cream. */
@@ -272,6 +472,24 @@ function tulip(x: number, y: number, h: number): string {
 /** What a feast's tiles show: Seljuk stars, or İznik's tulips in a lattice. */
 export type TileMotif = "star" | "tulip";
 
+/** What grows out of a small face's corner: a piece of those tiles, a rose, a spring daisy. */
+export type CornerMotif = TileMotif | "rose" | "daisy";
+
+/** One ring of a motif around `x y`, `r` px out; `i` counts from the outside. */
+function cornerRing(motif: CornerMotif, x: number, y: number, r: number, i: number): string {
+  if (motif === "star") return star(x, y, r);
+  if (motif === "tulip") return ogee(x, y, r, r);
+  // A rose's rings are turned against each other; a daisy has one ring of long petals and its eye.
+  if (motif === "rose") return petals(x, y, r * 0.8, 8 - i, 0.35 + i * 0.5);
+  if (i > 0) return i === 1 ? "" : petals(x, y, r, 12);
+  let d = "";
+  for (let k = 0; k < 14; k++) {
+    const angle = ((k + 0.5) * 2 * Math.PI) / 14;
+    d += leaf(x + Math.cos(angle) * r * 0.36, y + Math.sin(angle) * r * 0.36, r * 0.6, angle);
+  }
+  return d;
+}
+
 /** One column of tiles and how strongly it is engraved. */
 export interface TileColumn {
   d: string;
@@ -314,14 +532,13 @@ export function tileColumns(
  * does. (A lone star, whole or halved by the edge, read as a settings gear beside the last letter.)
  */
 export function tilePiece(
-  motif: TileMotif,
+  motif: CornerMotif,
   { width, height }: { width: number; height: number },
 ): TileColumn[] {
-  return [0.42, 0.28, 0.14].map((share, i) => ({
-    d:
-      motif === "star"
-        ? star(width, 0, height * share)
-        : ogee(width, 0, height * share, height * share),
-    opacity: 0.6 - i * 0.08,
-  }));
+  return [0.42, 0.28, 0.14]
+    .map((share, i) => ({
+      d: cornerRing(motif, width, 0, height * share, i),
+      opacity: 0.6 - i * 0.08,
+    }))
+    .filter((ring) => ring.d);
 }

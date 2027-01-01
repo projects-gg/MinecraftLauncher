@@ -1,5 +1,9 @@
+import april1672 from "@/assets/art/hero-april-fools-1672.webp";
+import april2560 from "@/assets/art/hero-april-fools-2560.webp";
 import hero1672 from "@/assets/art/hero-dragon-1.webp";
 import hero2560 from "@/assets/art/hero-dragon-2560.webp";
+import easter1672 from "@/assets/art/hero-easter-1672.webp";
+import easter2560 from "@/assets/art/hero-easter-2560.webp";
 import event1672 from "@/assets/art/hero-event-1672.webp";
 import event2560 from "@/assets/art/hero-event-2560.webp";
 import feast1672 from "@/assets/art/hero-feast-1672.webp";
@@ -8,8 +12,12 @@ import halloween1672 from "@/assets/art/hero-halloween-1672.webp";
 import halloween2560 from "@/assets/art/hero-halloween-2560.webp";
 import ramadan1672 from "@/assets/art/hero-ramadan-1672.webp";
 import ramadan2560 from "@/assets/art/hero-ramadan-2560.webp";
+import month1672 from "@/assets/art/hero-ramadan-month-1672.webp";
+import month2560 from "@/assets/art/hero-ramadan-month-2560.webp";
 import sacrifice1672 from "@/assets/art/hero-sacrifice-1672.webp";
 import sacrifice2560 from "@/assets/art/hero-sacrifice-2560.webp";
+import valentine1672 from "@/assets/art/hero-valentine-1672.webp";
+import valentine2560 from "@/assets/art/hero-valentine-2560.webp";
 import winter1672 from "@/assets/art/hero-winter-1672.webp";
 import winter2560 from "@/assets/art/hero-winter-2560.webp";
 import type { GradeLayer, SeasonLook } from "@/lib/season";
@@ -38,8 +46,10 @@ export function heroArtSrcSet(url: string): string | undefined {
  * The bundled art painted anew for a season (SEASON-2220): the same dragon and castle under snow,
  * in glazed turquoise under a new moon and lanterns, in cobalt and porcelain over terraces of
  * tulips, in bone above pumpkins, in rose under bunting
- * (`D:/ProLauncher-build/art/season-2220/`, 1344x756 masters encoded as above). Only the picture in
- * use is ever loaded.
+ * (`D:/ProLauncher-build/art/season-2220/`, 1344x756 masters encoded as above); since SEASON-2224 in
+ * pearl among climbing roses, in the quiet blue of Ramazan's nights, in moss with painted eggs
+ * hidden in the castle, and on 1 April as a hen of the same size (`season-2224/`, 1376x768). Only
+ * the picture in use is ever loaded.
  */
 interface Painting {
   url: string;
@@ -67,6 +77,27 @@ const PAINTED: Partial<Record<NonNullable<SeasonLook["skin"]>, Painting>> = {
     url: ramadan1672,
     srcSet: `${ramadan1672} 1672w, ${ramadan2560} 2560w`,
     grade: shade("80 100 108", "120 140 148"),
+  },
+  "ramadan-month": {
+    url: month1672,
+    srcSet: `${month1672} 1672w, ${month2560} 2560w`,
+    grade: shade("112 124 134", "150 162 172"),
+  },
+  valentine: {
+    url: valentine1672,
+    srcSet: `${valentine1672} 1672w, ${valentine2560} 2560w`,
+    grade: shade("104 80 88", "140 116 124"),
+  },
+  easter: {
+    url: easter1672,
+    srcSet: `${easter1672} 1672w, ${easter2560} 2560w`,
+    // A bright morning again: white clouds under the headline.
+    grade: shade("70 92 78", "104 126 110"),
+  },
+  "april-fools": {
+    url: april1672,
+    srcSet: `${april1672} 1672w, ${april2560} 2560w`,
+    grade: shade("92 74 74", "132 112 112"),
   },
   sacrifice: {
     url: sacrifice1672,

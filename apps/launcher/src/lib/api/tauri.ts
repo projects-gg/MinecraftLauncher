@@ -41,26 +41,24 @@ import { modCheck, tauriModHealth } from "./modhealth-tauri";
 import { tauriModSets } from "./modsets-tauri";
 import { tauriSkins } from "./skins-tauri";
 import { tauriSocial } from "./social-tauri";
-import type {
-  AccountSummary,
-  AfkAccount,
-  AfkState,
-  DeepLink,
-  DroppedFile,
-  HomeContent,
-  HomeStatus,
-  InstanceIcon,
-  InstanceSummary,
-  LaunchEvent,
-  MinecraftNewsItem,
-  NewsCategory,
-  ParticleKind,
-  SeasonKind,
+import {
+  type AccountSummary,
+  type AfkAccount,
+  type AfkState,
+  type DeepLink,
+  type DroppedFile,
+  type HomeContent,
+  type HomeStatus,
+  type InstanceIcon,
+  type InstanceSummary,
+  type LaunchEvent,
+  type MinecraftNewsItem,
+  type NewsCategory,
+  type ParticleKind,
+  SEASON_KINDS,
+  type SeasonKind,
 } from "./types";
 import { welcomeHome } from "./welcome";
-
-/** The season looks this launcher knows (SEASON-AUTO). */
-const SEASON_KINDS: SeasonKind[] = ["none", "halloween", "winter", "holiday", "event"];
 
 /** A command failed: carries the friendly message plus details for "copy details". */
 export class CommandError extends Error {

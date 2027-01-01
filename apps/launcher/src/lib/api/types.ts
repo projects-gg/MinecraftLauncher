@@ -178,8 +178,19 @@ export interface ContentLinks {
   community: CommunityLink[];
 }
 
-/** A season look (SEASON-AUTO); a newer Studio's look reads as `none`. */
-export type SeasonKind = "none" | "halloween" | "winter" | "holiday" | "event";
+/** The season looks this launcher knows (SEASON-AUTO, SEASON-2224); a newer Studio's reads as `none`. */
+export const SEASON_KINDS = [
+  "none",
+  "halloween",
+  "winter",
+  "valentine",
+  "ramadan",
+  "aprilFools",
+  "easter",
+  "holiday",
+  "event",
+] as const;
+export type SeasonKind = (typeof SEASON_KINDS)[number];
 
 /** Studio's season calendar on the player's date. */
 export interface SeasonState {

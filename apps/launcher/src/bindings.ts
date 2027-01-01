@@ -11572,7 +11572,7 @@ export type ScreenshotView = {
 
 /**  The season theme on the player's date (SEASON-AUTO, `pl_content::Theme::season_at`). */
 export type SeasonView = {
-	/**  `none | halloween | winter | holiday | event`, or `unknown` for a newer Studio's look. */
+	/**  A `Season`'s wire name, or `unknown` for a newer Studio's look. */
 	season: string,
 	/**  When the look may change next (RFC 3339): the UI asks for the home content again then. */
 	until: string | null,

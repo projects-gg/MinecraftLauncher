@@ -1,5 +1,6 @@
 import { emberHue, particleFade, snowTopFade } from "@pl/ui";
 import { describe, expect, it } from "vitest";
+import { SEASON_KINDS } from "@/lib/api/types";
 import {
   type ClockEnv,
   DEFAULT_SCRIM,
@@ -96,13 +97,30 @@ describe("season looks", () => {
       palette: "spark",
       density: 1.3,
     });
+    expect(seasonLook("valentine")).toMatchObject({
+      skin: "valentine",
+      particles: "petals",
+      palette: "rose",
+    });
+    expect(seasonLook("ramadan")).toMatchObject({ skin: "ramadan-month", particles: "none" });
+    expect(seasonLook("easter")).toMatchObject({
+      skin: "easter",
+      particles: "petals",
+      palette: "blossom",
+    });
+    // The brand's own look but for the picture: Studio's particles, its glow, no grade.
+    expect(seasonLook("aprilFools")).toEqual({ ...seasonLook("none"), skin: "april-fools" });
     expect(seasonLook("none")).toEqual({ palette: "ember", scrim: DEFAULT_SCRIM });
     expect(seasonLook(undefined)).toEqual(seasonLook("none"));
   });
 
   it("carry the season's colour behind the other pages", () => {
-    for (const kind of ["halloween", "winter", "holiday", "event"] as const) {
-      expect(seasonLook(kind).pageGrade?.map((layer) => layer.blend)).toEqual(["color"]);
+    for (const kind of SEASON_KINDS) {
+      if (kind === "none" || kind === "aprilFools") continue;
+      // Easter's daylight is taken down first, or it washes out the text.
+      expect(seasonLook(kind).pageGrade?.map((layer) => layer.blend)).toEqual(
+        kind === "easter" ? ["multiply", "color"] : ["color"],
+      );
     }
     expect(seasonLook("none").pageGrade).toBeUndefined();
   });
@@ -126,7 +144,8 @@ describe("season looks", () => {
   });
 
   it("give every season a glow of its own", () => {
-    const glows = (["none", "halloween", "winter", "holiday", "event"] as const).map(
+    // 1 Nisan keeps the brand's: nothing but the dragon may give the joke away.
+    const glows = SEASON_KINDS.filter((kind) => kind !== "aprilFools").map(
       (kind) => seasonLook(kind).scrim,
     );
     expect(new Set(glows).size).toBe(glows.length);
@@ -153,6 +172,7 @@ describe("season looks", () => {
     expect(particleFade("lights", 0.5)).toBe(1);
     expect(particleFade("lights", 0)).toBe(0);
     expect(particleFade("lights", 1)).toBe(0);
+    expect(particleFade("petals", 0.5)).toBe(1);
     expect(particleFade("snow", 0.5)).toBe(1);
     expect(particleFade("snow", 0.9)).toBeCloseTo(0.4);
     // Embers flare up and die out: never at full strength for long; an event's glints stay lit
@@ -172,6 +192,8 @@ describe("season looks", () => {
     expect(homeParticles(false, "embers", winter)).toBe("none");
     expect(homeParticles(true, "none", winter)).toBe("none");
     expect(homeParticles(true, "sparks", seasonLook("none"))).toBe("sparks");
+    expect(homeParticles(true, "embers", seasonLook("ramadan"))).toBe("none");
+    expect(homeParticles(true, "embers", seasonLook("aprilFools"))).toBe("embers");
   });
 
   it("pick their ember colours from the palette's bands", () => {
@@ -197,11 +219,17 @@ describe("the first paint's season", () => {
   });
 
   it("is no season when nothing readable was kept", () => {
-    for (const raw of [null, "", "{", "null", "[]", kept("easter"), kept("winter", "soon")]) {
+    for (const raw of [null, "", "{", "null", "[]", kept("spring"), kept("winter", "soon")]) {
       expect(rememberedSeason(raw, NOON)).toEqual({ kind: "none" });
     }
     const odd = JSON.stringify({ kind: "holiday", feast: "easter" });
     expect(rememberedSeason(odd, NOON)).toEqual({ kind: "holiday" });
+  });
+
+  it("knows every look, so none starts in the brand's gold", () => {
+    for (const kind of SEASON_KINDS) {
+      expect(rememberedSeason(kept(kind, MIDNIGHT), NOON)).toEqual({ kind });
+    }
   });
 
   it("survives a round trip and keeps nothing outside a season", () => {

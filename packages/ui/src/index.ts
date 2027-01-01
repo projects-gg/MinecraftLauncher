@@ -131,7 +131,18 @@ export {
   swallowDismissClick,
 } from "./layer-dismiss";
 export { cn } from "./lib/cn";
-export { barWebs, bunting, lamps, type Stroke, tileColumns, tilePiece } from "./lib/ornament";
+export {
+  barNests,
+  barWebs,
+  bunting,
+  lamps,
+  moonAndStars,
+  type Stroke,
+  tileColumns,
+  tilePiece,
+  tracks,
+  vine,
+} from "./lib/ornament";
 export { driftPath, pilesPath } from "./lib/snow";
 export { MORE_BELOW_MASK, useMoreBelow } from "./more-below";
 export * from "./motion";
