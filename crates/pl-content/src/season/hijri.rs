@@ -1,4 +1,4 @@
-//! Turkey's lunar feasts by Diyanet's calendar. Diyanet starts each Hijri month by calculation,
+//! Ramazan and Turkey's lunar feasts by Diyanet's calendar. Diyanet starts each Hijri month by calculation,
 //! not by a sighting: the month begins on the day after the evening when, anywhere on Earth before
 //! 24:00 UT, the Moon stands at least 5° above the horizon at sunset and at least 8° from the Sun
 //! (the 1978 Istanbul criterion). From 1438 (October 2016) the 2016 Istanbul congress's unified
@@ -28,7 +28,7 @@ const MAX_LATITUDE: f64 = 60.0;
 const NEW_ZEALAND: (f64, f64) = (-36.85, 174.76);
 /// The Sun's altitude at dawn (imsak) in Diyanet's tables.
 const DAWN_ALTITUDE: f64 = -18.0;
-/// Years the feasts are worked out for; other years have none.
+/// Years the dates are worked out for; other years have none.
 const YEARS: std::ops::RangeInclusive<i16> = 1900..=2500;
 
 /// The westernmost land of the Americas by latitude, east longitude: the latest sunsets there.
@@ -59,14 +59,6 @@ impl Feast {
         }
     }
 
-    /// The calendar occasion it is.
-    pub const fn occasion(self) -> Occasion {
-        match self {
-            Feast::Ramadan => Occasion::RamadanFeast,
-            Feast::Sacrifice => Occasion::SacrificeFeast,
-        }
-    }
-
     pub const fn of(occasion: Occasion) -> Option<Feast> {
         match occasion {
             Occasion::RamadanFeast => Some(Feast::Ramadan),
@@ -76,7 +68,7 @@ impl Feast {
     }
 
     /// The Hijri month it falls in (1-based) and its first day's place in that month.
-    const fn month_and_day(self) -> (i64, i64) {
+    const fn month_and_day(self) -> HijriDay {
         match self {
             Feast::Ramadan => (10, 1),
             Feast::Sacrifice => (12, 10),
@@ -84,26 +76,52 @@ impl Feast {
     }
 }
 
-/// First days already worked out in this process, by feast and Gregorian year.
-type FeastCache = Mutex<HashMap<(Feast, i16), Vec<Date>>>;
+/// Ramazan, the ninth month.
+const RAMADAN_MONTH: i64 = 9;
+
+/// A day of the Hijri year, as month (1-based) and day of that month.
+type HijriDay = (i64, i64);
+
+/// The dates already worked out in this process, by Hijri day and Gregorian year.
+type DateCache = Mutex<HashMap<(HijriDay, i16), Vec<Date>>>;
 
 /// The first days of `feast` in the Gregorian `year`, in order: one, or two in the years a lunar
 /// year fits twice (Ramazan Bayramı in 2000 and 2033). Empty outside 1900–2500.
 pub fn feast_first_days(feast: Feast, year: i16) -> Vec<Date> {
+    days_in_year(feast.month_and_day(), year)
+}
+
+/// The months of Ramazan that begin in the Gregorian `year`, each as its first day and its last
+/// (the eve of Ramazan Bayramı), in order: one, or two in the years a lunar year fits twice (2030).
+/// The last day may be in the next year. Empty outside 1900–2500.
+pub fn ramadan_months(year: i16) -> Vec<(Date, Date)> {
+    days_in_year((RAMADAN_MONTH, 1), year)
+        .into_iter()
+        .filter_map(|first| {
+            let feast = [year, year.saturating_add(1)]
+                .into_iter()
+                .flat_map(|year| feast_first_days(Feast::Ramadan, year))
+                .find(|feast| *feast > first)?;
+            Some((first, feast.yesterday().ok()?))
+        })
+        .collect()
+}
+
+/// The dates of the Hijri `month` and `day` in the Gregorian `year`, in order.
+fn days_in_year((month, day): HijriDay, year: i16) -> Vec<Date> {
     if !YEARS.contains(&year) {
         return Vec::new();
     }
-    static CACHE: OnceLock<FeastCache> = OnceLock::new();
+    static CACHE: OnceLock<DateCache> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Some(days) = cache
         .lock()
         .ok()
-        .and_then(|c| c.get(&(feast, year)).cloned())
+        .and_then(|c| c.get(&((month, day), year)).cloned())
     {
         return days;
     }
-    let (month, day) = feast.month_and_day();
-    // The Hijri year a Gregorian year mostly overlaps; the feast falls in it or a neighbour.
+    // The Hijri year a Gregorian year mostly overlaps; the day falls in it or a neighbour.
     let near = (i64::from(year) - 622) * 33 / 32;
     let mut days: Vec<Date> = (near - 1..=near + 2)
         .map(|hijri_year| {
@@ -114,7 +132,7 @@ pub fn feast_first_days(feast: Feast, year: i16) -> Vec<Date> {
         .collect();
     days.sort();
     if let Ok(mut cache) = cache.lock() {
-        cache.insert((feast, year), days.clone());
+        cache.insert(((month, day), year), days.clone());
     }
     days
 }
@@ -352,6 +370,41 @@ mod tests {
             differences(Feast::Sacrifice, &DIYANET_SACRIFICE),
             ["missing 2012-10-25", "extra 2012-10-26"]
         );
+    }
+
+    /// The first days of Ramazan ("Ramazan Başlangıcı") in Diyanet's yearly lists
+    /// (vakithesaplama.diyanet.gov.tr, "2026–2032 Yılı Dini Günler", read 1 January 2027).
+    const DIYANET_RAMADAN_MONTH: [&str; 8] = [
+        "2026-02-19",
+        "2027-02-08",
+        "2028-01-28",
+        "2029-01-16",
+        "2030-01-05",
+        "2030-12-26",
+        "2031-12-15",
+        "2032-12-04",
+    ];
+
+    #[test]
+    fn ramadan_begins_on_diyanets_days_2026_to_2032() {
+        let ours: Vec<String> = (2026..=2032)
+            .flat_map(ramadan_months)
+            .map(|(first, _)| first.to_string())
+            .collect();
+        assert_eq!(ours, DIYANET_RAMADAN_MONTH);
+    }
+
+    #[test]
+    fn ramadan_ends_on_the_eve_of_its_feast() {
+        let months: Vec<(Date, Date)> = (1980..=2035).flat_map(ramadan_months).collect();
+        assert_eq!(months.len(), DIYANET_RAMADAN.len());
+        for ((first, last), feast) in months.iter().zip(DIYANET_RAMADAN) {
+            assert_eq!(day_of_date(*last) + 1, day(feast), "{feast}");
+            let length = day_of_date(*last) - day_of_date(*first) + 1;
+            assert!((29..=30).contains(&length), "{first}: {length} days");
+        }
+        assert!(ramadan_months(1899).is_empty());
+        assert!(ramadan_months(2501).is_empty());
     }
 
     #[test]

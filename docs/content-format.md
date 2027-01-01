@@ -396,11 +396,15 @@ news feed, the launcher's built-in recommended Minecraft version.
 - `banners[].level`: `info | warning | event | critical`; a banner is shown while
   `startsAt <= now < endsAt` (missing bounds are open). `dismissible` defaults to `true`.
 - `hero.particles`: `embers | sparks | snow | none`. `theme.season`:
-  `none | halloween | winter | holiday | event`. Unknown values fall back to the defaults.
+  `none | halloween | winter | valentine | ramadan | aprilFools | easter | holiday | event`.
+  Unknown values fall back to the defaults (launchers before SEASON-2224 know neither
+  `valentine`, `ramadan`, `aprilFools` nor `easter`).
   `theme.calendar` makes the season start and end by itself ([Season calendar](#season-calendar));
   without it `theme.season` is a fixed pick. A season's look on Home (launchers after
   SEASON-AUTO): `halloween` orange and violet embers with the art's shadows deepened to night,
-  `winter` snow over a night-blue glow, `holiday` slow warm lights over a deep teal glow, `event`
+  `winter` snow over a night-blue glow, `valentine` rose petals over a wine glow, `ramadan` a
+  starlit petrol night, `aprilFools` the brand's own look around another animal, `easter` blossom
+  over a spring-green glow, `holiday` slow warm lights over a deep teal glow, `event`
   more and brighter gold sparks over an amber glow; its particles replace the hero's unless
   `hero.particles` is `none` or the player turned them off.
 - `cta`: `{ label, url? , newsId? }` — `newsId` opens an article, `url` opens the browser.
@@ -719,18 +723,32 @@ existing configs keep their exact shape.
 }
 ```
 
-- **Occasions** (each an optional rule; missing means its automatic dates): `halloween` (look
-  `halloween`; automatically 20 October – 2 November), `winter` (look `winter`, the new year;
-  15 December – 6 January), `ramadanFeast` (Ramazan Bayramı) and `sacrificeFeast` (Kurban
-  Bayramı), both look `holiday`, and `event` (look `event`; no automatic dates, only a range).
+- **Occasions** (each an optional rule; missing means its automatic dates):
+
+  | Rule | Look | Automatic dates | Takes |
+  |---|---|---|---|
+  | `halloween` | `halloween` | 20 October – 2 November | range |
+  | `winter` (the new year) | `winter` | 15 December – 6 January | range |
+  | `valentine` (Sevgililer Günü) | `valentine` | 12–14 February | range |
+  | `ramadan` (the month) | `ramadan` | 1 Ramazan – the eve of its bayram | margins (0, 0) |
+  | `ramadanFeast` (Ramazan Bayramı) | `holiday` | two days before the eve – last day | margins (3, 0) |
+  | `aprilFools` (1 Nisan) | `aprilFools` | 1 April | range |
+  | `easter` (Paskalya, the Western date) | `easter` | Good Friday – Easter Monday | margins (2, 0) |
+  | `sacrificeFeast` (Kurban Bayramı) | `holiday` | two days before the eve – last day | margins (3, 0) |
+  | `event` | `event` | none, only a range | range |
+
 - **Rules:** `off: true` never shows the occasion. `from` and `to`: a yearly range of local
   dates as `MM-DD`, both days included, repeating every year until changed; `to` before `from`
   crosses the new year (`12-15` … `01-06`); `02-29` falls on 28 February in other years. Fixed-date
-  occasions only, both ends or neither. `daysBefore` and `daysAfter` (0–30): feasts only; the look
-  starts that many days before the feast's first day (default 3: two days before the eve, arife)
-  and ends that many days after its last day (default 0). Writers leave out a rule at its
-  automatic dates and fields at their defaults.
-- **Feast days** follow Diyanet: Ramazan Bayramı is 1–3 Şevval, Kurban Bayramı 10–13 Zilhicce.
+  occasions only, both ends or neither. `daysBefore` and `daysAfter` (0–30): the occasions whose
+  date moves (`ramadan`, the two bayrams, `easter`); the look starts that many days before the
+  first day and ends that many days after the last one (defaults in the table). A bayram's first
+  day is the one after its eve (arife), Easter's days are Sunday and Monday. Writers leave out a
+  rule at its automatic dates and fields at their defaults.
+- **Easter** is the Western one, by the Gregorian computus (`pl_content::season::easter_sunday`).
+- **Lunar days** follow Diyanet: Ramazan is the ninth month, from its first day to the eve of
+  Ramazan Bayramı; Ramazan Bayramı is 1–3 Şevval, Kurban Bayramı 10–13 Zilhicce. A Gregorian year
+  can have two Ramazans (2030) and one can run over the new year.
   A Hijri month begins on the day after the evening when, somewhere on Earth before 24:00 UT,
   the Moon stands at least 5° above the horizon at sunset (topocentric, no refraction) and at
   least 8° from the Sun (1978 Istanbul criterion, sunsets within 60° of the equator). From 1438
@@ -740,9 +758,10 @@ existing configs keep their exact shape.
   (chapter 47) and solar (chapter 25) theories; it gives Diyanet's published first days for every
   year 2017–2035 and all but one of 1980–2016 (Kurban Bayramı 2012: Diyanet 25 October, the
   criterion 26 October).
-- **Overlaps:** a feast wins; else the run that started last (a short range inside a long one
-  shows during its days, the long one comes back after); on the same first day `event`, then
-  `halloween`, then `winter`.
+- **Overlaps:** a bayram wins; else the run that started last (a short range inside a long one
+  shows during its days, the long one comes back after: 14 February inside Ramazan, 1 April inside
+  Easter, and winter inside a Ramazan that began before it); on the same first day `event`, then
+  `aprilFools`, `valentine`, `easter`, `halloween`, `ramadan`, `winter`.
 - **`pick`:** a look shown instead of the dates (`none` shows no season) from `pickFrom` (missing:
   at once) until `pickUntil` (missing: until changed); outside that window the dates decide. A
   window that ends before it starts is ignored.
@@ -753,7 +772,8 @@ existing configs keep their exact shape.
 - **Unknown values:** an unknown occasion or field is ignored, an unknown look (a newer Studio's)
   shows no season, an invalid range or margin falls back to the automatic dates. Studio refuses to
   publish an invalid rule or pick window.
-- **Older readers:** launchers before SEASON-AUTO read only `theme.season` (and showed no season
+- **Older readers:** launchers before SEASON-2224 skip the rules they do not know and go on by the
+  other dates: on 14 February they show no season. Launchers before SEASON-AUTO read only `theme.season` (and showed no season
   look at all). With a calendar, writers put the pick there when it has no window, else `none`: a
   look that only lasts a while, or one the dates chose at publish time, would stay on such readers
   until the next publish. Studios older than STUDIO3 (`aa95309`) drop `theme.calendar` when they

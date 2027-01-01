@@ -80,10 +80,7 @@ pub use release::{
     release_bundle_allowed, release_bundle_urls, release_channel_urls, release_notes,
     release_notes_in, rollout_bucket,
 };
-pub use season::{
-    FEAST_DAYS_AFTER, FEAST_DAYS_BEFORE, MAX_FEAST_MARGIN_DAYS, MonthDay, Occasion, SeasonCalendar,
-    SeasonProblem, SeasonRule,
-};
+pub use season::{MAX_MARGIN_DAYS, MonthDay, Occasion, SeasonCalendar, SeasonProblem, SeasonRule};
 pub use subserver::{
     MAX_SUB_SERVER_COMMAND_CHARS, MAX_SUB_SERVER_ID_CHARS, MAX_SUB_SERVER_NAME_CHARS,
     MAX_SUB_SERVERS, SUB_SERVER_HOST, SubServer, SubServerFault, SubServerProblem,

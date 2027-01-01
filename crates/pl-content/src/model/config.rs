@@ -245,6 +245,15 @@ pub enum Season {
     None,
     Halloween,
     Winter,
+    /// Sevgililer Günü.
+    Valentine,
+    /// The month of Ramazan (its bayram is a `Holiday`).
+    Ramadan,
+    /// 1 Nisan.
+    AprilFools,
+    /// Paskalya.
+    Easter,
+    /// Ramazan Bayramı and Kurban Bayramı.
     Holiday,
     Event,
     /// A season added by a newer Studio; use the default look.
