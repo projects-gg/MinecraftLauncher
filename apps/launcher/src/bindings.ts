@@ -6235,9 +6235,7 @@ export type FastPacksWork =
 "notFabric" | 
 /**  Fabric on a Minecraft version nothing of it is made for. */
 "noVersion" | 
-/**
- *  The player switched off everything the overlay mod does, so it is not in the game.
- */
+/**  The player switched off everything the overlay mod does, so it is not in the game. */
 "modOff";
 
 /**  What one check found. */
