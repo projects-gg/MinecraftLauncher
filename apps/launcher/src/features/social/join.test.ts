@@ -36,8 +36,17 @@ describe("joinProjects", () => {
     ]);
     await joinProjects();
     expect(selectInstance).toHaveBeenCalledWith("projects");
-    expect(play).toHaveBeenCalledWith("projects", { autoJoin: true });
+    expect(play).toHaveBeenCalledWith("projects", { autoJoin: true, route: null });
     expect(showError).not.toHaveBeenCalled();
+  });
+
+  it("goes on to the sub-server a call from a game waits on, else stays in the lobby", async () => {
+    instances.mockResolvedValue([{ id: "projects", managed: true, autoJoin: "play.projects.gg" }]);
+    await joinProjects(undefined, undefined, "hg");
+    expect(play).toHaveBeenLastCalledWith("projects", { autoJoin: true, route: "hg" });
+    // Any other "Katıl": the lobby, whatever the player picked beside OYNA.
+    await joinProjects();
+    expect(play).toHaveBeenLastCalledWith("projects", { autoJoin: true, route: null });
   });
 
   it("tells the player why it could not start (E1: no Projects instance and no connection)", async () => {

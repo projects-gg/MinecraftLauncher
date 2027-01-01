@@ -5,6 +5,7 @@
 // service) all of it reads as before: one crew, no order.
 import type { TFunction } from "i18next";
 import type {
+  CallMode,
   CallPlace,
   CrewCall,
   CrewFeatures,
@@ -138,24 +139,53 @@ export function callSentenceOf(
   return t("crews.call.theirsMany", { name, count: named.length });
 }
 
-/** Where a call takes the player: projects.gg, another server (with its address), or nowhere
- * ("Hazır mısın?", a call from before CALL1). */
-export type CallWhere = { kind: "projects" } | { kind: "server"; host: string } | { kind: "ready" };
+/**
+ * A call in one line (Home, a system notification, the badge's words): one from a game of ours
+ * says what the caller waits for, "NovaByte, Pixel Strike için çağırıyor"; any other as
+ * `callSentenceOf`.
+ */
+export function callLineOf(
+  call: CrewCall,
+  crews: readonly SocialTeam[],
+  t: TFunction,
+  as?: string,
+): string {
+  const mode = call.activity?.mode;
+  if (!mode) return callSentenceOf(call, crews, t, false, as);
+  const name = as ?? (callerIn(call, crews).name || t("teams.call.someone"));
+  return t("crewGame.calls", { name, game: t(`crewGame.mode.${mode}`) });
+}
 
-export function callWhere(call: Pick<CrewCall, "kind" | "server">): CallWhere {
+/**
+ * Where a call takes the player: projects.gg (`game`: a call from one of our games, what it is for
+ * and the sub-server it waits on), another server (with its address), or nowhere ("Hazır mısın?",
+ * a call from before CALL1).
+ */
+export type CallWhere =
+  | { kind: "projects"; game?: { mode?: CallMode; sub?: string } }
+  | { kind: "server"; host: string }
+  | { kind: "ready" };
+
+export function callWhere(call: Pick<CrewCall, "kind" | "server" | "activity">): CallWhere {
   if (call.kind !== "join") return { kind: "ready" };
   const server = call.server;
   if (!server || server.where === "projects" || isProjectsHost(server.host)) {
-    return { kind: "projects" };
+    const { activity } = call;
+    return activity
+      ? { kind: "projects", game: { mode: activity.mode, sub: activity.server } }
+      : { kind: "projects" };
   }
   return server.host ? { kind: "server", host: server.host } : { kind: "ready" };
 }
 
-/** The where line under a call: "Projects'te", "mc.example.com sunucusunda", "Hazır mısın?". */
+/** The where line under a call: "Projects'te", "Projects'te Pixel Strike", "mc.example.com
+ * sunucusunda", "Hazır mısın?". */
 export function callWhereLine(where: CallWhere, t: TFunction): string {
   switch (where.kind) {
     case "projects":
-      return t("social.presence.projects");
+      return where.game?.mode
+        ? t("crewGame.where", { game: t(`crewGame.mode.${where.game.mode}`) })
+        : t("social.presence.projects");
     case "server": {
       // SOC-NEXT "Yayıncı modu": no address on a stream.
       const host = shownHost(where.host);

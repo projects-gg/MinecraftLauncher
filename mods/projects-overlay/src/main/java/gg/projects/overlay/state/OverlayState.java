@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.Protocol;
+import gg.projects.overlay.connect.Route;
 import gg.projects.overlay.lang.Language;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -107,8 +108,16 @@ public final class OverlayState {
     /** SQOL-O: the kind of the voice room chat's conversation (never one the launcher's lists carry). */
     public static final String ROOM = "room";
 
+    /** What a crew call from one of our games may be for; each has its name in the language files ({@code mode.…}). */
+    public static final Set<String> CALL_MODES = Set.of("hunger_games", "murder_mystery", "bedwars", "disasters",
+        "pixel_strike", "skyblock", "survival");
+
+    /**
+     * An open crew call. {@code mode}: what the caller waits for, when it was made in one of our games and this build
+     * knows it; {@code route}: where "Katılın" goes on to after Projects' lobby (null: it stays there).
+     */
     public record CrewCall(String id, String crew, String from, long since, long until, int coming, int soon,
-        int cant, String mine, String where, String host, boolean own) {
+        int cant, String mine, String where, String host, boolean own, String mode, Route.Pick route) {
         public boolean liveAt(long now) {
             return until <= 0 || now < until;
         }
@@ -336,9 +345,9 @@ public final class OverlayState {
      * the card's face, or null.
      */
     public record ToastRequest(String kind, String key, String title, String body, String conversation,
-        String crew, String sticker, Badge badge, List<MarkDef> marks, String by, long at) {
+        String crew, String sticker, Badge badge, List<MarkDef> marks, String by, long at, String mode) {
         public ToastRequest(String kind, String key, String title, String body, String conversation, String crew) {
-            this(kind, key, title, body, conversation, crew, null, null, List.of(), null, 0);
+            this(kind, key, title, body, conversation, crew, null, null, List.of(), null, 0, null);
         }
     }
 
@@ -1832,7 +1841,9 @@ public final class OverlayState {
                         default -> null;
                     },
                     // OVL-SOC2: a plan's time.
-                    Math.max(0, Protocol.num(frame, "at", 0)));
+                    Math.max(0, Protocol.num(frame, "at", 0)),
+                    // A crew call from one of our games: what it is for.
+                    kind.equals("call") ? callMode(frame) : null);
             }
             default -> {
                 return null;
@@ -2240,6 +2251,12 @@ public final class OverlayState {
             (int) Math.max(0, Math.min(3600, Protocol.num(o, "slow", 0))));
     }
 
+    /** A call's {@code mode}, or null for none or a game this build does not know. */
+    private static String callMode(JsonObject o) {
+        String mode = Protocol.str(o, "mode", null);
+        return mode != null && CALL_MODES.contains(mode) ? mode : null;
+    }
+
     private void putCall(JsonObject o) {
         String id = Protocol.str(o, "id", "");
         if (id.isEmpty()) {
@@ -2253,7 +2270,7 @@ public final class OverlayState {
             answers == null ? 0 : (int) Math.max(0, Protocol.num(answers, "soon", 0)),
             answers == null ? 0 : (int) Math.max(0, Protocol.num(answers, "cant", 0)),
             Protocol.str(o, "mine", null), Protocol.str(o, "where", null), host.isEmpty() ? null : host,
-            Protocol.bool(o, "own", false)));
+            Protocol.bool(o, "own", false), callMode(o), Route.Pick.of(o.get("route"))));
     }
 
     private void putMessage(JsonObject o, long now, boolean live) {

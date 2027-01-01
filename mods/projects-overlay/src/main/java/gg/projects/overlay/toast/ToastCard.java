@@ -410,7 +410,12 @@ public final class ToastCard {
             // OVL-SHARE: a crew's call while the game is in the player's share names no crew.
             : request.kind().equals("call") ? Texts.str("toast.call_title") : someone;
         String bodyText = switch (b.kind) {
-            case CALL -> Texts.str("toast.call", request.body().isEmpty() ? someone : request.body());
+            case CALL -> {
+                String caller = request.body().isEmpty() ? someone : request.body();
+                // From one of our games: what the caller waits for.
+                yield request.mode() == null ? Texts.str("toast.call", caller)
+                    : Texts.str("toast.call_game", caller, Texts.str("mode." + request.mode()));
+            }
             case INVITE -> Texts.str("toast.invite");
             case WORLD -> Texts.str("toast.world");
             case INFO, TRAVEL, HOST, RING -> request.body();

@@ -92,8 +92,9 @@ dependencies {
 
 // The client game test (OVL-AUTO): one smoke test (src/gametest) that Fabric's client game test API runs in a real
 // game: the mod loads, the pause menu, its panel key and the chat's emoji picker work; then the client tweaks' tests
-// (DIALOG-FOCUS: where a server window's focus goes) and the freeze watch's (FREEZE). Its own small mod, never in the
-// jar players get. CI runs it against that jar (runProductionClientGameTest below) before Studio may publish the jar.
+// (DIALOG-FOCUS: where a server window's focus goes), the freeze watch's (FREEZE) and a crew call's way to its
+// sub-server on a real server. Its own small mod, never in the jar players get. CI runs it against that jar
+// (runProductionClientGameTest below) before Studio may publish the jar.
 fabricApi {
     configureTests {
         createSourceSet = true
@@ -125,10 +126,18 @@ tasks.register('runProductionClientGameTest', net.fabricmc.loom.task.prod.Client
     jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
     jvmArgs.add('-Dprojects.overlay.port=47652')
     jvmArgs.add('-Dprojects.overlay.token=gametest-gametest-gametest-gametest')
+    // Every name but these two is unknown to the game: play.projects.gg is the crew call test's own server, never ours.
+    jvmArgs.add("-Djdk.net.hosts.file=${file('src/gametest/hosts').absolutePath}")
     // The client tweaks the launcher switches on by default (DIALOG-FOCUS, PASSWORD-EYE, TOOLTIP-FIT, DIALOG-WHEEL), as it
     // passes them.
     jvmArgs.add('-Dprojects.overlay.tweaks=dialog-focus,password-eye,tooltip-fit,dialog-wheel')
     runDir = layout.buildDirectory.dir('run/productionClientGameTest').get().asFile
+    // The crew call test's own dedicated server starts in the run folder, as our servers do with the EULA agreed to.
+    def eula = layout.buildDirectory.file('run/productionClientGameTest/eula.txt').get().asFile
+    doFirst {
+        eula.parentFile.mkdirs()
+        eula.text = 'eula=true\n'
+    }
     // CI starts its own 24-bit virtual display around Gradle (-Povl.xvfb=false): Loom's xvfb-run has an 8-bit screen,
     // which offers the game's SDL3 window no OpenGL visual.
     def xvfb = providers.gradleProperty('ovl.xvfb')

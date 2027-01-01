@@ -160,10 +160,11 @@ pub use presence::{
     PresenceOptions, RelVersion, StopReason,
 };
 pub use protocol::{
-    AFK_CAP, BADGES_CAP, CHAT_CAP, CHAT_EXTRA_CAPS, CallAnswer, CallEndReason, CallKind, CrewCall,
-    CrewPlan, Game, GameLocation, Invite, LocalStatus, MARKS_CAP, MARKS2_CAP, MC_CAP, OnlineStatus,
-    PLANS_CAP, PRESENCE_CAPS, PlanAnswer, Presence, PresenceState, REACTIONS_CAP, READS_CAP,
-    REPLIES_CAP, STICKERS_CAP, TYPING_CAP, is_projects_host, presence_caps,
+    AFK_CAP, BADGES_CAP, CHAT_CAP, CHAT_EXTRA_CAPS, CallActivity, CallAnswer, CallEndReason,
+    CallKind, CallMode, CrewCall, CrewPlan, Game, GameLocation, Invite, LocalStatus, MARKS_CAP,
+    MARKS2_CAP, MC_CAP, OnlineStatus, PLANS_CAP, PRESENCE_CAPS, PlanAnswer, Presence,
+    PresenceState, REACTIONS_CAP, READS_CAP, REPLIES_CAP, STICKERS_CAP, TYPING_CAP,
+    is_projects_host, presence_caps,
 };
 // SOC-NOTE: status notes and pinned messages.
 pub use protocol::{ChatPin, NOTES_CAP, PINS_CAP, StatusNote};

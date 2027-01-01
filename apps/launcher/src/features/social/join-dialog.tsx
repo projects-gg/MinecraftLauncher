@@ -156,7 +156,7 @@ export function joinInvite(invite: SocialInvite) {
 export function joinCall(where: CallWhere = { kind: "projects" }) {
   const target: JoinTarget | null =
     where.kind === "projects"
-      ? { kind: "projects" }
+      ? { kind: "projects", sub: where.game?.sub }
       : where.kind === "server"
         ? joinTarget({ where: "other", host: where.host })
         : null;
@@ -206,7 +206,7 @@ async function start(
   }
   const instances = running ? await api.instances().catch(() => []) : [];
   const prefer = restartInstance(target, running, instances) ?? undefined;
-  if (target.kind === "projects") await joinProjects(prefer, as);
+  if (target.kind === "projects") await joinProjects(prefer, as, target.sub);
   else await joinServer(target, prefer, as);
 }
 

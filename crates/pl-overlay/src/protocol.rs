@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use pl_social::CallMode;
 use serde::{Deserialize, Serialize};
 
 /// Protocol version this launcher speaks.
@@ -851,6 +852,12 @@ pub enum ToGame {
         /// said `host`.
         #[serde(skip_serializing_if = "Option::is_none")]
         label: Option<String>,
+        /// A crew call from one of our games the player said "Geliyorum" to: the sub-server behind
+        /// the lobby it waits on, its command from Studio's signed list. The mod sends the command
+        /// once, after the lobby's `ready` on `projects:route` (as AUTOJOIN's pick); one from
+        /// before it stays in the lobby. Only with a `host` of Projects.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        route: Option<RouteView>,
     },
     /// HOST1 (H5): open the world on `127.0.0.1` only (no LAN announcement), its gate for this
     /// publish id. Only right after the player's "Davet et" or "Dünyayı aç".
@@ -1664,6 +1671,15 @@ pub struct CardView {
     pub title: String,
 }
 
+/// A sub-server of Projects a confirmed "Katılın" goes on to after the lobby.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RouteView {
+    /// "SkyBlock", for the travel toast.
+    pub name: String,
+    /// What the lobby takes to switch there (`/aurora`).
+    pub command: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CallView {
     pub id: String,
@@ -1686,6 +1702,13 @@ pub struct CallView {
     /// The player's own call (nothing to answer).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub own: bool,
+    /// A call from one of our games: what the caller waits for (the mod names it in the game's
+    /// language).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<CallMode>,
+    /// Where the overlay's own "Katılın" goes on to after the lobby.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub route: Option<RouteView>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -1723,6 +1746,9 @@ pub struct ToastView {
     /// OVL-SOC2: a plan's time (Unix ms; `plan` cards: "{title}, {when} için plan yaptı").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<i64>,
+    /// A crew call from one of our games: what the caller waits for (`CallView::mode`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<CallMode>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -2293,11 +2319,27 @@ mod tests {
             host: "play.projects.gg".into(),
             port: 25565,
             label: None,
+            route: None,
         })
         .unwrap();
         assert_eq!(
             connect,
             serde_json::json!({"t":"connect","id":"1","host":"play.projects.gg","port":25565})
+        );
+        let on = serde_json::to_value(ToGame::Connect {
+            id: "2".into(),
+            host: "play.projects.gg".into(),
+            port: 25565,
+            label: None,
+            route: Some(RouteView {
+                name: "SkyBlock".into(),
+                command: "/aurora".into(),
+            }),
+        })
+        .unwrap();
+        assert_eq!(
+            on["route"],
+            serde_json::json!({"name":"SkyBlock","command":"/aurora"})
         );
     }
 
@@ -2499,6 +2541,7 @@ mod tests {
             host: "127.0.0.1".into(),
             port: 50123,
             label: Some("Arkadaş dünyası: Ayşe".into()),
+            route: None,
         })
         .unwrap();
         assert_eq!(connect["label"], "Arkadaş dünyası: Ayşe");
@@ -2514,6 +2557,7 @@ mod tests {
             marks: Vec::new(),
             by: None,
             at: None,
+            mode: None,
         }))
         .unwrap();
         assert_eq!(toast["kind"], "world");
@@ -2856,6 +2900,7 @@ mod tests {
             marks: Vec::new(),
             by: None,
             at: None,
+            mode: None,
         });
         let json = serde_json::to_value(&toast).unwrap();
         assert_eq!(json["t"], "toast");
@@ -2976,10 +3021,14 @@ mod tests {
             place: Some(Place::Server),
             host: Some("mc.example.net".into()),
             own: false,
+            mode: Some(CallMode::PixelStrike),
+            route: None,
         }))
         .unwrap();
         assert_eq!(call["where"], "server");
         assert!(call.get("own").is_none());
+        assert_eq!(call["mode"], "pixel_strike");
+        assert!(call.get("route").is_none());
         assert_eq!(call["mine"], "coming");
         assert_eq!(call["answers"]["cant"], 0);
         let msg = serde_json::to_value(ToGame::Msg(Box::new(MsgView {

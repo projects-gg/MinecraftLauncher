@@ -2393,7 +2393,8 @@ public final class OverlayScreen extends CompatScreen {
         if (host == null) {
             return;
         }
-        Compat.setScreen(minecraft, new JoinScreen(this, new JoinScreen.Target(null, call.from(), host, projects)));
+        Compat.setScreen(minecraft, new JoinScreen(this,
+            new JoinScreen.Target(null, call.from(), host, projects, call.mode(), call.route())));
     }
 
     private boolean canJoin(OverlayState.Friend f) {
@@ -2740,7 +2741,8 @@ public final class OverlayScreen extends CompatScreen {
         Font strong = Fonts.strong();
         int textW = cw - 8 - 12 - 6 - 8;
         String title = call.own() ? Texts.str("call.own", call.crew())
-            : Texts.str("call.title", call.from(), call.crew());
+            : call.mode() == null ? Texts.str("call.title", call.from(), call.crew())
+            : Texts.str("call.title_game", call.from(), call.crew(), Texts.str("mode." + call.mode()));
         callTitle = Texts.wrap(strong, title, textW, 2);
         callCounts = counts(call);
         int h = 8 + callTitle.size() * 10 + 2 + 9 + 8;

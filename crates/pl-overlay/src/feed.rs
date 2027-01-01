@@ -18,6 +18,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
+use pl_content::SubServer;
 use pl_lang::Lang;
 use pl_social::{
     ActivityView, AuthPhase, CallAnswer as SocialAnswer, CardState, ChatChangeView, ChatExtrasView,
@@ -39,9 +40,18 @@ use crate::protocol::{
     FEATURE_PEOPLE4, FEATURE_PEOPLE5, FEATURE_PLANS, FEATURE_STREAMER, FEATURE_TAGS, FriendView,
     GroupItem, LinkView, ListsExtra, MAX_HISTORY, MAX_LAUNCHER_FRAME, MAX_PLAN_TEMPLATES,
     MAX_QUOTE_CHARS, MateRights, Me, MsgView, NoteKind, PROTO, Place, PlanItem, PlanTemplate,
-    PrefsView, ReactionView, ReplyView, RequestItem, SendFailure, ToGame, ToastKind, ToastView,
-    WorldMark,
+    PrefsView, ReactionView, ReplyView, RequestItem, RouteView, SendFailure, ToGame, ToastKind,
+    ToastView, WorldMark,
 };
+
+/// The sub-server `id` of Studio's list as the mod takes it; None for one that is not there (the
+/// game stays in the lobby).
+pub fn route_in(subs: &[SubServer], id: &str) -> Option<RouteView> {
+    subs.iter().find(|sub| sub.id == id).map(|sub| RouteView {
+        name: sub.name.clone(),
+        command: sub.command.clone(),
+    })
+}
 
 /// Conversations a snapshot lists at most (the newest first).
 pub const MAX_CONVS: usize = 50;
@@ -1067,6 +1077,9 @@ impl Scene {
                     place,
                     host,
                     own: call.mine,
+                    mode: call.activity.as_ref().and_then(|activity| activity.mode),
+                    // Studio's list is the session's (`route_calls`).
+                    route: None,
                 }
             })
             .collect();
@@ -1409,6 +1422,22 @@ impl Scene {
         let (host, port) = server_address(target)?;
         (pl_social::is_projects_host(&host) || self.shared.contains(&(host.clone(), port)))
             .then_some((host, port))
+    }
+
+    /// Where the overlay's own "Katılın" on each call goes on to after the lobby: the sub-server
+    /// the call names, when Studio lists it now (`subs`).
+    pub fn route_calls(&mut self, view: &SocialView, subs: &[SubServer]) {
+        for call in &mut self.calls {
+            let server = view
+                .calls
+                .iter()
+                .find(|open| open.id == call.id)
+                .and_then(|open| open.activity.as_ref())
+                .and_then(|activity| activity.server.as_deref());
+            call.route = server
+                .filter(|_| call.place == Some(Place::Projects))
+                .and_then(|id| route_in(subs, id));
+        }
     }
 
     /// `id` is in one of the player's crews (not the player): crew chat's senders (OVL-UX2).
@@ -2390,6 +2419,10 @@ pub fn toast_of(
                 },
                 &situation,
             )
+            .map(|toast| ToastView {
+                mode: call.activity.as_ref().and_then(|activity| activity.mode),
+                ..toast
+            })
         }
         SocialNotice::Invite { invite } if !scene.is_ignored(&invite.from) => {
             let from = scene
@@ -2454,6 +2487,7 @@ fn moment_toast(notice: &SocialNotice, scene: &Scene, s: &Situation<'_>) -> Opti
         marks: scene.marks_of(id).to_vec(),
         by: (!id.is_empty()).then(|| id.to_owned()),
         at: None,
+        mode: None,
     };
     let ignored = |id: &str| scene.is_ignored(id) || scene.is_blocked(id);
     let (moment, toast) = match notice {
@@ -2788,6 +2822,7 @@ pub(crate) mod tests {
                 marks: Vec::new(),
                 kind: CallKind::Join,
                 server: projects(),
+                activity: None,
                 crews: vec!["t1".into()],
                 started_at: NOW / 1000 - 60,
                 ends_at: NOW / 1000 + 1_140,
@@ -3321,6 +3356,39 @@ pub(crate) mod tests {
             ),
             ("call:k1", "Gece Kuşları", "Cem")
         );
+        assert_eq!(toast.mode, None);
+
+        // A call from one of our games names it, and its "Katılın" goes on to where it waits.
+        let mut waits = v.clone();
+        waits.calls[0].activity = Some(pl_social::CallActivity {
+            mode: Some(pl_social::CallMode::PixelStrike),
+            server: Some("hg".into()),
+        });
+        let notice = SocialNotice::CrewCall {
+            call: Box::new(waits.calls[0].clone()),
+        };
+        let toast = toast_of(&notice, &scene, &prefs, NOW, Listener::default()).unwrap();
+        assert_eq!(toast.mode, Some(pl_social::CallMode::PixelStrike));
+        let hg = SubServer {
+            id: "hg".into(),
+            name: "MultiGames".into(),
+            command: "/hg".into(),
+            testers_only: false,
+        };
+        let mut routed = Scene::from_view(&waits, &prefs, NOW);
+        assert_eq!(routed.calls[0].mode, Some(pl_social::CallMode::PixelStrike));
+        routed.route_calls(&waits, std::slice::from_ref(&hg));
+        assert_eq!(
+            routed.calls[0].route.as_ref().map(|r| r.command.as_str()),
+            Some("/hg")
+        );
+        // Studio no longer lists it, or the call is a launcher's: the lobby.
+        routed.route_calls(&waits, &[]);
+        assert_eq!(routed.calls[0].route, None);
+        let mut plain = Scene::from_view(&v, &prefs, NOW);
+        plain.route_calls(&v, std::slice::from_ref(&hg));
+        assert_eq!(plain.calls[0].route, None);
+
         let mut own = v.calls[0].clone();
         own.mine = true;
         assert!(

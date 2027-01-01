@@ -10,7 +10,7 @@ export type OfficialIntent =
   /** OYNA, the tray's "Oyna" or `projects://play` with no instance to start. */
   | { kind: "play" }
   /** "Katıl" to projects.gg (event card, friends, invites). */
-  | { kind: "join" }
+  | { kind: "join"; sub?: string }
   /** An invite to another server. */
   | { kind: "joinServer"; host: string; port: number | null };
 

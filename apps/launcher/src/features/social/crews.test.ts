@@ -6,9 +6,11 @@ import {
   callableCrews,
   callerIn,
   callLineKey,
+  callLineOf,
   callLineShown,
   callSentenceOf,
   callWhere,
+  callWhereLine,
   canAddCrew,
   crewFirst,
   crewsWithCall,
@@ -191,6 +193,30 @@ describe("calls with several crews", () => {
     });
     expect(callWhere(call({ server: { where: "other" } }))).toEqual({ kind: "ready" });
     expect(callWhere(call({ kind: "ready" }))).toEqual({ kind: "ready" });
+  });
+
+  it("says what a call from one of our games is for, and where behind the lobby it waits", () => {
+    const pixel = call({
+      from: "1",
+      crews: ["b"],
+      server: { where: "projects" },
+      activity: { mode: "pixel_strike", server: "hg" },
+    });
+    expect(callLineOf(pixel, [lead, plain], t)).toBe(
+      'crewGame.calls {"name":"Ayşe","game":"crewGame.mode.pixel_strike"}',
+    );
+    expect(callWhere(pixel)).toEqual({
+      kind: "projects",
+      game: { mode: "pixel_strike", sub: "hg" },
+    });
+    expect(callWhereLine(callWhere(pixel), t)).toBe(
+      'crewGame.where {"game":"crewGame.mode.pixel_strike"}',
+    );
+    // A game this launcher does not know: the call reads as any other, its sub-server stays.
+    const later = { ...pixel, activity: { server: "hg" } };
+    expect(callLineOf(later, [lead], t)).toBe('teams.call.theirs {"name":"Ayşe"}');
+    expect(callWhereLine(callWhere(later), t)).toBe("social.presence.projects");
+    expect(callWhere(later)).toMatchObject({ game: { sub: "hg" } });
   });
 
   it("keeps the reason under the button while the place still says no", () => {

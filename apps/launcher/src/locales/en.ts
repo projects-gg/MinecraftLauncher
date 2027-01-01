@@ -23,6 +23,7 @@ import { enCrashEnds } from "./en-crash-ends";
 import { enCrashHeal } from "./en-crash-heal";
 import { enCrashJava } from "./en-crash-java";
 import { enCrashNative } from "./en-crash-native";
+import { enCrewGame } from "./en-crew-game";
 import { enCrewPlus } from "./en-crew-plus";
 import { enCrewUi } from "./en-crew-ui";
 import { enCrewWave2 } from "./en-crew-wave2";
@@ -355,6 +356,7 @@ export const en: DeepPartial<Strings> = {
   help: enHelp,
   crewWave2: enCrewWave2,
   crewPlus: enCrewPlus,
+  crewGame: enCrewGame,
   overlay: enOverlay,
   fastPack: enFastPack,
   packEdit: enPackEdit,

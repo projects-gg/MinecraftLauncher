@@ -135,6 +135,37 @@ class RouteTest {
     }
 
     @Test
+    void aCallsRouteWaitsForItsConnectAndNoLonger() {
+        Route.Pick pick = new Route.Pick("MultiGames", "/hg");
+        FakeGame game = new FakeGame();
+        Route route = Route.to(pick, 10_000);
+        // The server left behind says goodbye late: not this route's connection.
+        route.disconnected(game);
+        assertTrue(route.waiting());
+        route.tick(game, 10_000 + Route.ARRIVE_MS - 1);
+        assertTrue(route.waiting());
+        route.joined(game);
+        // In the lobby the login may take as long as it takes.
+        route.tick(game, 10_000 + 2 * Route.ARRIVE_MS);
+        assertTrue(route.waiting());
+        route.ready(game, 300_000);
+        assertEquals(List.of("command hg", "travel MultiGames"), game.log);
+
+        // A connect that failed leaves nothing for a later join by hand.
+        FakeGame later = new FakeGame();
+        Route failed = Route.to(pick, 0);
+        failed.tick(later, Route.ARRIVE_MS);
+        assertTrue(failed.finished());
+        failed.joined(later);
+        failed.ready(later, Route.ARRIVE_MS + 1);
+        assertTrue(later.log.isEmpty());
+        // The start's pick waits for the game's first join however long the title screen stays.
+        Route start = Route.of(SKYBLOCK);
+        start.tick(later, 10 * Route.ARRIVE_MS);
+        assertTrue(start.waiting());
+    }
+
+    @Test
     void theToastNeverStaysLong() {
         FakeGame game = new FakeGame();
         Route route = Route.of(SKYBLOCK);

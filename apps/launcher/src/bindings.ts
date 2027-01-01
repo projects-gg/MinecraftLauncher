@@ -311,7 +311,7 @@ export const commands = {
 	overlayConfigure: (config: OverlayConfig) => __TAURI_INVOKE<void>("overlay_configure", { config }),
 	overlayState: () => __TAURI_INVOKE<OverlayStateView>("overlay_state"),
 	/**  [`connect_in_game`] for the page. */
-	overlayConnectInGame: (target: string, game: number | null) => __TAURI_INVOKE<ConnectOutcome>("overlay_connect_in_game", { target, game }),
+	overlayConnectInGame: (target: string, game: number | null, sub: string | null) => __TAURI_INVOKE<ConnectOutcome>("overlay_connect_in_game", { target, game, sub }),
 	/**
 	 *  The page's choice: called at its start and on every change. The next sync of an official pack
 	 *  install (its next start, the mod center, background preparation) installs or removes the mods.
@@ -2780,6 +2780,17 @@ export type BetaVerdict =
 /**  Cannot ask now: try again later. */
 "unknown";
 
+/**  What a crew call from a game of ours is for, and behind which sub-server of Projects it waits. */
+export type CallActivity = {
+	/**  None: a game this launcher does not know (the call reads as any call to Projects). */
+	mode: CallMode | null,
+	/**
+	 *  The sub-server's id in Studio's list (`SubServer::id`); None: the lobby. It only names a
+	 *  row of the signed config: one that is not there leads to the lobby too.
+	 */
+	server: string | null,
+};
+
 /**  An answer to a crew call: "Geliyorum", "Birazdan", "Gelemem". */
 export type CallAnswer = "yes" | "soon" | "no";
 
@@ -2795,6 +2806,9 @@ export type CallAnswerView = {
  *  know reads as `Ready` (an answer, nothing to join).
  */
 export type CallKind = "join" | "ready";
+
+/**  The game a crew call from one of our servers is for. */
+export type CallMode = "hunger_games" | "murder_mystery" | "bedwars" | "disasters" | "pixel_strike" | "skyblock" | "survival";
 
 /**  What "Ekibi çağır" led to. */
 export type CallOutcome = 
@@ -5624,6 +5638,8 @@ export type CrewCallView_Deserialize = {
 	kind: CallKind,
 	/**  Where the call is: projects.gg, or another server with its address (None for `ready`). */
 	server: Game_Deserialize | null,
+	/**  A call from a game of ours: what the caller waits for, and where behind Projects. */
+	activity: CallActivity | null,
 	/**
 	 *  The player's crews the call names, in the player's order (every crew it names for their
 	 *  own call).
@@ -5663,6 +5679,8 @@ export type CrewCallView_Serialize = {
 	kind: CallKind,
 	/**  Where the call is: projects.gg, or another server with its address (None for `ready`). */
 	server: Game_Serialize | null,
+	/**  A call from a game of ours: what the caller waits for, and where behind Projects. */
+	activity: CallActivity | null,
 	/**
 	 *  The player's crews the call names, in the player's order (every crew it names for their
 	 *  own call).

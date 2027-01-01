@@ -751,5 +751,15 @@
   "projects_overlay.people.note.copied": "Kopyalandı",
   "projects_overlay.report.reason.inappropriate": "Uygunsuz Mesaj",
   "projects_overlay.password.show": "Şifreyi Gösterin",
-  "projects_overlay.password.hide": "Şifreyi Gizleyin"
+  "projects_overlay.password.hide": "Şifreyi Gizleyin",
+  "projects_overlay.call.title_game": "%s, %s ekibini %s için çağırıyor",
+  "projects_overlay.toast.call_game": "%s, %s için çağırıyor",
+  "projects_overlay.join.body_game": "%s ile %s oynamak için bu oyundan çıkıp sunucuya bağlanacaksınız.",
+  "projects_overlay.mode.hunger_games": "Açlık Oyunları",
+  "projects_overlay.mode.murder_mystery": "Murder Mystery",
+  "projects_overlay.mode.bedwars": "Bed Wars",
+  "projects_overlay.mode.disasters": "Disasters",
+  "projects_overlay.mode.pixel_strike": "Pixel Strike",
+  "projects_overlay.mode.skyblock": "SkyBlock",
+  "projects_overlay.mode.survival": "Survival"
 }

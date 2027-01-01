@@ -1918,6 +1918,7 @@ pub(crate) mod tests {
             marks: vec!["early".into()],
             by: Some("u-kaan".into()),
             at: None,
+            mode: None,
         };
         let message = keep_private(card(ToastKind::Message)).unwrap();
         assert_eq!(

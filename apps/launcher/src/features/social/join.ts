@@ -44,11 +44,17 @@ function failed(error: unknown) {
 /**
  * Every "Katıl" to projects.gg (event card, friends list, invites). `prefer`: the instance a game
  * closed for "Bağlan" ran (FIX2), when it joins projects.gg by itself; `account`: the account it
- * played with, which it starts again with (PLAY-ACCT).
+ * played with, which it starts again with (PLAY-ACCT). `sub`: the sub-server behind the lobby a
+ * call from one of our games waits on; without one the game stays in the lobby, where the others
+ * are looked for (the player's own pick is OYNA's, AUTOJOIN).
  */
-export async function joinProjects(prefer?: string, account?: GameAccount): Promise<void> {
+export async function joinProjects(
+  prefer?: string,
+  account?: GameAccount,
+  sub?: string,
+): Promise<void> {
   try {
-    await join(prefer, account);
+    await join(prefer, account, sub);
   } catch (error) {
     failed(error);
   }
@@ -87,7 +93,7 @@ export async function joinServer(
   }
 }
 
-async function join(prefer?: string, account?: GameAccount): Promise<void> {
+async function join(prefer?: string, account?: GameAccount, sub?: string): Promise<void> {
   const launch = useLaunch.getState();
   if (ownGameBusy()) return;
   const instances = await api.instances();
@@ -95,8 +101,8 @@ async function join(prefer?: string, account?: GameAccount): Promise<void> {
     instances.find((i) => i.id === prefer && isProjectsHost(i.autoJoin)) ??
     instances.find((i) => i.managed && isProjectsHost(i.autoJoin)) ??
     instances.find((i) => isProjectsHost(i.autoJoin)) ??
-    (await officialOrOffer({ kind: "join" }));
+    (await officialOrOffer({ kind: "join", sub }));
   if (!target) return;
   usePrefs.getState().selectInstance(target.id);
-  await launch.play(target.id, { autoJoin: true, account });
+  await launch.play(target.id, { autoJoin: true, account, route: sub ?? null });
 }

@@ -100,7 +100,26 @@ class OverlayStateTest {
         OverlayState.CrewCall call = state.calls().iterator().next();
         assertEquals(2, call.coming());
         assertEquals("soon", call.mine());
+        assertNull(call.mode());
+        assertNull(call.route());
         apply("{\"t\":\"call-end\",\"id\":\"c1\"}");
         assertTrue(state.calls().isEmpty());
+    }
+
+    @Test
+    void aCallFromAGameSaysWhatItIsForAndWhereItWaits() {
+        apply("{\"t\":\"call\",\"id\":\"c1\",\"crew\":\"Gece\",\"from\":\"Mert\",\"where\":\"projects\","
+            + "\"mode\":\"pixel_strike\",\"route\":{\"name\":\"MultiGames\",\"command\":\"/hg\"}}");
+        OverlayState.CrewCall call = state.calls().iterator().next();
+        assertEquals("pixel_strike", call.mode());
+        assertEquals("/hg", call.route().command());
+        // A game from after this build, and a command no player could type.
+        apply("{\"t\":\"call\",\"id\":\"c1\",\"crew\":\"Gece\",\"from\":\"Mert\",\"where\":\"projects\","
+            + "\"mode\":\"sky_wars\",\"route\":{\"name\":\"MultiGames\",\"command\":\"hg\"}}");
+        call = state.calls().iterator().next();
+        assertNull(call.mode());
+        assertNull(call.route());
+        assertEquals("bedwars", apply("{\"t\":\"toast\",\"kind\":\"call\",\"key\":\"call:c1\",\"title\":\"Gece\","
+            + "\"body\":\"Mert\",\"mode\":\"bedwars\"}").mode());
     }
 }

@@ -19,6 +19,8 @@
 //   `crewCallOpen`: one is on already, unanswered ("Hazır mısın?"); `crewCallMine`: the player's
 //   own call is on, with answers;
 // - `crewCallOther`: a crewmate's call from another server is on (CALL1);
+//   `crewCallGame`: one from a game of ours is on (`&callGame=<mode>`, `pixel_strike` without it;
+//   with `crewCall` it arrives live);
 // - `crews`: several crews (TEAM4): the player leads one and is in two more, the last muted on its
 //   own, an invite to a fourth waiting (`&crewLimit=<n>`, 5 without it); `crewsFull`: at the limit
 //   (3); `crewCallMulti`: a call to
@@ -71,6 +73,7 @@ import { socNoteApi, withSocNote } from "./mock-soc-note";
 import { seedSocNextPrefs } from "./mock-socnext";
 import type {
   BackupMeta,
+  CallMode,
   CallPlace,
   CodeLookup,
   CrewCall,
@@ -584,6 +587,11 @@ const teamInvite = (): TeamInvite => ({
 /** A crew call: GeceKurdu_'s from projects.gg (`join`), KorAtesi's from another server (`other`),
  * DemirGolem_'s from the launcher (`ready`, before CALL1), or the player's own with a few answers
  * (`mine`). Twenty minutes, a few already gone. */
+/** `&callGame=<mode>`: what a call from one of our games waits for. */
+function previewCallGame(): CallMode | undefined {
+  return (searchParam("callGame") ?? undefined) as CallMode | undefined;
+}
+
 function previewCall(kind: "join" | "other" | "ready" | "mine", crews: string[] = []): CrewCall {
   const started = now() - 180;
   const who = {
@@ -764,6 +772,15 @@ function initial(): SocialSnapshot {
       return crewed([previewTeam(false)], { calls: [previewCall("ready")] });
     case "crewCallOther":
       return crewed([previewTeam(false)], { calls: [previewCall("other")] });
+    case "crewCallGame":
+      return crewed([previewTeam(false)], {
+        calls: [
+          {
+            ...previewCall("join"),
+            activity: { mode: previewCallGame() ?? "pixel_strike", server: "hg" },
+          },
+        ],
+      });
     case "crewCallMine":
       return crewed([previewTeam(true)], { calls: [previewCall("mine")] });
     case "crews":
@@ -1104,6 +1121,7 @@ if (typeof window !== "undefined") {
           "join",
           name === "crewCallMulti" ? view.crews.slice(0, 2).map((crew) => crew.id) : [],
         ),
+        activity: previewCallGame() && { mode: previewCallGame(), server: "hg" },
         startedAt: now(),
         endsAt: now() + 20 * 60,
         answers: [],

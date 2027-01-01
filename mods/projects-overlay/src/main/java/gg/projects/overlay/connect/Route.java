@@ -19,6 +19,10 @@ import java.nio.charset.StandardCharsets;
  * lobby says {@code ready} there (its login, the two-factor check and the agreement all done) the mod sends the command
  * once, as if the player typed it, and the lobby takes it its usual way (its queue, its closed servers).
  *
+ * <p>A crew call from one of our games (the launcher's "Geliyorum", the panel's "Katılın") goes the same way while the
+ * game runs: {@code connect} names the sub-server it waits on, and {@link #to} makes a route for that one connect once
+ * the game left for Projects. It is dropped when no server is joined within {@link #ARRIVE_MS}.
+ *
  * <p>Never twice and never anywhere else: the route ends the moment the command goes, when the game's first place is not
  * Projects, when the proxy moves the game before {@code ready} (the player went somewhere already) and when that
  * connection ends first. A later {@code ready} (back in the lobby) finds no route. Pure: the game comes in through
@@ -33,7 +37,22 @@ public final class Route {
     public static final int MAX_NAME_CHARS = 24;
     /** The travel toast never stays longer than this after the command went (a full server queues the player). */
     public static final long TRAVEL_MS = 8_000;
+    /** A route made for one connect waits this long for the game to join a server (a failed connect never leaves it). */
+    public static final long ARRIVE_MS = 120_000;
     private static final int MAX_RAW_CHARS = 1024;
+
+    /** A sub-server of Projects by the launcher's word: its name and the lobby's command for it, both checked. */
+    public record Pick(String name, String command) {
+        /** The launcher's {@code {name, command}}, or null for nothing or a pick that breaks a rule. */
+        public static Pick of(JsonElement e) {
+            if (e == null || !e.isJsonObject()) {
+                return null;
+            }
+            String name = str(e.getAsJsonObject(), "name");
+            String command = str(e.getAsJsonObject(), "command");
+            return validName(name) && validCommand(command) ? new Pick(name, command) : null;
+        }
+    }
 
     /** What the flow needs from the game. */
     public interface Game {
@@ -62,12 +81,20 @@ public final class Route {
 
     private final String name;
     private final String command;
+    /** When a route that no join reached is dropped; negative: it waits for the game's first join, however long. */
+    private final long arriveBy;
     private Stage stage = Stage.START;
     private long sentAt;
 
-    Route(String name, String command) {
-        this.name = name;
-        this.command = command;
+    Route(Pick pick, long arriveBy) {
+        this.name = pick.name();
+        this.command = pick.command();
+        this.arriveBy = arriveBy;
+    }
+
+    /** The route of a connect the game just left for, at {@code now} (monotonic milliseconds). */
+    public static Route to(Pick pick, long now) {
+        return new Route(pick, now + ARRIVE_MS);
     }
 
     /** The launcher's pick, read once and cleared from the system properties; null when there is none. */
@@ -93,13 +120,11 @@ public final class Route {
         } catch (JsonParseException | IllegalStateException e) {
             return null;
         }
-        String name = str(o, "name");
-        String command = str(o, "command");
-        if (!(o.get("v") instanceof JsonPrimitive v) || !v.isNumber() || v.getAsInt() != 1 || !validName(name)
-            || !validCommand(command)) {
+        Pick pick = Pick.of(o);
+        if (!(o.get("v") instanceof JsonPrimitive v) || !v.isNumber() || v.getAsInt() != 1 || pick == null) {
             return null;
         }
-        return new Route(name, command);
+        return new Route(pick, -1);
     }
 
     /** The name the player reads ("SkyBlock"). */
@@ -155,10 +180,12 @@ public final class Route {
         game.showTravel(name);
     }
 
-    /** Once per client tick: the travel toast runs out. */
+    /** Once per client tick: the travel toast runs out, and so does the wait for a connect that never arrived. */
     public void tick(Game game, long now) {
         if (stage == Stage.SENT && now - sentAt >= TRAVEL_MS) {
             finish(game);
+        } else if (stage == Stage.START && arriveBy >= 0 && now >= arriveBy) {
+            stage = Stage.GONE;
         }
     }
 

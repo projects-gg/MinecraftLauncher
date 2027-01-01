@@ -247,7 +247,7 @@ test("a jar counts as tested only when both suites ran green", () => {
   assert.ok(testsPassed(GREEN));
   assert.ok(!testsPassed({ ...GREEN, gametest: { passed: 0, failed: 1, skipped: 0 } }));
   assert.ok(!testsPassed({ ...GREEN, junit: { passed: 0, failed: 0, skipped: 3 } }));
-  assert.deepEqual(GAMETEST_SHOTS.length, 6);
+  assert.deepEqual(GAMETEST_SHOTS.length, 7);
 });
 
 test("the game test ran through when all its screenshots are there, as Fabric numbers them", () => {
@@ -388,7 +388,7 @@ test("the workflow keeps to its permissions and never signs", () => {
   );
   assert.match(workflow, /DRY_RUN: .*github\.ref != 'refs\/heads\/v2'/);
   // The game test's screenshots are the ones the report counts: its smoke test's, then the client
-  // tweaks' (DIALOG-FOCUS).
+  // tweaks' (DIALOG-FOCUS) and the crew call's.
   const gametest = join(
     MOD_DIR,
     "src",
@@ -399,7 +399,7 @@ test("the workflow keeps to its permissions and never signs", () => {
     "overlay",
     "gametest",
   );
-  const sources = ["OverlaySmokeTest.java", "DialogFocusTest.java"]
+  const sources = ["OverlaySmokeTest.java", "DialogFocusTest.java", "CrewCallTest.java"]
     .map((file) => readFileSync(join(gametest, file), "utf8"))
     .join("\n");
   for (const shot of GAMETEST_SHOTS)

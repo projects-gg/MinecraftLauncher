@@ -23,7 +23,8 @@ export function canInvite(activity: SocialActivity, shareServer: boolean): boole
  * join prepared, `label` what the overlay shows in game instead of an address.
  */
 export type JoinTarget =
-  | { kind: "projects" }
+  /** `sub`: the sub-server behind the lobby a call from one of our games waits on. */
+  | { kind: "projects"; sub?: string }
   | { kind: "server"; host: string; port: number | null; address: string }
   | { kind: "world"; session: string; instance: string; port: number; label: string };
 

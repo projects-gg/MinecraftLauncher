@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use pl_content::ChatEmojis;
+use pl_content::{ChatEmojis, SubServer};
 use pl_lang::Lang;
 use pl_social::SocialUpdate;
 use pl_voice::rchat::VoiceChatEvent;
@@ -226,6 +226,8 @@ struct Inner {
     launcher_lang: Lang,
     /// CHAT-EMOJI: the server's chat emojis for the picker (Studio's list, else the built-in one).
     emojis: Arc<ChatEmojis>,
+    /// Studio's sub-servers of Projects, where a call from a game of ours leads.
+    sub_servers: Arc<Vec<SubServer>>,
     /// VOICE-O: voice chat's newest state, and whether a ring rings in the game (the launcher's
     /// window is away); none while voice chat never said anything. Kept for the games that start
     /// later.
@@ -328,6 +330,7 @@ impl Overlay {
                     lang_pick: None,
                     launcher_lang: Lang::default(),
                     emojis: Arc::new(ChatEmojis::builtin()),
+                    sub_servers: Arc::default(),
                     voice: None,
                     voice_speaking: None,
                     room_log: RoomLog::default(),
@@ -390,6 +393,19 @@ impl Overlay {
         inner.emojis = Arc::new(emojis);
         let emojis = Arc::clone(&inner.emojis);
         inner.tell_others(None, || Msg::Emojis(Arc::clone(&emojis)));
+    }
+
+    /// Studio's sub-servers of Projects from now on (the content refresh), without those only
+    /// testers see: a crew call from one of our games leads to the one it names, its command from
+    /// this signed list and never from the call.
+    pub fn set_sub_servers(&self, subs: Vec<SubServer>) {
+        let mut inner = self.lock();
+        if *inner.sub_servers == subs {
+            return;
+        }
+        inner.sub_servers = Arc::new(subs);
+        let subs = Arc::clone(&inner.sub_servers);
+        inner.tell_others(None, || Msg::SubServers(Arc::clone(&subs)));
     }
 
     /// The emoji picker switched in the overlay's settings (CHAT-EMOJI): `sink` hands it to the
@@ -610,7 +626,7 @@ impl Overlay {
         let (control, control_rx) = mpsc::unbounded_channel();
         let (events_tx, events) = mpsc::unbounded_channel();
         let (msgs, msgs_rx) = mpsc::unbounded_channel();
-        let (config, worlds, lang, emojis, voice, speaking, room_log) = {
+        let (config, worlds, lang, emojis, subs, voice, speaking, room_log) = {
             let mut inner = self.lock();
             // The first game's session is the one world sharing follows, until the launcher names
             // another (`set_host`); a game started beside others sees no world sharing.
@@ -631,6 +647,7 @@ impl Overlay {
                 inner.worlds_for(id),
                 inner.language(),
                 Arc::clone(&inner.emojis),
+                Arc::clone(&inner.sub_servers),
                 inner.voice.clone(),
                 inner.voice_speaking.clone(),
                 inner.room_log.clone(),
@@ -690,6 +707,7 @@ impl Overlay {
                 typing,
             },
             Arc::clone(&self.shared.pictures),
+            subs,
         )
         .with_kinds(kinds);
         tokio::spawn(bridge.serve(control_rx, events_tx));
@@ -707,13 +725,20 @@ impl Overlay {
     /// fails or the game does not answer within [`CONNECT_WAIT`]: the caller then starts the game
     /// again as before.
     pub async fn connect_in_game(&self, target: &str) -> ConnectOutcome {
-        self.connect(None, target.to_owned(), None).await
+        self.connect(None, target.to_owned(), None, None).await
     }
 
     /// [`Overlay::connect_in_game`] for the game whose bridge is on `game` (PLAY-AGAIN: the one the
-    /// player meant among several); `None`: the newest game.
-    pub async fn connect_in_game_at(&self, game: Option<u16>, target: &str) -> ConnectOutcome {
-        self.connect(game, target.to_owned(), None).await
+    /// player meant among several); `None`: the newest game. `sub`: the sub-server of Projects a
+    /// call from one of our games waits on, by its id in Studio's list: the mod goes on to it
+    /// after the lobby (one that is not listed: the lobby).
+    pub async fn connect_in_game_at(
+        &self,
+        game: Option<u16>,
+        target: &str,
+        sub: Option<String>,
+    ) -> ConnectOutcome {
+        self.connect(game, target.to_owned(), None, sub).await
     }
 
     /// HOST1 (H12): "Katıl" on a friend's world while the game runs: the game moves to the
@@ -721,7 +746,7 @@ impl Overlay {
     /// dünyası: Ayşe") instead of an address. The same rules as [`Overlay::connect_in_game`], and
     /// only with a mod whose hello lists `host`.
     pub async fn connect_world_in_game(&self, port: u16, label: String) -> ConnectOutcome {
-        self.connect(None, format!("127.0.0.1:{port}"), Some(label))
+        self.connect(None, format!("127.0.0.1:{port}"), Some(label), None)
             .await
     }
 
@@ -733,7 +758,7 @@ impl Overlay {
         port: u16,
         label: String,
     ) -> ConnectOutcome {
-        self.connect(game, format!("127.0.0.1:{port}"), Some(label))
+        self.connect(game, format!("127.0.0.1:{port}"), Some(label), None)
             .await
     }
 
@@ -742,6 +767,7 @@ impl Overlay {
         game: Option<u16>,
         target: String,
         label: Option<String>,
+        sub: Option<String>,
     ) -> ConnectOutcome {
         let msgs = {
             let inner = self.lock();
@@ -758,6 +784,7 @@ impl Overlay {
         let asked = Msg::Connect {
             target,
             label,
+            sub,
             reply,
         };
         if msgs.send(asked).is_err() {

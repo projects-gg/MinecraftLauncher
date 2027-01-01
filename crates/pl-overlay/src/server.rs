@@ -762,6 +762,7 @@ mod tests {
             marks: Vec::new(),
             by: None,
             at: None,
+            mode: None,
         });
         h.control
             .send(Control::Send {

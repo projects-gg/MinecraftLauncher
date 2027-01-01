@@ -811,8 +811,12 @@ export const tauriApi: LauncherApi = {
           emoji: prefs.chatEmoji ?? true,
           tweaks: clientTweaks(prefs),
           account: options?.account?.id ?? null,
-          // AUTOJOIN: Rust keeps it only for OYNA to the instance's own server.
-          route: prefs.autoJoinRoutes?.[instanceId] ?? null,
+          // AUTOJOIN: Rust keeps it only for a start into the instance's own server. A "Katıl"
+          // says where itself (null: the lobby), whatever the player picked beside OYNA.
+          route:
+            options?.route === undefined
+              ? (prefs.autoJoinRoutes?.[instanceId] ?? null)
+              : options.route,
         },
         channel,
       ),

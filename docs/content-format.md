@@ -502,6 +502,10 @@ news feed, the launcher's built-in recommended Minecraft version.
   not "Devam et", invites or event "Katıl"); the mod sends it once, as if the player typed it,
   after the lobby's script says on the `projects:route` channel that its login, two-factor check
   and agreement are done, and never on another server, a second time or after the game moved on.
+  A crew call from one of our games names the sub-server it waits on by its `id` (`activity.server`
+  of the friends service's call, launcher 2.2.25): "Geliyorum" goes there the same way, in a game
+  the launcher starts or in the one that runs, once per join the player confirmed. An id that is not
+  in the list, or whose row only testers see, leads to the lobby.
   Off by default; while it is `false` (or missing) launchers offer nothing and pass nothing. Turn
   it on only after the lobby's script (`launcher-route.sk`) is live. Writers omit it while it is
   `false`; launchers that do not know the field or `subServers` ignore them. Publishing either

@@ -210,6 +210,7 @@ pub(crate) fn afk_toast(notice: &AfkNotice, english: bool) -> Option<ToastView> 
         marks: Vec::new(),
         by: None,
         at: None,
+        mode: None,
     })
 }
 

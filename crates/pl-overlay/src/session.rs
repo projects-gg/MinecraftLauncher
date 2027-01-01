@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use pl_content::ChatEmojis;
+use pl_content::{ChatEmojis, SubServer};
 use pl_lang::Lang;
 use pl_social::{
     CallAnswer as SocialAnswer, ChatChangeView, ChatMessageView, ChatPage, ChatRejection,
@@ -720,6 +720,8 @@ pub(crate) enum Msg {
     Connect {
         target: String,
         label: Option<String>,
+        /// The sub-server of Projects it goes on to after the lobby (its id in Studio's list).
+        sub: Option<String>,
         reply: oneshot::Sender<ConnectOutcome>,
     },
     /// Ends the session; `done` fires once the bridge closed.
@@ -736,6 +738,8 @@ pub(crate) enum Msg {
     Language(Lang),
     /// CHAT-EMOJI: the server's chat emojis now (Studio's list, else the built-in one).
     Emojis(Arc<ChatEmojis>),
+    /// Studio's sub-servers of Projects now (where a call from a game of ours leads).
+    SubServers(Arc<Vec<SubServer>>),
     /// VOICE-O: voice chat's newest state, and whether a ring rings in the game.
     Voice(Arc<VoiceState>, bool),
     /// VOICE-O: who speaks now.
@@ -1132,6 +1136,8 @@ pub(crate) struct Session<S> {
     /// CHAT-EMOJI: the server's chat emojis, and where the player's switch from the game goes.
     emojis: Arc<ChatEmojis>,
     emoji_switched: EmojiFn,
+    /// Studio's sub-servers of Projects: where a call from a game of ours leads.
+    subs: Arc<Vec<SubServer>>,
     /// VOICE-O: voice chat's newest state (and whether a ring rings in the game), where the game's
     /// presses go, whether the hub hears this mod shows voice chat, the presses that came lately.
     voice: Option<(Arc<VoiceState>, bool)>,
@@ -1207,11 +1213,18 @@ fn now_ms() -> i64 {
 /// The scene of a view with what world sharing shows (HOST1): the friends who invited the player
 /// to their world, and `host` among the features while the player may open theirs. With `link`
 /// (SKIN1-O, K2) the launcher can vouch for the player in game now.
-fn scene_of(view: &SocialView, config: &OverlayConfig, worlds: &WorldsShown, link: bool) -> Scene {
+fn scene_of(
+    view: &SocialView,
+    config: &OverlayConfig,
+    worlds: &WorldsShown,
+    link: bool,
+    subs: &[SubServer],
+) -> Scene {
     let now = now_ms();
     let mut scene = Scene::from_view(view, &config.notify, now);
     scene.apply_next(view, config.next.as_ref(), now);
     scene.apply_templates(&config.plan_templates);
+    scene.route_calls(view, subs);
     if scene.signed_in {
         scene.mark_worlds(&worlds.marks);
         if worlds.may_host {
@@ -1303,11 +1316,12 @@ impl<S: SocialActions> Session<S> {
         (emojis, emoji_switched): (Arc<ChatEmojis>, EmojiFn),
         voice: VoiceHooks,
         pictures: Arc<Pictures>,
+        subs: Arc<Vec<SubServer>>,
     ) -> Self {
         // The friends feature as it is now; every change after comes as a message.
         let view = Arc::new(social.view());
         let codeless = social.codeless_offered();
-        let scene = scene_of(&view, &config, &worlds, codeless && game.is_some());
+        let scene = scene_of(&view, &config, &worlds, codeless && game.is_some(), &subs);
         let (permit_tx, permit_rx) = mpsc::unbounded_channel();
         let (room_tx, room_rx) = mpsc::unbounded_channel();
         Self {
@@ -1342,6 +1356,7 @@ impl<S: SocialActions> Session<S> {
             lang_picked,
             emojis,
             emoji_switched,
+            subs,
             voice: voice.state,
             voice_speaking: voice.speaking,
             voice_act: voice.act,
@@ -1488,7 +1503,7 @@ impl<S: SocialActions> Session<S> {
     fn set_view(&mut self, view: Arc<SocialView>) -> bool {
         self.codeless = self.social.codeless_offered();
         let link = self.codeless && self.game.is_some();
-        let scene = scene_of(&view, &self.config, &self.worlds, link);
+        let scene = scene_of(&view, &self.config, &self.worlds, link, &self.subs);
         let senders_changed = scene.wears_differ(&self.scene)
             || scene.marks_differ(&self.scene)
             || scene.next_differs(&self.scene);
@@ -1610,8 +1625,9 @@ impl<S: SocialActions> Session<S> {
             Msg::Connect {
                 target,
                 label,
+                sub,
                 reply,
-            } => self.on_connect(&target, label, reply),
+            } => self.on_connect(&target, label, sub.as_deref(), reply),
             Msg::Stop { .. } => {}
             Msg::Host(frames) => {
                 if self.live.as_ref().is_some_and(|live| live.hosts) {
@@ -1629,6 +1645,11 @@ impl<S: SocialActions> Session<S> {
             Msg::Emojis(emojis) => {
                 self.emojis = emojis;
                 self.send_emojis();
+            }
+            Msg::SubServers(subs) => {
+                self.subs = subs;
+                self.set_view(Arc::clone(&self.view));
+                self.refresh();
             }
             Msg::Voice(state, ring_in_game) => {
                 self.voice = Some((state, ring_in_game));
@@ -1754,6 +1775,7 @@ impl<S: SocialActions> Session<S> {
                     marks: self.scene.marks_of(from).to_vec(),
                     by: (!from.is_empty()).then(|| from.clone()),
                     at: None,
+                    mode: None,
                 })]);
             }
             return;
@@ -2094,6 +2116,7 @@ impl<S: SocialActions> Session<S> {
         &mut self,
         target: &str,
         label: Option<String>,
+        sub: Option<&str>,
         reply: oneshot::Sender<ConnectOutcome>,
     ) {
         // One at a time: an earlier one still counts until it is answered, given up by its caller
@@ -2127,6 +2150,10 @@ impl<S: SocialActions> Session<S> {
             let _ = reply.send(ConnectOutcome::unavailable("not-allowed"));
             return;
         };
+        // Where the call waits behind the lobby; one Studio does not list leads to the lobby.
+        let route = sub
+            .filter(|_| label.is_none() && pl_social::is_projects_host(&host))
+            .and_then(|id| feed::route_in(&self.subs, id));
         self.next_connect += 1;
         let id = self.next_connect.to_string();
         if label.is_some() {
@@ -2139,6 +2166,7 @@ impl<S: SocialActions> Session<S> {
             host,
             port,
             label,
+            route,
         }]);
         self.pending_connect = Some(PendingConnect {
             id,

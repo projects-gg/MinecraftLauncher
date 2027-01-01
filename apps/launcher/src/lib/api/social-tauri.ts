@@ -526,6 +526,9 @@ function call(v: CrewCallView): CrewCall {
     marks: marksOf(v.marks),
     kind: v.kind,
     server: game(v.server),
+    activity: v.activity
+      ? { mode: opt(v.activity.mode), server: opt(v.activity.server) }
+      : undefined,
     crews: v.crews,
     startedAt: v.startedAt,
     endsAt: v.endsAt,

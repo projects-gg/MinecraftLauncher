@@ -47,8 +47,8 @@ import {
   callableCrews,
   callerIn,
   callLineKey,
+  callLineOf,
   callLineShown,
-  callSentenceOf,
   callWhere,
   crewsWithCall,
 } from "./crews";
@@ -296,7 +296,7 @@ function CallLine() {
   const crew = crewsOfCall(call, view.crews)[0];
   const caller = callerIn(call, view.crews);
   const callerName = caller.name || t("teams.call.someone");
-  const text = callSentenceOf(call, view.crews, t, false, nameOf(callerName, caller.marks));
+  const text = callLineOf(call, view.crews, t, nameOf(callerName, caller.marks));
   const open = (from?: HTMLElement | null) => {
     openPanel({ page: "team", from });
     setCrewTab(crew?.id ?? null);
@@ -339,7 +339,7 @@ function CallLine() {
           </span>
           <span className="truncate text-[13.5px] font-medium text-bone-50">
             <MarkedSentence
-              text={(name) => callSentenceOf(call, view.crews, t, false, name)}
+              text={(name) => callLineOf(call, view.crews, t, name)}
               name={callerName}
               marks={caller.marks}
             />

@@ -13,7 +13,8 @@ use crate::model::{
     StatusMode, TeamExit, TeamPermissions, TeamRelation, TeamRole, discord_avatar_url,
 };
 use crate::protocol::{
-    CallAnswer, CallKind, Game, LocalStatus, PlanAnswer, PresenceState, is_projects_host,
+    CallActivity, CallAnswer, CallKind, Game, LocalStatus, PlanAnswer, PresenceState,
+    is_projects_host,
 };
 use crate::qr::QrPath;
 use crate::state::Connection;
@@ -763,6 +764,8 @@ pub struct CrewCallView {
     pub kind: CallKind,
     /// Where the call is: projects.gg, or another server with its address (None for `ready`).
     pub server: Option<Game>,
+    /// A call from a game of ours: what the caller waits for, and where behind Projects.
+    pub activity: Option<CallActivity>,
     /// The player's crews the call names, in the player's order (every crew it names for their
     /// own call).
     pub crews: Vec<String>,

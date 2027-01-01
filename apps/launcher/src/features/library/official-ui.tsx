@@ -227,7 +227,7 @@ export function OfficialOfferDialog() {
       onSuccess: (made) => {
         close();
         if (intent.kind === "play") void useLaunch.getState().play(made.id);
-        else if (intent.kind === "join") void joinProjects();
+        else if (intent.kind === "join") void joinProjects(undefined, undefined, intent.sub);
         else void joinServer({ host: intent.host, port: intent.port });
       },
     });

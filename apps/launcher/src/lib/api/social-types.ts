@@ -970,6 +970,16 @@ export interface TeamLookup extends CrewLook {
 /** "Geliyorum", "Birazdan", "Gelemem". */
 export type CallAnswer = "yes" | "soon" | "no";
 
+/** The games of ours a crew call may be for (pl-social `CallMode`). */
+export type CallMode =
+  | "hunger_games"
+  | "murder_mystery"
+  | "bedwars"
+  | "disasters"
+  | "pixel_strike"
+  | "skyblock"
+  | "survival";
+
 /** "Ekibi çağır": an open crew call (the player's own too). */
 export interface CrewCall {
   id: string;
@@ -987,6 +997,11 @@ export interface CrewCall {
   kind: "join" | "ready";
   /** Where the call is: projects.gg, or another server with its address. */
   server?: SocialGame;
+  /**
+   * A call made in one of our games: what the caller waits for (none: a game this launcher does
+   * not know) and the sub-server behind the lobby (its id in Studio's list; none: the lobby).
+   */
+  activity?: { mode?: CallMode; server?: string };
   /** The player's crews it names, in the player's order. */
   crews: string[];
   /** Unix seconds on this computer's clock. */

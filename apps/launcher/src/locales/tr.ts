@@ -25,6 +25,7 @@ import { trCrashEnds } from "./tr-crash-ends";
 import { trCrashHeal } from "./tr-crash-heal";
 import { trCrashJava } from "./tr-crash-java";
 import { trCrashNative } from "./tr-crash-native";
+import { trCrewGame } from "./tr-crew-game";
 import { trCrewPlus } from "./tr-crew-plus";
 import { trCrewUi } from "./tr-crew-ui";
 import { trCrewWave2 } from "./tr-crew-wave2";
@@ -149,6 +150,7 @@ export const tr = {
   help: trHelp,
   crewWave2: trCrewWave2,
   crewPlus: trCrewPlus,
+  crewGame: trCrewGame,
   overlay: trOverlay,
   fastPack: trFastPack,
   packEdit: trPackEdit,

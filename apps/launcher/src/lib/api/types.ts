@@ -472,6 +472,12 @@ export interface LaunchOptions {
   ignoreModIssues?: boolean;
   /** Join the instance's server whatever the auto-join setting ("Katıl" from the friends list). */
   autoJoin?: boolean;
+  /**
+   * Where the game goes behind Projects' lobby (a sub-server's id in Studio's list, null: it stays
+   * in the lobby): every "Katıl" says it. Left out (OYNA): the player's own pick for the instance
+   * (AUTOJOIN).
+   */
+  route?: string | null;
   /** "Devam et": join this world or server right away (wins over auto-join). */
   quickPlay?: QuickPlayTarget;
   /** The answer to the Java question of the previous attempt ("Kur ve oyna", "Yine de dene"). */

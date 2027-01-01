@@ -123,8 +123,13 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
     private HostController host;
     /** The launcher's "Devam et" world, opened once the title screen drew a frame (OVL-FIX); null: none. */
     private WorldResume resume;
-    /** The Projects sub-server picked beside "Doğrudan Sunucuya Bağlanın" (AUTOJOIN), until it is done; null: none. */
+    /**
+     * The Projects sub-server the game goes on to after the lobby, until it is done; null: none. The one picked beside
+     * "Doğrudan Sunucuya Bağlanın" (AUTOJOIN) at the start, later the one a crew call the player joins waits on.
+     */
     private Route route;
+    /** {@code projects:route} is listened to: only while a route waits. */
+    private boolean hearingLobby;
     /** The friend whose world "Katılın" was pressed for, and when (the launcher's {@code connect} follows). */
     private String pendingWorld;
     private long pendingWorldAt;
@@ -400,12 +405,46 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
     }
 
     /**
-     * AUTOJOIN, in both modes, only while the launcher passed a pick: the lobby's {@code ready} on {@code projects:route}
+     * AUTOJOIN, in both modes, when the launcher passed a pick: the lobby's {@code ready} on {@code projects:route}
      * sends the pick's command once; the game's joins and leaves end the route ({@link Route}), and the channel goes
-     * with it. Nothing is registered without a pick.
+     * with it. With the panel a crew call may bring a route later ({@link #routeTo}), so its steps are always followed;
+     * the channel is registered only while one waits. The emoji picker alone follows nothing without a pick.
      */
     private void startRoute() {
-        if (route == null) {
+        if (route == null && !panel) {
+            return;
+        }
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) ->
+            mc.execute(() -> withRoute(r -> r.joined(routeGame))));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) ->
+            mc.execute(() -> withRoute(r -> r.disconnected(routeGame))));
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> withRoute(r -> r.tick(routeGame, monotonicMs())));
+        if (route != null) {
+            hearLobby(true);
+            LOG.info("Waiting for the lobby to switch to {}", route.name());
+        }
+    }
+
+    /**
+     * The game just left for a server ({@link gg.projects.overlay.connect.Connector}): the sub-server a crew call from
+     * one of our games waits on, or null. Either way a route from before is over: it was for another connect.
+     */
+    public void routeTo(Route.Pick pick) {
+        route = pick == null ? null : Route.to(pick, monotonicMs());
+        hearLobby(route != null);
+        if (route != null) {
+            LOG.info("Going on to {} after the lobby", route.name());
+        }
+    }
+
+    /** Listening is what tells the lobby this player will switch: on only while a route waits. */
+    private void hearLobby(boolean on) {
+        if (on == hearingLobby) {
+            return;
+        }
+        hearingLobby = on;
+        if (!on) {
+            RoutePayload.stopListening();
             return;
         }
         RoutePayload.listen(json -> {
@@ -413,12 +452,6 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
                 withRoute(r -> r.ready(routeGame, monotonicMs()));
             }
         });
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) ->
-            mc.execute(() -> withRoute(r -> r.joined(routeGame))));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) ->
-            mc.execute(() -> withRoute(r -> r.disconnected(routeGame))));
-        ClientTickEvents.END_CLIENT_TICK.register(mc -> withRoute(r -> r.tick(routeGame, monotonicMs())));
-        LOG.info("Waiting for the lobby to switch to {}", route.name());
     }
 
     private void withRoute(Consumer<Route> step) {
@@ -429,7 +462,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         step.accept(current);
         if (current.finished()) {
             route = null;
-            RoutePayload.stopListening();
+            hearLobby(false);
         }
     }
 
@@ -1292,7 +1325,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
             LOG.warn("Not joining: the address is not valid");
             return;
         }
-        if (!connector.go(to, monotonicMs())) {
+        if (!connector.go(to, target.route(), monotonicMs())) {
             LOG.info("Not joining now: the game is loading, saving or connecting");
             return;
         }

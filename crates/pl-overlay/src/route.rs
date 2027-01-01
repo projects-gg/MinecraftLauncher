@@ -2,6 +2,9 @@
 //! beside "Doğrudan sunucuya bağlan" ([`crate::ROUTE_ARG`], [`crate::route_jvm_arg`]). The mod
 //! sends the sub-server's command once, after the lobby's `ready` on `projects:route`; this decides
 //! only what the game starts with, from the signed config (the page names an id, never a command).
+//! A crew call from one of our games the player said "Geliyorum" to comes the same way, with the
+//! sub-server it waits on in the pick's place; with the game open already the mod hears it with
+//! `connect` ([`crate::Overlay::connect_in_game_at`]).
 
 use pl_content::{LauncherConfig, SubServer};
 
@@ -13,11 +16,12 @@ pub struct RouteLaunch<'a> {
     /// The instance's own server ("Doğrudan sunucuya bağlan"'s address, `host[:port]`).
     pub instance_server: Option<&'a str>,
     /// The game joins that server through the switch: OYNA with "Doğrudan sunucuya bağlan" on,
-    /// no target of its own ("Devam et", an invite's or an event's "Katıl", a crew call).
+    /// no target of its own ("Devam et", an invite from another server), or a "Katıl" to Projects.
     pub joins_own_server: bool,
     /// This launcher's own overlay mod is in place for the game (not a pack's older copy).
     pub our_mod: bool,
-    /// The player's pick for this instance (a sub-server id); none: the lobby.
+    /// The player's pick for this instance, or where a call from one of our games waits (a
+    /// sub-server id); none: the lobby.
     pub pick: Option<&'a str>,
 }
 

@@ -4,6 +4,7 @@ import gg.projects.overlay.compat.Compat;
 import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.compat.CompatScreen;
 import gg.projects.overlay.compat.GuiCompat;
+import gg.projects.overlay.connect.Route;
 import gg.projects.overlay.motion.Ease;
 import gg.projects.overlay.ui.Fonts;
 import gg.projects.overlay.ui.Texts;
@@ -24,8 +25,20 @@ import net.minecraft.util.FormattedCharSequence;
  * which stays where it was; Esc goes back to it.
  */
 public final class JoinScreen extends CompatScreen {
-    /** Where to go: a friend's server or a crew call's. */
-    public record Target(String friendId, String name, String host, boolean projects) {
+    /**
+     * Where to go: a friend's server or a crew call's. A call from one of our games names what it is for ({@code mode},
+     * one of {@code OverlayState.CALL_MODES}) and the sub-server behind Projects' lobby it waits on ({@code route}).
+     */
+    public record Target(String friendId, String name, String host, boolean projects, String mode, Route.Pick route) {
+        public Target(String friendId, String name, String host, boolean projects) {
+            this(friendId, name, host, projects, null, null);
+        }
+
+        /** "GeceKurdu_ ile Pixel Strike oynamak için …". */
+        Component body() {
+            return mode == null ? Texts.tr("join.body", name)
+                : Texts.tr("join.body_game", name, Texts.str("mode." + mode));
+        }
     }
 
     private static final int WIDTH = 236;
@@ -60,8 +73,7 @@ public final class JoinScreen extends CompatScreen {
     protected void init() {
         Font ui = Fonts.ui();
         title = getTitle().getString();
-        String text = Texts.str("join.body", target.name());
-        body = Texts.wrap(ui, text, WIDTH - 2 * PAD, 4);
+        body = Texts.wrap(ui, target.body().getString(), WIDTH - 2 * PAD, 4);
         saved = minecraft.hasSingleplayerServer() ? Texts.str("join.saved") : null;
         int h = PAD + 14 + 4 + body.size() * 10;
         OverlayClient overlay = OverlayClient.get();
@@ -164,6 +176,6 @@ public final class JoinScreen extends CompatScreen {
 
     @Override
     public Component getNarrationMessage() {
-        return Component.empty().append(getTitle()).append(". ").append(Texts.tr("join.body", target.name()));
+        return Component.empty().append(getTitle()).append(". ").append(target.body());
     }
 }

@@ -2128,6 +2128,7 @@ impl Worlds {
                     // OVL-AVATARS: the friend's picture on the card's face.
                     by: (!invite.from.is_empty()).then(|| invite.from.clone()),
                     at: None,
+                    mode: None,
                 })
             });
             (view, toast)

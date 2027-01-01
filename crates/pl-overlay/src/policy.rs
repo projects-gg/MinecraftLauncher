@@ -308,6 +308,7 @@ pub fn toast_for(notice: &Notice<'_>, s: &Situation<'_>) -> Option<ToastView> {
             marks: Vec::new(),
             by: None,
             at: None,
+            mode: None,
         },
         Notice::Call { id, crew, from, .. } => ToastView {
             kind: ToastKind::Call,
@@ -321,6 +322,7 @@ pub fn toast_for(notice: &Notice<'_>, s: &Situation<'_>) -> Option<ToastView> {
             marks: Vec::new(),
             by: None,
             at: None,
+            mode: None,
         },
         Notice::Invite { id, from, .. } => ToastView {
             kind: ToastKind::Invite,
@@ -334,6 +336,7 @@ pub fn toast_for(notice: &Notice<'_>, s: &Situation<'_>) -> Option<ToastView> {
             marks: Vec::new(),
             by: None,
             at: None,
+            mode: None,
         },
     })
 }

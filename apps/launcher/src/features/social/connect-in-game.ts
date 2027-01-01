@@ -28,7 +28,8 @@ export async function connectInGame(target: JoinTarget, game: number | null): Pr
   }
   if (!isTauri()) return mockConnectInGame();
   try {
-    const outcome = await commands.overlayConnectInGame(targetAddress(target), game);
+    const sub = target.kind === "projects" ? (target.sub ?? null) : null;
+    const outcome = await commands.overlayConnectInGame(targetAddress(target), game, sub);
     if (outcome.status === "done") return true;
     console.info(`in-game connect unavailable: ${outcome.reason}`);
     return false;

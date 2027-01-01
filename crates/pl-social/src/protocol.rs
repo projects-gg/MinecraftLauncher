@@ -330,6 +330,74 @@ pub struct CrewCall {
     /// address; it follows the caller.
     #[serde(default)]
     pub server: Option<Game>,
+    /// A call made in a game of ours (`POST /v1/game/calls`): what the caller waits for there.
+    /// None for a call from a launcher or a phone.
+    #[serde(default, deserialize_with = "known_activity")]
+    pub activity: Option<CallActivity>,
+}
+
+/// The game a crew call from one of our servers is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CallMode {
+    HungerGames,
+    MurderMystery,
+    Bedwars,
+    Disasters,
+    PixelStrike,
+    Skyblock,
+    Survival,
+}
+
+impl CallMode {
+    fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "hunger_games" => Self::HungerGames,
+            "murder_mystery" => Self::MurderMystery,
+            "bedwars" => Self::Bedwars,
+            "disasters" => Self::Disasters,
+            "pixel_strike" => Self::PixelStrike,
+            "skyblock" => Self::Skyblock,
+            "survival" => Self::Survival,
+            _ => return None,
+        })
+    }
+}
+
+/// What a crew call from a game of ours is for, and behind which sub-server of Projects it waits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CallActivity {
+    /// None: a game this launcher does not know (the call reads as any call to Projects).
+    pub mode: Option<CallMode>,
+    /// The sub-server's id in Studio's list (`SubServer::id`); None: the lobby. It only names a
+    /// row of the signed config: one that is not there leads to the lobby too.
+    pub server: Option<String>,
+}
+
+/// The two fields are read apart, so a game this launcher does not know keeps its sub-server;
+/// anything but an object is no activity, never a broken call.
+fn known_activity<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<CallActivity>, D::Error> {
+    let raw = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(raw.filter(serde_json::Value::is_object).map(|raw| {
+        let text = |key: &str| raw.get(key).and_then(serde_json::Value::as_str);
+        CallActivity {
+            mode: text("mode").and_then(CallMode::parse),
+            server: text("server")
+                .filter(|id| is_sub_server_id(id))
+                .map(str::to_owned),
+        }
+    }))
+}
+
+/// Studio's rule for a sub-server's id: 1–32 bytes of `[a-z0-9-]`.
+fn is_sub_server_id(id: &str) -> bool {
+    (1..=32).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 fn known_answers<'de, D: Deserializer<'de>>(
@@ -1530,6 +1598,48 @@ mod tests {
             ServerMessage::TeamNotifications { notifications }
                 if !notifications.calls && !notifications.muted && notifications.mute_until.is_none()
         ));
+    }
+
+    #[test]
+    fn a_call_from_a_game_says_what_it_is_for() {
+        let activity = |json: &str| {
+            let call: CrewCall = serde_json::from_str(&format!(
+                r#"{{"id":"a","from":"7","kind":"join","at":1,"until":301,
+                    "server":{{"where":"projects"}},"activity":{json}}}"#
+            ))
+            .unwrap();
+            call.activity
+        };
+        assert_eq!(
+            activity(r#"{"mode":"pixel_strike","server":"hg"}"#),
+            Some(CallActivity {
+                mode: Some(CallMode::PixelStrike),
+                server: Some("hg".into()),
+            })
+        );
+        // A game from after this launcher keeps its sub-server; an odd id leads to the lobby.
+        assert_eq!(
+            activity(r#"{"mode":"sky_wars","server":"hg"}"#),
+            Some(CallActivity {
+                mode: None,
+                server: Some("hg".into()),
+            })
+        );
+        assert_eq!(
+            activity(r#"{"mode":"bedwars","server":"/op me"}"#),
+            Some(CallActivity {
+                mode: Some(CallMode::Bedwars),
+                server: None,
+            })
+        );
+        assert_eq!(activity(r#"{"mode":7}"#).and_then(|a| a.mode), None);
+        assert_eq!(activity("null"), None);
+        assert_eq!(activity(r#""bedwars""#), None);
+        // The page reads the names the service uses.
+        assert_eq!(
+            serde_json::to_value(CallMode::HungerGames).unwrap(),
+            "hunger_games"
+        );
     }
 
     #[test]

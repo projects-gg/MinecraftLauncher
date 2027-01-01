@@ -86,6 +86,11 @@ public final class MinecraftGame implements Connector.Game, WorldResume.Game {
     }
 
     @Override
+    public void routeTo(Route.Pick pick) {
+        overlay.routeTo(pick);
+    }
+
+    @Override
     public void showTravel(ServerTarget target) {
         if (Compat.screen(Minecraft.getInstance()) instanceof OverlayScreen panel) {
             panel.close();

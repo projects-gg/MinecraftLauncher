@@ -705,6 +705,37 @@ async fn connect_switches_the_game_only_where_and_when_it_may() {
         .await;
     assert_eq!(asking.await.unwrap(), ConnectOutcome::Done);
 
+    // A call from one of our games goes on to the sub-server it waits on, while Studio lists it.
+    overlay.set_sub_servers(vec![pl_content::SubServer {
+        id: "hg".into(),
+        name: "MultiGames".into(),
+        command: "/hg".into(),
+        testers_only: false,
+    }]);
+    for (sub, command) in [
+        (Some("hg"), Some("/hg")),
+        (Some("gone"), None),
+        (None, None),
+    ] {
+        let asking = {
+            let overlay = overlay.clone();
+            tokio::spawn(async move {
+                overlay
+                    .connect_in_game_at(None, "play.projects.gg", sub.map(str::to_owned))
+                    .await
+            })
+        };
+        let connect = game.next_of("connect").await;
+        assert_eq!(
+            connect["route"]["command"].as_str(),
+            command,
+            "sub-server {sub:?}"
+        );
+        game.send(serde_json::json!({"t":"connect-result","id":connect["id"],"ok":true}))
+            .await;
+        assert_eq!(asking.await.unwrap(), ConnectOutcome::Done);
+    }
+
     // A friend's shared server is a target; one nobody shares is not, and nothing is sent.
     let asking = {
         let overlay = overlay.clone();

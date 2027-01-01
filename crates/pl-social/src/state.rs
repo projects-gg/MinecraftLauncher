@@ -1125,6 +1125,7 @@ impl SocialState {
                 open.call.kind
             },
             server,
+            activity: open.call.activity.clone(),
             crews: crews.iter().map(|entry| entry.team.id.clone()).collect(),
             started_at: open.started,
             ends_at: open.ends,
@@ -3107,6 +3108,7 @@ mod tests {
             answers: std::collections::BTreeMap::new(),
             crews: vec![],
             server: None,
+            activity: None,
         }
     }
 

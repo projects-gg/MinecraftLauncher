@@ -322,8 +322,18 @@ pub fn set_tweaks(app: &AppHandle, tweaks: ClientTweaks) {
 
 /// A content snapshot was applied (a refresh, the cache at the start): its chat emojis go to the
 /// overlay with the next [`sync_emojis`] (CHAT-EMOJI), and its overlay jars count from the next
-/// start on while `features.overlayJars` is on (OVL-AUTO).
-pub fn content_applied(snapshot: &ContentSnapshot) {
+/// start on while `features.overlayJars` is on (OVL-AUTO). Studio's sub-servers reach a running
+/// game at once (a call from one of our games leads to one); those only testers see stay out.
+pub fn content_applied(overlay: &Overlay, snapshot: &ContentSnapshot) {
+    overlay.set_sub_servers(
+        snapshot
+            .config
+            .sub_servers_for(pl_content::SUB_SERVER_HOST)
+            .into_iter()
+            .filter(|sub| !sub.testers_only)
+            .cloned()
+            .collect(),
+    );
     *EMOJI_INDEX.lock().unwrap_or_else(|e| e.into_inner()) = Some(snapshot.index.clone());
     let jars = match &snapshot.index.overlay {
         Some(release) if snapshot.config.features.overlay_jars => {
@@ -736,7 +746,14 @@ pub async fn leaving(app: &AppHandle, reason: ByeReason) {
 /// the game said no): start the game again as before. Never call it on the launcher's own
 /// initiative (a reminder, a timer). `game`: the game the player meant (PLAY-AGAIN: the page
 /// names it among several); `None`, or a game without a bridge: the newest game's.
-pub async fn connect_in_game(state: &AppState, target: &str, game: Option<u64>) -> ConnectOutcome {
+/// `sub`: the sub-server of Projects a call from one of our games waits on (its id in Studio's
+/// list): the mod goes on to it after the lobby.
+pub async fn connect_in_game(
+    state: &AppState,
+    target: &str,
+    game: Option<u64>,
+    sub: Option<String>,
+) -> ConnectOutcome {
     let port = game.and_then(|id| {
         state
             .games
@@ -744,7 +761,7 @@ pub async fn connect_in_game(state: &AppState, target: &str, game: Option<u64>) 
             .get(id)
             .and_then(|game| game.overlay_port)
     });
-    state.overlay.connect_in_game_at(port, target).await
+    state.overlay.connect_in_game_at(port, target, sub).await
 }
 
 /// [`connect_in_game`] for the page.
@@ -754,8 +771,9 @@ pub async fn overlay_connect_in_game(
     app: AppHandle,
     target: String,
     game: Option<u64>,
+    sub: Option<String>,
 ) -> ConnectOutcome {
-    connect_in_game(&app.state::<AppState>(), &target, game).await
+    connect_in_game(&app.state::<AppState>(), &target, game, sub).await
 }
 
 /// The page's choices: Settings → Genel "Oyun içi katman", the friends notification choices and

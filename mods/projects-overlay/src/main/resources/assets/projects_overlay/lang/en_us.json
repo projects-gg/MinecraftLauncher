@@ -751,5 +751,15 @@
   "projects_overlay.people.note.copied": "Copied",
   "projects_overlay.report.reason.inappropriate": "Inappropriate Message",
   "projects_overlay.password.show": "Show Password",
-  "projects_overlay.password.hide": "Hide Password"
+  "projects_overlay.password.hide": "Hide Password",
+  "projects_overlay.call.title_game": "%s is calling %s to %s",
+  "projects_overlay.toast.call_game": "%s is calling you to %s",
+  "projects_overlay.join.body_game": "To join %s for %s, you'll leave this game and go to their server.",
+  "projects_overlay.mode.hunger_games": "Hunger Games",
+  "projects_overlay.mode.murder_mystery": "Murder Mystery",
+  "projects_overlay.mode.bedwars": "Bed Wars",
+  "projects_overlay.mode.disasters": "Disasters",
+  "projects_overlay.mode.pixel_strike": "Pixel Strike",
+  "projects_overlay.mode.skyblock": "SkyBlock",
+  "projects_overlay.mode.survival": "Survival"
 }

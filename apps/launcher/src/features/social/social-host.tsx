@@ -54,7 +54,7 @@ import { showCallToast } from "./crew-call";
 import { CrewCallDialog } from "./crew-call-picker";
 import { unmuteCrew } from "./crew-notify";
 import { planWhen, withPlanNote } from "./crew-plans";
-import { callerIn, callSentenceOf, callWhere } from "./crews";
+import { callerIn, callLineOf, callWhere } from "./crews";
 import { FriendsSheet } from "./friends-sheet";
 import { homeShowsCall } from "./home-strip";
 import { useIdentityUi, useKeepMicrosoftOffer } from "./identity-store";
@@ -336,7 +336,7 @@ function handleNotice(notice: SocialNotice) {
       break;
     }
     case "crewCall": {
-      const text = callSentenceOf(notice.call, useSocialUi.getState().view.crews, i18n.t);
+      const text = callLineOf(notice.call, useSocialUi.getState().view.crews, i18n.t);
       if (!shownInGame(notice.kind)) {
         void notifyOutside(text, { onClick: () => showCalledCrew(notice.call.crews) });
       }

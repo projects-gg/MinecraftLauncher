@@ -9,7 +9,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SocialTeam } from "@/lib/api/social-types";
 import { justMoved } from "@/stores/placement";
-import { callSentenceOf } from "./crews";
+import { callLineOf } from "./crews";
 import type { Waiting } from "./model";
 import { enter, leave } from "./motion";
 
@@ -27,7 +27,7 @@ export function waitingWords(
 ): string[] {
   const words: string[] = [];
   if (waiting.asks) words.push(t("social.pill.pending"));
-  if (waiting.call) words.push(callSentenceOf(waiting.call, crews, t));
+  if (waiting.call) words.push(callLineOf(waiting.call, crews, t));
   if (waiting.messages > 0) words.push(t("chat.waiting", { count: waiting.messages }));
   if (waiting.missed) words.push(t("voice.missed.waiting", { count: waiting.missed }));
   if (waiting.joins > 0) words.push(t("crewWave2.requests.waiting", { count: waiting.joins }));

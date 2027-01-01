@@ -19,6 +19,7 @@ class ConnectorTest {
         boolean travelling;
         boolean valid = true;
         boolean refuse;
+        Route.Pick route;
         final List<String> log = new ArrayList<>();
 
         @Override
@@ -50,6 +51,12 @@ class ConnectorTest {
             inWorld = false;
             travelling = true;
             return true;
+        }
+
+        @Override
+        public void routeTo(Route.Pick pick) {
+            route = pick;
+            log.add("route " + (pick == null ? "none" : pick.command()));
         }
 
         @Override
@@ -101,11 +108,61 @@ class ConnectorTest {
         assertEquals("c1", Protocol.str(lastReply(), "id", ""));
         assertTrue(Protocol.bool(lastReply(), "ok", false));
         // The toast stays while the game is on its way, and leaves once it arrived.
+        assertEquals("route none", game.log.get(2));
         connector.tick(3_000);
-        assertEquals(2, game.log.size());
+        assertEquals(3, game.log.size());
         game.travelling = false;
         connector.tick(9_000);
-        assertEquals("end", game.log.get(2));
+        assertEquals("end", game.log.get(3));
+    }
+
+    /** {@code connect} with the sub-server a crew call from one of our games waits on. */
+    private static JsonObject routed(String id, String host, String command) {
+        JsonObject route = new JsonObject();
+        route.addProperty("name", "MultiGames");
+        route.addProperty("command", command);
+        JsonObject o = connect(id, host, 25565);
+        o.add("route", route);
+        return o;
+    }
+
+    @Test
+    void theRouteBeginsOnlyOnceTheGameLeft() {
+        connector.request(routed("c1", "play.projects.gg", "/hg"), 0);
+        // The server the game is still on must not hear of it.
+        assertEquals(List.of("travel Projects"), game.log);
+        connector.tick(Connector.BEAT_MS);
+        assertEquals(List.of("travel Projects", "connect play.projects.gg", "route /hg"), game.log);
+    }
+
+    @Test
+    void noRouteWithoutLeavingForProjects() {
+        // Another server, a command no player could type, the game refusing, already on Projects.
+        game.inWorld = false;
+        connector.request(routed("c1", "mc.ornek.net", "/hg"), 0);
+        assertEquals("route none", game.log.getLast());
+        game.travelling = false;
+        connector.tick(1);
+        connector.request(routed("c2", "play.projects.gg", "hg"), 2);
+        assertEquals("route none", game.log.getLast());
+        game.travelling = false;
+        connector.tick(3);
+        game.log.clear();
+        game.refuse = true;
+        connector.request(routed("c3", "play.projects.gg", "/hg"), 4);
+        assertFalse(game.log.contains("route /hg"));
+        game.refuse = false;
+        game.log.clear();
+        game.current = ServerTarget.parse("mc.projects.gg");
+        connector.request(routed("c4", "play.projects.gg", "/hg"), 5);
+        assertEquals(List.of("already Projects"), game.log);
+    }
+
+    @Test
+    void thePanelsOwnJoinTakesItsRoute() {
+        game.inWorld = false;
+        assertTrue(connector.go(ServerTarget.parse("play.projects.gg"), new Route.Pick("MultiGames", "/hg"), 0));
+        assertEquals("/hg", game.route.command());
     }
 
     @Test
@@ -128,7 +185,7 @@ class ConnectorTest {
     void fromTheMenusItGoesAtOnce() {
         game.inWorld = false;
         connector.request(connect("c1", "mc.ornek.net", 25570), 1_000);
-        assertEquals(List.of("travel mc.ornek.net:25570", "connect mc.ornek.net:25570"), game.log);
+        assertEquals(List.of("travel mc.ornek.net:25570", "connect mc.ornek.net:25570", "route none"), game.log);
         assertTrue(Protocol.bool(lastReply(), "ok", false));
     }
 
@@ -209,7 +266,7 @@ class ConnectorTest {
     @Test
     void theOverlaysOwnJoinGoesAtOnceWithoutAnAnswer() {
         assertTrue(connector.go(ServerTarget.parse("play.projects.gg"), 0));
-        assertEquals(List.of("travel Projects", "connect play.projects.gg"), game.log);
+        assertEquals(List.of("travel Projects", "connect play.projects.gg", "route none"), game.log);
         assertTrue(replies.isEmpty());
     }
 

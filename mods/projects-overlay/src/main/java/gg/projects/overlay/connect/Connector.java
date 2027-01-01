@@ -37,6 +37,12 @@ public final class Connector {
         /** Leaves the current world the normal way and opens the connect screen; false if the game refused. */
         boolean leaveAndConnect(ServerTarget target);
 
+        /**
+         * The game just left for a server: where it goes on to after Projects' lobby ({@link Route#to}), or null for
+         * nowhere (a pick that still waited for an earlier connect is over too).
+         */
+        void routeTo(Route.Pick pick);
+
         /** Shows "... sunucusuna bağlanılıyor…", kept above every screen until {@link #endTravel()}. */
         void showTravel(ServerTarget target);
 
@@ -64,6 +70,7 @@ public final class Connector {
     private final Consumer<JsonObject> reply;
     private ServerTarget pending;
     private String pendingId;
+    private Route.Pick pendingRoute;
     private long dueAt;
     private long giveUpAt;
     private boolean travelShown;
@@ -96,7 +103,8 @@ public final class Connector {
             answer(id, true, null, true);
             return;
         }
-        start(id, target, now, game.inWorld() ? BEAT_MS : 0);
+        // A crew call from one of our games: the sub-server it waits on, behind the lobby.
+        start(id, target, Route.Pick.of(frame.get("route")), now, game.inWorld() ? BEAT_MS : 0);
     }
 
     /**
@@ -105,10 +113,15 @@ public final class Connector {
      * @return false when the game is busy (a world loading or saving, another connect) or the address is unusable
      */
     public boolean go(ServerTarget target, long now) {
+        return go(target, null, now);
+    }
+
+    /** {@link #go(ServerTarget, long)}, then on to {@code route} behind Projects' lobby (null: the lobby). */
+    public boolean go(ServerTarget target, Route.Pick route, long now) {
         if (target == null || !game.valid(target) || pending != null || game.busy()) {
             return false;
         }
-        start(null, target, now, 0);
+        start(null, target, route, now, 0);
         return true;
     }
 
@@ -122,9 +135,10 @@ public final class Connector {
         return travelShown;
     }
 
-    private void start(String id, ServerTarget target, long now, long beat) {
+    private void start(String id, ServerTarget target, Route.Pick route, long now, long beat) {
         pending = target;
         pendingId = id;
+        pendingRoute = target.projects() ? route : null;
         dueAt = now + beat;
         giveUpAt = dueAt + WAIT_MS;
         departed = false;
@@ -153,10 +167,14 @@ public final class Connector {
             }
             ServerTarget target = pending;
             String id = pendingId;
+            Route.Pick route = pendingRoute;
             pending = null;
+            pendingRoute = null;
             // Answered before leaving: saving a big world can take longer than the launcher waits.
             answer(id, true, null, false);
             if (game.leaveAndConnect(target)) {
+                // Only now: the server the game was on is behind it and never hears of the route.
+                game.routeTo(route);
                 departed = true;
             } else {
                 endTravel();

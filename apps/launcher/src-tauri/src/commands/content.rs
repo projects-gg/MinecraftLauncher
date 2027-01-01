@@ -271,7 +271,7 @@ pub(crate) fn apply_snapshot(state: &AppState, snapshot: &ContentSnapshot) {
     // The chat emojis for the in-game overlay's picker (CHAT-EMOJI) are read on a task: the next
     // game start, or the refresh that applied this, hands them over. The overlay's jars from the
     // index (OVL-AUTO) count from the next start on.
-    crate::overlay::content_applied(snapshot);
+    crate::overlay::content_applied(&state.overlay, snapshot);
     crate::commands::social::apply_flag(
         &state.social,
         snapshot.config.features.friends,

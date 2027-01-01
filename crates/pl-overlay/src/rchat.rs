@@ -428,6 +428,7 @@ pub fn toast_of(
         marks,
         by: (!last.from.is_empty()).then(|| last.from.clone()),
         at: None,
+        mode: None,
     }
 }
 
