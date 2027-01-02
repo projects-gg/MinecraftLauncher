@@ -1,7 +1,7 @@
 //! Crew capes for the running game (CREW-CAPE): who of the players the game sees wears which cape.
 //!
 //! The friends service's list (`GET /v1/capes`, no session) is read when the game first asks and again
-//! once it is old, never on its own: without a running game nothing is asked. A list that cannot be
+//! once it is old while a game runs ([`agent::Keeper`]): without one nothing is asked. A list that cannot be
 //! read leaves the last one, and is tried again after [`RETRY`]. The crew's colour and emblem are put on
 //! here (`pl-cape`), each crew's cape once.
 
@@ -153,15 +153,16 @@ async fn refresh(book: &mut Book, overlay: &Overlay, social: &SocialService) {
         book.due = Some(Instant::now() + RETRY);
         return;
     };
-    let first = book.etag.is_none();
+    // The game's own first question is answered from what is read now; any other time it asked
+    // before, or was told that nobody wears a cape.
+    let told = book.etag.is_some() || book.due.is_some();
     book.due = Some(
         Instant::now()
             + match client.cape_feed(book.etag.as_deref()).await {
                 Ok(Some((feed, etag))) => {
                     let ttl = feed.ttl();
                     book.take(feed, etag);
-                    if !first {
-                        // The players the game asked about before may wear something else now.
+                    if told {
                         overlay.capes_changed();
                     }
                     Duration::from_secs(ttl)

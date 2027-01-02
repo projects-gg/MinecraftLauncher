@@ -1,6 +1,7 @@
 //! Makes cape textures outside the apps (the catalogue's art).
 //!
 //! - `cape back <back.png> <out.png>`: a 64x32 cape from a 10x16 picture of its back;
+//! - `cape again <cape.png> <out.png>`: everything but the back drawn again from it;
 //! - `cape dress <cape.png> <out.png> <colour|-> <emblem> <spot>`: a crew's cape from a design;
 //! - `cape name <player>`: the public list's key of a player.
 
@@ -21,6 +22,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             fs::write(to, Cape::from_back(&back).to_png())?;
         }
+        ["again", from, to] => {
+            let cape = Cape::from_png(&fs::read(from)?)?;
+            let back = std::array::from_fn(|y| std::array::from_fn(|x| cape.at(1 + x, 1 + y)));
+            fs::write(to, Cape::from_back(&back).to_png())?;
+        }
         ["dress", from, to, color, emblem, spot] => {
             let cape = Cape::from_png(&fs::read(from)?)?;
             let look = Look {
@@ -32,7 +38,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             fs::write(to, cape.dressed(look).to_png())?;
         }
         ["name", player] => println!("{}", name_key(player)),
-        _ => return Err("usage: back | dress | name".into()),
+        _ => return Err("usage: back | again | dress | name".into()),
     }
     Ok(())
 }

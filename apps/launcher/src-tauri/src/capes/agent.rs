@@ -6,8 +6,9 @@
 //!   an update could not replace it in the program's folder.
 //! - `list`: `<digest of a player's name> <cape>` for every player who wears one; `<cape>.png`.
 //!
-//! The list goes on counting while the launcher is closed. While such a game runs ([`Keeper`]) it is
-//! read again as often as the overlay mod would ask for it, and the agent notices a new one.
+//! The list goes on counting while the launcher is closed. While a game runs ([`Keeper`]) it is read
+//! again whenever it is old, and the agent notices a new one. Games with the overlay ask for capes
+//! themselves, but for each player once: their [`Keeper`] keeps no folder, and the mod is told.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -48,15 +49,31 @@ fn on() -> bool {
     ON.load(Ordering::Relaxed)
 }
 
-/// The agent of one start, and its folder kept up while the game runs (dropped: no longer).
+/// Keeps the list new while one game runs (dropped: no longer), for the agent it started with or
+/// for the overlay.
 pub struct Keeper {
-    jar: PathBuf,
+    jar: Option<PathBuf>,
     task: tauri::async_runtime::JoinHandle<()>,
 }
 
 impl Keeper {
-    pub fn jvm_arg(&self) -> String {
-        format!("-javaagent:{}", self.jar.display())
+    fn new(state: &AppState, jar: Option<PathBuf>) -> Self {
+        let dir = jar.as_deref().and_then(Path::parent).map(Path::to_owned);
+        let task = keep(dir, state.overlay.clone(), state.social.clone());
+        Self {
+            jar,
+            task: tauri::async_runtime::spawn(task),
+        }
+    }
+
+    /// For a game whose overlay draws the capes.
+    pub fn for_overlay(state: &AppState) -> Self {
+        Self::new(state, None)
+    }
+
+    pub fn jvm_arg(&self) -> Option<String> {
+        let jar = self.jar.as_ref()?;
+        Some(format!("-javaagent:{}", jar.display()))
     }
 }
 
@@ -78,11 +95,7 @@ pub async fn for_launch(state: &AppState, installed: &InstalledVersion) -> Optio
     if pl_mc::launch::ansi::foreign_path(&dir) {
         return None;
     }
-    let placed = {
-        let dir = dir.clone();
-        tokio::task::spawn_blocking(move || place(&dir, &agent, sha1)).await
-    };
-    let jar = match placed {
+    let jar = match tokio::task::spawn_blocking(move || place(&dir, &agent, sha1)).await {
         Ok(Ok(jar)) => jar,
         Ok(Err(error)) => {
             tracing::warn!(%error, "the crew capes' agent is not in place; the game starts without");
@@ -90,8 +103,7 @@ pub async fn for_launch(state: &AppState, installed: &InstalledVersion) -> Optio
         }
         Err(_) => return None,
     };
-    let task = tauri::async_runtime::spawn(keep(dir, state.overlay.clone(), state.social.clone()));
-    Some(Keeper { jar, task })
+    Some(Keeper::new(state, Some(jar)))
 }
 
 fn has_authlib(classpath: &[PathBuf]) -> bool {
@@ -119,30 +131,33 @@ fn place(dir: &Path, agent: &[u8], sha1: &str) -> Result<PathBuf, pl_mc::Error> 
     Ok(jar)
 }
 
-async fn keep(dir: PathBuf, overlay: Overlay, social: pl_social::SocialService) {
+async fn keep(dir: Option<PathBuf>, overlay: Overlay, social: pl_social::SocialService) {
     let mut changed = CHANGED.subscribe();
     loop {
         let shown = overlay.config().capes;
         let wait = {
             let mut book = BOOK.lock().await;
-            if shown && book.old(Instant::now()) {
+            // The overlay asks first: a game without players around needs no list.
+            let asked = dir.is_some() || book.due.is_some();
+            if shown && asked && book.old(Instant::now()) {
                 refresh(&mut book, &overlay, &social).await;
             }
             book.due
                 .map_or(LEAST, |due| due.saturating_duration_since(Instant::now()))
                 .max(LEAST)
         };
-        let dir = dir.clone();
-        let written = tokio::task::spawn_blocking(move || {
-            if shown {
-                write(&dir, &mut BOOK.blocking_lock())
-            } else {
-                write_atomic_blocking(&dir.join(LIST), b"")
+        if let Some(dir) = dir.clone() {
+            let written = tokio::task::spawn_blocking(move || {
+                if shown {
+                    write(&dir, &mut BOOK.blocking_lock())
+                } else {
+                    write_atomic_blocking(&dir.join(LIST), b"")
+                }
+            })
+            .await;
+            if let Ok(Err(error)) = written {
+                tracing::warn!(%error, "the crew capes could not be written for the game");
             }
-        })
-        .await;
-        if let Ok(Err(error)) = written {
-            tracing::warn!(%error, "the crew capes could not be written for the game");
         }
         tokio::select! {
             () = tokio::time::sleep(wait) => {}

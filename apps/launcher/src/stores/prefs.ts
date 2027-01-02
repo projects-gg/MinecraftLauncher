@@ -64,8 +64,8 @@ interface PrefsState {
    */
   chatEmoji: boolean;
   /**
-   * Settings → Genel "Ekip Pelerinleri Görünsün" (CREW-CAPE), one of the overlay's choices: players on
-   * Projects wear their crews' capes in the player's game.
+   * Settings → Genel "Ekip Pelerinleri Görünsün" (CREW-CAPE), one of the overlay's choices: players
+   * wear their crews' capes in the player's game, on every server.
    */
   crewCapes: boolean;
   /**

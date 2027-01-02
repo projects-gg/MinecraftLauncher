@@ -118,6 +118,18 @@ fn a_cape_without_an_elytra_gets_one_and_a_drawn_one_stays() {
     assert_eq!(read.at(40, 10)[3], 255);
     // Outside the wing's outline it stays open.
     assert_eq!(read.at(36, 2)[3], 0);
+    // So do the box's sides, its top and its bottom beside an open part: outer edge, spine, top.
+    for (x, y, shown) in [
+        (34, 2, 0),
+        (34, 12, 255),
+        (22, 21, 0),
+        (22, 12, 255),
+        (33, 0, 0),
+        (24, 0, 255),
+        (43, 1, 0),
+    ] {
+        assert_eq!(read.at(x, y)[3], shown, "{x},{y}");
+    }
 
     cape.set(40, 10, [1, 2, 3, 255]);
     let read = Cape::from_png(&cape.to_png()).unwrap();

@@ -2016,19 +2016,24 @@ async fn prepare_and_spawn(
         }
         Some(AotPlan::Off) | None => {}
     }
-    // Crew capes where no overlay of ours draws them (CREW-CAPE). Java uses no AOT cache beside an
-    // agent, so a start with one goes without.
+    // Crew capes (CREW-CAPE): our overlay draws them, other games get the agent. Java uses no AOT
+    // cache beside an agent, so a start with one goes without.
     let cached = matches!(
         aot.as_ref().map(|aot| &aot.plan),
         Some(AotPlan::Use { .. } | AotPlan::Train { .. })
     );
-    let capes = if overlay.endpoint().is_some() || cached || settings.crash_search {
+    let capes = if overlay.endpoint().is_some() {
+        Some(crate::capes::agent::Keeper::for_overlay(state))
+    } else if cached || settings.crash_search {
         None
     } else {
         crate::capes::agent::for_launch(state, &installed).await
     };
-    if let Some(capes) = &capes {
-        options.launcher_jvm_args.push(capes.jvm_arg());
+    if let Some(agent) = capes
+        .as_ref()
+        .and_then(crate::capes::agent::Keeper::jvm_arg)
+    {
+        options.launcher_jvm_args.push(agent);
         command = build_launch_command(&state.mc.dirs, &resolved, &installed, &identity, &options)
             .map_err(CmdError::from)?;
     }

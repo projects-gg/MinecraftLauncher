@@ -90,9 +90,9 @@ pub struct OverlayConfig {
     /// screens, which the mod runs whatever the other two switches say ([`crate::tweaks`]). A
     /// game started now gets them on its command line; one running keeps those it started with.
     pub tweaks: ClientTweaks,
-    /// "Ekip Pelerinleri Görünsün" (CREW-CAPE, on by default): players on Projects wear their
-    /// crews' capes in the game. The app hands it on ([`Overlay::set_capes`]); on its own it puts no
-    /// mod into a game.
+    /// "Ekip Pelerinleri Görünsün" (CREW-CAPE, on by default): players wear their crews' capes in
+    /// the game, on every server. The app hands it on ([`Overlay::set_capes`]); on its own it puts
+    /// no mod into a game.
     pub capes: bool,
 }
 

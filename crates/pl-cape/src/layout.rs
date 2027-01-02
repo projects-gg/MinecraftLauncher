@@ -132,17 +132,28 @@ pub fn elytra(cape: &mut Cape) {
             // The inside is the same outline mirrored, in shade.
             cape.set(WING_IN_X + (WING_W - 1 - x), WING_Y + y, shade(pixel, 66));
         }
-        let (edge, spine) = (back(cape, 0, source_y), back(cape, BACK_W / 2, source_y));
+        // The box's sides, only where the wing reaches them: elsewhere they would hang in the air.
+        let reaches = |x: usize, tone: Rgba| {
+            if (from..=to).contains(&x) {
+                tone
+            } else {
+                [0; 4]
+            }
+        };
+        let edge = reaches(0, shade(back(cape, 0, source_y), 70));
+        let spine = reaches(WING_W - 1, shade(back(cape, BACK_W / 2, source_y), 60));
         for side in 0..2 {
-            cape.set(WING_SIDE_A + side, WING_Y + y, shade(spine, 60));
-            cape.set(WING_SIDE_B + side, WING_Y + y, shade(edge, 70));
+            cape.set(WING_SIDE_A + side, WING_Y + y, spine);
+            cape.set(WING_SIDE_B + side, WING_Y + y, edge);
         }
     }
+    // The top and the bottom run along the inside's first and last row.
     for x in 0..WING_W {
-        let tone = shade(back(cape, x * 5 / WING_W, 0), 90);
+        let top = shade(cape.at(WING_IN_X + x, WING_Y), 120);
+        let bottom = cape.at(WING_IN_X + x, WING_Y + WING_H - 1);
         for y in 0..WING_Y {
-            cape.set(WING_TOP_X + x, y, tone);
-            cape.set(WING_TOP_X + WING_W + x, y, shade(tone, 70));
+            cape.set(WING_TOP_X + x, y, top);
+            cape.set(WING_TOP_X + WING_W + x, y, bottom);
         }
     }
 }
