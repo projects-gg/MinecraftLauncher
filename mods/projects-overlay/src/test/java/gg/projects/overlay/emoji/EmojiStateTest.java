@@ -55,11 +55,12 @@ class EmojiStateTest {
 
     @Test
     void theFramesReadAndWriteAsTheLogSays() {
-        // E1/E2: the hello names the picker; the picker alone says it has no panel and nothing of the panel's.
+        // E1/E2: the hello names the picker; the picker alone says it has no panel and nothing of the panel's (the crew
+        // capes need none).
         String panel = Protocol.hello("t", "0.1.0", "26.1.2", "tr_tr").getAsJsonArray("features").toString();
         assertTrue(panel.contains("\"emoji\"") && panel.contains("\"people2\"") && !panel.contains("panel-off"));
         String alone = Protocol.hello("t", "0.1.0", "26.1.2", "tr_tr", false).getAsJsonArray("features").toString();
-        assertEquals("[\"lang\",\"emoji\",\"panel-off\"]", alone);
+        assertEquals("[\"lang\",\"emoji\",\"capes\",\"panel-off\"]", alone);
         // E4: the player's switch.
         assertEquals("{\"t\":\"emoji\",\"on\":false}", Protocol.emoji(false).toString());
     }

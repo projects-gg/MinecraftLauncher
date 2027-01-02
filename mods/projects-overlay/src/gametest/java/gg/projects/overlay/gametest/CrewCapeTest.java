@@ -69,11 +69,11 @@ public final class CrewCapeTest implements FabricClientGameTest {
             context.takeScreenshot("crew-cape-elytra");
 
             // The game's own cape switch: nothing of ours, the wings neither.
-            context.runOnClient(mc -> mc.options.setModelPart(PlayerModelPart.CAPE, false));
+            switchCape(context, false);
             context.waitFor(mc -> !wearsIt(mc), LONG_TICKS);
             context.waitTicks(10);
             context.takeScreenshot("crew-cape-switched-off");
-            context.runOnClient(mc -> mc.options.setModelPart(PlayerModelPart.CAPE, true));
+            switchCape(context, true);
             context.waitFor(CrewCapeTest::wearsIt, LONG_TICKS);
 
             // A changed list: asked again, the cape stays meanwhile.
@@ -102,6 +102,14 @@ public final class CrewCapeTest implements FabricClientGameTest {
             context.getInput().pressKey(InputConstants.KEY_F1);
             context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
         }
+    }
+
+    /** The cape's switch in the game's skin settings: the server hears it once that screen closes. */
+    private static void switchCape(ClientGameTestContext context, boolean on) {
+        context.runOnClient(mc -> {
+            mc.options.setModelPart(PlayerModelPart.CAPE, on);
+            mc.options.broadcastOptions();
+        });
     }
 
     /** The skin the game's renderer is about to draw the player with has the crew's cape and wings. */
