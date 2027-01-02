@@ -82,16 +82,16 @@ public final class CrewCapeTest implements FabricClientGameTest {
         server.runCommand("time set 1000");
         context.getInput().pressKey(InputConstants.KEY_F1);
         context.waitTicks(40);
-        context.takeScreenshot("crew-cape-back");
+        context.takeScreenshot("overlay-cape-back");
         server.runCommand("item replace entity @a armor.chest with minecraft:elytra");
         context.waitTicks(20);
-        context.takeScreenshot("crew-cape-elytra");
+        context.takeScreenshot("overlay-cape-elytra");
 
         // The game's own cape switch: nothing of ours, the wings neither.
         switchCape(context, false);
         context.waitFor(mc -> !wearsIt(mc), LONG_TICKS);
         context.waitTicks(10);
-        context.takeScreenshot("crew-cape-switched-off");
+        context.takeScreenshot("overlay-cape-switched-off");
         switchCape(context, true);
         context.waitFor(CrewCapeTest::wearsIt, LONG_TICKS);
 
@@ -117,7 +117,7 @@ public final class CrewCapeTest implements FabricClientGameTest {
         context.waitTicks(QUIET_TICKS);
         expect(asks(launcher, me) == 2, "nobody is asked about with the switch off");
         // The last one: the release looks for it to know the whole test ran (overlay-auto.mjs).
-        context.takeScreenshot("crew-cape-gone");
+        context.takeScreenshot("overlay-cape-gone");
         context.getInput().pressKey(InputConstants.KEY_F1);
         context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
     }

@@ -74,7 +74,7 @@ export const GAMETEST_SHOTS = [
   "overlay-emoji",
   "overlay-dialog",
   "overlay-call-route",
-  "crew-cape-gone",
+  "overlay-cape-gone",
 ];
 
 /**
