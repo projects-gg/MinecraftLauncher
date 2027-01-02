@@ -226,31 +226,35 @@ class CapeBookTest {
     }
 
     @Test
-    void leavingProjectsKeepsOnlyThePicturesAndTheLaunchersEndNothing() {
+    void anotherServerAsksOnlyAboutThePlayersNotMetYet() {
+        ask("Ayse_", "Can_");
+        answer(true, "Ayse_", BLUE, "Can_", null);
+        // Ayse_ is there too; she keeps her cape meanwhile.
+        assertEquals(List.of("Mert"), book.look(List.of("Mert", "Ayse_")));
+        draw("Ayse_", 1);
+        book.tick(1, textures);
+        assertEquals("tex-" + BLUE, draw("Ayse_", 2));
+    }
+
+    @Test
+    void nothingStaysOnceTheLauncherIsGoneOrItsSwitchIsOff() {
         ask("Ayse_", "Can_");
         answer(true, "Ayse_", BLUE, "Can_", sha(2));
         draw("Ayse_", 1);
         book.tick(1, textures);
         draw("Can_", 2);
-        book.left(textures);
+        book.clear(textures);
         assertEquals(List.of("tex-" + BLUE), released);
         assertTrue(book.bare());
         assertNull(book.player("Ayse_"));
-        // Back on Projects: asked again, and the launcher does not send the picture twice on a connection.
-        ask("Ayse_", "Can_");
-        answer(false, "Ayse_", BLUE, "Can_", sha(2));
-        draw("Ayse_", 3);
-        draw("Can_", 3);
-        book.tick(3, textures);
-        assertEquals("tex-" + BLUE, draw("Ayse_", 4));
-        assertEquals("tex-" + sha(2), draw("Can_", 4));
-
-        book.clear(textures);
         assertEquals(0, book.textures());
         assertEquals(0, book.pictures());
+        book.tick(3, textures);
+        assertEquals(List.of(BLUE), uploaded, "nothing waits for a texture any more");
+        // Asked again once it is back; without the picture there is no cape.
         ask("Ayse_");
         answer(false, "Ayse_", BLUE);
-        assertTrue(book.bare(), "no picture, no cape");
+        assertTrue(book.bare());
     }
 
     @Test

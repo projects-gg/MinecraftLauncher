@@ -11,6 +11,7 @@ import java.util.Properties;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -21,10 +22,10 @@ import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.entity.player.PlayerSkin;
 
 /**
- * A crew cape on a player, in a real game on a real server, on the jar players get: only on Projects and only while the
- * launcher says so, on the back and on an elytra, gone with the player's own cape switch, with the server and with the
- * launcher's word. The server plays both places, as in {@link CrewCallTest}. What is looked at is the skin the game's own
- * renderer is about to draw, and the pictures.
+ * A crew cape on a player, in a real game, on the jar players get: in singleplayer, on a server that is not Projects and on
+ * Projects, only while the launcher says so, on the back and on an elytra, gone with the player's own cape switch and with
+ * the launcher's word. One dedicated server plays both servers, as in {@link CrewCallTest}. What is looked at is the skin
+ * the game's own renderer is about to draw, and the pictures.
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class CrewCapeTest implements FabricClientGameTest {
@@ -41,69 +42,84 @@ public final class CrewCapeTest implements FabricClientGameTest {
         Properties properties = new Properties();
         properties.setProperty("server-port", String.valueOf(port));
         properties.setProperty("max-players", "4");
-        try (FakeLauncher launcher = new FakeLauncher();
-            TestDedicatedServerContext server = context.worldBuilder().createServer(properties);
-            var elsewhere = server.connect()) {
-            context.waitFor(mc -> launcher.greeted(), LONG_TICKS);
-            String me = context.computeOnClient(mc -> mc.player.getGameProfile().name());
-            launcher.send(welcome("\"friends\",\"capes\""));
-            context.waitTicks(QUIET_TICKS);
-            expect(asks(launcher, me) == 0, "another server's players are nobody's business");
+        try (FakeLauncher launcher = new FakeLauncher()) {
+            String me = alone(context, launcher);
+            try (TestDedicatedServerContext server = context.worldBuilder().createServer(properties);
+                // Its type has another name in Fabric API before Minecraft 26.2.
+                var elsewhere = server.connect()) {
+                together(context, launcher, server, me, port);
+            }
+        }
+    }
 
-            launcher.send(connect("k1", LOBBY, port));
-            context.waitFor(mc -> playingOn(mc, LOBBY), LONG_TICKS);
+    /** In singleplayer, the player alone: nothing until the launcher says so, then their own cape. */
+    private static String alone(ClientGameTestContext context, FakeLauncher launcher) {
+        try (TestSingleplayerContext world = context.worldBuilder().create()) {
+            context.waitFor(mc -> mc.player != null && launcher.greeted(), LONG_TICKS);
+            String me = context.computeOnClient(mc -> mc.player.getGameProfile().name());
+            context.waitTicks(QUIET_TICKS);
+            expect(asks(launcher, me) == 0, "nobody is asked about before the launcher draws capes");
+            launcher.send(welcome("\"friends\",\"capes\""));
             waitForAsks(context, launcher, me, 1);
             launcher.send(capes(me, true));
             context.waitFor(CrewCapeTest::wearsIt, LONG_TICKS);
             context.waitTicks(QUIET_TICKS);
             expect(asks(launcher, me) == 1, "a player is asked about once");
             expect(context.computeOnClient(mc -> Capes.textures()) == 1, "one picture is up");
-            context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
-            server.runCommand("attribute @a minecraft:camera_distance base set 2");
-            server.runCommand("time set 1000");
-            context.getInput().pressKey(InputConstants.KEY_F1);
-            context.waitTicks(40);
-            context.takeScreenshot("crew-cape-back");
-            server.runCommand("item replace entity @a armor.chest with minecraft:elytra");
-            context.waitTicks(20);
-            context.takeScreenshot("crew-cape-elytra");
-
-            // The game's own cape switch: nothing of ours, the wings neither.
-            switchCape(context, false);
-            context.waitFor(mc -> !wearsIt(mc), LONG_TICKS);
-            context.waitTicks(10);
-            context.takeScreenshot("crew-cape-switched-off");
-            switchCape(context, true);
-            context.waitFor(CrewCapeTest::wearsIt, LONG_TICKS);
-
-            // A changed list: asked again, the cape stays meanwhile.
-            launcher.send("{\"t\":\"capes-new\"}");
-            waitForAsks(context, launcher, me, 2);
-            expect(context.computeOnClient(CrewCapeTest::wearsIt), "the cape stays until the answer");
-
-            // Away and back on one launcher connection: the picture does not come twice, the cape is there.
-            launcher.send(connect("k2", "localhost", port));
-            context.waitFor(mc -> playingOn(mc, "localhost"), LONG_TICKS);
-            context.waitTicks(QUIET_TICKS);
-            expect(context.computeOnClient(mc -> Capes.textures()) == 0, "no picture stays up elsewhere");
-            expect(asks(launcher, me) == 2, "nobody is asked about elsewhere");
-            launcher.send(connect("k3", LOBBY, port));
-            context.waitFor(mc -> playingOn(mc, LOBBY), LONG_TICKS);
-            waitForAsks(context, launcher, me, 3);
-            launcher.send(capes(me, false));
-            context.waitFor(CrewCapeTest::wearsIt, LONG_TICKS);
-
-            // The launcher's switch.
-            launcher.send("{\"t\":\"capes-off\"}");
-            context.waitFor(mc -> !wearsIt(mc) && Capes.textures() == 0, LONG_TICKS);
-            launcher.send(welcome("\"friends\""));
-            context.waitTicks(QUIET_TICKS);
-            expect(asks(launcher, me) == 3, "nobody is asked about with the switch off");
-            // The last one: the release looks for it to know the whole test ran (overlay-auto.mjs).
-            context.takeScreenshot("crew-cape-gone");
-            context.getInput().pressKey(InputConstants.KEY_F1);
-            context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+            return me;
         }
+    }
+
+    /** On a server that is not Projects, then on Projects. */
+    private static void together(ClientGameTestContext context, FakeLauncher launcher, TestDedicatedServerContext server,
+        String me, int port) {
+        // Met before on this launcher connection: the cape is there without an ask.
+        context.waitFor(CrewCapeTest::wearsIt, LONG_TICKS);
+        context.waitTicks(QUIET_TICKS);
+        expect(asks(launcher, me) == 1, "a player met before is not asked about again");
+        context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        server.runCommand("attribute @a minecraft:camera_distance base set 2");
+        server.runCommand("time set 1000");
+        context.getInput().pressKey(InputConstants.KEY_F1);
+        context.waitTicks(40);
+        context.takeScreenshot("crew-cape-back");
+        server.runCommand("item replace entity @a armor.chest with minecraft:elytra");
+        context.waitTicks(20);
+        context.takeScreenshot("crew-cape-elytra");
+
+        // The game's own cape switch: nothing of ours, the wings neither.
+        switchCape(context, false);
+        context.waitFor(mc -> !wearsIt(mc), LONG_TICKS);
+        context.waitTicks(10);
+        context.takeScreenshot("crew-cape-switched-off");
+        switchCape(context, true);
+        context.waitFor(CrewCapeTest::wearsIt, LONG_TICKS);
+
+        // A changed list: asked again here too, and the cape stays until the answer. The picture comes once only.
+        launcher.send("{\"t\":\"capes-new\"}");
+        waitForAsks(context, launcher, me, 2);
+        expect(context.computeOnClient(CrewCapeTest::wearsIt), "the cape stays until the answer");
+        launcher.send(capes(me, false));
+        context.waitTicks(QUIET_TICKS);
+        expect(context.computeOnClient(CrewCapeTest::wearsIt), "the picture came before");
+
+        // On to Projects.
+        launcher.send(connect("k1", LOBBY, port));
+        context.waitFor(mc -> playingOn(mc, LOBBY), LONG_TICKS);
+        context.waitFor(CrewCapeTest::wearsIt, LONG_TICKS);
+        context.waitTicks(QUIET_TICKS);
+        expect(asks(launcher, me) == 2, "nor is a player met before on Projects");
+
+        // The launcher's switch.
+        launcher.send("{\"t\":\"capes-off\"}");
+        context.waitFor(mc -> !wearsIt(mc) && Capes.textures() == 0, LONG_TICKS);
+        launcher.send(welcome("\"friends\""));
+        context.waitTicks(QUIET_TICKS);
+        expect(asks(launcher, me) == 2, "nobody is asked about with the switch off");
+        // The last one: the release looks for it to know the whole test ran (overlay-auto.mjs).
+        context.takeScreenshot("crew-cape-gone");
+        context.getInput().pressKey(InputConstants.KEY_F1);
+        context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
     }
 
     /** The cape's switch in the game's skin settings: the server hears it once that screen closes. */

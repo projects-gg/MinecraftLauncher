@@ -1,7 +1,8 @@
 //! CREW-CAPE: the crew capes players wear, for the game (`docs/tasks/crew-cape.md`, "Sözleşme 2").
 //!
-//! The mod names the players it sees on Projects (`cape-who`, [`MAX_ASKED`] a frame). The app answers
-//! who of them wears a cape now, with its picture ready to draw ([`crate::Overlay::on_capes`]); the
+//! The mod names the players it sees, on any server, on LAN and in singleplayer (`cape-who`,
+//! [`MAX_ASKED`] a frame). The app answers who of them wears a cape now, with its picture ready to
+//! draw ([`crate::Overlay::on_capes`]), from the list it holds: the names stay on this computer. The
 //! session tells the mod (`capes`), each picture once a connection. The app says when its list
 //! changed ([`crate::Overlay::capes_changed`]): the mod asks again about the players it sees. The
 //! launcher's own switch is [`crate::Overlay::set_capes`], off until the app says otherwise.
