@@ -278,6 +278,8 @@ function OwnDesign({
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
+  // Taking the approved design away asks once: using it again needs another approval.
+  const [asking, setAsking] = useState(false);
   const read = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > MAX_FILE_BYTES) {
@@ -293,7 +295,10 @@ function OwnDesign({
     onDraft(null);
     toast.success(t("crewCape.own.sentDone"));
   };
-  const drop = () => void run(() => capesApi.drop(team.id, look));
+  const drop = () => {
+    setAsking(false);
+    void run(() => capesApi.drop(team.id, look));
+  };
   const waiting = !draft && cape.sent?.state === "waiting";
   const refused = !draft && cape.sent?.state === "refused" ? cape.sent : null;
   return (
@@ -309,8 +314,12 @@ function OwnDesign({
                 : t("crewCape.own.refused")}
             </p>
           ) : null}
-          <p className="text-[13.5px] leading-normal text-ash-300">{t("crewCape.own.help")}</p>
-          <p className="mt-2 text-[13.5px] leading-normal text-ash-300">
+          {draft ? null : (
+            <p className="mb-2 text-[13.5px] leading-normal text-ash-300">
+              {t("crewCape.own.help")}
+            </p>
+          )}
+          <p className="text-[13.5px] leading-normal text-ash-300">
             {cape.own ? t("crewCape.own.replaces") : t("crewCape.own.review")}
           </p>
         </>
@@ -328,8 +337,27 @@ function OwnDesign({
           event.target.value = "";
         }}
       />
-      <div className="mt-auto flex flex-wrap justify-end gap-2 pt-4">
-        {draft ? (
+      {asking && !draft ? (
+        <p className="mt-auto pt-4 text-right text-[13px] leading-snug text-bone-100">
+          {t("crewCape.own.removeAsk")}
+        </p>
+      ) : null}
+      <div
+        className={cn(
+          "flex flex-wrap justify-end gap-2",
+          asking && !draft ? "pt-2.5" : "mt-auto pt-4",
+        )}
+      >
+        {asking && !draft ? (
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button size="sm" variant="danger" disabled={busy} onClick={drop}>
+              {t("crewCape.own.remove")}
+            </Button>
+          </>
+        ) : draft ? (
           <>
             <Button
               size="sm"
@@ -355,7 +383,7 @@ function OwnDesign({
                 variant="ghost"
                 className="text-flare-400"
                 disabled={busy}
-                onClick={drop}
+                onClick={() => setAsking(true)}
               >
                 {t("crewCape.own.remove")}
               </Button>

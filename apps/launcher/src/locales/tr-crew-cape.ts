@@ -9,6 +9,7 @@ export const trCrewCape = {
   worn: "Pelerini taktınız.",
   takenOff: "Pelerini çıkardınız.",
   seen: "Projects'te launcher'la oynayanlar pelerininizi görür.",
+  hidden: "Şu an görünmüyor.",
   needsAccount: "Takmak için oyun hesabınızı bağlayın.",
   linkAccount: "Oyun Hesabınızı Bağlayın",
   pages: "Pelerin Kaynağı",
@@ -34,6 +35,7 @@ export const trCrewCape = {
     refusedWhy: "Son tasarımınız onaylanmadı: {{reason}}",
     takeBack: "Geri Çekin",
     remove: "Tasarımı Kaldırın",
+    removeAsk: "Ekibin tasarımı kaldırılsın mı? Yeniden kullanmak için onay gerekir.",
     tooLarge: "Görsel en çok 2 MB olabilir.",
   },
   club: {

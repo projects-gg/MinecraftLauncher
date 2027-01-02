@@ -95,8 +95,8 @@ export function CrewCapes({ team }: { team: SocialTeam }) {
               {cape.name ?? t("crewCape.own.name")}
             </p>
             <p className="mt-0.5 text-[12.5px] leading-snug text-ash-400">
-              {asleep && !cape.may
-                ? t("crewCape.club.asleep")
+              {asleep
+                ? t(cape.may ? "crewCape.hidden" : "crewCape.club.asleep")
                 : cape.gameName
                   ? t("crewCape.seen")
                   : t("crewCape.needsAccount")}

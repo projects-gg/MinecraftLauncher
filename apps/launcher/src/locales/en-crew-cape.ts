@@ -9,6 +9,7 @@ export const enCrewCape = {
   worn: "You are wearing the cape.",
   takenOff: "You took the cape off.",
   seen: "Players on Projects with the launcher see your cape.",
+  hidden: "It does not show right now.",
   needsAccount: "Link your game account to wear it.",
   linkAccount: "Link Your Game Account",
   pages: "Cape Source",
@@ -34,6 +35,7 @@ export const enCrewCape = {
     refusedWhy: "Your last design was not approved: {{reason}}",
     takeBack: "Take It Back",
     remove: "Remove the Design",
+    removeAsk: "Remove the crew's design? Using it again needs another approval.",
     tooLarge: "The picture can be at most 2 MB.",
   },
   club: {
