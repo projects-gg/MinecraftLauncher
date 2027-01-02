@@ -99,6 +99,8 @@ public final class CrewCapeTest implements FabricClientGameTest {
             launcher.send(welcome("\"friends\""));
             context.waitTicks(QUIET_TICKS);
             expect(asks(launcher, me) == 3, "nobody is asked about with the switch off");
+            // The last one: the release looks for it to know the whole test ran (overlay-auto.mjs).
+            context.takeScreenshot("crew-cape-gone");
             context.getInput().pressKey(InputConstants.KEY_F1);
             context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
         }

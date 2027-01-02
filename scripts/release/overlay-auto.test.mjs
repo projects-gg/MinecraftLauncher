@@ -247,7 +247,7 @@ test("a jar counts as tested only when both suites ran green", () => {
   assert.ok(testsPassed(GREEN));
   assert.ok(!testsPassed({ ...GREEN, gametest: { passed: 0, failed: 1, skipped: 0 } }));
   assert.ok(!testsPassed({ ...GREEN, junit: { passed: 0, failed: 0, skipped: 3 } }));
-  assert.deepEqual(GAMETEST_SHOTS.length, 7);
+  assert.deepEqual(GAMETEST_SHOTS.length, 8);
 });
 
 test("the game test ran through when all its screenshots are there, as Fabric numbers them", () => {
@@ -399,7 +399,12 @@ test("the workflow keeps to its permissions and never signs", () => {
     "overlay",
     "gametest",
   );
-  const sources = ["OverlaySmokeTest.java", "DialogFocusTest.java", "CrewCallTest.java"]
+  const sources = [
+    "OverlaySmokeTest.java",
+    "DialogFocusTest.java",
+    "CrewCallTest.java",
+    "CrewCapeTest.java",
+  ]
     .map((file) => readFileSync(join(gametest, file), "utf8"))
     .join("\n");
   for (const shot of GAMETEST_SHOTS)

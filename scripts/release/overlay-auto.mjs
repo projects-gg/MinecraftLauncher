@@ -62,9 +62,9 @@ export const LABEL = "overlay-auto";
 export const LABEL_READY = "overlay-ready";
 export const LABEL_COMPAT = "overlay-compat";
 /**
- * The screenshots the game test takes (src/gametest): all of them, or it did not run through. The last two are the client
- * tweaks' test (DIALOG-FOCUS: a server window's first text box with the typing in it) and a crew call's way to its
- * sub-server on a real server.
+ * The screenshots the game test takes (src/gametest): all of them, or it did not run through. The last three are the
+ * client tweaks' test (DIALOG-FOCUS: a server window's first text box with the typing in it), a crew call's way to its
+ * sub-server on a real server and the end of the crew capes' test (CREW-CAPE).
  */
 export const GAMETEST_SHOTS = [
   "overlay-title",
@@ -74,6 +74,7 @@ export const GAMETEST_SHOTS = [
   "overlay-emoji",
   "overlay-dialog",
   "overlay-call-route",
+  "crew-cape-gone",
 ];
 
 /**
