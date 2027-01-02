@@ -246,19 +246,21 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
                   </Button>
                 </>
               ) : null}
-              <Button
-                size="sm"
-                variant="primary"
-                className="ml-auto"
-                disabled={busy || same}
-                onClick={() => void apply()}
-              >
-                {same && choice
-                  ? t("crewCape.inUse")
-                  : choice || same
-                    ? t("crewCape.apply")
-                    : t("crewCape.remove")}
-              </Button>
+              {same && choice ? (
+                <p className="ml-auto flex h-8 items-center text-[13px] text-ash-300">
+                  {t("crewCape.inUse")}
+                </p>
+              ) : (
+                <Button
+                  size="sm"
+                  variant={choice || same ? "primary" : "secondary"}
+                  className="ml-auto"
+                  disabled={busy || same}
+                  onClick={() => void apply()}
+                >
+                  {choice || same ? t("crewCape.apply") : t("crewCape.remove")}
+                </Button>
+              )}
             </div>
           </>
         )}
@@ -408,14 +410,16 @@ function OwnDesign({
       ? [t("crewCape.own.waiting"), t("crewCape.own.review")]
       : draft
         ? [t("crewCape.own.review")]
-        : [
-            refused
-              ? refused.reason
+        : refused
+          ? [
+              refused.reason
                 ? t("crewCape.own.refusedWhy", { reason: refused.reason })
-                : t("crewCape.own.refused")
-              : t("crewCape.own.help"),
-            refused ? t("crewCape.own.help") : t("crewCape.own.review"),
-          ];
+                : t("crewCape.own.refused"),
+              t("crewCape.own.help"),
+            ]
+          : cape.own
+            ? [t("crewCape.own.approved"), t("crewCape.own.help")]
+            : [t("crewCape.own.help"), t("crewCape.own.review")];
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[var(--radius-panel)] bg-obsidian-950/35 px-6 py-8 text-center ring-1 ring-white/7">
       <Icon aria-hidden size={30} className="text-ash-400" />
@@ -470,7 +474,7 @@ function OwnDesign({
               </Button>
             ) : null}
             <Button size="sm" variant="secondary" disabled={busy} onClick={pick}>
-              {t("crewCape.own.choose")}
+              {cape.own || refused ? t("crewCape.own.another") : t("crewCape.own.choose")}
             </Button>
           </>
         )}

@@ -100,8 +100,8 @@ pub(crate) fn stamp(
     key: &str,
     light: Rgba,
     shadow: Rgba,
-    left: usize,
-    top: usize,
+    (left, top): (usize, usize),
+    trim: impl Fn(usize, usize) -> bool,
 ) {
     let (_, rows) = EMBLEMS
         .iter()
@@ -116,11 +116,11 @@ pub(crate) fn stamp(
                 mix(light, shadow, 48)
             };
             cape.set(px, py, pixel);
-            // Its shadow falls on the cloth right below.
+            // Its shadow falls on the cloth right below, not on a trim, which it would turn to mud.
             let open = rows
                 .get(y + 1)
                 .is_none_or(|below| below.as_bytes()[x] == b'.');
-            if open && layout::in_back(px, py + 1) {
+            if open && layout::in_back(px, py + 1) && !trim(px, py + 1) {
                 cape.set(px, py + 1, mix(cape.at(px, py + 1), shadow, 45));
             }
         }

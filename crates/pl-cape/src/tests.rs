@@ -319,6 +319,28 @@ fn a_picked_colour_is_what_the_cape_shows() {
 }
 
 #[test]
+fn a_border_follows_the_cut() {
+    let drawn = customized(
+        &halves(),
+        true,
+        &Custom {
+            border: Some("line".into()),
+            hem: Some("tails".into()),
+            hem_color: Some("1d1d21".into()),
+            ..Custom::default()
+        },
+    );
+    let gold = |x: usize, y: usize| {
+        let [r, _, b, _] = drawn.at(1 + x, 1 + y);
+        r > b.saturating_add(60)
+    };
+    // The fork's middle is five rows deep: the line runs above it, nothing of it below.
+    assert!(gold(4, 10) && gold(5, 10));
+    assert!((11..16).all(|y| !gold(4, y)));
+    assert!(gold(0, 14) && !gold(0, 15));
+}
+
+#[test]
 fn the_wells_show_what_the_crews_colour_made() {
     let halves = halves();
     let [dark, light] = halves.cloths("teal");

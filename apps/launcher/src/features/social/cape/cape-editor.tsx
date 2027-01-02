@@ -306,7 +306,7 @@ function Colors({
                 tileClass,
                 "gap-2 rounded-md py-1.5 pr-3 pl-1.5 text-[12.5px]",
                 chosen
-                  ? "bg-white/[0.08] text-bone-50"
+                  ? "bg-white/[0.1] text-bone-50 ring-1 ring-white/25"
                   : "bg-white/[0.03] text-ash-300 hover:bg-white/[0.06]",
               )}
             >

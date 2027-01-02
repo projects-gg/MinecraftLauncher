@@ -183,11 +183,12 @@ impl Cape {
             }
         }
         let spot = custom.spot.as_deref().map_or(look.spot, Spot::from_key);
-        if let Some((x, y)) = spot.place() {
+        if let Some(place) = spot.place() {
             let key = custom.emblem.as_deref().unwrap_or(look.emblem);
             let ink = custom.emblem_color.as_deref();
             let ink = ink.map_or(cloth.glyph, |color| tone::tones(color).cloth());
-            emblem::stamp(&mut cape, key, ink, cloth.shadow(), x, y);
+            let trim = |x, y| look.tint && !tone::is_grey(self.at(x, y));
+            emblem::stamp(&mut cape, key, ink, cloth.shadow(), place, trim);
         }
         cape
     }

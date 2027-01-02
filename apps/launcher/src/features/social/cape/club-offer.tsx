@@ -53,10 +53,11 @@ export function ClubOffer({ marks, asleep }: { marks: string; asleep: boolean })
   };
 
   const sale = club && !club.member && club.priceKurus !== null ? club : null;
+  const price = formatPrice(String((sale?.priceKurus ?? 0) / 100));
   const line = !sale
     ? null
     : !sale.discord
-      ? t("crewCape.club.needsDiscord")
+      ? t("crewCape.club.needsDiscord", { price })
       : paying
         ? t("crewCape.club.waiting")
         : t("crewCape.club.goesTo");
@@ -70,9 +71,12 @@ export function ClubOffer({ marks, asleep }: { marks: string; asleep: boolean })
       {sale ? (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
           {sale.discord ? (
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void buy()}>
-              {paying ? t("crewCape.club.again") : t("crewCape.club.buy")}
-            </Button>
+            <>
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void buy()}>
+                {paying ? t("crewCape.club.again") : t("crewCape.club.buy")}
+              </Button>
+              <span className="text-[13.5px] font-medium text-bone-50 tabular-nums">{price}</span>
+            </>
           ) : (
             <Button
               size="sm"
@@ -83,9 +87,6 @@ export function ClubOffer({ marks, asleep }: { marks: string; asleep: boolean })
               {t("crewCape.club.linkDiscord")}
             </Button>
           )}
-          <span className="text-[13.5px] font-medium text-bone-50 tabular-nums">
-            {formatPrice(String((sale.priceKurus ?? 0) / 100))}
-          </span>
         </div>
       ) : null}
     </div>

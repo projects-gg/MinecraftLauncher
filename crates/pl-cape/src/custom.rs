@@ -183,14 +183,17 @@ pub(crate) fn sew(cape: &mut Cape, cloth: &Tones, custom: &Custom) -> bool {
     }
     let border = custom.border.as_deref().filter(|key| BORDERS.contains(key));
     if let Some(border) = border {
+        // A border follows the cut; a band is only a stripe, so it stays inside.
+        let rows = cut.filter(|(name, _)| *name != "band");
+        let floors = rows.map_or([BACK_H; BACK_W], |(_, rows)| rows.map(|rows| BACK_H - rows));
         let trim = custom.trim.as_deref().map(tone::tones);
         for y in 0..BACK_H {
             for x in 0..BACK_W {
-                if on_border(border, x, y) {
+                if on_border(border, &floors, x, y) {
                     // Lit from the top left, as the designs' own trim is.
                     let step = match (x + y) % 5 {
                         0 => 2,
-                        _ if y + 1 == BACK_H || x + 1 == BACK_W => 0,
+                        _ if y + 1 >= floors[x] || x + 1 == BACK_W => 0,
                         _ => 1,
                     };
                     let pixel = trim
@@ -213,9 +216,16 @@ const fn fold(x: usize) -> u8 {
     }
 }
 
-fn on_border(border: &str, x: usize, y: usize) -> bool {
-    let (side, end) = (x == 0 || x == BACK_W - 1, y == 0 || y == BACK_H - 1);
-    let (from_side, from_end) = (x.min(BACK_W - 1 - x), y.min(BACK_H - 1 - y));
+/// `floors`: for each column, the first row below the cloth.
+fn on_border(border: &str, floors: &[usize; BACK_W], x: usize, y: usize) -> bool {
+    let floor = floors[x];
+    if y >= floor {
+        return false;
+    }
+    let side = x == 0 || x == BACK_W - 1;
+    // A step of the cut is an edge to its side too.
+    let end = y == 0 || y + 1 == floor || (!side && y >= floors[x - 1].min(floors[x + 1]));
+    let (from_side, from_end) = (x.min(BACK_W - 1 - x), y.min(floor - 1 - y));
     match border {
         "line" => side || end,
         "corners" => (side || end) && from_side + from_end <= 2,
