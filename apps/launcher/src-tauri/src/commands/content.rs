@@ -317,6 +317,8 @@ pub(crate) fn apply_snapshot(state: &AppState, snapshot: &ContentSnapshot) {
     crate::commands::crash_heal::apply_flag(snapshot.config.features.crash_search);
     // CRASH-2220: a start that failed is answered without the dialog while on.
     crate::commands::crash_heal::apply_cover_flag(snapshot.config.features.crash_cover);
+    // CREW-CAPE: games without the overlay mod start with the capes' agent while on.
+    crate::capes::agent::apply_flag(snapshot.config.features.cape_agent);
     // "Özel Sürümler" (CUSTOM-VER): other installers' versions are listed while on.
     crate::commands::custom_versions::apply_flag(snapshot.config.features.custom_versions);
     // SRV-ACC: the friends service is asked for server accounts only while "Sunucu Hesapları" is

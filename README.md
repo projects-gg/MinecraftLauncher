@@ -96,6 +96,7 @@ crates/pl-auth          Microsoft and username accounts, keychain, skins
 crates/pl-content       Signed content: news, home, the official pack
 crates/pl-*             Downloads, data folder, desktop links, Discord, imports and more
 mods/projects-overlay   In-game overlay (Fabric mod)
+mods/cape-agent         Crew capes in games without the overlay (Java agent)
 packages/ui             Shared design system
 ```
 

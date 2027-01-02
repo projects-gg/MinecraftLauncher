@@ -56,6 +56,20 @@ const MAX_JAR_BYTES: u64 = 32 * 1024 * 1024;
 pub struct BundleIndex {
     pub schema: u32,
     pub jars: Vec<BundledJar>,
+    /// The crew capes of games this mod is not in (CREW-CAPE).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<BundledAgent>,
+}
+
+/// The Java agent of `mods/cape-agent`: no mod, never in a game's folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BundledAgent {
+    /// Its file name in the bundle.
+    pub file: String,
+    /// Lowercase hex.
+    pub sha1: String,
+    pub size: u64,
 }
 
 /// One shipped jar.
@@ -80,6 +94,7 @@ pub struct BundledJar {
 pub struct Bundle {
     dir: PathBuf,
     jars: Vec<BundledJar>,
+    agent: Option<BundledAgent>,
 }
 
 impl Bundle {
@@ -123,10 +138,23 @@ impl Bundle {
                 fine
             })
             .collect();
+        let agent = index.agent.filter(|agent| {
+            valid_file_name(&agent.file) && valid_hash_and_size(&agent.sha1, agent.size)
+        });
         (!jars.is_empty()).then(|| Self {
             dir: dir.to_path_buf(),
             jars,
+            agent,
         })
+    }
+
+    /// The cape agent's bytes and its SHA-1, when they are what the index says.
+    pub fn read_agent(&self) -> Option<(Vec<u8>, &str)> {
+        let agent = self.agent.as_ref()?;
+        let bytes = std::fs::read(self.dir.join(&agent.file)).ok()?;
+        (bytes.len() as u64 == agent.size
+            && pl_net::hash_bytes(&bytes, HashAlgo::Sha1) == agent.sha1)
+            .then_some((bytes, agent.sha1.as_str()))
     }
 
     pub fn jars(&self) -> &[BundledJar] {
@@ -310,15 +338,18 @@ fn valid_file_name(file: &str) -> bool {
 /// A jar name the launcher may write into `mods/` and a well-formed entry.
 fn valid_jar(jar: &BundledJar) -> bool {
     valid_file_name(&jar.file)
-        && jar.size > 0
-        && jar.size <= MAX_JAR_BYTES
-        && jar.sha1.len() == 40
-        && jar
-            .sha1
-            .chars()
-            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        && valid_hash_and_size(&jar.sha1, jar.size)
         && !jar.minecraft.trim().is_empty()
         && !jar.range.trim().is_empty()
+}
+
+fn valid_hash_and_size(sha1: &str, size: u64) -> bool {
+    size > 0
+        && size <= MAX_JAR_BYTES
+        && sha1.len() == 40
+        && sha1
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 
 /// Our record: the jars we wrote into this game folder's `mods/` (any version's set).

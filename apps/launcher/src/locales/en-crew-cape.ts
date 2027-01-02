@@ -8,7 +8,7 @@ export const enCrewCape = {
   takeOff: "Take the Cape Off",
   worn: "You are wearing the cape.",
   takenOff: "You took the cape off.",
-  seen: "Players on Projects with the launcher see your cape.",
+  seen: "Players with the launcher see your cape on every server.",
   hidden: "It does not show right now.",
   needsAccount: "Link your game account to wear it.",
   linkAccount: "Link Your Game Account",

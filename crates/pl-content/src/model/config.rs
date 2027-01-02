@@ -504,8 +504,8 @@ pub fn fill_placeholders(text: &str, lookup: &dyn Fn(&str) -> Option<String>) ->
 /// Feature flags; everything is on unless Studio turns it off, except `friends`, `teams`, `chat`,
 /// `skins`, `worlds`, `fastPacks`, `subServers`, `overlayJars`, `phoneAfk`, `voice`, `socNext`,
 /// `telemetry`, `packEdit`, `aotCache`, `aotLite`, `openFirst`, `serverAccounts`, `iasSync`,
-/// `modRollback`, `customVersions`, `crashSearch` and `crashCover`, which stay off until Studio turns
-/// them on.
+/// `modRollback`, `customVersions`, `crashSearch`, `crashCover` and `capeAgent`, which stay off until
+/// Studio turns them on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Features {
@@ -644,6 +644,12 @@ pub struct Features {
     /// dialog. Off by default; written only when on. Off, every crash opens the dialog.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub crash_cover: bool,
+    /// Crew capes in the games the overlay mod is not in (CREW-CAPE, `mods/cape-agent`): vanilla,
+    /// Forge, NeoForge, Quilt and Fabric of every Minecraft version from 1.7.6. The launcher starts
+    /// them with a small Java agent. Off by default; written only when on. Off, only games with the
+    /// overlay show the capes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cape_agent: bool,
 }
 
 /// Skips a flag that is on by default while it is on.
@@ -681,6 +687,7 @@ impl Default for Features {
             custom_versions: false,
             crash_search: false,
             crash_cover: false,
+            cape_agent: false,
         }
     }
 }
@@ -981,6 +988,21 @@ mod tests {
         assert!(on.features.aot_lite && !on.features.aot_cache);
         assert_eq!(
             serde_json::to_value(&on).unwrap()["features"]["aotLite"],
+            true
+        );
+    }
+
+    #[test]
+    fn cape_agent_is_off_until_turned_on() {
+        let config: LauncherConfig = serde_json::from_str("{}").unwrap();
+        assert!(!config.features.cape_agent);
+        let written = serde_json::to_value(&config).unwrap();
+        assert!(written["features"].get("capeAgent").is_none());
+        let on: LauncherConfig =
+            serde_json::from_str(r#"{"features": {"capeAgent": true}}"#).unwrap();
+        assert!(on.features.cape_agent);
+        assert_eq!(
+            serde_json::to_value(&on).unwrap()["features"]["capeAgent"],
             true
         );
     }

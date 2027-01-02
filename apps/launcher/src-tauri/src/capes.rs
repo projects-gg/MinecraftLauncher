@@ -1,9 +1,11 @@
 //! Crew capes for the running game (CREW-CAPE): who of the players the game sees wears which cape.
 //!
 //! The friends service's list (`GET /v1/capes`, no session) is read when the game first asks and again
-//! once it is old, never on its own: without a game on Projects nothing is asked. A list that cannot be
+//! once it is old, never on its own: without a running game nothing is asked. A list that cannot be
 //! read leaves the last one, and is tried again after [`RETRY`]. The crew's colour and emblem are put on
 //! here (`pl-cape`), each crew's cape once.
+
+pub mod agent;
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -72,6 +74,10 @@ impl Book {
 
     fn cape(&mut self, name: &str) -> Option<pl_overlay::Cape> {
         let crew = *self.who.get(&pl_cape::name_key(name))?;
+        self.crew(crew)
+    }
+
+    fn crew(&mut self, crew: usize) -> Option<pl_overlay::Cape> {
         if let Some(drawn) = self.drawn.get(&crew) {
             return drawn.clone();
         }
@@ -173,13 +179,14 @@ async fn refresh(book: &mut Book, overlay: &Overlay, social: &SocialService) {
 pub async fn changed(overlay: &Overlay) {
     BOOK.lock().await.due = None;
     overlay.capes_changed();
+    agent::touch();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn feed(name: &str) -> CapeFeed {
+    pub(super) fn feed(name: &str) -> CapeFeed {
         let back = [[[128, 128, 128, 255]; 10]; 16];
         let png = STANDARD.encode(pl_cape::Cape::from_back(&back).to_png());
         serde_json::from_value(serde_json::json!({

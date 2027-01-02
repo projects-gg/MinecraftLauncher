@@ -670,6 +670,12 @@ news feed, the launcher's built-in recommended Minecraft version.
   `false` (or missing) every crash opens the dialog. Writers omit it while it is `false`; launchers
   that do not know the field ignore it. Publishing it needs a Studio that knows the field
   (CRASH-2220).
+- `features.capeAgent`: crew capes in the games the overlay mod is not in (CREW-CAPE): desktop
+  launchers start those (vanilla, Forge, NeoForge, Quilt and Fabric, Minecraft 1.7.6 or newer) with a
+  small Java agent that shows the capes of the players in the friends service's list, on every server.
+  Off by default: while it is `false` (or missing) only games with the overlay mod show them. Writers
+  omit it while it is `false`; launchers that do not know the field ignore it. Publishing it needs a
+  Studio that knows the field.
 - `newsFeed`: the Discord bot's feed ([News feed (Discord bot)](#news-feed-discord-bot)).
   `mirrors`: 1–4 distinct `https://` bases with a host, ending in `/`, without credentials, query
   or fragment. `keys`: 1–4 distinct `{ keyId, publicKey }`, `publicKey` the base64 of a 32-byte

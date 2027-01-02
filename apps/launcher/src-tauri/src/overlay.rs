@@ -94,6 +94,11 @@ fn bundle() -> Option<&'static Bundle> {
     BUNDLE.get().and_then(Option::as_ref)
 }
 
+/// The crew capes' agent this build ships, with its SHA-1 (`crate::capes::agent`).
+pub(crate) fn cape_agent() -> Option<(Vec<u8>, &'static str)> {
+    bundle().and_then(Bundle::read_agent)
+}
+
 fn content_jars() -> Vec<ContentJar> {
     CONTENT_JARS
         .lock()
@@ -279,6 +284,7 @@ fn save(root: &Path, config: &OverlayConfig) {
 fn apply(state: &AppState, config: OverlayConfig) {
     if state.overlay.configure(config.clone()) {
         state.overlay.set_capes(config.capes);
+        crate::capes::agent::touch();
         ENABLED.store(config.wants_mod(), Ordering::Relaxed);
         save(&state.root, &config);
     }

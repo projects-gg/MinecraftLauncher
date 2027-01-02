@@ -2016,6 +2016,22 @@ async fn prepare_and_spawn(
         }
         Some(AotPlan::Off) | None => {}
     }
+    // Crew capes where no overlay of ours draws them (CREW-CAPE). Java uses no AOT cache beside an
+    // agent, so a start with one goes without.
+    let cached = matches!(
+        aot.as_ref().map(|aot| &aot.plan),
+        Some(AotPlan::Use { .. } | AotPlan::Train { .. })
+    );
+    let capes = if overlay.endpoint().is_some() || cached || settings.crash_search {
+        None
+    } else {
+        crate::capes::agent::for_launch(state, &installed).await
+    };
+    if let Some(capes) = &capes {
+        options.launcher_jvm_args.push(capes.jvm_arg());
+        command = build_launch_command(&state.mc.dirs, &resolved, &installed, &identity, &options)
+            .map_err(CmdError::from)?;
+    }
     tracing::info!(command = %command.display_redacted(), "launching");
 
     let hook_env: BTreeMap<String, String> = [
@@ -2249,6 +2265,7 @@ async fn prepare_and_spawn(
     let search_start = settings.crash_search;
     tauri::async_runtime::spawn(async move {
         let exit = process.wait().await;
+        drop(capes);
         // A page suspended while the game ran must bring the window back and tell about a
         // crash: it runs again before anything below reaches it (crate::webview_rest).
         crate::webview_rest::wake(&app, "the game exited");

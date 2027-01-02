@@ -8,7 +8,7 @@ export const trCrewCape = {
   takeOff: "Pelerini Çıkarın",
   worn: "Pelerini taktınız.",
   takenOff: "Pelerini çıkardınız.",
-  seen: "Projects'te launcher'la oynayanlar pelerininizi görür.",
+  seen: "Launcher kullanan oyuncular pelerininizi her sunucuda görür.",
   hidden: "Şu an görünmüyor.",
   needsAccount: "Takmak için oyun hesabınızı bağlayın.",
   linkAccount: "Oyun Hesabınızı Bağlayın",

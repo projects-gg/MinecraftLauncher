@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { crc32, deflateRawSync } from "node:zlib";
 
+import { describeAgent } from "./cape-agent.mjs";
 import {
   bridgeProto,
   checkBundle,
@@ -106,7 +107,9 @@ function folder(stamp = "abc") {
     writeFileSync(join(dir, file), bytes);
     return describeJar(file, bytes, target);
   });
-  writeFileSync(join(dir, INDEX_FILE), JSON.stringify({ schema: 1, source: stamp, jars }));
+  writeFileSync(join(dir, "cape-agent.jar"), "agent");
+  const agent = describeAgent(Buffer.from("agent"));
+  writeFileSync(join(dir, INDEX_FILE), JSON.stringify({ schema: 1, source: stamp, jars, agent }));
   return dir;
 }
 
@@ -284,6 +287,12 @@ test("the folder check finds every way a release could ship a wrong overlay", ()
       /projects-overlay-0\.1\.0\+26\.2\.jar is missing/,
     );
 
+    // The crew capes' agent is another file, then gone.
+    writeFileSync(join(dir, "cape-agent.jar"), "other");
+    assert.match(checkBundle(dir, TARGETS).join(), /cape-agent\.jar is not the file/);
+    rmSync(join(dir, "cape-agent.jar"));
+    assert.match(checkBundle(dir, TARGETS).join(), /the crew capes' agent is missing/);
+
     // No index at all.
     rmSync(join(dir, INDEX_FILE));
     assert.match(checkBundle(dir, TARGETS).join(), /index\.json is missing/);
@@ -312,6 +321,7 @@ test("the source stamp covers what the jar is made of and nothing else", () => {
   assert.ok(files.includes("packages/stickers/pl1/manifest.json"));
   assert.ok(files.includes("crates/pl-content/data/chat-emojis.json"));
   assert.ok(files.includes("LICENSE"));
+  assert.ok(files.includes("mods/cape-agent/src/gg/projects/capes/Patch.java"));
   assert.ok(
     !files.some((f) => f.includes("/src/test/") || f.includes("/tools/") || f.includes("/dev/")),
   );

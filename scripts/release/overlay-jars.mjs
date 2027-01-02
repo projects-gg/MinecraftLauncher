@@ -3,6 +3,7 @@
 // for (`mods/projects-overlay/build.gradle` → `targets`), plus `index.json`, in the launcher's
 // resource folder `apps/launcher/src-tauri/overlay/` (git-ignored). The launcher reads the index
 // (`pl_overlay::install::Bundle`) and puts the jar for an instance's version in place before a start.
+// The crew capes' agent for the other games (cape-agent.mjs) is built and checked with them.
 //
 //   node scripts/release/overlay-jars.mjs build [--test] [--force] [--out <dir>]
 //   node scripts/release/overlay-jars.mjs check [--out <dir>] [--source]
@@ -31,6 +32,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
 
+import { AGENT_SOURCES, buildAgent, describeAgent, testAgent } from "./cape-agent.mjs";
 import { parseArgs, run, UsageError } from "./lib.mjs";
 
 const USAGE = `usage: node scripts/release/overlay-jars.mjs build [--test] [--force] [--out <dir>]
@@ -191,12 +193,12 @@ export function describeJar(file, bytes, target) {
 // --- source stamp ---------------------------------------------------------------------------
 
 /**
- * The files a jar is made of: the build files, main and per-version sources, the stickers, the
+ * The files the jars are made of (the cape agent's too): the build files, main and per-version sources, the stickers, the
  * chat emoji list it carries (CHAT-EMOJI, the launcher's built-in one), the license text.
  */
 export function sourceFiles(root = ROOT) {
   const mod = join(root, "mods", "projects-overlay");
-  const out = [join(root, "LICENSE")];
+  const out = [join(root, "LICENSE"), ...AGENT_SOURCES.map((path) => join(root, path))];
   const walk = (dir) => {
     if (!existsSync(dir)) return;
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -282,6 +284,12 @@ export function checkBundle(dir, targets, stamp) {
       problems.push(error.message);
     }
   }
+  const agent = index.agent ? join(dir, String(index.agent.file)) : undefined;
+  if (!agent || !existsSync(agent)) {
+    problems.push("the crew capes' agent is missing");
+  } else if (JSON.stringify(describeAgent(readFileSync(agent))) !== JSON.stringify(index.agent)) {
+    problems.push(`${index.agent.file} is not the file the index names`);
+  }
   if (stamp !== undefined && index.source !== stamp) {
     problems.push("the jars are older than the mod's source (build them again)");
   }
@@ -304,7 +312,7 @@ function gradle(args) {
     throw new Error(`gradle ${args.join(" ")} failed (exit ${result.status})`);
 }
 
-function build({ test, force, out }) {
+async function build({ test, force, out }) {
   const targets = parseTargets(readFileSync(join(MOD_DIR, "build.gradle"), "utf8"));
   const stamp = sourceStamp();
   if (!force && checkBundle(out, targets, stamp).length === 0) {
@@ -335,7 +343,15 @@ function build({ test, force, out }) {
     if (/^projects-overlay-.*\.jar$/.test(name) || name === INDEX_FILE) rmSync(join(out, name));
   }
   for (const { built, entry } of jars) copyFileSync(built, join(out, entry.file));
-  const index = { schema: SCHEMA, modId: MOD_ID, source: stamp, jars: jars.map((j) => j.entry) };
+  const agent = buildAgent(out);
+  if (test) await testAgent({ out });
+  const index = {
+    schema: SCHEMA,
+    modId: MOD_ID,
+    source: stamp,
+    jars: jars.map((j) => j.entry),
+    agent,
+  };
   writeFileSync(join(out, INDEX_FILE), `${JSON.stringify(index, null, 2)}\n`);
   const total = jars.reduce((sum, j) => sum + j.entry.size, 0);
   console.log(
@@ -368,7 +384,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     });
     if (positional.length) throw new UsageError(`unexpected ${positional.join(" ")}`);
     const out = flags.out ? resolve(flags.out) : OUT_DIR;
-    if (command === "build") build({ test: Boolean(flags.test), force: Boolean(flags.force), out });
+    if (command === "build")
+      await build({ test: Boolean(flags.test), force: Boolean(flags.force), out });
     else if (command === "check") check({ out, source: Boolean(flags.source) });
     else throw new UsageError(command ? `unknown command ${command}` : "no command");
   }, USAGE);

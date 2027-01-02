@@ -83,7 +83,11 @@ fn bundle(dir: &Path, versions: &[(&str, &str)], build: &str) -> Bundle {
             }
         })
         .collect();
-    let index = BundleIndex { schema: 1, jars };
+    let index = BundleIndex {
+        schema: 1,
+        jars,
+        agent: None,
+    };
     std::fs::write(
         dir.join(INDEX_FILE),
         serde_json::to_vec_pretty(&index).unwrap(),
@@ -546,6 +550,11 @@ fn the_bundle_reads_only_sound_jars() {
             entry(JAR_262, &good_sha.to_uppercase(), good.len() as u64),
             entry(JAR_262, &good_sha, good.len() as u64),
         ],
+        agent: Some(BundledAgent {
+            file: "cape-agent.jar".into(),
+            sha1: sha1(b"agent"),
+            size: 5,
+        }),
     };
     std::fs::write(
         dir.path().join(INDEX_FILE),
@@ -553,6 +562,12 @@ fn the_bundle_reads_only_sound_jars() {
     )
     .unwrap();
     let bundle = Bundle::load(dir.path()).unwrap();
+    // The cape agent only as the index has it.
+    assert_eq!(bundle.read_agent(), None);
+    std::fs::write(dir.path().join("cape-agent.jar"), b"other").unwrap();
+    assert_eq!(bundle.read_agent(), None);
+    std::fs::write(dir.path().join("cape-agent.jar"), b"agent").unwrap();
+    assert_eq!(bundle.read_agent().unwrap().0, b"agent");
     assert_eq!(bundle.jars().len(), 1);
     assert_eq!(bundle.versions(), ["26.2"]);
     assert_eq!(bundle.jar_for("26.2.1").unwrap().file, JAR_262);

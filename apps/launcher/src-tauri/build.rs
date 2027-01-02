@@ -52,7 +52,10 @@ fn check_overlay_jars(dir: &Path) {
         .and_then(serde_json::Value::as_array)
         .filter(|jars| !jars.is_empty())
         .unwrap_or_else(|| fail("overlay/index.json lists no jar"));
-    for jar in jars {
+    let agent = index
+        .get("agent")
+        .unwrap_or_else(|| fail("overlay/index.json has no cape agent"));
+    for jar in jars.iter().chain([agent]) {
         let (Some(file), Some(size)) = (
             jar.get("file").and_then(serde_json::Value::as_str),
             jar.get("size").and_then(serde_json::Value::as_u64),

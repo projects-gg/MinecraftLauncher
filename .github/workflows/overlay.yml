@@ -10,6 +10,8 @@ on:
     branches: [v2, main]
     paths:
       - "mods/projects-overlay/**"
+      - "mods/cape-agent/**"
+      - "scripts/release/cape-agent.mjs"
       - "crates/pl-overlay/**"
       # The panel's emoji picker reads the launcher's picker data (build.gradle, OVL-SOC).
       - "apps/launcher/src/features/emoji/data/**"
@@ -18,6 +20,8 @@ on:
     branches: [v2, main]
     paths:
       - "mods/projects-overlay/**"
+      - "mods/cape-agent/**"
+      - "scripts/release/cape-agent.mjs"
       - "crates/pl-overlay/**"
       # The panel's emoji picker reads the launcher's picker data (build.gradle, OVL-SOC).
       - "apps/launcher/src/features/emoji/data/**"
@@ -32,6 +36,29 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  cape-agent:
+    name: Cape agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Build and test with Mojang's library of each version
+        run: |
+          node scripts/release/cape-agent.mjs build --out cape-agent
+          node scripts/release/cape-agent.mjs test --out cape-agent
+
   mod:
     name: Fabric mod (Minecraft ${{ matrix.minecraft }})
     runs-on: ubuntu-latest
