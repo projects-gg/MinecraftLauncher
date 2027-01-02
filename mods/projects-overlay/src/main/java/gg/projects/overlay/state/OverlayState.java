@@ -1674,7 +1674,9 @@ public final class OverlayState {
                 JsonArray list = arr(frame, "features");
                 if (list != null) {
                     for (JsonElement e : list) {
-                        if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isString()) {
+                        // Crew capes need no account: they say nothing about being signed in.
+                        if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isString()
+                            && !Protocol.CAPES.equals(e.getAsString())) {
                             features.add(e.getAsString());
                         }
                     }

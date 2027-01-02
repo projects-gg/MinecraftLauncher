@@ -3,7 +3,7 @@
   "id": "projects_overlay_gametest",
   "version": "0.0.0",
   "name": "Projects Overlay game test",
-  "description": "Test only: the overlay's smoke test for a Minecraft version (OVL-AUTO) and its client tweaks' (DIALOG-FOCUS, DIALOG-WHEEL) , its freeze watch's (FREEZE) and a crew call's way to its sub-server. Never shipped.",
+  "description": "Test only: the overlay's smoke test for a Minecraft version (OVL-AUTO) and its client tweaks' (DIALOG-FOCUS, DIALOG-WHEEL) , its freeze watch's (FREEZE), a crew call's way to its sub-server and crew capes on players (CREW-CAPE). Never shipped.",
   "license": "GPL-3.0-only",
   "environment": "client",
   "entrypoints": {
@@ -14,7 +14,8 @@
       "gg.projects.overlay.gametest.TooltipFitTest",
       "gg.projects.overlay.gametest.DialogWheelTest",
       "gg.projects.overlay.gametest.FreezeTest",
-      "gg.projects.overlay.gametest.CrewCallTest"
+      "gg.projects.overlay.gametest.CrewCallTest",
+      "gg.projects.overlay.gametest.CrewCapeTest"
     ]
   },
   "mixins": ["projects_overlay_gametest.mixins.json"],

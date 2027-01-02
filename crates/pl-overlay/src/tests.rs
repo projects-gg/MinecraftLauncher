@@ -2970,6 +2970,10 @@ async fn crew_capes_reach_the_game_while_the_launchers_switch_is_on() {
             .contains(&json!("capes"))
     );
     game.send(json!({"t":"cape-who","names":["Ayse_"]})).await;
+    // Answered after that one was read.
+    game.send(json!({"t":"open-conv","conv":"d:me:f-ayse"}))
+        .await;
+    game.next_of("history").await;
 
     // It goes on during the game: greeted again with it.
     overlay.set_capes(true);
