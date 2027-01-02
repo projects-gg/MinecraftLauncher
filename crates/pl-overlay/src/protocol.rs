@@ -499,6 +499,13 @@ pub enum FromGame {
         #[serde(default)]
         on: bool,
     },
+    /// CREW-CAPE (from a mod whose hello lists `capes`, while the welcome does): the players it sees
+    /// on Projects and has not asked about on this connection, at most a hundred a frame and a frame
+    /// a second. Answered with `capes`.
+    CapeWho {
+        #[serde(default)]
+        names: Vec<String>,
+    },
     /// Anything newer than this launcher.
     #[serde(other)]
     Unknown,
@@ -561,7 +568,8 @@ pub const FEATURE_EMOJI: &str = "emoji";
 
 /// The `hello` feature of a mod that runs the emoji picker alone (CHAT-EMOJI, E2: started with
 /// `-Dprojects.overlay.panel=off`): it has no panel and shows no toasts, so the launcher does not
-/// count it as connected (its own notifications stay) and sends it only `welcome` and `emojis`.
+/// count it as connected (its own notifications stay) and sends it only `welcome`, `emojis` and the
+/// crew capes' frames.
 pub const FEATURE_PANEL_OFF: &str = "panel-off";
 
 /// The `hello` feature of a mod that knows crew chat's slow mode (CHAT-CALM): it reads `slow` on
@@ -632,6 +640,11 @@ pub const FEATURE_RCHAT: &str = "rchat";
 /// SQOL-O: the `hello` feature of a mod that says when a text field in the game has the keyboard
 /// (`text-focus`, once the launcher's `keys-guard` asked for it).
 pub const FEATURE_TEXT_FOCUS: &str = "text-focus";
+/// CREW-CAPE: the `hello` feature of a mod that draws crew capes on players (`cape-who`, `capes`,
+/// `capes-new`, `capes-off`), and the `welcome` feature that says the launcher's switch is on. The
+/// only feature of a welcome that needs no sign in to friends, and one a mod without its panel
+/// says too.
+pub const FEATURE_CAPES: &str = "capes";
 
 /// The card kinds the player may turn off in game (`cards`), and the toast kinds each covers.
 pub const CARD_GROUPS: [(&str, &[ToastKind]); 7] = [
@@ -1058,6 +1071,17 @@ pub enum ToGame {
     /// OVL-SOC2: the launcher's notification switches as they stand (its Settings → Arkadaşlar →
     /// Bildirimler), after the greeting and on every change. Only to a mod that said `cards2`.
     Prefs(PrefsView),
+    /// CREW-CAPE: the answer to `cape-who`, in as many frames as it takes: `who` each player's cape
+    /// by its picture's name (16 hex digits), none for one without; `art` the pictures this
+    /// connection did not get yet (64 × 32 PNG, base64). Only to a mod that said `capes`.
+    Capes {
+        who: BTreeMap<String, Option<String>>,
+        art: BTreeMap<String, String>,
+    },
+    /// CREW-CAPE: who wears what changed: the mod asks again about the players it sees.
+    CapesNew {},
+    /// CREW-CAPE: the launcher's switch went off: the mod drops every cape and picture.
+    CapesOff {},
     Bye {
         reason: ByeReason,
     },
@@ -2251,6 +2275,40 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&letter).unwrap(),
             serde_json::json!({"t":"avatar","id":"f-can","v":"-","n":3})
+        );
+    }
+
+    #[test]
+    fn cape_frames() {
+        let who: FromGame =
+            serde_json::from_str(r#"{"t":"cape-who","names":["Ayse_","Can"]}"#).unwrap();
+        assert_eq!(
+            who,
+            FromGame::CapeWho {
+                names: vec!["Ayse_".into(), "Can".into()]
+            }
+        );
+        let none: FromGame = serde_json::from_str(r#"{"t":"cape-who"}"#).unwrap();
+        assert_eq!(none, FromGame::CapeWho { names: Vec::new() });
+        let capes = ToGame::Capes {
+            who: BTreeMap::from([
+                ("Ayse_".to_owned(), Some("0123456789abcdef".to_owned())),
+                ("Can".to_owned(), None),
+            ]),
+            art: BTreeMap::from([("0123456789abcdef".to_owned(), "iVBO".to_owned())]),
+        };
+        assert_eq!(
+            serde_json::to_value(&capes).unwrap(),
+            serde_json::json!({"t":"capes","who":{"Ayse_":"0123456789abcdef","Can":null},
+                "art":{"0123456789abcdef":"iVBO"}})
+        );
+        assert_eq!(
+            serde_json::to_value(ToGame::CapesNew {}).unwrap(),
+            serde_json::json!({"t":"capes-new"})
+        );
+        assert_eq!(
+            serde_json::to_value(ToGame::CapesOff {}).unwrap(),
+            serde_json::json!({"t":"capes-off"})
         );
     }
 

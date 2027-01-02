@@ -2932,6 +2932,160 @@ async fn faces_get_the_launchers_pictures_and_their_changes() {
     }
 }
 
+/// A cape's picture for the capes' tests (the bridge never looks inside).
+fn cape(sha: &str, png: &[u8]) -> crate::Cape {
+    crate::Cape {
+        sha: sha.into(),
+        png: png.into(),
+    }
+}
+
+#[tokio::test]
+async fn crew_capes_reach_the_game_while_the_launchers_switch_is_on() {
+    use serde_json::json;
+
+    let blue = "00000000000000aa";
+    let overlay = Overlay::new(OverlayConfig::default());
+    let asked = Arc::new(Mutex::new(Vec::<Vec<String>>::new()));
+    let worn = Arc::new(Mutex::new(std::collections::HashMap::from([
+        ("Ayse_".to_owned(), cape(blue, b"abc")),
+        ("Can".to_owned(), cape(blue, b"abc")),
+    ])));
+    let (seen, list) = (Arc::clone(&asked), Arc::clone(&worn));
+    overlay.on_capes(move |names: Vec<String>| {
+        seen.lock().unwrap().push(names);
+        let list = list.lock().unwrap().clone();
+        async move { list }
+    });
+    let social = FakeSocial::new(view());
+    let endpoint = overlay.start(social, "t").await.unwrap();
+
+    // The switch is off: the welcome does not say it and nothing is asked.
+    let mut game = MockMod::connect_with(&endpoint, &["capes"]).await;
+    let welcome = game.next_of("welcome").await;
+    assert!(
+        !welcome["features"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("capes"))
+    );
+    game.send(json!({"t":"cape-who","names":["Ayse_"]})).await;
+
+    // It goes on during the game: greeted again with it.
+    overlay.set_capes(true);
+    let welcome = loop {
+        let welcome = game.next_of("welcome").await;
+        if welcome["features"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("capes"))
+        {
+            break welcome;
+        }
+    };
+    assert!(
+        welcome["features"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("friends"))
+    );
+    game.send(json!({"t":"cape-who","names":["Ayse_","Mert"]}))
+        .await;
+    assert_eq!(
+        game.next_of("capes").await,
+        json!({"t":"capes","who":{"Ayse_":blue,"Mert":null},"art":{blue:"YWJj"}})
+    );
+    // The same picture on another player: only its name.
+    game.send(json!({"t":"cape-who","names":["Can"]})).await;
+    assert_eq!(
+        game.next_of("capes").await,
+        json!({"t":"capes","who":{"Can":blue},"art":{}})
+    );
+    assert_eq!(*asked.lock().unwrap(), [vec!["Ayse_", "Mert"], vec!["Can"]]);
+
+    // The crew's leader took the cape off: the mod is told to ask again.
+    worn.lock().unwrap().remove("Ayse_");
+    overlay.capes_changed();
+    assert_eq!(game.next_of("capes-new").await, json!({"t":"capes-new"}));
+    game.send(json!({"t":"cape-who","names":["Ayse_"]})).await;
+    assert_eq!(
+        game.next_of("capes").await,
+        json!({"t":"capes","who":{"Ayse_":null},"art":{}})
+    );
+
+    // Off: dropped at once, and the next welcome does not say it.
+    overlay.set_capes(false);
+    assert_eq!(game.next_of("capes-off").await, json!({"t":"capes-off"}));
+    let welcome = game.next_of("welcome").await;
+    assert!(
+        !welcome["features"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("capes"))
+    );
+    // On again: the mod dropped the picture, so it goes again. A new connection has none either.
+    overlay.set_capes(true);
+    game.next_of("welcome").await;
+    game.send(json!({"t":"cape-who","names":["Can"]})).await;
+    assert_eq!(game.next_of("capes").await["art"], json!({blue:"YWJj"}));
+    let mut again = MockMod::connect_with(&endpoint, &["capes"]).await;
+    again.next_of("welcome").await;
+    again.send(json!({"t":"cape-who","names":["Can"]})).await;
+    assert_eq!(again.next_of("capes").await["art"], json!({blue:"YWJj"}));
+}
+
+#[tokio::test]
+async fn crew_capes_need_no_account_and_no_panel_but_a_mod_that_knows_them() {
+    use serde_json::json;
+
+    let blue = "00000000000000aa";
+    let overlay = Overlay::new(OverlayConfig::default());
+    overlay.set_capes(true);
+    overlay.on_capes(move |names: Vec<String>| async move {
+        names
+            .into_iter()
+            .map(|name| (name, cape(blue, b"abc")))
+            .collect()
+    });
+    let mut signed_out = view();
+    signed_out.me = None;
+    let social = FakeSocial::new(signed_out);
+    let endpoint = overlay.start(social, "t").await.unwrap();
+
+    // An older mod hears nothing of them.
+    let mut old = MockMod::connect_with(&endpoint, &["people"]).await;
+    assert_eq!(old.next_of("welcome").await["features"], json!([]));
+    old.send(json!({"t":"cape-who","names":["Can"]})).await;
+    overlay.capes_changed();
+    old.send(json!({"t":"open-conv","conv":"d:me:f-ayse"}))
+        .await;
+    loop {
+        let frame = old.next().await.expect("the bridge closed");
+        assert!(
+            !frame["t"].as_str().unwrap().starts_with("capes"),
+            "{frame}"
+        );
+        if frame["t"] == "history" {
+            break;
+        }
+    }
+    drop(old);
+
+    // Signed out, with the emoji picker alone: the capes still come.
+    let mut picker = MockMod::connect_with(&endpoint, &["emoji", "panel-off", "capes"]).await;
+    assert_eq!(
+        picker.next_of("welcome").await["features"],
+        json!(["capes"])
+    );
+    picker.send(json!({"t":"cape-who","names":["Can"]})).await;
+    assert_eq!(
+        picker.next_of("capes").await,
+        json!({"t":"capes","who":{"Can":blue},"art":{blue:"YWJj"}})
+    );
+    overlay.set_capes(false);
+    assert_eq!(picker.next_of("capes-off").await, json!({"t":"capes-off"}));
+}
+
 /// OVL-SOC2: a view with everything the friends page's, crews' and plans' management shows.
 fn soc2_view() -> SocialView {
     let mut v = people2_view();

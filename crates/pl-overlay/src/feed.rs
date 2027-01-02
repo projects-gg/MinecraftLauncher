@@ -35,13 +35,13 @@ use crate::mention::{self, Mention};
 use crate::policy::{self, CrewMute, CrewSettings, Moment, Mute, Notice, NotifyPrefs, Situation};
 use crate::protocol::{
     AnswerCounts, BadgeView, CallAnswer, CallView, CardView, ConvKind, ConvView, CrewAskItem,
-    CrewInviteItem, CrewItem, CrewPlace, CrewRoles, FEATURE_CARDS2, FEATURE_CHAT3, FEATURE_CREWS2,
-    FEATURE_INVITE, FEATURE_MATES, FEATURE_NEXT, FEATURE_PEOPLE, FEATURE_PEOPLE2, FEATURE_PEOPLE3,
-    FEATURE_PEOPLE4, FEATURE_PEOPLE5, FEATURE_PLANS, FEATURE_STREAMER, FEATURE_TAGS, FriendView,
-    GroupItem, LinkView, ListsExtra, MAX_HISTORY, MAX_LAUNCHER_FRAME, MAX_PLAN_TEMPLATES,
-    MAX_QUOTE_CHARS, MateRights, Me, MsgView, NoteKind, PROTO, Place, PlanItem, PlanTemplate,
-    PrefsView, ReactionView, ReplyView, RequestItem, RouteView, SendFailure, ToGame, ToastKind,
-    ToastView, WorldMark,
+    CrewInviteItem, CrewItem, CrewPlace, CrewRoles, FEATURE_CAPES, FEATURE_CARDS2, FEATURE_CHAT3,
+    FEATURE_CREWS2, FEATURE_INVITE, FEATURE_MATES, FEATURE_NEXT, FEATURE_PEOPLE, FEATURE_PEOPLE2,
+    FEATURE_PEOPLE3, FEATURE_PEOPLE4, FEATURE_PEOPLE5, FEATURE_PLANS, FEATURE_STREAMER,
+    FEATURE_TAGS, FriendView, GroupItem, LinkView, ListsExtra, MAX_HISTORY, MAX_LAUNCHER_FRAME,
+    MAX_PLAN_TEMPLATES, MAX_QUOTE_CHARS, MateRights, Me, MsgView, NoteKind, PROTO, Place, PlanItem,
+    PlanTemplate, PrefsView, ReactionView, ReplyView, RequestItem, RouteView, SendFailure, ToGame,
+    ToastKind, ToastView, WorldMark,
 };
 
 /// The sub-server `id` of Studio's list as the mod takes it; None for one that is not there (the
@@ -1541,9 +1541,28 @@ pub struct Mirror {
     /// OVL-SOC2: the newer features the mod said, and the notification switches it heard (`cards2`).
     said: Said,
     prefs: Option<PrefsView>,
+    /// CREW-CAPE: the mod draws crew capes and the launcher's switch is on.
+    capes: bool,
 }
 
 impl Mirror {
+    /// CREW-CAPE: whether the mod hears `capes` in its welcome from now on: a change greets again in
+    /// the next update.
+    pub fn set_capes(&mut self, capes: bool) {
+        self.capes = capes;
+    }
+
+    /// What the welcome says works now: the friends feature's own while signed in, and the crew
+    /// capes, which need no account.
+    fn features_for<'a>(&'a self, scene: &'a Scene) -> impl Iterator<Item = &'a str> {
+        scene
+            .features
+            .iter()
+            .map(String::as_str)
+            .filter(|feature| scene.signed_in && self.hears(feature))
+            .chain(self.capes.then_some(FEATURE_CAPES))
+    }
+
     /// For a mod that said OVL-SOC2's features (`people5`, `crews2`, `plans`, `chat3`, `cards2`).
     pub fn with_said(mut self, said: Said) -> Self {
         self.said = said;
@@ -1621,16 +1640,7 @@ impl Mirror {
             me_id: scene.me_id.clone(),
             me: scene.me.clone(),
             me_badge: scene.me_badge.clone(),
-            features: if scene.signed_in {
-                scene
-                    .features
-                    .iter()
-                    .filter(|feature| self.hears(feature))
-                    .cloned()
-                    .collect()
-            } else {
-                Vec::new()
-            },
+            features: self.features_for(scene).map(str::to_owned).collect(),
             reduced_motion,
             lang: self.lang,
         };
@@ -1658,6 +1668,7 @@ impl Mirror {
         let lang = self.lang;
         let said = self.said;
         let prefs = self.prefs_for(scene);
+        let capes = self.capes;
         *self = Self {
             identity: Some(identity),
             lang,
@@ -1678,6 +1689,7 @@ impl Mirror {
             until,
             said,
             prefs,
+            capes,
         };
         let snapshot = ToGame::Snapshot {
             friends,
@@ -1730,14 +1742,11 @@ impl Mirror {
                 || known.me_badge != scene.me_badge
                 || known.reduced_motion != reduced_motion
                 || known.lang != self.lang
-                || (if scene.signed_in {
-                    !known
-                        .features
-                        .iter()
-                        .eq(scene.features.iter().filter(|feature| self.hears(feature)))
-                } else {
-                    !known.features.is_empty()
-                })
+                || !known
+                    .features
+                    .iter()
+                    .map(String::as_str)
+                    .eq(self.features_for(scene))
         });
         if identity_changed {
             return self.greet(scene, launcher, reduced_motion);

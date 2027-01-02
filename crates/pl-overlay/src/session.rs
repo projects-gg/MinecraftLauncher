@@ -27,14 +27,15 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::OverlayConfig;
 use crate::avatar::{Picture, Pictures};
+use crate::capes::{self, CapesAnswer, CapesFn, CapesLink};
 use crate::feed::{self, Listener, Mirror, Said, Scene, Sends};
 use crate::host::{HostSignal, HostSink, WorldsShown};
 use crate::protocol::{
-    self, ByeReason, CallAnswer, FEATURE_AVATARS, FEATURE_CONNECT, FEATURE_EMOJI, FEATURE_HOST,
-    FEATURE_LANG, FEATURE_LINK, FEATURE_MARKS, FEATURE_PANEL_OFF, FEATURE_PEOPLE, FEATURE_PEOPLE2,
-    FEATURE_PEOPLE3, FEATURE_PEOPLE4, FEATURE_RCHAT, FEATURE_TAGS, FEATURE_TEXT_FOCUS,
-    FEATURE_VOICE, FEATURE_VOICE_ROOMS, FoundView, FriendAction, FriendRefusal, FromGame,
-    MAX_MESSAGE_CHARS, ReactFailure, Secret, SendFailure, ToGame, ToastKind, ToastView,
+    self, ByeReason, CallAnswer, FEATURE_AVATARS, FEATURE_CAPES, FEATURE_CONNECT, FEATURE_EMOJI,
+    FEATURE_HOST, FEATURE_LANG, FEATURE_LINK, FEATURE_MARKS, FEATURE_PANEL_OFF, FEATURE_PEOPLE,
+    FEATURE_PEOPLE2, FEATURE_PEOPLE3, FEATURE_PEOPLE4, FEATURE_RCHAT, FEATURE_TAGS,
+    FEATURE_TEXT_FOCUS, FEATURE_VOICE, FEATURE_VOICE_ROOMS, FoundView, FriendAction, FriendRefusal,
+    FromGame, MAX_MESSAGE_CHARS, ReactFailure, Secret, SendFailure, ToGame, ToastKind, ToastView,
 };
 use crate::rchat::{RoomChatAct, RoomChatFuture, RoomChatLink, RoomLog};
 use crate::server::{BridgeEvent, ConnId, Control};
@@ -750,6 +751,10 @@ pub(crate) enum Msg {
     ShareNotice(ShareNotice),
     /// SQOL-O: the voice room chat's news.
     RoomChat(VoiceChatEvent),
+    /// CREW-CAPE: the launcher's switch.
+    Capes(bool),
+    /// CREW-CAPE: who wears what changed.
+    CapesChanged,
 }
 
 /// The panel sends at most this many messages ...
@@ -996,7 +1001,7 @@ struct Live {
     /// The mod has the chat's emoji picker (CHAT-EMOJI: `emoji` in its hello): it hears `emojis`.
     emojis: bool,
     /// The mod runs the emoji picker alone (`panel-off` in its hello): no panel, no toasts. It is
-    /// not counted as connected and hears only `welcome` and `emojis`.
+    /// not counted as connected and hears only `welcome`, `emojis` and the crew capes' frames.
     quiet: bool,
     /// The mod shows voice chat (VOICE-O: `voice` in its hello), and what it was told of it.
     voice: bool,
@@ -1011,6 +1016,8 @@ struct Live {
     voice_mirror: VoiceMirror,
     /// The mod draws people's pictures (OVL-AVATARS: `avatars` in its hello).
     avatars: bool,
+    /// The mod draws crew capes (CREW-CAPE: `capes` in its hello), without its panel too.
+    capes: bool,
     /// OVL-SOC2: the newer features it said, and the card kinds the player turned off in it.
     said: Said,
     cards_off: HashSet<String>,
@@ -1160,6 +1167,8 @@ pub(crate) struct Session<S> {
     /// When the mod's last `avatar-want`s came (a few a minute at most are heard), and the count `avatar` carries.
     recent_avatars: VecDeque<Instant>,
     avatar_n: u64,
+    /// CREW-CAPE: the launcher's switch, who it asks and what the mod has.
+    capes: CapesLink,
     /// OVL-SOC2: tells the hub the notice kinds this game's cards stand in for, and what it told
     /// last; when each friend's online card last showed (the launcher's ten minutes); when the
     /// mod's last lookups came (each counts against the service's daily quota).
@@ -1370,6 +1379,7 @@ impl<S: SocialActions> Session<S> {
             told_order: VecDeque::new(),
             recent_avatars: VecDeque::new(),
             avatar_n: 0,
+            capes: CapesLink::new(false, Arc::new(|_| None)),
             kinds: Arc::new(|_| {}),
             kinds_told: None,
             online_told: HashMap::new(),
@@ -1389,6 +1399,12 @@ impl<S: SocialActions> Session<S> {
     /// OVL-SOC2: where the session tells which notice kinds its game shows as cards.
     pub(crate) fn with_kinds(mut self, kinds: KindsFn) -> Self {
         self.kinds = kinds;
+        self
+    }
+
+    /// CREW-CAPE: the launcher's switch now, and who says what players wear.
+    pub(crate) fn with_capes(mut self, on: bool, ask: CapesFn) -> Self {
+        self.capes = CapesLink::new(on, ask);
         self
     }
 
@@ -1419,6 +1435,10 @@ impl<S: SocialActions> Session<S> {
         let Some(mut rooms) = self.room_rx.take() else {
             return;
         };
+        // CREW-CAPE: and for the capes' answers.
+        let Some(mut capes) = self.capes.answers_rx.take() else {
+            return;
+        };
         loop {
             tokio::select! {
                 biased;
@@ -1443,6 +1463,7 @@ impl<S: SocialActions> Session<S> {
                 },
                 Some(answer) = permits.recv() => self.on_permit(answer),
                 Some(wake) = rooms.recv() => self.on_room_wake(wake),
+                Some(answer) = capes.recv() => self.on_capes(answer),
             }
         }
     }
@@ -1561,8 +1582,18 @@ impl<S: SocialActions> Session<S> {
         if let Some(live) = &self.live
             && live.quiet
         {
-            // The emoji picker alone: its words (the greeting names the language) and its list.
-            frames.retain(|frame| matches!(frame, ToGame::Welcome { .. } | ToGame::Emojis { .. }));
+            // The emoji picker alone: its words (the greeting names the language) and its list; the
+            // crew capes need no panel.
+            frames.retain(|frame| {
+                matches!(
+                    frame,
+                    ToGame::Welcome { .. }
+                        | ToGame::Emojis { .. }
+                        | ToGame::Capes { .. }
+                        | ToGame::CapesNew {}
+                        | ToGame::CapesOff {}
+                )
+            });
         }
         if let Some(live) = &self.live
             && !frames.is_empty()
@@ -1668,6 +1699,63 @@ impl<S: SocialActions> Session<S> {
             Msg::VoiceNotice(notice) => self.on_voice_notice(&notice),
             Msg::ShareNotice(notice) => self.on_share_notice(&notice),
             Msg::RoomChat(event) => self.on_room_event(&event),
+            Msg::Capes(on) => self.switch_capes(on),
+            Msg::CapesChanged => {
+                if self.shows_capes() {
+                    self.capes.changed();
+                    self.send(vec![ToGame::CapesNew {}]);
+                }
+            }
+        }
+    }
+
+    // --- crew capes (CREW-CAPE) -------------------------------------------------------------------
+
+    /// The launcher's switch is on and the mod draws capes.
+    fn shows_capes(&self) -> bool {
+        self.capes.on && self.live.as_ref().is_some_and(|live| live.capes)
+    }
+
+    /// The launcher's switch: the welcome says it, and a mod that had capes drops them at once.
+    fn switch_capes(&mut self, on: bool) {
+        if self.capes.on == on {
+            return;
+        }
+        let had = self.shows_capes();
+        self.capes.on = on;
+        if let Some(live) = self.live.as_mut() {
+            live.mirror.set_capes(on && live.capes);
+        }
+        if had {
+            self.capes.forget();
+            self.send(vec![ToGame::CapesOff {}]);
+        }
+        self.refresh();
+    }
+
+    /// The players the mod sees now: the app says who wears what ([`Self::on_capes`]).
+    fn on_cape_who(&mut self, names: Vec<String>) {
+        if !self.shows_capes() {
+            return;
+        }
+        let now = Instant::now();
+        if full(
+            &mut self.capes.recent,
+            now,
+            capes::ASK_WINDOW,
+            capes::MAX_ASKS,
+        ) {
+            tracing::debug!("the overlay asked about crew capes too often");
+            return;
+        }
+        self.capes.recent.push_back(now);
+        self.capes.ask(names);
+    }
+
+    fn on_capes(&mut self, answer: CapesAnswer) {
+        if self.live.is_some() {
+            let frames = self.capes.frames(answer);
+            self.send(frames);
         }
     }
 
@@ -2365,6 +2453,8 @@ impl<S: SocialActions> Session<S> {
                     .with_marks(marks)
                     .with_said(said);
                 mirror.set_lang(langs.then_some(self.lang));
+                let capes = features.iter().any(|f| f == FEATURE_CAPES);
+                mirror.set_capes(capes && self.capes.on);
                 let frames = mirror.greet(&self.scene, &self.launcher, self.config.reduced_motion);
                 // A reconnect forgets a "Bağlan" the earlier connection never answered.
                 if let Some(pending) = self.pending_connect.take() {
@@ -2409,6 +2499,7 @@ impl<S: SocialActions> Session<S> {
                     text_focus: !quiet && features.iter().any(|f| f == FEATURE_TEXT_FOCUS),
                     voice_mirror: VoiceMirror::default(),
                     avatars: !quiet && features.iter().any(|f| f == FEATURE_AVATARS),
+                    capes,
                     said,
                     cards_off: HashSet::new(),
                     cards_known: false,
@@ -2417,6 +2508,7 @@ impl<S: SocialActions> Session<S> {
                 self.told.clear();
                 self.told_order.clear();
                 self.warm_pictures();
+                self.capes.forget();
                 self.send(frames);
                 self.send_emojis();
                 self.refresh_voice();
@@ -2655,6 +2747,7 @@ impl<S: SocialActions> Session<S> {
             FromGame::Status { status, preset } => self.on_status(&status, preset.as_deref()),
             FromGame::Request { id, accept } => self.on_request(id, accept),
             FromGame::AvatarWant { ids } => self.on_avatar_want(ids),
+            FromGame::CapeWho { names } => self.on_cape_who(names),
             // OVL-SOC2: the friends page's, crews', plans' and own messages' management.
             FromGame::CancelRequest { id } => self.on_cancel_request(id),
             FromGame::Unblock { id } => self.on_unblock(id),
