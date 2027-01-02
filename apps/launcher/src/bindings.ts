@@ -2911,6 +2911,9 @@ export type CapeOption = {
 	/**  It has a light part for a second colour, and a trim. */
 	twoTone: boolean,
 	trimmed: boolean,
+	/**  What its cloth and its light part look like in the crew's colour, as `#rrggbb`. */
+	cloth: string,
+	light: string,
 	/**  Where its emblem goes: `none`, `top`, `center` or `low`. */
 	spot: string,
 };

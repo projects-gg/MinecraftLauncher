@@ -108,7 +108,6 @@ export const trCrewCape = {
     goesTo: "Üyelik Discord hesabınıza tanımlanır.",
     needsDiscord: "Üyelik Discord hesabınıza tanımlanır. Önce hesabınızı bağlayın.",
     waiting: "Ödemeniz onaylanınca pelerin seçimi burada açılır.",
-    price: "Tek seferlik {{price}}",
     buy: "Premium Club Alın",
     again: "Ödeme Sayfasını Açın",
     opened: "Ödeme sayfası tarayıcınızda açıldı.",

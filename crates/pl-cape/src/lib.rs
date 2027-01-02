@@ -202,6 +202,12 @@ impl Cape {
         custom::two_tone(self)
     }
 
+    /// What most of a `tint` design's dark and light parts show in a crew's colour: the two wells of the
+    /// cape editor while nothing is picked. A design of one part has it twice.
+    pub fn cloths(&self, color: &str) -> [Rgba; 2] {
+        custom::cloths(self, color)
+    }
+
     pub fn to_png(&self) -> Vec<u8> {
         let mut out = Vec::new();
         let mut encoder = png::Encoder::new(&mut out, WIDTH as u32, HEIGHT as u32);

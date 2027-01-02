@@ -84,9 +84,7 @@ export function ClubOffer({ marks, asleep }: { marks: string; asleep: boolean })
             </Button>
           )}
           <span className="text-[13.5px] font-medium text-bone-50 tabular-nums">
-            {t("crewCape.club.price", {
-              price: formatPrice(String((sale.priceKurus ?? 0) / 100)),
-            })}
+            {formatPrice(String((sale.priceKurus ?? 0) / 100))}
           </span>
         </div>
       ) : null}

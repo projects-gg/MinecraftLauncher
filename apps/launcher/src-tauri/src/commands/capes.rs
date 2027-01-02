@@ -60,12 +60,18 @@ pub struct CapeOption {
     /// It has a light part for a second colour, and a trim.
     pub two_tone: bool,
     pub trimmed: bool,
+    /// What its cloth and its light part look like in the crew's colour, as `#rrggbb`.
+    pub cloth: String,
+    pub light: String,
     /// Where its emblem goes: `none`, `top`, `center` or `low`.
     pub spot: String,
 }
 
 fn option(design: &CapeDesign, look: &CapeLook) -> Option<CapeOption> {
     let texture = Cape::from_png(&STANDARD.decode(&design.png).ok()?).ok()?;
+    let [cloth, light] = texture
+        .cloths(&look.color)
+        .map(|[r, g, b, _]| format!("#{r:02x}{g:02x}{b:02x}"));
     Some(CapeOption {
         id: design.id,
         name: design.name.clone(),
@@ -73,6 +79,8 @@ fn option(design: &CapeDesign, look: &CapeLook) -> Option<CapeOption> {
         editable: design.tint,
         two_tone: texture.two_tone(),
         trimmed: texture.trimmed(),
+        cloth,
+        light,
         spot: pl_cape::Spot::from_key(&design.emblem).key().to_owned(),
     })
 }

@@ -271,12 +271,12 @@ function Colors({
 
   // What a part has while nothing is chosen for it.
   const crew = CREW_COLORS[crewColor(look.color)];
-  const cloth = custom.color ? cssColor(custom.color) : crew.edge;
+  const cloth = custom.color ? cssColor(custom.color) : null;
   const own: Record<ColorField, string> = {
-    color: crew.edge,
-    second: cloth,
+    color: design.cloth,
+    second: cloth ?? design.light,
     trim: "#e0a236",
-    hemColor: `color-mix(in srgb, ${cloth} 22%, #0b0716)`,
+    hemColor: `color-mix(in srgb, ${cloth ?? design.cloth} 22%, #0b0716)`,
     emblemColor: custom.color ? "#f6e3b8" : crew.glyph,
   };
   return (

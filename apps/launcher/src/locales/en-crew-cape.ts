@@ -108,7 +108,6 @@ export const enCrewCape = {
     goesTo: "The membership goes to your Discord account.",
     needsDiscord: "The membership goes to your Discord account. Link it first.",
     waiting: "Picking a cape opens here once your payment is confirmed.",
-    price: "{{price}}, one time",
     buy: "Get Premium Club",
     again: "Open the Payment Page",
     opened: "The payment page opened in your browser.",

@@ -319,6 +319,15 @@ fn a_picked_colour_is_what_the_cape_shows() {
 }
 
 #[test]
+fn the_wells_show_what_the_crews_colour_made() {
+    let halves = halves();
+    let [dark, light] = halves.cloths("teal");
+    let worn = halves.dressed(look("teal", true, Spot::None));
+    assert_eq!([dark, light], [worn.at(5, 4), worn.at(5, 14)]);
+    assert_ne!(dark, light);
+}
+
+#[test]
 fn two_colours_need_a_dark_and_a_light_part() {
     let plain = Cape::from_back(&[[[0xB0, 0xB0, 0xB0, 255]; 10]; 16]);
     assert!(halves().two_tone() && halves().trimmed());

@@ -112,6 +112,16 @@ fn field(cape: &Cape, part: impl Fn(u8) -> bool) -> u8 {
     sum.checked_div(count).map_or(CLOTH, |mean| mean as u8)
 }
 
+/// The fields of both parts in a colour.
+pub(crate) fn cloths(cape: &Cape, color: &str) -> [Rgba; 2] {
+    let tones = tone::tones(color);
+    let two = two_tone(cape);
+    [
+        tones.tint(field(cape, |grey| !two || grey < LIGHT_PART)),
+        tones.tint(field(cape, |grey| !two || grey >= LIGHT_PART)),
+    ]
+}
+
 /// `grey` of a part whose field is `field`, with that field at [`CLOTH`]: a picked colour is then
 /// what most of the part shows, however dark the design was drawn. Its lights stay that colour's.
 fn lifted(grey: u8, field: u8) -> u8 {

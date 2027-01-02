@@ -71,6 +71,9 @@ export interface CapeDesign {
   editable: boolean;
   /** It has light parts for a second colour, and a trim. */
   twoTone: boolean;
+  /** What its cloth and its light part look like in the crew's colour (CSS). */
+  cloth: string;
+  light: string;
   trimmed: boolean;
   /** Where its emblem goes: `none`, `top`, `center` or `low`. */
   spot: string;

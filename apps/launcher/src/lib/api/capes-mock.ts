@@ -45,7 +45,7 @@ const PATTERNS: Array<[string, string, string, string, (x: number, y: number) =>
   ["Şerit", "Stripe", "#8a2b2b", "#d9b25f", (x) => x === 4 || x === 5],
   ["Kuşak", "Sash", "#29466b", "#c9d3df", (x, y) => Math.abs(x + 3 - y) < 2],
   ["Dörtlü", "Quartered", "#3c6b43", "#dfe6d2", (x, y) => x < 5 === y < 8],
-  ["Alacalı", "Dusk", "#4d3566", "#b98ad0", (x, y) => (x + y) % 4 === 0],
+  ["Geçişli", "Fade", "#4d3566", "#b98ad0", (x, y) => (x + y) % 4 === 0],
   ["Pul", "Scales", "#2f6f72", "#9ad6cf", (x, y) => (x + (y % 2) * 2) % 4 === 0],
   ["Şövalye", "Knight", "#4a4f57", "#e6e1d6", (x, y) => x === 4 || x === 5 || y === 5 || y === 6],
 ];
@@ -63,6 +63,8 @@ function designs(): CapeDesign[] {
         editable: false,
         twoTone: false,
         trimmed: true,
+        cloth: "#46bdb4",
+        light: "#46bdb4",
         spot: "none",
         ...design,
       }))
@@ -73,6 +75,8 @@ function designs(): CapeDesign[] {
         editable: true,
         twoTone: true,
         trimmed: false,
+        cloth: ground,
+        light: mark,
         spot: "none",
       }));
   return drawn;

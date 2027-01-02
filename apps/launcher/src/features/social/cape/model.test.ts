@@ -20,6 +20,8 @@ const design: CapeDesign = {
   editable: true,
   twoTone: false,
   trimmed: true,
+  cloth: "#1b615f",
+  light: "#1b615f",
   spot: "center",
 };
 

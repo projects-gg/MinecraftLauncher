@@ -70,6 +70,8 @@ export const tauriCapes: CapesApi = {
       picture: PNG + design.picture,
       editable: design.editable,
       twoTone: design.twoTone,
+      cloth: design.cloth,
+      light: design.light,
       trimmed: design.trimmed,
       spot: design.spot,
     })),
