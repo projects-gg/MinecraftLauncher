@@ -591,10 +591,11 @@ export function InventoryView({
 
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      // Q and the number keys act on the slot under the mouse when the mouse moved last (the game).
+      // Q and the number keys act on the slot under the mouse when the mouse moved last (the game),
+      // and leave the mouse in charge: a menu that asks for Q twice gets both on the same slot.
       const hovered =
         inputRef.current === "mouse" && hoverKey ? spotByKey.get(hoverKey) : undefined;
-      inputRef.current = "keyboard";
+      if (!(hovered && /^[qQ1-9]$/.test(event.key))) inputRef.current = "keyboard";
       const cell = cellOf(event.target);
       const spot = cell ? spotByKey.get(cell.dataset.slot ?? "") : undefined;
       if (!spot) return;
