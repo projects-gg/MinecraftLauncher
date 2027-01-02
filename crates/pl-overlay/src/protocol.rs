@@ -500,8 +500,8 @@ pub enum FromGame {
         on: bool,
     },
     /// CREW-CAPE (from a mod whose hello lists `capes`, while the welcome does): the players it sees
-    /// on Projects and has not asked about on this connection, at most a hundred a frame and a frame
-    /// a second. Answered with `capes`.
+    /// (on any server, on LAN, in singleplayer) and has not asked about on this connection, at most a
+    /// hundred a frame and a frame a second. Answered with `capes`.
     CapeWho {
         #[serde(default)]
         names: Vec<String>,

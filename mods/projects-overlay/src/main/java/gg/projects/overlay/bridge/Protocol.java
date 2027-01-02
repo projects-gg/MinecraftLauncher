@@ -504,8 +504,8 @@ public final class Protocol {
     // ---- CREW-CAPE: crew capes on players (docs/tasks/crew-cape.md, "Sözleşme 2") ---------------------------------
     /**
      * The hello feature of a mod that draws crew capes on players, with its panel and without; the welcome names it while
-     * the launcher's switch is on, signed in or not. The mod sends {@link #capeWho} for the players it sees on Projects
-     * and hears {@code capes} ({@code who} a name's cape, null for none; {@code art} the pictures not sent before, 64 × 32
+     * the launcher's switch is on, signed in or not. The mod sends {@link #capeWho} for the players it sees, wherever that
+     * is, and hears {@code capes} ({@code who} a name's cape, null for none; {@code art} the pictures not sent before, 64 × 32
      * PNG in base64), {@code capes-new} (ask again) and {@code capes-off} (drop them all).
      */
     public static final String CAPES = "capes";

@@ -77,7 +77,10 @@ final class CapeBook<T, S> {
     private int wearing;
     private int looks;
 
-    /** A player the launcher can know: a real one (a server's NPC has a version 2 id) with a Minecraft name. */
+    /**
+     * A player the launcher can know: one with a Minecraft name. Servers put others in the world and in the tab list: an
+     * NPC has a version 2 id, a made-up row mostly an odd name.
+     */
     static boolean real(String name, UUID id) {
         return id != null && id.version() != 2 && Names.valid(name);
     }
@@ -277,31 +280,16 @@ final class CapeBook<T, S> {
 
     // ---- The end ----------------------------------------------------------------------------------------------
 
-    /**
-     * The game left Projects: the players and the textures go. The pictures themselves stay (about a kilobyte each): the
-     * launcher sends them once a connection.
-     */
-    void left(Textures<T> textures) {
+    /** The launcher is gone or its switch is off: nothing stays. */
+    void clear(Textures<T> textures) {
         players.clear();
         wearing = 0;
         for (Picture<T> picture : uploaded) {
             takeDown(picture, textures);
         }
         uploaded.clear();
-        for (Picture<T> picture : waiting) {
-            picture.waiting = false;
-        }
         waiting.clear();
-    }
-
-    /** The launcher is gone or its switch is off: nothing stays. */
-    void clear(Textures<T> textures) {
-        left(textures);
         pictures.clear();
-    }
-
-    boolean knowsNobody() {
-        return players.isEmpty();
     }
 
     int pictures() {

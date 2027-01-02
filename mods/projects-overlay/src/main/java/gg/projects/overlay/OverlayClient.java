@@ -370,7 +370,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
                 }
             }
             Shapes.prepare();
-            Capes.tick(mc, this, bridge);
+            Capes.tick(mc, bridge);
         });
         bridge = new BridgeClient(config, version(MOD_ID), version("minecraft"),
             () -> Texts.language().helloCode(), false, new BridgeClient.Listener() {
@@ -761,7 +761,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         StickerArt.tick(monotonicMs());
         // OVL-AVATARS: the faces' asks go out, unseen pictures give their textures back (nothing while none shows).
         Avatars.tick(bridge);
-        Capes.tick(mc, this, bridge);
+        Capes.tick(mc, bridge);
         warmFonts(mc);
     }
 

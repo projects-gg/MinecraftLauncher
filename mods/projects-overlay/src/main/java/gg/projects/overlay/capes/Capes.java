@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.mojang.blaze3d.platform.NativeImage;
-import gg.projects.overlay.OverlayClient;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.Protocol;
 import gg.projects.overlay.compat.GuiCompat;
@@ -13,7 +12,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.core.ClientAsset;
@@ -25,10 +23,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Crew capes on players (CREW-CAPE): on Projects, while the launcher's switch is on, the players seen are asked about
- * once ({@link Protocol#capeWho}) and those who wear their crew's cape are drawn with it, the elytra too (its wings are in
- * the same picture). The chosen cape goes over any other the player has; a player who switched their cape off in the
- * game's skin settings has neither. The mod never goes to the network. Render thread only.
+ * Crew capes on players (CREW-CAPE), on any server, on LAN and in singleplayer: while the launcher's switch is on, the
+ * players seen, this one too, are asked about once ({@link Protocol#capeWho}) and those who wear their crew's cape are
+ * drawn with it, the elytra too (its wings are in the same picture). The chosen cape goes over any other the player has; a
+ * player who switched their cape off in the game's skin settings has neither. The mod never goes to the network: the names
+ * go to the launcher on this computer, which has the list. An answer holds until the launcher says otherwise, so going to
+ * another server asks only about the players not met yet. Render thread only.
  */
 public final class Capes {
     private static final Logger LOG = LoggerFactory.getLogger("projects-overlay");
@@ -68,7 +68,6 @@ public final class Capes {
     private static boolean broken;
     private static int tick;
     private static int nextLook;
-    private static ClientLevel level;
 
     private Capes() {
     }
@@ -109,7 +108,7 @@ public final class Capes {
         return a == b || a.body() == b.body() && a.model() == b.model() && a.secure() == b.secure();
     }
 
-    public static void tick(Minecraft mc, OverlayClient client, BridgeClient bridge) {
+    public static void tick(Minecraft mc, BridgeClient bridge) {
         if (!on) {
             return;
         }
@@ -119,13 +118,7 @@ public final class Capes {
             return;
         }
         BOOK.tick(tick, TEXTURES);
-        if (mc.level != level) {
-            level = mc.level;
-            if (level == null || !client.onProjects()) {
-                BOOK.left(TEXTURES);
-            }
-        }
-        if (tick - nextLook < 0 || level == null || mc.player == null || !client.onProjects()) {
+        if (tick - nextLook < 0 || mc.level == null || mc.player == null) {
             return;
         }
         nextLook = tick + LOOK_TICKS;
@@ -135,7 +128,7 @@ public final class Capes {
         }
     }
 
-    /** The real players in the world, then those in the tab list. */
+    /** The real players in the world, this one too, then those in the tab list. */
     private static List<String> seen(Minecraft mc) {
         List<String> names = new ArrayList<>();
         for (AbstractClientPlayer player : mc.level.players()) {
@@ -184,7 +177,6 @@ public final class Capes {
     /** No launcher, or its switch is off: every cape goes at once, its texture with it. */
     public static void off() {
         on = false;
-        level = null;
         BOOK.clear(TEXTURES);
     }
 
