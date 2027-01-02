@@ -1,27 +1,32 @@
 //! Crew capes (CREW-CAPE; the service's README "Crew capes") and the sale of Premium Club ("Premium
 //! Club"). A crew whose leader or a moderator holds the badge Studio named may choose a cape; its
-//! members put it on for themselves, and players with the in-game overlay see it.
+//! members put it on for themselves, and everybody who plays with the launcher sees it.
 //!
-//! The service keeps plain textures: the crew's colour and emblem are put on by the app (the
-//! `pl-cape` crate). The game's list ([`CapeFeed`]) needs no session and names players by a digest
+//! The service keeps plain textures and, as words, what a crew changed on one ([`Custom`]): the app
+//! draws the cape from them (the `pl-cape` crate). The game's list ([`CapeFeed`]) needs no session and names players by a digest
 //! of their game name.
 
 use std::collections::HashMap;
 
+use pl_cape::Custom;
 use serde::{Deserialize, Serialize};
 
 /// The service offers crew capes (Studio's switch is on): `teamFeatures` lists it.
 pub const TEAM_FEATURE_CAPES: &str = "capes";
 
 /// How long the game's list is good when the service does not say, and the bounds of what it says.
-const FEED_TTL: (u64, u64, u64) = (300, 1_800, 86_400);
+const FEED_TTL: (u64, u64, u64) = (300, 3_600, 86_400);
 
 /// What a crew wears.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CapeChoice {
-    /// A design of Studio's catalogue.
-    Design { id: u32 },
+    /// A design of Studio's catalogue, as it is or with the crew's changes (a `tint` design).
+    Design {
+        id: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        custom: Option<Box<Custom>>,
+    },
     /// The crew's own approved design.
     Own,
 }
@@ -127,6 +132,9 @@ pub struct FeedCrew {
     pub color: String,
     #[serde(default, rename = "e")]
     pub emblem: String,
+    /// What it changed on the design.
+    #[serde(default, rename = "x")]
+    pub custom: Option<Custom>,
     /// Who wears it: digests of their game names (`pl_cape::name_key`).
     #[serde(default)]
     pub who: Vec<String>,
@@ -199,18 +207,21 @@ mod tests {
         let feed: CapeFeed = serde_json::from_str(
             r#"{"v":1,"ttl":1800,"designs":{"3":{"tint":true,"emblem":"center","png":"QQ=="}},
                 "own":{"00112233aabbccdd":"Qg=="},"crews":[
-                {"d":3,"o":null,"c":"gold","e":"sword","who":["3872de917eac8ca4"]},
+                {"d":3,"o":null,"c":"gold","e":"sword","x":{"hem":"tails"},"who":["3872de917eac8ca4"]},
                 {"d":null,"o":"00112233aabbccdd","c":"teal","e":"wolf","who":[],"later":1}]}"#,
         )
         .unwrap();
         assert_eq!(feed.ttl(), 1_800);
         assert_eq!(feed.designs[&3].emblem, "center");
         assert_eq!(feed.crews[0].design, Some(3));
+        let custom = feed.crews[0].custom.as_ref().unwrap();
+        assert_eq!(custom.hem.as_deref(), Some("tails"));
+        assert_eq!(feed.crews[1].custom, None);
         assert_eq!(feed.crews[1].own.as_deref(), Some("00112233aabbccdd"));
         // Off, or a service that says nothing of it.
         let empty: CapeFeed = serde_json::from_str("{}").unwrap();
         assert!(empty.crews.is_empty());
-        assert_eq!(empty.ttl(), 1_800);
+        assert_eq!(empty.ttl(), 3_600);
         let hasty: CapeFeed = serde_json::from_str(r#"{"ttl":1}"#).unwrap();
         assert_eq!(hasty.ttl(), 300);
     }
@@ -223,7 +234,15 @@ mod tests {
                 "own":{"state":"refused","png":"QQ==","reason":"Okunmuyor","at":5}}"#,
         )
         .unwrap();
-        assert_eq!(cape.cape, Some(CapeChoice::Design { id: 7 }));
+        let plain = CapeChoice::Design {
+            id: 7,
+            custom: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&plain).unwrap(),
+            r#"{"kind":"design","id":7}"#
+        );
+        assert_eq!(cape.cape, Some(plain));
         assert_eq!(cape.own.unwrap().state, OwnCapeState::Refused);
         assert_eq!(
             serde_json::to_string(&CapeChoice::Own).unwrap(),

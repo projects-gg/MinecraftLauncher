@@ -35,7 +35,11 @@ fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
 }
 
+/// The tones of a crew colour's key, or of any colour as six hex digits; gold for anything else.
 pub fn tones(color: &str) -> Tones {
+    if let Some(any) = hex(color) {
+        return of_any(any);
+    }
     let (key, [fill, edge, glyph]) = COLORS
         .iter()
         .find(|(key, _)| *key == color)
@@ -61,6 +65,44 @@ pub fn tones(color: &str) -> Tones {
     }
 }
 
+/// `rrggbb`; no crew colour's key has six hex digits.
+fn hex(color: &str) -> Option<u32> {
+    let digits = color.len() == 6 && color.bytes().all(|byte| byte.is_ascii_hexdigit());
+    digits
+        .then(|| u32::from_str_radix(color, 16).ok())
+        .flatten()
+}
+
+/// The picked colour is the cloth where the light falls; the same shading as the crew colours',
+/// less of it on a very light colour, which would turn to mud.
+fn of_any(color: u32) -> Tones {
+    let base = rgb(color);
+    let light = luminance(base);
+    let (cold, warm) = (rgb(0x0B0716), rgb(0xFFF1D6));
+    let depth = if light > 0.7 { 0.62 } else { 1.0 };
+    let glyph = if light > 0.55 { 0x2A1D10 } else { 0xF6E3B8 };
+    let [r, g, b] = rgb(glyph).map(|part| part as u8);
+    Tones {
+        steps: [
+            mix(base, cold, 0.82 * depth),
+            mix(base, cold, 0.6 * depth),
+            mix(base, cold, 0.3 * depth),
+            base,
+            mix(base, warm, 0.45),
+        ],
+        glyph: [r, g, b, 255],
+    }
+}
+
+fn luminance([r, g, b]: Rgb) -> f32 {
+    (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+}
+
+/// How bright a pixel is, as the grey it would be.
+pub fn brightness([r, g, b, _]: Rgba) -> u8 {
+    (luminance([r, g, b].map(f32::from)) * 255.0).round() as u8
+}
+
 impl Tones {
     pub fn tint(&self, grey: u8) -> Rgba {
         let place = f32::from(grey) / 255.0 * 4.0;
@@ -68,6 +110,11 @@ impl Tones {
         let [r, g, b] = mix(self.steps[step], self.steps[step + 1], place - step as f32)
             .map(|part| part.round().clamp(0.0, 255.0) as u8);
         [r, g, b, 255]
+    }
+
+    /// The colour itself, as an emblem is drawn in it.
+    pub fn cloth(&self) -> Rgba {
+        self.tint(0xBF)
     }
 
     /// The darkest step, for an emblem's shadow.

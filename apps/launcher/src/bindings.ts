@@ -2208,23 +2208,25 @@ export const commands = {
 	editsReset: number,
 } | null, CmdError>(__TAURI_INVOKE("social_discover_off", { team })),
 	/**  The crew's cape, as its page shows it. */
-	crewCape: (team: string, look: CapeLook) => typedError<CrewCapePage, CmdError>(__TAURI_INVOKE("crew_cape", { team, look })),
+	crewCape: (team: string, look: CapeLook) => typedError<CrewCapePage_Serialize, CmdError>(__TAURI_INVOKE("crew_cape", { team, look })),
 	/**  The designs the crew may pick, in its colours. */
 	crewCapeDesigns: (look: CapeLook) => typedError<CapeOption[], CmdError>(__TAURI_INVOKE("crew_cape_designs", { look })),
+	/**  A design with each of these changes, as the editor shows them; none: a design that is gone. */
+	crewCapeDraw: (design: number, look: CapeLook, customs: Custom_Deserialize[]) => typedError<(string | null)[], CmdError>(__TAURI_INVOKE("crew_cape_draw", { design, look, customs })),
 	/**  Chooses the crew's cape; none takes it off for everyone. */
 	crewCapeChoose: (team: string, look: CapeLook, cape: 
-/**  A design of Studio's catalogue. */
-{ kind: "design"; id: number } | 
+/**  A design of Studio's catalogue, as it is or with the crew's changes (a `tint` design). */
+{ kind: "design"; id: number; custom?: Custom_Deserialize | null } | 
 /**  The crew's own approved design. */
-{ kind: "own" } | null) => typedError<CrewCapePage, CmdError>(__TAURI_INVOKE("crew_cape_choose", { team, look, cape })),
+({ kind: "own" }) & { custom?: never; id?: never } | null) => typedError<CrewCapePage_Serialize, CmdError>(__TAURI_INVOKE("crew_cape_choose", { team, look, cape })),
 	/**  The player puts the crew's cape on or takes it off. */
-	crewCapeWear: (team: string, look: CapeLook, on: boolean) => typedError<CrewCapePage, CmdError>(__TAURI_INVOKE("crew_cape_wear", { team, look, on })),
+	crewCapeWear: (team: string, look: CapeLook, on: boolean) => typedError<CrewCapePage_Serialize, CmdError>(__TAURI_INVOKE("crew_cape_wear", { team, look, on })),
 	/**  A picture the player picked (base64 of the file), as the cape it makes; nothing is sent. */
 	crewCapeRead: (file: string) => typedError<string, CmdError>(__TAURI_INVOKE("crew_cape_read", { file })),
 	/**  Sends the crew's own design (`crew_cape_read`'s answer) to the staff. */
-	crewCapeSend: (team: string, look: CapeLook, png: string) => typedError<CrewCapePage, CmdError>(__TAURI_INVOKE("crew_cape_send", { team, look, png })),
+	crewCapeSend: (team: string, look: CapeLook, png: string) => typedError<CrewCapePage_Serialize, CmdError>(__TAURI_INVOKE("crew_cape_send", { team, look, png })),
 	/**  Takes back the design sent last, else the approved one. */
-	crewCapeDrop: (team: string, look: CapeLook) => typedError<CrewCapePage, CmdError>(__TAURI_INVOKE("crew_cape_drop", { team, look })),
+	crewCapeDrop: (team: string, look: CapeLook) => typedError<CrewCapePage_Serialize, CmdError>(__TAURI_INVOKE("crew_cape_drop", { team, look })),
 	/**  Premium Club for this player: a member, its price, whether their account has Discord. */
 	premiumClub: () => typedError<Club, CmdError>(__TAURI_INVOKE("premium_club")),
 	/**
@@ -2871,11 +2873,21 @@ export type Cape = {
 };
 
 /**  What a crew wears. */
-export type CapeChoice = 
-/**  A design of Studio's catalogue. */
-{ kind: "design"; id: number } | 
+export type CapeChoice = CapeChoice_Serialize | CapeChoice_Deserialize;
+
+/**  What a crew wears. */
+export type CapeChoice_Deserialize = 
+/**  A design of Studio's catalogue, as it is or with the crew's changes (a `tint` design). */
+{ kind: "design"; id: number; custom?: Custom_Deserialize | null } | 
 /**  The crew's own approved design. */
-{ kind: "own" };
+({ kind: "own" }) & { custom?: never; id?: never };
+
+/**  What a crew wears. */
+export type CapeChoice_Serialize = 
+/**  A design of Studio's catalogue, as it is or with the crew's changes (a `tint` design). */
+{ kind: "design"; id: number; custom?: Custom_Serialize | null } | 
+/**  The crew's own approved design. */
+({ kind: "own" }) & { custom?: never; id?: never };
 
 /**  The crew's colour and emblem, as its card has them. */
 export type CapeLook = {
@@ -2894,6 +2906,13 @@ export type CapeOption = {
 	id: number,
 	name: CapeName,
 	picture: string,
+	/**  The crew may change it (the cape editor). */
+	editable: boolean,
+	/**  It has a light part for a second colour, and a trim. */
+	twoTone: boolean,
+	trimmed: boolean,
+	/**  Where its emblem goes: `none`, `top`, `center` or `low`. */
+	spot: string,
 };
 
 /**
@@ -5773,8 +5792,34 @@ export type CrewCallView_Serialize = {
 };
 
 /**  A crew's cape on its page. Pictures are base64 of 64x32 PNGs. */
-export type CrewCapePage = {
-	cape: CapeChoice | null,
+export type CrewCapePage = CrewCapePage_Serialize | CrewCapePage_Deserialize;
+
+/**  A crew's cape on its page. Pictures are base64 of 64x32 PNGs. */
+export type CrewCapePage_Deserialize = {
+	cape: CapeChoice_Deserialize | null,
+	/**  What the crew wears, finished; none: no cape. */
+	picture: string | null,
+	/**  The design's name; none for the crew's own. */
+	name: CapeName | null,
+	/**  The player chooses it (the leader, a moderator). */
+	may: boolean,
+	/**  The leader or a moderator holds the badge capes need. */
+	entitled: boolean,
+	/**  The player wears it. */
+	worn: boolean,
+	/**  The player's linked game account. */
+	gameName: string | null,
+	/**  Crews may send a design of their own. */
+	custom: boolean,
+	/**  The crew's own approved design. */
+	own: string | null,
+	/**  The design sent last, while it waits or after it was refused. */
+	sent: OwnCape | null,
+};
+
+/**  A crew's cape on its page. Pictures are base64 of 64x32 PNGs. */
+export type CrewCapePage_Serialize = {
+	cape: CapeChoice_Serialize | null,
 	/**  What the crew wears, finished; none: no cape. */
 	picture: string | null,
 	/**  The design's name; none for the crew's own. */
@@ -5884,6 +5929,12 @@ export type CurseForgeModLink = {
 	url: string,
 };
 
+/**
+ *  A crew's choices over a tintable design. Everything left out follows the design or the crew. A
+ *  colour is a crew colour's key or six hex digits; a word a newer launcher added changes nothing.
+ */
+export type Custom = Custom_Serialize | Custom_Deserialize;
+
 /**  What a custom version is, for its line in the list. */
 export type CustomKind = "optiFine" | "fabric" | "quilt" | "forge" | "neoForge" | 
 /**  Nothing the launcher knows (a modpack's own version, a client of its own). */
@@ -5903,6 +5954,56 @@ export type CustomVersionsView = {
 	versions: CustomVersionView[],
 	/**  The folder an installer is pointed at (the data folder, which holds `versions/`). */
 	folder: string,
+};
+
+/**
+ *  A crew's choices over a tintable design. Everything left out follows the design or the crew. A
+ *  colour is a crew colour's key or six hex digits; a word a newer launcher added changes nothing.
+ */
+export type Custom_Deserialize = {
+	/**  The cloth; none: the crew's colour. */
+	color?: string | null,
+	/**  The design's light parts; none: the cloth's colour. */
+	second?: string | null,
+	/**  The trim and the border; none: the design's own gold. */
+	trim?: string | null,
+	/**  A border in the trim's colour: a word of [`BORDERS`]. */
+	border?: string | null,
+	/**  The cut of the hem: a word of [`HEMS`]. */
+	hem?: string | null,
+	/**  The cloth below the cut; none: a dark shade of the cape's. */
+	hemColor?: string | null,
+	/**  An emblem of [`crate::EMBLEMS`]; none: the crew's. */
+	emblem?: string | null,
+	/**  None: what goes with the cloth. */
+	emblemColor?: string | null,
+	/**  Where the emblem goes (`none`: nowhere); none: the design's place. */
+	spot?: string | null,
+};
+
+/**
+ *  A crew's choices over a tintable design. Everything left out follows the design or the crew. A
+ *  colour is a crew colour's key or six hex digits; a word a newer launcher added changes nothing.
+ */
+export type Custom_Serialize = {
+	/**  The cloth; none: the crew's colour. */
+	color?: string | null,
+	/**  The design's light parts; none: the cloth's colour. */
+	second?: string | null,
+	/**  The trim and the border; none: the design's own gold. */
+	trim?: string | null,
+	/**  A border in the trim's colour: a word of [`BORDERS`]. */
+	border?: string | null,
+	/**  The cut of the hem: a word of [`HEMS`]. */
+	hem?: string | null,
+	/**  The cloth below the cut; none: a dark shade of the cape's. */
+	hemColor?: string | null,
+	/**  An emblem of [`crate::EMBLEMS`]; none: the crew's. */
+	emblem?: string | null,
+	/**  None: what goes with the cloth. */
+	emblemColor?: string | null,
+	/**  Where the emblem goes (`none`: nowhere); none: the design's place. */
+	spot?: string | null,
 };
 
 export type DataOverview = {
@@ -8965,9 +9066,9 @@ export type OverlayConfig = {
 	 */
 	tweaks?: ClientTweaks,
 	/**
-	 *  "Ekip Pelerinleri Görünsün" (CREW-CAPE, on by default): players on Projects wear their
-	 *  crews' capes in the game. The app hands it on ([`Overlay::set_capes`]); on its own it puts no
-	 *  mod into a game.
+	 *  "Ekip Pelerinleri Görünsün" (CREW-CAPE, on by default): players wear their crews' capes in
+	 *  the game, on every server. The app hands it on ([`Overlay::set_capes`]); on its own it puts
+	 *  no mod into a game.
 	 */
 	capes?: boolean,
 };

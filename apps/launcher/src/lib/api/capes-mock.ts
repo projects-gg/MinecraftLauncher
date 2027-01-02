@@ -3,8 +3,9 @@
 // - `&cape=none|design|own|asleep|nolink|sent|refused` the crew's cape (a design without it);
 // - `&club=off|member|nodiscord` Premium Club: not on sale, in it, no Discord account; `&cape=locked`
 //   is the crew without the right.
-// A screenshot run may bring real textures: `window.__capes = [{ name, picture }]`.
-import type { CapeDesign, CapesApi, CrewCape, PremiumClub } from "./capes-types";
+// A screenshot run may bring real textures: `window.__capes = [{ name, picture, editable?, … }]`, and
+// the app's own drawing of the editor's capes: `window.__capeDraw(name, customs)`.
+import type { CapeCustom, CapeDesign, CapesApi, CrewCape, PremiumClub } from "./capes-types";
 import { pick } from "./mock-lang";
 
 function param(key: string): string | null {
@@ -49,23 +50,46 @@ const PATTERNS: Array<[string, string, string, string, (x: number, y: number) =>
   ["Şövalye", "Knight", "#4a4f57", "#e6e1d6", (x, y) => x === 4 || x === 5 || y === 5 || y === 6],
 ];
 
-interface Brought {
-  name: string;
-  picture: string;
-}
+type Brought = Pick<CapeDesign, "name" | "picture"> & Partial<CapeDesign>;
+type Draw = (name: string, customs: CapeCustom[]) => Promise<string[]>;
 
 let drawn: CapeDesign[] | null = null;
 
 function designs(): CapeDesign[] {
   const brought = (window as { __capes?: Brought[] }).__capes;
   drawn ??= brought
-    ? brought.map((design, at) => ({ id: at + 1, ...design }))
+    ? brought.map((design, at) => ({
+        id: at + 1,
+        editable: false,
+        twoTone: false,
+        trimmed: true,
+        spot: "none",
+        ...design,
+      }))
     : PATTERNS.map(([tr, en, ground, mark, marked], at) => ({
         id: at + 1,
         name: pick(tr, en),
         picture: texture((x, y) => (marked(x, y) ? mark : ground)),
+        editable: true,
+        twoTone: true,
+        trimmed: false,
+        spot: "none",
       }));
   return drawn;
+}
+
+/** The crew's changes, roughly: the colours, a border and a straight hem. */
+function roughly(design: number, custom: CapeCustom): string {
+  const pattern = PATTERNS[(design - 1) % PATTERNS.length];
+  if (!pattern) return "";
+  const [, , ground, mark, marked] = pattern;
+  const css = (color: string | undefined, other: string) =>
+    color && /^[0-9a-f]{6}$/.test(color) ? `#${color}` : other;
+  return texture((x, y) => {
+    if (custom.border && (x === 0 || x === 9 || y === 0)) return css(custom.trim, "#e0a236");
+    if (custom.hem && y > 12) return css(custom.hemColor, "#1c1626");
+    return marked(x, y) ? css(custom.second, mark) : css(custom.color, ground);
+  });
 }
 
 const ownPicture = () =>
@@ -151,13 +175,20 @@ export const mockCapes: CapesApi = {
     await wait(260);
     return designs();
   },
-  async choose(_teamId, _look, cape) {
+  async draw(id, _look, customs) {
+    const design = designs().find((one) => one.id === id);
+    const draw = (window as { __capeDraw?: Draw }).__capeDraw;
+    return draw && design ? draw(design.name, customs) : customs.map((one) => roughly(id, one));
+  },
+  async choose(_teamId, look, cape) {
     await wait(360);
     const design = cape?.kind === "design" ? designs().find((one) => one.id === cape.id) : null;
+    const custom = cape?.kind === "design" ? cape.custom : undefined;
+    const made = design && custom ? await mockCapes.draw(design.id, look, [custom]) : [];
     current = {
       ...crewCape(),
       cape,
-      picture: cape?.kind === "own" ? crewCape().own : (design?.picture ?? null),
+      picture: cape?.kind === "own" ? crewCape().own : (made[0] ?? design?.picture ?? null),
       name: design?.name ?? null,
       worn: cape !== null && crewCape().worn,
     };

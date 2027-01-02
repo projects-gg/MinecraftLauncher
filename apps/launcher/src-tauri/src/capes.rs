@@ -2,8 +2,8 @@
 //!
 //! The friends service's list (`GET /v1/capes`, no session) is read when the game first asks and again
 //! once it is old while a game runs ([`agent::Keeper`]): without one nothing is asked. A list that cannot be
-//! read leaves the last one, and is tried again after [`RETRY`]. The crew's colour and emblem are put on
-//! here (`pl-cape`), each crew's cape once.
+//! read leaves the last one, and is tried again after [`RETRY`]. The crew's colour, its emblem and what
+//! it changed on the design are drawn here (`pl-cape`), each crew's cape once.
 
 pub mod agent;
 
@@ -19,14 +19,15 @@ use tokio::sync::Mutex;
 /// After a list that could not be read.
 const RETRY: Duration = Duration::from_secs(300);
 
-/// A cape as the service keeps it, made the crew's. `spot` and `tint` are a design's; a crew's own
-/// design has neither.
+/// A cape as the service keeps it, made the crew's. `spot` and `tint` are a design's, `custom` what the
+/// crew changed on it; a crew's own design has none of them.
 pub fn dressed(
     png: &str,
     color: &str,
     emblem: &str,
     tint: bool,
     spot: &str,
+    custom: Option<&pl_cape::Custom>,
 ) -> Option<pl_cape::Cape> {
     let bytes = STANDARD.decode(png).ok()?;
     let cape = pl_cape::Cape::from_png(&bytes).ok()?;
@@ -39,6 +40,7 @@ pub fn dressed(
         emblem,
         tint,
         spot,
+        custom,
     }))
 }
 
@@ -98,6 +100,7 @@ impl Book {
                 &crew.emblem,
                 false,
                 "none",
+                None,
             ),
             (None, Some(design)) => {
                 let design = self.feed.designs.get(&design)?;
@@ -107,6 +110,7 @@ impl Book {
                     &crew.emblem,
                     design.tint,
                     &design.emblem,
+                    crew.custom.as_ref(),
                 )
             }
             (None, None) => None,

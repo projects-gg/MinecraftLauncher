@@ -50,14 +50,14 @@ import {
 export const fieldClass =
   "h-10 w-full min-w-0 rounded-md border border-white/10 bg-obsidian-800/80 px-3 text-[14px] text-bone-50 transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-ash-500 hover:border-white/16 focus:border-gold-400/70 focus:ring-2 focus:ring-gold-300/25 disabled:opacity-55 aria-[invalid=true]:border-flare-400/70";
 
-const tileClass =
+export const tileClass =
   "relative flex cursor-pointer items-center justify-center outline-none transition-[background-color,box-shadow,transform,scale] duration-150 focus-visible:ring-2 focus-visible:ring-gold-300 active:scale-[0.94]";
 
 /**
  * The ring of a chosen tile: bone, fading in and out (opacity only). A choice is never gold: the
  * screen's one gold is its main action (design.md §2; the keyboard's focus ring stays gold).
  */
-function ChosenRing({ on, className }: { on: boolean; className?: string }) {
+export function ChosenRing({ on, className }: { on: boolean; className?: string }) {
   return (
     <span
       aria-hidden
@@ -71,7 +71,7 @@ function ChosenRing({ on, className }: { on: boolean; className?: string }) {
 }
 
 /** Arrow keys, Home and End inside a radio group of tiles (`columns` per row). */
-function useRadioKeys<T extends string>(
+export function useRadioKeys<T extends string>(
   items: readonly T[],
   columns: number,
   onChange: (value: T) => void,
@@ -97,7 +97,7 @@ function useRadioKeys<T extends string>(
   };
 }
 
-function Label({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+export function Label({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <p className="mb-1.5 flex items-baseline justify-between gap-2 text-[12.5px] text-ash-400">
       <span>{children}</span>
@@ -218,25 +218,26 @@ function FramePicker({ value, onChange }: { value: CrewFrame; onChange: (f: Crew
 }
 
 /** The emblems as shapes: the chosen one bone on the quiet plate, the others ash on obsidian. */
-function EmblemPicker({
+export function EmblemPicker({
   value,
   emblems,
+  columns = 9,
   onChange,
 }: {
   value: Emblem;
   emblems: readonly Emblem[];
+  columns?: 9 | 12;
   onChange: (emblem: Emblem) => void;
 }) {
   const { t } = useTranslation();
   const group = useRef<HTMLDivElement>(null);
-  const columns = 9;
   const onKey = useRadioKeys(emblems, columns, onChange, group);
   return (
     <div
       ref={group}
       role="radiogroup"
       aria-label={t("teams.create.emblem")}
-      className="grid grid-cols-9 gap-1.5"
+      className={cn("grid gap-1.5", columns === 9 ? "grid-cols-9" : "grid-cols-12")}
     >
       {emblems.map((emblem, index) => {
         const chosen = emblem === value;

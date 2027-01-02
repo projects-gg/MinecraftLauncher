@@ -6,11 +6,14 @@
 //! - a design marked `tint` keeps its coloured pixels (trim, gems) and turns its grey ones into the
 //!   crew's colour: dark greys into the colour's shade, light ones into its light;
 //! - a design with an emblem spot gets the crew's emblem as an 8x8 stamp with a one pixel shadow;
+//! - on a `tint` design a crew may choose more ([`Custom`], the cape editor): the cloth's colours,
+//!   the trim, a border, the cut of the hem, another emblem and its place;
 //! - a texture without an elytra gets one cut from its back, so gliding shows the crew too.
 //!
 //! Pure: no files, no network. The service stores what [`Cape::to_png`] encodes (RGBA, no other
 //! chunk).
 
+mod custom;
 mod emblem;
 mod layout;
 mod tone;
@@ -19,6 +22,7 @@ use std::io::Cursor;
 
 use sha2::{Digest, Sha256};
 
+pub use custom::{BORDERS, Custom, HEMS};
 pub use emblem::{EMBLEMS, Spot};
 pub use tone::COLORS;
 
@@ -68,6 +72,8 @@ pub struct Look<'a> {
     pub emblem: &'a str,
     pub tint: bool,
     pub spot: Spot,
+    /// What the crew changed on it; only a `tint` design takes any of it.
+    pub custom: Option<&'a Custom>,
 }
 
 impl Cape {
@@ -165,19 +171,35 @@ impl Cape {
 
     /// The crew's cape from this design.
     pub fn dressed(&self, look: Look<'_>) -> Self {
+        let plain = Custom::default();
+        let custom = look.custom.filter(|_| look.tint).unwrap_or(&plain);
+        let cloth = tone::tones(custom.color.as_deref().unwrap_or(look.color));
         let mut cape = self.clone();
         if look.tint {
-            let tones = tone::tones(look.color);
-            for pixel in &mut cape.px {
-                if pixel[3] != 0 && tone::is_grey(*pixel) {
-                    *pixel = tones.tint(pixel[1]);
-                }
+            custom::dye(&mut cape, &cloth, custom);
+            if custom::sew(&mut cape, &cloth, custom) {
+                layout::edges(&mut cape);
+                layout::elytra(&mut cape);
             }
         }
-        if let Some((x, y)) = look.spot.place() {
-            emblem::stamp(&mut cape, look.emblem, look.color, x, y);
+        let spot = custom.spot.as_deref().map_or(look.spot, Spot::from_key);
+        if let Some((x, y)) = spot.place() {
+            let key = custom.emblem.as_deref().unwrap_or(look.emblem);
+            let ink = custom.emblem_color.as_deref();
+            let ink = ink.map_or(cloth.glyph, |color| tone::tones(color).cloth());
+            emblem::stamp(&mut cape, key, ink, cloth.shadow(), x, y);
         }
         cape
+    }
+
+    /// Whether a `tint` design has a trim to dye ([`Custom::trim`]).
+    pub fn trimmed(&self) -> bool {
+        self.px.iter().any(|px| px[3] != 0 && !tone::is_grey(*px))
+    }
+
+    /// Whether a `tint` design takes a second colour ([`Custom::second`]).
+    pub fn two_tone(&self) -> bool {
+        custom::two_tone(self)
     }
 
     pub fn to_png(&self) -> Vec<u8> {

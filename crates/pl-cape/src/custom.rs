@@ -1,0 +1,175 @@
+//! What a crew changes on a tintable design (the cape editor): its cloth's two colours, the colour of
+//! its trim, a border, the cut of its hem, and an emblem of its choice. Kept as words and colours, a
+//! hundred bytes or so, and drawn here each time: no picture of it is stored or sent.
+//!
+//! The hem is drawn, not cut out: the game draws a cape solid, so see-through pixels would be black
+//! in most versions. Below the cut lies a cloth of its own colour, with the cut's shadow on it.
+
+use serde::{Deserialize, Serialize};
+
+use crate::layout::{BACK_H, BACK_W, BACK_X, BACK_Y};
+use crate::tone::{self, Tones};
+use crate::{Cape, Rgba};
+
+/// A crew's choices over a tintable design. Everything left out follows the design or the crew. A
+/// colour is a crew colour's key or six hex digits; a word a newer launcher added changes nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Custom {
+    /// The cloth; none: the crew's colour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// The design's light parts; none: the cloth's colour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub second: Option<String>,
+    /// The trim and the border; none: the design's own gold.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trim: Option<String>,
+    /// A border in the trim's colour: a word of [`BORDERS`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border: Option<String>,
+    /// The cut of the hem: a word of [`HEMS`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hem: Option<String>,
+    /// The cloth below the cut; none: a dark shade of the cape's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hem_color: Option<String>,
+    /// An emblem of [`crate::EMBLEMS`]; none: the crew's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emblem: Option<String>,
+    /// None: what goes with the cloth.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emblem_color: Option<String>,
+    /// Where the emblem goes (`none`: nowhere); none: the design's place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spot: Option<String>,
+}
+
+impl Custom {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// The cuts: for each column of the back, how many rows lie below the cut.
+pub const HEMS: [(&str, [usize; BACK_W]); 8] = [
+    ("band", [3, 3, 3, 3, 3, 3, 3, 3, 3, 3]),
+    ("tails", [1, 2, 3, 4, 5, 5, 4, 3, 2, 1]),
+    ("point", [5, 4, 3, 2, 1, 1, 2, 3, 4, 5]),
+    ("waves", [3, 2, 2, 3, 4, 4, 3, 2, 2, 3]),
+    ("teeth", [2, 4, 2, 4, 2, 2, 4, 2, 4, 2]),
+    ("battlement", [4, 4, 2, 2, 4, 4, 2, 2, 4, 4]),
+    ("slant", [1, 2, 2, 3, 3, 4, 4, 5, 5, 6]),
+    ("torn", [2, 4, 3, 5, 2, 3, 6, 3, 4, 2]),
+];
+
+/// The borders, in the trim's colour.
+pub const BORDERS: [&str; 4] = ["line", "corners", "sides", "collar"];
+
+/// Gold as the designs draw their trim: its shade, itself, its light.
+const GOLD: [Rgba; 3] = [
+    [0x8A, 0x5A, 0x14, 255],
+    [0xE0, 0xA2, 0x36, 255],
+    [0xF5, 0xD4, 0x8C, 255],
+];
+
+/// Greys from here on are a design's light parts.
+const LIGHT_PART: u8 = 0x78;
+
+/// Whether a design has a dark and a light part for two colours: each at least a sixth of the back.
+pub(crate) fn two_tone(cape: &Cape) -> bool {
+    let (mut dark, mut light) = (0, 0);
+    for y in 0..BACK_H {
+        for x in 0..BACK_W {
+            let pixel = cape.at(BACK_X + x, BACK_Y + y);
+            match tone::is_grey(pixel) {
+                true if pixel[1] >= LIGHT_PART => light += 1,
+                true => dark += 1,
+                false => {}
+            }
+        }
+    }
+    dark.min(light) * 6 >= BACK_W * BACK_H
+}
+
+/// The cloth of a design: its greys in the cape's colours, its trim in the trim's.
+pub(crate) fn dye(cape: &mut Cape, cloth: &Tones, custom: &Custom) {
+    let second = custom.second.as_deref().filter(|_| two_tone(cape));
+    let second = second.map(tone::tones);
+    let trim = custom.trim.as_deref().map(tone::tones);
+    for pixel in &mut cape.px {
+        if pixel[3] == 0 {
+            continue;
+        }
+        if tone::is_grey(*pixel) {
+            let light = second.as_ref().filter(|_| pixel[1] >= LIGHT_PART);
+            *pixel = light.unwrap_or(cloth).tint(pixel[1]);
+        } else if let Some(trim) = &trim {
+            *pixel = trim.tint(tone::brightness(*pixel));
+        }
+    }
+}
+
+/// The hem and the border, on the back alone; whether anything was drawn.
+pub(crate) fn sew(cape: &mut Cape, cloth: &Tones, custom: &Custom) -> bool {
+    let cut = custom
+        .hem
+        .as_deref()
+        .and_then(|key| HEMS.iter().find(|(name, _)| *name == key));
+    if let Some((_, rows)) = cut {
+        let below = custom.hem_color.as_deref().map(tone::tones);
+        for (x, &rows) in rows.iter().enumerate() {
+            for depth in 0..rows {
+                // The cut's shadow lies on the first row below it.
+                let first = depth + 1 == rows;
+                let pixel = match &below {
+                    Some(tones) => tones.tint(if first { 0x4C } else { fold(x) }),
+                    None => cloth.tint(if first { 0 } else { 0x16 + fold(x) / 8 }),
+                };
+                cape.set(BACK_X + x, BACK_Y + BACK_H - 1 - depth, pixel);
+            }
+        }
+    }
+    let border = custom.border.as_deref().filter(|key| BORDERS.contains(key));
+    if let Some(border) = border {
+        let trim = custom.trim.as_deref().map(tone::tones);
+        for y in 0..BACK_H {
+            for x in 0..BACK_W {
+                if on_border(border, x, y) {
+                    // Lit from the top left, as the designs' own trim is.
+                    let step = match (x + y) % 5 {
+                        0 => 2,
+                        _ if y + 1 == BACK_H || x + 1 == BACK_W => 0,
+                        _ => 1,
+                    };
+                    let pixel = trim
+                        .as_ref()
+                        .map_or(GOLD[step], |trim| trim.tint(tone::brightness(GOLD[step])));
+                    cape.set(BACK_X + x, BACK_Y + y, pixel);
+                }
+            }
+        }
+    }
+    cut.is_some() || border.is_some()
+}
+
+/// The soft folds of a cloth, as a grey.
+const fn fold(x: usize) -> u8 {
+    match x % 4 {
+        0 => 0xA0,
+        2 => 0xBC,
+        _ => 0xAE,
+    }
+}
+
+fn on_border(border: &str, x: usize, y: usize) -> bool {
+    let (side, end) = (x == 0 || x == BACK_W - 1, y == 0 || y == BACK_H - 1);
+    let (from_side, from_end) = (x.min(BACK_W - 1 - x), y.min(BACK_H - 1 - y));
+    match border {
+        "line" => side || end,
+        "corners" => (side || end) && from_side + from_end <= 2,
+        "sides" => side,
+        // A collar over the shoulders and its clasp.
+        _ => y < 2 || (y == 2 && (4..6).contains(&x)),
+    }
+}

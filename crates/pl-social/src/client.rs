@@ -1976,7 +1976,10 @@ mod tests {
             session.crew_cape(crew).await.unwrap().cape,
             Some(crate::CapeChoice::Own)
         );
-        let design = crate::CapeChoice::Design { id: 1 };
+        let design = crate::CapeChoice::Design {
+            id: 1,
+            custom: None,
+        };
         session.choose_cape(crew, Some(design)).await.unwrap();
         session.choose_cape(crew, None).await.unwrap();
         session.drop_own_cape(crew).await.unwrap();

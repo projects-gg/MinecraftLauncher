@@ -1,6 +1,5 @@
 //! The 36 crew emblems as 8x8 stamps: what a cape's ten pixels can show of them.
 
-use crate::tone;
 use crate::{Cape, Rgba, layout};
 
 const SIZE: usize = 8;
@@ -96,13 +95,18 @@ fn mix(a: Rgba, b: Rgba, percent: u32) -> Rgba {
 
 /// Presses the emblem on the back with its top left pixel at `left`, `top`. The elytra stays as it
 /// is: it shows the cloth, not half an emblem on each wing.
-pub(crate) fn stamp(cape: &mut Cape, key: &str, color: &str, left: usize, top: usize) {
+pub(crate) fn stamp(
+    cape: &mut Cape,
+    key: &str,
+    light: Rgba,
+    shadow: Rgba,
+    left: usize,
+    top: usize,
+) {
     let (_, rows) = EMBLEMS
         .iter()
         .find(|(name, _)| *name == key)
         .unwrap_or(&EMBLEMS[1]);
-    let tones = tone::tones(color);
-    let (light, shadow) = (tones.glyph, tones.shadow());
     for (y, row) in rows.iter().enumerate() {
         for (x, mark) in row.bytes().enumerate().filter(|&(_, mark)| mark != b'.') {
             let (px, py) = (left + x, top + y);

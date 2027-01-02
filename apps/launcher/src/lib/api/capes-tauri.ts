@@ -7,7 +7,7 @@ import {
   type CapeName as WireName,
 } from "@/bindings";
 import { currentLanguage } from "@/lib/i18n";
-import type { CapesApi, CrewCape } from "./capes-types";
+import type { CapeChoice, CapesApi, CrewCape } from "./capes-types";
 import { SocialCommandError } from "./social-tauri";
 
 type Res<T> = { status: "ok"; data: T } | { status: "error"; error: CmdError };
@@ -22,10 +22,17 @@ const PNG = "data:image/png;base64,";
 
 const named = (name: WireName) => (currentLanguage() === "tr" ? name.tr : name.en);
 
+/** The crew's choice; what it left to the design is left out. */
+function choiceOf(wire: WireCape["cape"]): CapeChoice | null {
+  if (wire?.kind !== "design" || !wire.custom) return wire as CapeChoice | null;
+  const set = Object.entries(wire.custom).filter(([, value]) => value != null);
+  return { kind: "design", id: wire.id, custom: Object.fromEntries(set) };
+}
+
 function capeOf(wire: WireCape): CrewCape {
   const { sent } = wire;
   return {
-    cape: wire.cape,
+    cape: choiceOf(wire.cape),
     picture: wire.picture === null ? null : PNG + wire.picture,
     name: wire.name ? named(wire.name) : null,
     may: wire.may,
@@ -61,7 +68,15 @@ export const tauriCapes: CapesApi = {
       id: design.id,
       name: named(design.name),
       picture: PNG + design.picture,
+      editable: design.editable,
+      twoTone: design.twoTone,
+      trimmed: design.trimmed,
+      spot: design.spot,
     })),
+  draw: async (design, look, customs) =>
+    (await ok(commands.crewCapeDraw(design, look, customs))).map((art) =>
+      art === null ? null : PNG + art,
+    ),
   choose: async (teamId, look, cape) =>
     capeOf(await ok(commands.crewCapeChoose(teamId, look, cape))),
   wear: async (teamId, look, on) => capeOf(await ok(commands.crewCapeWear(teamId, look, on))),

@@ -3,8 +3,29 @@
 // the crew's colour and emblem on (commands/capes.rs). Pictures here are data URLs of finished 64x32
 // cape textures.
 
-/** What a crew wears: a design of Studio's list, or the crew's own. */
-export type CapeChoice = { kind: "design"; id: number } | { kind: "own" };
+/**
+ * What a crew changed on a design (the cape editor; `pl_cape::Custom`). A colour is a crew colour's
+ * key or six hex digits; what is left out follows the design or the crew.
+ */
+export interface CapeCustom {
+  /** The cloth. */
+  color?: string;
+  /** The design's light parts. */
+  second?: string;
+  /** The trim and the border. */
+  trim?: string;
+  border?: string;
+  /** The cut of the hem, and the cloth below it. */
+  hem?: string;
+  hemColor?: string;
+  emblem?: string;
+  emblemColor?: string;
+  /** Where the emblem goes; `none`: nowhere. */
+  spot?: string;
+}
+
+/** What a crew wears: a design of Studio's list, maybe changed, or the crew's own. */
+export type CapeChoice = { kind: "design"; id: number; custom?: CapeCustom } | { kind: "own" };
 
 /** The crew's colour and emblem: designs are shown in them. */
 export interface CapeLook {
@@ -46,6 +67,13 @@ export interface CapeDesign {
   id: number;
   name: string;
   picture: string;
+  /** The crew may change it (the cape editor). */
+  editable: boolean;
+  /** It has light parts for a second colour, and a trim. */
+  twoTone: boolean;
+  trimmed: boolean;
+  /** Where its emblem goes: `none`, `top`, `center` or `low`. */
+  spot: string;
 }
 
 /** Premium Club for this player. */
@@ -62,6 +90,8 @@ export interface PremiumClub {
 export interface CapesApi {
   crew(teamId: string, look: CapeLook): Promise<CrewCape>;
   designs(look: CapeLook): Promise<CapeDesign[]>;
+  /** A design with each of these changes; null where it cannot be drawn. */
+  draw(design: number, look: CapeLook, customs: CapeCustom[]): Promise<Array<string | null>>;
   /** null takes the cape off for everyone. */
   choose(teamId: string, look: CapeLook, cape: CapeChoice | null): Promise<CrewCape>;
   wear(teamId: string, look: CapeLook, on: boolean): Promise<CrewCape>;

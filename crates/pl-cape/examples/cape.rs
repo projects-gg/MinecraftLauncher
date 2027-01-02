@@ -3,6 +3,7 @@
 //! - `cape back <back.png> <out.png>`: a 64x32 cape from a 10x16 picture of its back;
 //! - `cape again <cape.png> <out.png>`: everything but the back drawn again from it;
 //! - `cape dress <cape.png> <out.png> <colour|-> <emblem> <spot>`: a crew's cape from a design;
+//! - `cape custom <cape.png> <out.png> <colour> <emblem> <spot> <json>`: with the crew's own changes;
 //! - `cape name <player>`: the public list's key of a player.
 
 use std::{env, error::Error, fs};
@@ -34,11 +35,23 @@ fn main() -> Result<(), Box<dyn Error>> {
                 emblem,
                 tint: color != "-",
                 spot: Spot::from_key(spot),
+                custom: None,
+            };
+            fs::write(to, cape.dressed(look).to_png())?;
+        }
+        ["custom", from, to, color, emblem, spot, json] => {
+            let cape = Cape::from_png(&fs::read(from)?)?;
+            let look = Look {
+                color,
+                emblem,
+                tint: true,
+                spot: Spot::from_key(spot),
+                custom: Some(&serde_json::from_str(json)?),
             };
             fs::write(to, cape.dressed(look).to_png())?;
         }
         ["name", player] => println!("{}", name_key(player)),
-        _ => return Err("usage: back | again | dress | name".into()),
+        _ => return Err("usage: back | again | dress | custom | name".into()),
     }
     Ok(())
 }

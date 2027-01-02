@@ -11,6 +11,8 @@ publish = false
 # SKIN1: skin pictures (checking and re-encoding a skin file, the preview), a premium player's
 # signed skin from Mojang, the arm model type and the default skins of username accounts.
 pl-auth = { workspace = true }
+# What a crew changes on a cape's design (CREW-CAPE).
+pl-cape = { workspace = true }
 tokio = { workspace = true }
 futures = { workspace = true }
 reqwest = { workspace = true }

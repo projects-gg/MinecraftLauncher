@@ -16,6 +16,7 @@ fn look(color: &str, tint: bool, spot: Spot) -> Look<'_> {
         emblem: "star",
         tint,
         spot,
+        custom: None,
     }
 }
 
@@ -177,6 +178,7 @@ fn every_emblem_fits_and_shows_on_every_spot() {
                 emblem: key,
                 tint: false,
                 spot,
+                custom: None,
             });
             let changed = (0..HEIGHT)
                 .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
@@ -207,4 +209,113 @@ fn spots_and_names_have_stable_keys() {
     // The service makes the same key (services/social/src/capes.ts, its test has this pair).
     assert_eq!(name_key("Tilki_42"), name_key("tilki_42"));
     assert_eq!(name_key("Tilki_42").len(), 16);
+}
+
+/// A grey design with a dark upper and a light lower half, and a gold stripe.
+fn halves() -> Cape {
+    let mut back = [[[0x50, 0x50, 0x50, 255]; 10]; 16];
+    for row in &mut back[8..] {
+        row.fill([0xC8, 0xC8, 0xC8, 255]);
+    }
+    back[7].fill([0xE0, 0xA2, 0x36, 255]);
+    Cape::from_back(&back)
+}
+
+fn customized(design: &Cape, tint: bool, custom: &Custom) -> Cape {
+    design.dressed(Look {
+        color: "navy",
+        emblem: "star",
+        tint,
+        spot: Spot::None,
+        custom: Some(custom),
+    })
+}
+
+fn set(field: &str, value: &str) -> Custom {
+    serde_json::from_value(serde_json::json!({ field: value })).unwrap()
+}
+
+#[test]
+fn a_crew_changes_each_part_of_a_tintable_design() {
+    let design = halves();
+    let plain = customized(&design, true, &Custom::default());
+    assert_eq!(plain, design.dressed(look("navy", true, Spot::None)));
+    let differs = |custom: &Custom| {
+        let drawn = customized(&design, true, custom);
+        let rows =
+            (0..16).filter(|&y| (0..10).any(|x| plain.at(1 + x, 1 + y) != drawn.at(1 + x, 1 + y)));
+        rows.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        differs(&set("second", "ivory")),
+        (8..16).collect::<Vec<_>>()
+    );
+    assert_eq!(differs(&set("trim", "c01020")), [7]);
+    assert_eq!(differs(&set("color", "c01020")).len(), 15);
+    assert_eq!(differs(&set("hem", "band")), [13, 14, 15]);
+    assert_eq!(differs(&set("border", "collar")), [0, 1, 2]);
+    assert_eq!(differs(&set("spot", "top")), (2..11).collect::<Vec<_>>());
+    // Words of a newer launcher, and colours that are none, change nothing or are gold.
+    for (field, value) in [("hem", "spiral"), ("border", "fur"), ("spot", "side")] {
+        assert!(differs(&set(field, value)).is_empty(), "{field}");
+    }
+    assert_eq!(
+        customized(&design, true, &set("color", "zzzzzz")),
+        design.dressed(look("gold", true, Spot::None))
+    );
+    // A design in colours of its own takes none of it.
+    let everything: Custom = serde_json::from_value(serde_json::json!({
+        "color": "c01020", "second": "ivory", "trim": "silver", "border": "line", "hem": "torn",
+        "hemColor": "teal", "emblem": "skull", "emblemColor": "ffffff", "spot": "center"
+    }))
+    .unwrap();
+    assert_eq!(customized(&design, false, &everything), design);
+}
+
+#[test]
+fn every_choice_draws_a_solid_cape_the_service_and_the_game_take() {
+    let design = halves();
+    let mut seen = std::collections::HashSet::new();
+    for (hem, _) in HEMS {
+        for border in BORDERS {
+            let custom = Custom {
+                hem: Some(hem.into()),
+                border: Some(border.into()),
+                ..Custom::default()
+            };
+            let cape = customized(&design, true, &custom);
+            let png = cape.to_png();
+            assert!(png.len() <= 3 * 1024, "{hem} {border}: {}", png.len());
+            assert_eq!(Cape::from_png(&png).unwrap(), cape);
+            assert!(seen.insert(cape.id()), "{hem} {border}");
+        }
+    }
+    // The hem reaches the wings too.
+    let plain = customized(&design, true, &Custom::default());
+    let cut = customized(&design, true, &set("hemColor", "c01020"));
+    assert_eq!(plain, cut, "a hem's colour needs a hem");
+    let mut custom = set("hem", "band");
+    custom.hem_color = Some("c01020".into());
+    let cut = customized(&design, true, &custom);
+    assert_ne!(plain.at(43, 20), cut.at(43, 20));
+}
+
+#[test]
+fn two_colours_need_a_dark_and_a_light_part() {
+    let plain = Cape::from_back(&[[[0xB0, 0xB0, 0xB0, 255]; 10]; 16]);
+    assert!(halves().two_tone() && halves().trimmed());
+    assert!(!plain.two_tone() && !plain.trimmed());
+}
+
+#[test]
+fn choices_are_kept_short() {
+    let custom = set("hemColor", "1a2b3c");
+    assert_eq!(
+        serde_json::to_string(&custom).unwrap(),
+        r#"{"hemColor":"1a2b3c"}"#
+    );
+    assert!(!custom.is_empty() && Custom::default().is_empty());
+    assert_eq!(serde_json::to_string(&Custom::default()).unwrap(), "{}");
+    let newer: Custom = serde_json::from_str(r#"{"hem":"band","lining":"fur"}"#).unwrap();
+    assert_eq!(newer.hem.as_deref(), Some("band"));
 }

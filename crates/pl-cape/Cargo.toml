@@ -8,6 +8,12 @@ license.workspace = true
 publish = false
 
 [dependencies]
+serde = { workspace = true }
+# A crew's choices go to the interface as they are (tauri-specta).
+specta = { workspace = true }
 thiserror = { workspace = true }
 sha2 = { workspace = true }
 png = "0.18"
+
+[dev-dependencies]
+serde_json = { workspace = true }

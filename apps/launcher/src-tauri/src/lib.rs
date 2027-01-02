@@ -920,6 +920,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             // CREW-CAPE: the crew's cape and Premium Club
             commands::capes::crew_cape,
             commands::capes::crew_cape_designs,
+            commands::capes::crew_cape_draw,
             commands::capes::crew_cape_choose,
             commands::capes::crew_cape_wear,
             commands::capes::crew_cape_read,

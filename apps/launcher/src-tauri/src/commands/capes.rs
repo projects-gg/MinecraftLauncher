@@ -4,7 +4,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use pl_cape::{Cape, CapeError};
+use pl_cape::{Cape, CapeError, Custom};
 use pl_lang::{Lang, pick};
 use pl_social::{CapeChoice, CapeDesign, CapeName, Club, CrewCape, OwnCape, SocialError};
 use serde::{Deserialize, Serialize};
@@ -55,26 +55,47 @@ pub struct CapeOption {
     pub id: u32,
     pub name: CapeName,
     pub picture: String,
+    /// The crew may change it (the cape editor).
+    pub editable: bool,
+    /// It has a light part for a second colour, and a trim.
+    pub two_tone: bool,
+    pub trimmed: bool,
+    /// Where its emblem goes: `none`, `top`, `center` or `low`.
+    pub spot: String,
 }
 
-fn finished(design: &CapeDesign, look: &CapeLook) -> Option<String> {
+fn option(design: &CapeDesign, look: &CapeLook) -> Option<CapeOption> {
+    let texture = Cape::from_png(&STANDARD.decode(&design.png).ok()?).ok()?;
+    Some(CapeOption {
+        id: design.id,
+        name: design.name.clone(),
+        picture: finished(design, look, None)?,
+        editable: design.tint,
+        two_tone: texture.two_tone(),
+        trimmed: texture.trimmed(),
+        spot: pl_cape::Spot::from_key(&design.emblem).key().to_owned(),
+    })
+}
+
+fn finished(design: &CapeDesign, look: &CapeLook, custom: Option<&Custom>) -> Option<String> {
     let cape = dressed(
         &design.png,
         &look.color,
         &look.emblem,
         design.tint,
         &design.emblem,
+        custom,
     )?;
     Some(STANDARD.encode(cape.to_png()))
 }
 
 fn page(cape: CrewCape, look: &CapeLook) -> CrewCapePage {
-    let picture = match cape.cape {
+    let picture = match &cape.cape {
         Some(CapeChoice::Own) => cape.own_png.clone(),
-        Some(CapeChoice::Design { .. }) => cape
+        Some(CapeChoice::Design { custom, .. }) => cape
             .design
             .as_ref()
-            .and_then(|design| finished(design, look)),
+            .and_then(|design| finished(design, look, custom.as_deref())),
         None => None,
     };
     CrewCapePage {
@@ -112,6 +133,13 @@ fn told(error: SocialError) -> CmdError {
             pick(
                 "Ekip liderinin ya da bir moderatörün Premium Club üyesi olması gerekir.",
                 "The crew's leader or a moderator has to be in Premium Club.",
+            ),
+        ),
+        "cape_fixed" => (
+            "SOSYAL-PELERIN-SABIT",
+            pick(
+                "Bu tasarım özelleştirilemiyor. Başka bir tasarım seçin.",
+                "This design cannot be changed. Pick another one.",
             ),
         ),
         "cape_custom_off" => (
@@ -214,13 +242,28 @@ pub async fn crew_cape_designs(
     Ok(designs
         .unwrap_or_default()
         .iter()
-        .filter_map(|design| {
-            Some(CapeOption {
-                id: design.id,
-                name: design.name.clone(),
-                picture: finished(design, &look)?,
-            })
-        })
+        .filter_map(|design| option(design, &look))
+        .collect())
+}
+
+/// The most pictures one look at the editor asks for.
+const MAX_DRAWN: usize = 32;
+
+/// A design with each of these changes, as the editor shows them; none: a design that is gone.
+#[tauri::command]
+#[specta::specta]
+pub async fn crew_cape_draw(
+    design: u32,
+    look: CapeLook,
+    customs: Vec<Custom>,
+) -> CmdResult<Vec<Option<String>>> {
+    let kept = DESIGNS.lock().await;
+    let known = kept
+        .as_ref()
+        .and_then(|(designs, _)| designs.iter().find(|known| known.id == design));
+    let customs = customs.iter().take(MAX_DRAWN);
+    Ok(customs
+        .map(|custom| finished(known?, &look, Some(custom)))
         .collect())
 }
 
@@ -364,7 +407,21 @@ mod tests {
         .unwrap();
         let shown = page(cape.clone(), &look);
         assert_eq!(shown.name.unwrap().tr, "Sancak");
-        assert!(shown.picture.is_some_and(|picture| picture != png));
+        let plain = shown.picture.unwrap();
+        assert_ne!(plain, png);
+        // What the crew changed on it shows too.
+        cape.cape = Some(CapeChoice::Design {
+            id: 3,
+            custom: Some(Box::new(Custom {
+                hem: Some("tails".into()),
+                ..Custom::default()
+            })),
+        });
+        assert!(
+            page(cape.clone(), &look)
+                .picture
+                .is_some_and(|it| it != plain)
+        );
         assert_eq!(shown.sent, None);
         cape.cape = Some(CapeChoice::Own);
         assert_eq!(

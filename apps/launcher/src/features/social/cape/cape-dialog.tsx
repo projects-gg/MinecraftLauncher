@@ -1,8 +1,9 @@
 // The cape picker (CREW-CAPE): the player's own figure from behind, wearing what is pointed at in the
-// list, in the crew's colours as the game draws it. "Kendi Tasarımınız" (Studio's switch) turns a PNG
+// list, in the crew's colours as the game draws it. "Özelleştirme" changes a design that takes other
+// colours (cape-editor.tsx). "Kendi Tasarımınız" (Studio's switch) turns a PNG
 // into a cape on this computer, shows it on the figure and sends it to the staff; once approved it is
 // one of the choices.
-import { Prohibit } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, DiceFive, Prohibit } from "@phosphor-icons/react";
 import { Button, cn, Dialog, PixelBrackets, Segmented, Skeleton, toast } from "@pl/ui";
 import { useQuery } from "@tanstack/react-query";
 import { RadioGroup } from "radix-ui";
@@ -10,15 +11,30 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { capeFront } from "@/features/skins/skin-art";
 import type { SkinTurn } from "@/features/skins/skin-viewer";
-import { type CapeLook, type CrewCape, capesApi } from "@/lib/api/capes-api";
+import {
+  type CapeChoice,
+  type CapeCustom,
+  type CapeLook,
+  type CrewCape,
+  capesApi,
+} from "@/lib/api/capes-api";
 import type { SocialTeam } from "@/lib/api/social-types";
 import { attempt } from "../actions";
-import { choiceOf, choiceValue, MAX_FILE_BYTES, NO_CAPE, OWN_CAPE } from "./model";
+import { CapeEditor, useDrawn } from "./cape-editor";
+import {
+  choiceOf,
+  choiceValue,
+  MAX_FILE_BYTES,
+  NO_CAPE,
+  OWN_CAPE,
+  sameChoice,
+  shuffled,
+} from "./model";
 import { useOwnSkin } from "./own-skin";
 
 const SkinViewer3D = lazy(() => import("@/features/skins/skin-viewer"));
 
-type Page = "designs" | "own";
+type Page = "designs" | "edit" | "own";
 
 interface PickerProps {
   team: SocialTeam;
@@ -39,7 +55,7 @@ export function CapeDialog({
       onOpenChange={onOpenChange}
       title={t("crewCape.title")}
       closeLabel={t("common.close")}
-      width={760}
+      width={820}
     >
       <Picker {...picker} onDone={() => onOpenChange(false)} />
     </Dialog>
@@ -48,8 +64,12 @@ export function CapeDialog({
 
 function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: () => void }) {
   const { t } = useTranslation();
-  const [page, setPage] = useState<Page>("designs");
+  const worn = cape.cape?.kind === "design" ? cape.cape : null;
+  const [page, setPage] = useState<Page>(worn?.custom ? "edit" : "designs");
   const [value, setValue] = useState(() => choiceValue(cape.cape));
+  /** What the editor shows: a design and the crew's changes on it. */
+  const [edited, setEdited] = useState<number | null>(worn?.id ?? null);
+  const [custom, setCustom] = useState<CapeCustom>(worn?.custom ?? {});
   /** A file the player picked, as the cape it makes; not sent yet. */
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,8 +81,14 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
     refetchOnWindowFocus: false,
   });
 
+  const editable = useMemo(() => (designs ?? []).filter((design) => design.editable), [designs]);
+  const base = editable.find((design) => design.id === edited) ?? editable[0];
+  const editing = page === "edit" && base !== undefined;
+  const drawn = useDrawn(editing ? base : undefined, look, custom);
+
   const shown = useMemo(() => {
     if (page === "own") return draft ?? cape.sent?.picture ?? cape.own;
+    if (page === "edit") return drawn?.cape ?? cape.picture;
     if (value === NO_CAPE) return null;
     if (value === OWN_CAPE) return cape.own;
     // A design the crew wears and Studio has switched off since is not in the list.
@@ -70,7 +96,17 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
       designs?.find((design) => choiceValue({ kind: "design", id: design.id }) === value)
         ?.picture ?? cape.picture
     );
-  }, [page, draft, value, designs, cape]);
+  }, [page, draft, value, designs, cape, drawn]);
+
+  const turnTo = (next: Page) => {
+    // The editor goes on with the design picked in the list.
+    const picked = choiceOf(value);
+    if (next === "edit" && picked?.kind === "design") setEdited(picked.id);
+    setPage(next);
+  };
+  const choice: CapeChoice | null = editing
+    ? { kind: "design", id: base.id, ...(Object.keys(custom).length > 0 ? { custom } : {}) }
+    : choiceOf(value);
 
   const run = async (work: () => Promise<CrewCape>): Promise<boolean> => {
     setBusy(true);
@@ -80,7 +116,6 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
     return next !== undefined;
   };
   const apply = async () => {
-    const choice = choiceOf(value);
     if (!(await run(() => capesApi.choose(team.id, look, choice)))) return;
     toast.success(choice ? t("crewCape.applied") : t("crewCape.removed"));
     onDone();
@@ -88,17 +123,18 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
 
   return (
     <div className="flex flex-col gap-5 pb-1 sm:flex-row">
-      <Figure cape={shown} />
+      <Figure cape={shown} view={page === "edit" ? "edit" : shown} />
       <div className="flex min-w-0 flex-1 flex-col">
-        {cape.custom ? (
+        {cape.custom || editable.length > 0 || page === "edit" ? (
           <Segmented<Page>
             className="mb-4 self-start"
             value={page}
-            onValueChange={setPage}
+            onValueChange={turnTo}
             label={t("crewCape.pages")}
             options={[
               { value: "designs", label: t("crewCape.designs") },
-              { value: "own", label: t("crewCape.own.title") },
+              { value: "edit", label: t("crewCape.editor.title") },
+              ...(cape.custom ? [{ value: "own" as const, label: t("crewCape.own.title") }] : []),
             ]}
           />
         ) : null}
@@ -114,7 +150,17 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
           />
         ) : (
           <>
-            {designs ? (
+            {editing ? (
+              <CapeEditor
+                designs={editable}
+                design={base}
+                onDesign={setEdited}
+                custom={custom}
+                onCustom={setCustom}
+                look={look}
+                drawn={drawn}
+              />
+            ) : designs ? (
               <RadioGroup.Root
                 value={value}
                 onValueChange={setValue}
@@ -153,11 +199,33 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
                 ))}
               </div>
             )}
-            <div className="mt-auto flex justify-end pt-4">
+            <div className="mt-auto flex items-center gap-2 pt-4">
+              {editing ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<DiceFive size={15} />}
+                    onClick={() => setCustom(shuffled(base))}
+                  >
+                    {t("teams.look.shuffle")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<ArrowCounterClockwise size={15} />}
+                    disabled={Object.keys(custom).length === 0}
+                    onClick={() => setCustom({})}
+                  >
+                    {t("crewCape.editor.reset")}
+                  </Button>
+                </>
+              ) : null}
               <Button
                 size="sm"
                 variant="primary"
-                disabled={busy || value === choiceValue(cape.cape)}
+                className="ml-auto"
+                disabled={busy || sameChoice(choice, cape.cape)}
                 onClick={() => void apply()}
               >
                 {t("crewCape.apply")}
@@ -214,17 +282,19 @@ function Tile({
   );
 }
 
-/** The player's figure from behind in `cape`; without 3D, the cape itself. */
-function Figure({ cape }: { cape: string | null }) {
+/**
+ * The player's figure from behind in `cape`; without 3D, the cape itself. It turns its back again with
+ * each `view`: in the editor it stays as the player turned it.
+ */
+function Figure({ cape, view }: { cape: string | null; view: string | null }) {
   const { t } = useTranslation();
   const skin = useOwnSkin();
   const [flat, setFlat] = useState(false);
-  // From behind at the start and again with each cape, also after the player turned the figure.
   const [turn, setTurn] = useState<SkinTurn | null>(null);
   useEffect(() => {
-    void cape;
+    void view;
     setTurn({ side: "back", key: Date.now() });
-  }, [cape]);
+  }, [view]);
   return (
     <div
       role="img"
