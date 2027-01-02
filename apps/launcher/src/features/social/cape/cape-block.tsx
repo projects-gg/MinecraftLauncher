@@ -17,7 +17,7 @@ import { CapeDialog } from "./cape-dialog";
 import { ClubOffer } from "./club-offer";
 
 /** The designs the block shows a crew that cannot pick yet. */
-const SAMPLES = 6;
+const SAMPLES = 7;
 
 /** A cape's outside, pixel-sharp; `className` gives the height. */
 function CapeArt({ picture, className }: { picture: string; className?: string }) {
@@ -102,7 +102,7 @@ export function CrewCapes({ team }: { team: SocialTeam }) {
                   : t("crewCape.needsAccount")}
             </p>
             <div className="mt-auto flex flex-wrap gap-2 pt-3">
-              {cape.gameName ? (
+              {asleep ? null : cape.gameName ? (
                 <Button
                   size="sm"
                   variant="secondary"

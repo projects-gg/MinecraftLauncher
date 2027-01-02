@@ -76,6 +76,9 @@ const GOLD: [Rgba; 3] = [
 /// Greys from here on are a design's light parts.
 const LIGHT_PART: u8 = 0x78;
 
+/// The grey that shows a picked colour as it is.
+const CLOTH: u8 = 0xBF;
+
 /// Whether a design has a dark and a light part for two colours: each at least a sixth of the back.
 pub(crate) fn two_tone(cape: &Cape) -> bool {
     let (mut dark, mut light) = (0, 0);
@@ -92,18 +95,56 @@ pub(crate) fn two_tone(cape: &Cape) -> bool {
     dark.min(light) * 6 >= BACK_W * BACK_H
 }
 
-/// The cloth of a design: its greys in the cape's colours, its trim in the trim's.
+/// The grey most of the back has, among those `part` takes.
+fn field(cape: &Cape, part: impl Fn(u8) -> bool) -> u8 {
+    let mut greys = [(0_u32, 0_u32); 16];
+    for y in 0..BACK_H {
+        for x in 0..BACK_W {
+            let pixel = cape.at(BACK_X + x, BACK_Y + y);
+            if tone::is_grey(pixel) && part(pixel[1]) {
+                let (count, sum) = &mut greys[usize::from(pixel[1] >> 4)];
+                *count += 1;
+                *sum += u32::from(pixel[1]);
+            }
+        }
+    }
+    let (count, sum) = greys.into_iter().max().unwrap_or_default();
+    sum.checked_div(count).map_or(CLOTH, |mean| mean as u8)
+}
+
+/// `grey` of a part whose field is `field`, with that field at [`CLOTH`]: a picked colour is then
+/// what most of the part shows, however dark the design was drawn. Its lights stay that colour's.
+fn lifted(grey: u8, field: u8) -> u8 {
+    let level = u32::from(grey) * u32::from(CLOTH) / u32::from(field.max(1));
+    level.min(0xD8) as u8
+}
+
+/// The cloth of a design: its greys in the cape's colours, its trim in the trim's. Without a picked
+/// colour the crew's own falls on the greys as the design has them.
 pub(crate) fn dye(cape: &mut Cape, cloth: &Tones, custom: &Custom) {
-    let second = custom.second.as_deref().filter(|_| two_tone(cape));
+    let two = two_tone(cape);
+    let second = custom.second.as_deref().filter(|_| two);
     let second = second.map(tone::tones);
+    let picked = custom.color.is_some();
+    let dark = field(cape, |grey| !two || grey < LIGHT_PART);
+    let light = field(cape, |grey| grey >= LIGHT_PART);
     let trim = custom.trim.as_deref().map(tone::tones);
     for pixel in &mut cape.px {
         if pixel[3] == 0 {
             continue;
         }
         if tone::is_grey(*pixel) {
-            let light = second.as_ref().filter(|_| pixel[1] >= LIGHT_PART);
-            *pixel = light.unwrap_or(cloth).tint(pixel[1]);
+            let grey = pixel[1];
+            *pixel = match &second {
+                Some(second) if grey >= LIGHT_PART => second.tint(lifted(grey, light)),
+                // Still the lighter of the two parts.
+                None if picked && two && grey >= LIGHT_PART => {
+                    let level = 0xE8 + i32::from(grey) / 2 - i32::from(light) / 2;
+                    cloth.tint(level.clamp(0, 255) as u8)
+                }
+                _ if picked => cloth.tint(lifted(grey, dark)),
+                _ => cloth.tint(grey),
+            };
         } else if let Some(trim) = &trim {
             *pixel = trim.tint(tone::brightness(*pixel));
         }

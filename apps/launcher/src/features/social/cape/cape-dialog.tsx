@@ -1,9 +1,16 @@
 // The cape picker (CREW-CAPE): the player's own figure from behind, wearing what is pointed at in the
 // list, in the crew's colours as the game draws it. "Özelleştirme" changes a design that takes other
-// colours (cape-editor.tsx). "Kendi Tasarımınız" (Studio's switch) turns a PNG
+// colours (cape-editor.tsx). "Kendi Görseliniz" (Studio's switch) turns a PNG
 // into a cape on this computer, shows it on the figure and sends it to the staff; once approved it is
 // one of the choices.
-import { ArrowCounterClockwise, DiceFive, Prohibit } from "@phosphor-icons/react";
+import {
+  ArrowCounterClockwise,
+  DiceFive,
+  Hourglass,
+  ImageSquare,
+  Info,
+  Prohibit,
+} from "@phosphor-icons/react";
 import {
   Button,
   cn,
@@ -126,6 +133,7 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
     if (next) onCape(next);
     return next !== undefined;
   };
+  const same = sameChoice(choice, cape.cape);
   const apply = async () => {
     if (!(await run(() => capesApi.choose(team.id, look, choice)))) return;
     toast.success(choice ? t("crewCape.applied") : t("crewCape.removed"));
@@ -221,6 +229,7 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
                   <Button
                     size="sm"
                     variant="ghost"
+                    className="-ml-3"
                     icon={<DiceFive size={15} />}
                     onClick={() => setCustom(shuffled(base))}
                   >
@@ -241,10 +250,14 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
                 size="sm"
                 variant="primary"
                 className="ml-auto"
-                disabled={busy || sameChoice(choice, cape.cape)}
+                disabled={busy || same}
                 onClick={() => void apply()}
               >
-                {t("crewCape.apply")}
+                {same && choice
+                  ? t("crewCape.inUse")
+                  : choice || same
+                    ? t("crewCape.apply")
+                    : t("crewCape.remove")}
               </Button>
             </div>
           </>
@@ -344,7 +357,7 @@ function Figure({ cape, view }: { cape: string | null; view: string | null }) {
   );
 }
 
-/** "Kendi Tasarımınız": a PNG as the crew's cape, once the staff approves it. */
+/** "Kendi Görseliniz": a PNG as the crew's cape, once the staff approves it. */
 function OwnDesign({
   team,
   look,
@@ -387,29 +400,32 @@ function OwnDesign({
   };
   const waiting = !draft && cape.sent?.state === "waiting";
   const refused = !draft && cape.sent?.state === "refused" ? cape.sent : null;
-  return (
-    <div className="flex flex-1 flex-col">
-      {waiting ? (
-        <p className="text-[13.5px] leading-normal text-bone-100">{t("crewCape.own.waiting")}</p>
-      ) : (
-        <>
-          {refused ? (
-            <p className="mb-3 text-[13.5px] leading-normal text-bone-100">
-              {refused.reason
+  const pick = () => input.current?.click();
+  const Icon = waiting ? Hourglass : refused || asking ? Info : ImageSquare;
+  const lines: string[] = asking
+    ? [t("crewCape.own.removeAsk")]
+    : waiting
+      ? [t("crewCape.own.waiting"), t("crewCape.own.review")]
+      : draft
+        ? [t("crewCape.own.review")]
+        : [
+            refused
+              ? refused.reason
                 ? t("crewCape.own.refusedWhy", { reason: refused.reason })
-                : t("crewCape.own.refused")}
-            </p>
-          ) : null}
-          {draft ? null : (
-            <p className="mb-2 text-[13.5px] leading-normal text-ash-300">
-              {t("crewCape.own.help")}
-            </p>
-          )}
-          <p className="text-[13.5px] leading-normal text-ash-300">
-            {cape.own ? t("crewCape.own.replaces") : t("crewCape.own.review")}
+                : t("crewCape.own.refused")
+              : t("crewCape.own.help"),
+            refused ? t("crewCape.own.help") : t("crewCape.own.review"),
+          ];
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[var(--radius-panel)] bg-obsidian-950/35 px-6 py-8 text-center ring-1 ring-white/7">
+      <Icon aria-hidden size={30} className="text-ash-400" />
+      <div className="max-w-[44ch] space-y-1.5 text-[13.5px] leading-normal text-ash-300">
+        {lines.map((line, index) => (
+          <p key={line} className={index === 0 ? "text-bone-100" : undefined}>
+            {line}
           </p>
-        </>
-      )}
+        ))}
+      </div>
       <input
         ref={input}
         type="file"
@@ -423,63 +439,37 @@ function OwnDesign({
           event.target.value = "";
         }}
       />
-      {asking && !draft ? (
-        <p className="mt-auto pt-4 text-right text-[13px] leading-snug text-bone-100">
-          {t("crewCape.own.removeAsk")}
-        </p>
-      ) : null}
-      <div
-        className={cn(
-          "flex flex-wrap justify-end gap-2",
-          asking && !draft ? "pt-2.5" : "mt-auto pt-4",
-        )}
-      >
-        {asking && !draft ? (
+      <div className="flex flex-wrap justify-center gap-2">
+        {asking ? (
           <>
             <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
-              {t("common.cancel")}
+              {t("social.actions.cancel")}
             </Button>
             <Button size="sm" variant="danger" disabled={busy} onClick={drop}>
               {t("crewCape.own.remove")}
-            </Button>
-          </>
-        ) : draft ? (
-          <>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => input.current?.click()}
-            >
-              {t("crewCape.own.another")}
-            </Button>
-            <Button size="sm" variant="primary" disabled={busy} onClick={() => void send()}>
-              {t("crewCape.own.send")}
             </Button>
           </>
         ) : waiting ? (
           <Button size="sm" variant="secondary" disabled={busy} onClick={drop}>
             {t("crewCape.own.takeBack")}
           </Button>
+        ) : draft ? (
+          <>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={pick}>
+              {t("crewCape.own.another")}
+            </Button>
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void send()}>
+              {t("crewCape.own.send")}
+            </Button>
+          </>
         ) : (
           <>
             {cape.own ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-flare-400"
-                disabled={busy}
-                onClick={() => setAsking(true)}
-              >
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(true)}>
                 {t("crewCape.own.remove")}
               </Button>
             ) : null}
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => input.current?.click()}
-            >
+            <Button size="sm" variant="secondary" disabled={busy} onClick={pick}>
               {t("crewCape.own.choose")}
             </Button>
           </>

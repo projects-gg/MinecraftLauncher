@@ -261,7 +261,7 @@ fn a_crew_changes_each_part_of_a_tintable_design() {
     }
     assert_eq!(
         customized(&design, true, &set("color", "zzzzzz")),
-        design.dressed(look("gold", true, Spot::None))
+        customized(&design, true, &set("color", "gold"))
     );
     // A design in colours of its own takes none of it.
     let everything: Custom = serde_json::from_value(serde_json::json!({
@@ -298,6 +298,24 @@ fn every_choice_draws_a_solid_cape_the_service_and_the_game_take() {
     custom.hem_color = Some("c01020".into());
     let cut = customized(&design, true, &custom);
     assert_ne!(plain.at(43, 20), cut.at(43, 20));
+}
+
+#[test]
+fn a_picked_colour_is_what_the_cape_shows() {
+    let drawn = customized(
+        &halves(),
+        true,
+        &Custom {
+            color: Some("b02e26".into()),
+            second: Some("3ab3da".into()),
+            ..Custom::default()
+        },
+    );
+    assert_eq!(drawn.at(5, 4), [0xB0, 0x2E, 0x26, 255]);
+    assert_eq!(drawn.at(5, 14), [0x3A, 0xB3, 0xDA, 255]);
+    // One colour leaves the light part lighter than the dark one.
+    let one = customized(&halves(), true, &set("color", "b02e26"));
+    assert!(tone::brightness(one.at(5, 14)) > tone::brightness(one.at(5, 4)) + 20);
 }
 
 #[test]

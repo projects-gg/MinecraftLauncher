@@ -42,6 +42,25 @@ export interface Drawn {
   hems: Array<string | null>;
 }
 
+/** Each of these designs without an emblem, in the crew's colours: the editor's row of patterns. */
+function usePatterns(designs: CapeDesign[], look: CapeLook): Record<string, string | null> {
+  const { data } = useQuery({
+    queryKey: ["crew-cape-patterns", look, designs.map((design) => design.id)],
+    queryFn: async () =>
+      Object.fromEntries(
+        await Promise.all(
+          designs.map(async (design) => {
+            const [art] = await capesApi.draw(design.id, look, [{ spot: "none" }]);
+            return [String(design.id), art ?? null] as const;
+          }),
+        ),
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+    placeholderData: keepPreviousData,
+  });
+  return data ?? {};
+}
+
 const BORDER_TILES = ["none", ...BORDERS] as const;
 const HEM_TILES = ["none", ...HEMS] as const;
 
@@ -56,10 +75,12 @@ export function useDrawn(
     queryKey: ["crew-cape-drawn", design?.id, look, settled],
     queryFn: async (): Promise<Drawn> => {
       const word = (key: string) => (key === "none" ? null : key);
+      // The tiles leave the emblem out: it would cover most of what they differ in.
+      const bare = changed(settled, "spot", "none");
       const all = await capesApi.draw(design?.id ?? 0, look, [
         settled,
-        ...BORDER_TILES.map((key) => changed(settled, "border", word(key))),
-        ...HEM_TILES.map((key) => changed(settled, "hem", word(key))),
+        ...BORDER_TILES.map((key) => changed(bare, "border", word(key))),
+        ...HEM_TILES.map((key) => changed(bare, "hem", word(key))),
       ]);
       const hems = 1 + BORDER_TILES.length;
       return { cape: all[0] ?? null, borders: all.slice(1, hems), hems: all.slice(hems) };
@@ -94,6 +115,7 @@ export function CapeEditor({
   const set = (field: keyof CapeCustom, value: string | null) =>
     onCustom(changed(custom, field, value));
   const spot = spotOf(custom, design);
+  const patterns = usePatterns(designs, look);
   const [moreBelow, list] = useMoreBelow();
   return (
     <div
@@ -111,21 +133,10 @@ export function CapeEditor({
           value={String(design.id)}
           onChange={(id) => onDesign(Number(id))}
           name={(id) => designs.find((one) => String(one.id) === id)?.name ?? ""}
-          picture={(id) => designs.find((one) => String(one.id) === id)?.picture}
+          picture={(id) => patterns[id]}
         />
       </div>
       <Colors design={design} custom={custom} look={look} onColor={set} />
-      <div>
-        <Label>{t("crewCape.editor.border")}</Label>
-        <ArtTiles
-          label={t("crewCape.editor.border")}
-          items={BORDER_TILES}
-          value={BORDER_TILES.find((key) => key === custom.border) ?? "none"}
-          onChange={(key) => set("border", key === "none" ? null : key)}
-          name={(key) => t(`crewCape.editor.borders.${key}`)}
-          picture={(_, index) => drawn?.borders[index]}
-        />
-      </div>
       <div>
         <Label>{t("crewCape.editor.hem")}</Label>
         <ArtTiles
@@ -158,6 +169,17 @@ export function CapeEditor({
             onChange={(emblem) => set("emblem", emblem)}
           />
         )}
+      </div>
+      <div>
+        <Label>{t("crewCape.editor.border")}</Label>
+        <ArtTiles
+          label={t("crewCape.editor.border")}
+          items={BORDER_TILES}
+          value={BORDER_TILES.find((key) => key === custom.border) ?? "none"}
+          onChange={(key) => set("border", key === "none" ? null : key)}
+          name={(key) => t(`crewCape.editor.borders.${key}`)}
+          picture={(_, index) => drawn?.borders[index]}
+        />
       </div>
     </div>
   );

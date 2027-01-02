@@ -70,14 +70,9 @@ export function ClubOffer({ marks, asleep }: { marks: string; asleep: boolean })
       {sale ? (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
           {sale.discord ? (
-            <>
-              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void buy()}>
-                {paying ? t("crewCape.club.again") : t("crewCape.club.buy")}
-              </Button>
-              <span className="text-[13.5px] font-medium text-bone-50 tabular-nums">
-                {formatPrice(String((sale.priceKurus ?? 0) / 100))}
-              </span>
-            </>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void buy()}>
+              {paying ? t("crewCape.club.again") : t("crewCape.club.buy")}
+            </Button>
           ) : (
             <Button
               size="sm"
@@ -88,6 +83,11 @@ export function ClubOffer({ marks, asleep }: { marks: string; asleep: boolean })
               {t("crewCape.club.linkDiscord")}
             </Button>
           )}
+          <span className="text-[13.5px] font-medium text-bone-50 tabular-nums">
+            {t("crewCape.club.price", {
+              price: formatPrice(String((sale.priceKurus ?? 0) / 100)),
+            })}
+          </span>
         </div>
       ) : null}
     </div>
