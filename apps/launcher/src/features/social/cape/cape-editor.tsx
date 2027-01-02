@@ -2,7 +2,7 @@
 // its hem and an emblem. Each tile shows the cape as it would be with that choice, drawn by the app as
 // the game draws it. Nothing here is a picture of the crew's making, so nothing waits for the staff.
 import { Eyedropper } from "@phosphor-icons/react";
-import { cn, Segmented, Tooltip } from "@pl/ui";
+import { cn, MORE_BELOW_MASK, Segmented, Tooltip, useMoreBelow } from "@pl/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactElement, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -94,8 +94,15 @@ export function CapeEditor({
   const set = (field: keyof CapeCustom, value: string | null) =>
     onCustom(changed(custom, field, value));
   const spot = spotOf(custom, design);
+  const [moreBelow, list] = useMoreBelow();
   return (
-    <div className="-my-1 -mr-2 -ml-1.5 max-h-[336px] space-y-4 overflow-y-auto py-1.5 pr-3 pl-1.5">
+    <div
+      ref={list}
+      className={cn(
+        "-my-1 -mr-2 -ml-1.5 max-h-(--list) space-y-4 overflow-y-auto py-1.5 pr-3 pl-1.5",
+        moreBelow && MORE_BELOW_MASK,
+      )}
+    >
       <div>
         <Label>{t("crewCape.editor.design")}</Label>
         <ArtTiles

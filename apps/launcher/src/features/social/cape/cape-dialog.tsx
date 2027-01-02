@@ -4,7 +4,17 @@
 // into a cape on this computer, shows it on the figure and sends it to the staff; once approved it is
 // one of the choices.
 import { ArrowCounterClockwise, DiceFive, Prohibit } from "@phosphor-icons/react";
-import { Button, cn, Dialog, PixelBrackets, Segmented, Skeleton, toast } from "@pl/ui";
+import {
+  Button,
+  cn,
+  Dialog,
+  MORE_BELOW_MASK,
+  PixelBrackets,
+  Segmented,
+  Skeleton,
+  toast,
+  useMoreBelow,
+} from "@pl/ui";
 import { useQuery } from "@tanstack/react-query";
 import { RadioGroup } from "radix-ui";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -73,6 +83,7 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
   /** A file the player picked, as the cape it makes; not sent yet. */
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [moreBelow, list] = useMoreBelow();
   const { data: designs, isError } = useQuery({
     queryKey: ["crew-cape-designs", look],
     queryFn: () => capesApi.designs(look),
@@ -122,7 +133,8 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
   };
 
   return (
-    <div className="flex flex-col gap-5 pb-1 sm:flex-row">
+    // The figure and the lists beside it (less the tabs and the buttons) grow with the window.
+    <div className="flex flex-col gap-5 pb-1 [--list:calc(var(--pane)-90px)] [--pane:clamp(340px,calc(100vh-290px),500px)] sm:flex-row">
       <Figure cape={shown} view={page === "edit" ? "edit" : shown} />
       <div className="flex min-w-0 flex-1 flex-col">
         {cape.custom || editable.length > 0 || page === "edit" ? (
@@ -166,7 +178,11 @@ function Picker({ team, look, cape, onCape, onDone }: PickerProps & { onDone: ()
                 onValueChange={setValue}
                 disabled={busy}
                 aria-label={t("crewCape.designs")}
-                className="-m-1 grid max-h-[336px] grid-cols-[repeat(auto-fill,minmax(82px,1fr))] gap-2.5 overflow-y-auto p-1"
+                ref={list}
+                className={cn(
+                  "-m-1 grid max-h-(--list) grid-cols-[repeat(auto-fill,minmax(82px,1fr))] gap-2.5 overflow-y-auto p-1",
+                  moreBelow && MORE_BELOW_MASK,
+                )}
               >
                 <Tile value={NO_CAPE} label={t("crewCape.none")} selected={value === NO_CAPE} />
                 {cape.own ? (
@@ -299,7 +315,7 @@ function Figure({ cape, view }: { cape: string | null; view: string | null }) {
     <div
       role="img"
       aria-label={t("crewCape.figure")}
-      className="relative h-[300px] w-full shrink-0 overflow-hidden rounded-[var(--radius-panel)] bg-obsidian-950/45 ring-1 ring-white/6 sm:h-[392px] sm:w-[236px]"
+      className="relative h-[300px] w-full shrink-0 overflow-hidden rounded-[var(--radius-panel)] bg-obsidian-950/45 ring-1 ring-white/6 sm:h-(--pane) sm:w-[236px]"
     >
       <div
         aria-hidden
