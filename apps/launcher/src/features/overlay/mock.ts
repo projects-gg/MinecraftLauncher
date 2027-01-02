@@ -20,6 +20,7 @@ function connected(): boolean {
 let config: OverlayConfig = {
   enabled: true,
   emoji: true,
+  capes: true,
   tweaks: { dialogFocus: true, passwordEye: true, tooltipFit: true, dialogWheel: true },
   reducedMotion: false,
   notify: {

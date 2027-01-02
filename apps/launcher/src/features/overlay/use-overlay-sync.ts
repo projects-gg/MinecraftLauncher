@@ -33,6 +33,7 @@ const PRESETS = ["hour", "eightHours", "morning", "forever"] as const;
 export function useOverlaySync() {
   const enabled = usePrefs((s) => s.inGameOverlay);
   const emoji = usePrefs((s) => s.chatEmoji);
+  const capes = usePrefs((s) => s.crewCapes);
   // One line per client tweak (features/overlay/tweaks.ts).
   const dialogFocus = usePrefs((s) => s.dialogFocus);
   const passwordEye = usePrefs((s) => s.passwordEye);
@@ -78,6 +79,7 @@ export function useOverlaySync() {
       .configure({
         enabled,
         emoji,
+        capes,
         tweaks: clientTweaks({ dialogFocus, passwordEye, tooltipFit, dialogWheel }),
         reducedMotion,
         notify: {
@@ -99,6 +101,7 @@ export function useOverlaySync() {
   }, [
     enabled,
     emoji,
+    capes,
     dialogFocus,
     passwordEye,
     tooltipFit,

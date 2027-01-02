@@ -2207,6 +2207,31 @@ export const commands = {
 	editsLeft: number,
 	editsReset: number,
 } | null, CmdError>(__TAURI_INVOKE("social_discover_off", { team })),
+	/**  The crew's cape, as its page shows it. */
+	crewCape: (team: string, look: CapeLook) => typedError<CrewCapePage, CmdError>(__TAURI_INVOKE("crew_cape", { team, look })),
+	/**  The designs the crew may pick, in its colours. */
+	crewCapeDesigns: (look: CapeLook) => typedError<CapeOption[], CmdError>(__TAURI_INVOKE("crew_cape_designs", { look })),
+	/**  Chooses the crew's cape; none takes it off for everyone. */
+	crewCapeChoose: (team: string, look: CapeLook, cape: 
+/**  A design of Studio's catalogue. */
+{ kind: "design"; id: number } | 
+/**  The crew's own approved design. */
+{ kind: "own" } | null) => typedError<CrewCapePage, CmdError>(__TAURI_INVOKE("crew_cape_choose", { team, look, cape })),
+	/**  The player puts the crew's cape on or takes it off. */
+	crewCapeWear: (team: string, look: CapeLook, on: boolean) => typedError<CrewCapePage, CmdError>(__TAURI_INVOKE("crew_cape_wear", { team, look, on })),
+	/**  A picture the player picked (base64 of the file), as the cape it makes; nothing is sent. */
+	crewCapeRead: (file: string) => typedError<string, CmdError>(__TAURI_INVOKE("crew_cape_read", { file })),
+	/**  Sends the crew's own design (`crew_cape_read`'s answer) to the staff. */
+	crewCapeSend: (team: string, look: CapeLook, png: string) => typedError<CrewCapePage, CmdError>(__TAURI_INVOKE("crew_cape_send", { team, look, png })),
+	/**  Takes back the design sent last, else the approved one. */
+	crewCapeDrop: (team: string, look: CapeLook) => typedError<CrewCapePage, CmdError>(__TAURI_INVOKE("crew_cape_drop", { team, look })),
+	/**  Premium Club for this player: a member, its price, whether their account has Discord. */
+	premiumClub: () => typedError<Club, CmdError>(__TAURI_INVOKE("premium_club")),
+	/**
+	 *  "Premium Club Al": opens the card page on mc.projects.gg in the browser. The badge arrives on its own
+	 *  once the payment is confirmed.
+	 */
+	premiumClubBuy: () => typedError<null, CmdError>(__TAURI_INVOKE("premium_club_buy")),
 	/**
 	 *  "Selam ver" on the line of `id`, who came into crew `crew`: the "Selam" sticker (where
 	 *  stickers go, else "Hoş geldin! 👋") goes to the crew's chat as any message. Once, within 10
@@ -2843,6 +2868,32 @@ export type Cape = {
 	name: string,
 	url: string,
 	active: boolean,
+};
+
+/**  What a crew wears. */
+export type CapeChoice = 
+/**  A design of Studio's catalogue. */
+{ kind: "design"; id: number } | 
+/**  The crew's own approved design. */
+{ kind: "own" };
+
+/**  The crew's colour and emblem, as its card has them. */
+export type CapeLook = {
+	color: string,
+	emblem: string,
+};
+
+/**  A name in both languages. */
+export type CapeName = {
+	tr: string,
+	en: string,
+};
+
+/**  A design the crew may pick, in its colours. */
+export type CapeOption = {
+	id: number,
+	name: CapeName,
+	picture: string,
 };
 
 /**
@@ -5102,6 +5153,29 @@ export type CloudWinOpen = {
 	size?: number,
 };
 
+/**  Premium Club for this player. */
+export type Club = {
+	member?: boolean,
+	/**  None: not on sale. */
+	sale?: ClubSale | null,
+	/**  The account has the Discord account the role goes to. */
+	discord?: boolean,
+	order?: ClubOrder | null,
+};
+
+/**  An open card page on mc.projects.gg. */
+export type ClubOrder = {
+	id: string,
+	url: string,
+	/**  Unix seconds. */
+	until: number,
+};
+
+/**  The offer: what Premium Club costs. */
+export type ClubSale = {
+	priceKurus: number,
+};
+
 /**
  *  Error returned by every command. `message` is friendly text for the UI in the interface's
  *  language (`pl_lang`: the backend's own texts are written as Turkish/English pairs); `code` and
@@ -5696,6 +5770,29 @@ export type CrewCallView_Serialize = {
 	answers: CallAnswerView[],
 	/**  The player's own answer (any of their devices). */
 	myAnswer: CallAnswer | null,
+};
+
+/**  A crew's cape on its page. Pictures are base64 of 64x32 PNGs. */
+export type CrewCapePage = {
+	cape: CapeChoice | null,
+	/**  What the crew wears, finished; none: no cape. */
+	picture: string | null,
+	/**  The design's name; none for the crew's own. */
+	name: CapeName | null,
+	/**  The player chooses it (the leader, a moderator). */
+	may: boolean,
+	/**  The leader or a moderator holds the badge capes need. */
+	entitled: boolean,
+	/**  The player wears it. */
+	worn: boolean,
+	/**  The player's linked game account. */
+	gameName: string | null,
+	/**  Crews may send a design of their own. */
+	custom: boolean,
+	/**  The crew's own approved design. */
+	own: string | null,
+	/**  The design sent last, while it waits or after it was refused. */
+	sent: OwnCape | null,
 };
 
 /**
@@ -8867,6 +8964,12 @@ export type OverlayConfig = {
 	 *  game started now gets them on its command line; one running keeps those it started with.
 	 */
 	tweaks?: ClientTweaks,
+	/**
+	 *  "Ekip Pelerinleri Görünsün" (CREW-CAPE, on by default): players on Projects wear their
+	 *  crews' capes in the game. The app hands it on ([`Overlay::set_capes`]); on its own it puts no
+	 *  mod into a game.
+	 */
+	capes?: boolean,
 };
 
 /**  What the page shows at its start. */
@@ -8907,6 +9010,19 @@ export type OverrideKind =
 "needed" | 
 /**  The player went back to it after the pack's newer version crashed the game (REPAIR-RB). */
 "rollback";
+
+/**  The design a crew sent last. */
+export type OwnCape = {
+	state: OwnCapeState,
+	/**  Base64 of its 64x32 PNG. */
+	png: string,
+	/**  Refused: why, in the staff's words. */
+	reason?: string | null,
+	at?: number,
+};
+
+/**  How the design a crew sent last stands. */
+export type OwnCapeState = "waiting" | "approved" | "refused";
 
 /**  One file an update adds, changes, removes or leaves alone. */
 export type PackChangeView = {

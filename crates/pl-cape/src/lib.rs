@@ -27,6 +27,9 @@ pub const WIDTH: usize = 64;
 pub const HEIGHT: usize = 32;
 /// The largest file taken from a player or from Studio (an encoded cape is 0.5 to 3 KB).
 pub const MAX_FILE_BYTES: usize = 64 * 1024;
+/// The largest picture a player may make a cape from ([`Cape::from_picture`]), and its longest side.
+pub const MAX_PICTURE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_PICTURE_SIDE: usize = 2_048;
 /// The largest encoded cape the service takes.
 pub const MAX_PNG_BYTES: usize = 8 * 1024;
 
@@ -38,7 +41,7 @@ pub enum CapeError {
     NotPng,
     #[error("the file is too large")]
     TooLarge,
-    #[error("a cape is 64x32 pixels")]
+    #[error("neither a cape texture nor a 10:16 picture")]
     Size,
     #[error("the back of the cape has see-through pixels")]
     SeeThrough,
@@ -74,40 +77,44 @@ impl Cape {
         if bytes.len() > MAX_FILE_BYTES {
             return Err(CapeError::TooLarge);
         }
-        let mut decoder = png::Decoder::new(Cursor::new(bytes));
-        decoder.set_transformations(png::Transformations::normalize_to_color8());
-        let mut reader = decoder.read_info().map_err(|_| CapeError::NotPng)?;
-        if (reader.info().width as usize, reader.info().height as usize) != (WIDTH, HEIGHT) {
-            return Err(CapeError::Size);
-        }
-        let mut data = vec![0; reader.output_buffer_size().ok_or(CapeError::NotPng)?];
-        let info = reader
-            .next_frame(&mut data)
-            .map_err(|_| CapeError::NotPng)?;
-        let data = &data[..info.buffer_size()];
-        let px: Vec<Rgba> = match info.color_type {
-            png::ColorType::Rgba => data.as_chunks::<4>().0.to_vec(),
-            png::ColorType::Rgb => data
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .map(|&[r, g, b]| [r, g, b, 255])
-                .collect(),
-            png::ColorType::GrayscaleAlpha => data
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|&[g, a]| [g, g, g, a])
-                .collect(),
-            png::ColorType::Grayscale => data.iter().map(|&g| [g, g, g, 255]).collect(),
-            png::ColorType::Indexed => return Err(CapeError::NotPng),
-        };
-        if px.len() != WIDTH * HEIGHT {
-            return Err(CapeError::NotPng);
-        }
+        let px = decode(bytes, |size| size == (WIDTH, HEIGHT))?.px;
         let mut cape = Self { px };
         cape.clean()?;
         Ok(cape)
+    }
+
+    /// A cape from what a player drew: a cape texture of any resolution (64x32, 128x64…), or a
+    /// picture of the back alone, 10 wide to 16 high. Each pixel of the cape is the mean of what it
+    /// covers, so pixel art drawn larger comes out as it was drawn.
+    pub fn from_picture(bytes: &[u8]) -> Result<Self, CapeError> {
+        if bytes.len() > MAX_PICTURE_BYTES {
+            return Err(CapeError::TooLarge);
+        }
+        let texture = |(w, h): (usize, usize)| w == 2 * h && w % WIDTH == 0;
+        let back = |(w, h): (usize, usize)| {
+            w >= layout::BACK_W
+                && h >= layout::BACK_H
+                && (w * layout::BACK_H).abs_diff(h * layout::BACK_W) <= layout::BACK_H
+        };
+        let picture = decode(bytes, |size| texture(size) || back(size))?;
+        if texture((picture.width, picture.height)) {
+            let px = picture.shrunk(WIDTH, HEIGHT);
+            let mut cape = Self { px };
+            cape.clean()?;
+            return Ok(cape);
+        }
+        let small = picture.shrunk(layout::BACK_W, layout::BACK_H);
+        if small.iter().any(|pixel| pixel[3] < 128) {
+            return Err(CapeError::SeeThrough);
+        }
+        let mut rows = [[[0; 4]; layout::BACK_W]; layout::BACK_H];
+        for (row, drawn) in rows
+            .iter_mut()
+            .zip(small.as_chunks::<{ layout::BACK_W }>().0)
+        {
+            *row = *drawn;
+        }
+        Ok(Self::from_back(&rows))
     }
 
     /// A cape from its back alone: 10x16 opaque pixels, row by row. The edges, the lining and the
@@ -210,6 +217,80 @@ fn hex8(digest: &[u8]) -> String {
         .take(8)
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+/// A decoded picture.
+struct Picture {
+    width: usize,
+    height: usize,
+    px: Vec<Rgba>,
+}
+
+/// Reads a PNG whose size (width, height) `fits`; nothing is decoded of another one.
+fn decode(bytes: &[u8], fits: impl Fn((usize, usize)) -> bool) -> Result<Picture, CapeError> {
+    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().map_err(|_| CapeError::NotPng)?;
+    let (width, height) = (reader.info().width as usize, reader.info().height as usize);
+    if width.max(height) > MAX_PICTURE_SIDE || !fits((width, height)) {
+        return Err(CapeError::Size);
+    }
+    let mut data = vec![0; reader.output_buffer_size().ok_or(CapeError::NotPng)?];
+    let info = reader
+        .next_frame(&mut data)
+        .map_err(|_| CapeError::NotPng)?;
+    let data = &data[..info.buffer_size()];
+    let px: Vec<Rgba> = match info.color_type {
+        png::ColorType::Rgba => data.as_chunks::<4>().0.to_vec(),
+        png::ColorType::Rgb => data
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&[r, g, b]| [r, g, b, 255])
+            .collect(),
+        png::ColorType::GrayscaleAlpha => data
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&[g, a]| [g, g, g, a])
+            .collect(),
+        png::ColorType::Grayscale => data.iter().map(|&g| [g, g, g, 255]).collect(),
+        png::ColorType::Indexed => return Err(CapeError::NotPng),
+    };
+    if px.len() != width * height {
+        return Err(CapeError::NotPng);
+    }
+    Ok(Picture { width, height, px })
+}
+
+impl Picture {
+    /// The picture in `cols` by `rows` pixels, each the mean of what it covers (see-through ones
+    /// weigh nothing in its colour).
+    fn shrunk(&self, cols: usize, rows: usize) -> Vec<Rgba> {
+        let mut out = Vec::with_capacity(cols * rows);
+        for row in 0..rows {
+            let ys = row * self.height / rows..(row + 1) * self.height / rows;
+            for col in 0..cols {
+                let xs = col * self.width / cols..(col + 1) * self.width / cols;
+                let (mut sum, mut alpha, mut count) = ([0u64; 3], 0u64, 0u64);
+                for y in ys.clone() {
+                    for pixel in &self.px[y * self.width + xs.start..y * self.width + xs.end] {
+                        let weight = u64::from(pixel[3]);
+                        for (sum, &value) in sum.iter_mut().zip(pixel) {
+                            *sum += u64::from(value) * weight;
+                        }
+                        alpha += weight;
+                        count += 1;
+                    }
+                }
+                let mean =
+                    |sum: u64| u8::try_from((sum + alpha / 2) / alpha.max(1)).unwrap_or(u8::MAX);
+                let solid = u8::try_from(alpha / count.max(1)).unwrap_or(u8::MAX);
+                out.push([mean(sum[0]), mean(sum[1]), mean(sum[2]), solid]);
+            }
+        }
+        out
+    }
 }
 
 /// How the service's public list names a player: no name in it can be read back, only looked up.

@@ -23,6 +23,7 @@ import { enCrashEnds } from "./en-crash-ends";
 import { enCrashHeal } from "./en-crash-heal";
 import { enCrashJava } from "./en-crash-java";
 import { enCrashNative } from "./en-crash-native";
+import { enCrewCape } from "./en-crew-cape";
 import { enCrewGame } from "./en-crew-game";
 import { enCrewPlus } from "./en-crew-plus";
 import { enCrewUi } from "./en-crew-ui";
@@ -374,6 +375,7 @@ export const en: DeepPartial<Strings> = {
   team6: enTeam6,
   chatCalm: enChatCalm,
   discover: enDiscover,
+  crewCape: enCrewCape,
   verify: enVerify,
   identity: enIdentity,
   badges: enBadges,

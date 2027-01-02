@@ -64,6 +64,11 @@ interface PrefsState {
    */
   chatEmoji: boolean;
   /**
+   * Settings → Genel "Ekip Pelerinleri Görünsün" (CREW-CAPE), one of the overlay's choices: players on
+   * Projects wear their crews' capes in the player's game.
+   */
+  crewCapes: boolean;
+  /**
    * Settings → Genel "Sunucu Pencerelerinde İlk Yazı Kutusunu Seç" (DIALOG-FOCUS), one of the
    * overlay mod's client tweaks: a server window with a text box opens with its first box ready
    * to type in. The mod goes into an install for it too, with the two switches above off as well
@@ -186,6 +191,7 @@ export const usePrefs = create<PrefsState>()(
       copyScreenshots: false,
       inGameOverlay: true,
       chatEmoji: true,
+      crewCapes: true,
       dialogFocus: true,
       passwordEye: true,
       tooltipFit: true,

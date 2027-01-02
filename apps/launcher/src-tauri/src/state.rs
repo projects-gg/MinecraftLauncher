@@ -290,6 +290,7 @@ impl AppState {
             &root,
             overlay.clone(),
         );
+        crate::capes::attach(&overlay, &social);
         let projects_skin =
             crate::commands::projects_skin::create(app, &social, &http, &root, handle.clone());
         let worlds = crate::host::create(app, &root, version, social.clone(), overlay.clone());

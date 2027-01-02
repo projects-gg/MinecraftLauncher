@@ -25,6 +25,7 @@ import { trCrashEnds } from "./tr-crash-ends";
 import { trCrashHeal } from "./tr-crash-heal";
 import { trCrashJava } from "./tr-crash-java";
 import { trCrashNative } from "./tr-crash-native";
+import { trCrewCape } from "./tr-crew-cape";
 import { trCrewGame } from "./tr-crew-game";
 import { trCrewPlus } from "./tr-crew-plus";
 import { trCrewUi } from "./tr-crew-ui";
@@ -168,6 +169,7 @@ export const tr = {
   team6: trTeam6,
   chatCalm: trChatCalm,
   discover: trDiscover,
+  crewCape: trCrewCape,
   verify: trVerify,
   identity: trIdentity,
   badges: trBadges,

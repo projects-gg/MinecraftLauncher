@@ -278,6 +278,7 @@ fn save(root: &Path, config: &OverlayConfig) {
 /// it, the next start (and pack sync) installs or removes the mod.
 fn apply(state: &AppState, config: OverlayConfig) {
     if state.overlay.configure(config.clone()) {
+        state.overlay.set_capes(config.capes);
         ENABLED.store(config.wants_mod(), Ordering::Relaxed);
         save(&state.root, &config);
     }

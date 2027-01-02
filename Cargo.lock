@@ -4851,6 +4851,7 @@ dependencies = [
  "parking_lot",
  "pl-afk",
  "pl-auth",
+ "pl-cape",
  "pl-cloud-afk",
  "pl-content",
  "pl-data",

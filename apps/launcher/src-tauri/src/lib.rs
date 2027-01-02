@@ -2,6 +2,7 @@
 
 mod ahead;
 mod aot;
+mod capes;
 mod commands;
 mod error;
 mod fastpack;
@@ -916,6 +917,16 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::social_discover::social_discover_status,
             commands::social_discover::social_discover_set,
             commands::social_discover::social_discover_off,
+            // CREW-CAPE: the crew's cape and Premium Club
+            commands::capes::crew_cape,
+            commands::capes::crew_cape_designs,
+            commands::capes::crew_cape_choose,
+            commands::capes::crew_cape_wear,
+            commands::capes::crew_cape_read,
+            commands::capes::crew_cape_send,
+            commands::capes::crew_cape_drop,
+            commands::capes::premium_club,
+            commands::capes::premium_club_buy,
             commands::social::social_crew_greet,
             commands::social::social_report,
             commands::social::social_notices_seen,

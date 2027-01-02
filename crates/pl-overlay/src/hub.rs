@@ -90,6 +90,10 @@ pub struct OverlayConfig {
     /// screens, which the mod runs whatever the other two switches say ([`crate::tweaks`]). A
     /// game started now gets them on its command line; one running keeps those it started with.
     pub tweaks: ClientTweaks,
+    /// "Ekip Pelerinleri Görünsün" (CREW-CAPE, on by default): players on Projects wear their
+    /// crews' capes in the game. The app hands it on ([`Overlay::set_capes`]); on its own it puts no
+    /// mod into a game.
+    pub capes: bool,
 }
 
 /// SOC-NEXT's choices the page keeps that the game follows (OVL-SOC 2): friends' nicknames (this
@@ -123,6 +127,7 @@ impl Default for OverlayConfig {
             next: None,
             plan_templates: Vec::new(),
             tweaks: ClientTweaks::default(),
+            capes: true,
         }
     }
 }

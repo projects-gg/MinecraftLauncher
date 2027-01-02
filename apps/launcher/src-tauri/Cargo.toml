@@ -61,6 +61,7 @@ pl-content = { workspace = true }
 pl-afk = { workspace = true }
 pl-discord = { workspace = true }
 pl-data = { workspace = true }
+pl-cape = { workspace = true }
 pl-social = { workspace = true }
 pl-desktop = { workspace = true }
 pl-lang = { workspace = true }

@@ -7,6 +7,7 @@ import { useInstallOfficial } from "@/features/library/official-ui";
 import { usePlayInstance } from "@/features/settings/graphics-section";
 import { Row } from "@/features/settings/row";
 import { settingId } from "@/features/settings/setting-rows";
+import { useSocialUi } from "@/features/social/store";
 import { api, type InstanceSummary } from "@/lib/api";
 import { usePrefs } from "@/stores/prefs";
 import { overlayApi } from "./api";
@@ -110,6 +111,28 @@ export function TooltipFitRow() {
  */
 export function DialogWheelRow() {
   return <TweakSwitchRow tweak="dialogWheel" />;
+}
+
+/**
+ * Settings → Genel "Ekip Pelerinleri Görünsün" (CREW-CAPE, on by default): the crews' capes on players in
+ * the player's own game. Shown while the friends service offers them; a running game follows at once.
+ */
+export function CrewCapesRow() {
+  const { t } = useTranslation();
+  const offered = useSocialUi((s) => s.view.crew.capes === true);
+  const on = usePrefs((s) => s.crewCapes);
+  const set = usePrefs((s) => s.set);
+  if (!offered) return null;
+  return (
+    <Row title={t("crewCape.setting")} setting="crew-capes">
+      <Switch
+        checked={on}
+        onCheckedChange={(value) => set("crewCapes", value)}
+        label={t("crewCape.setting")}
+        hideLabel
+      />
+    </Row>
+  );
 }
 
 /**

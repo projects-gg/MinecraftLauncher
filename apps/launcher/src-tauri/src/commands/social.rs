@@ -264,7 +264,7 @@ pub async fn social_sign_in(
 
 /// A page of the friends service (a sign-in, a link) in the player's browser. Debug builds can
 /// skip the browser for automated tests (the test plays the browser).
-fn open_in_browser(app: &AppHandle, url: &str) {
+pub(super) fn open_in_browser(app: &AppHandle, url: &str) {
     #[cfg(debug_assertions)]
     let open = std::env::var_os("PROJECTS_SOCIAL_NO_BROWSER").is_none();
     #[cfg(not(debug_assertions))]

@@ -3,6 +3,7 @@
 pub mod accounts;
 pub mod afk;
 pub mod app;
+pub mod capes;
 pub mod cleanup;
 pub mod cloud_afk;
 pub mod cloud_afk_feat;

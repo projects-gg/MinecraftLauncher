@@ -319,6 +319,46 @@ impl SocialClient {
         }
     }
 
+    /// CREW-CAPE: something anyone may read, with its `ETag`; None while it is still the one
+    /// `etag` names (`304`).
+    async fn open<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        etag: Option<&str>,
+    ) -> Result<Option<(T, Option<String>)>> {
+        let headers: Vec<(HeaderName, String)> = etag
+            .map(|etag| (IF_NONE_MATCH, etag.to_owned()))
+            .into_iter()
+            .collect();
+        let reply = self.send(Method::GET, path, None, None, &headers).await?;
+        match reply.status {
+            304 => Ok(None),
+            _ if !reply.is_success() => Err(reply.error()),
+            _ => Ok(Some((reply.json()?, reply.etag.clone()))),
+        }
+    }
+
+    /// Who wears which crew's cape (`GET /v1/capes`), for the game. Empty while capes are off.
+    pub async fn cape_feed(
+        &self,
+        etag: Option<&str>,
+    ) -> Result<Option<(crate::CapeFeed, Option<String>)>> {
+        self.open("v1/capes", etag).await
+    }
+
+    /// The designs a crew may choose, in Studio's order (`GET /v1/capes/designs`).
+    pub async fn cape_designs(
+        &self,
+        etag: Option<&str>,
+    ) -> Result<Option<(Vec<crate::CapeDesign>, Option<String>)>> {
+        #[derive(Deserialize)]
+        struct Designs {
+            designs: Vec<crate::CapeDesign>,
+        }
+        let designs: Option<(Designs, _)> = self.open("v1/capes/designs", etag).await?;
+        Ok(designs.map(|(list, etag)| (list.designs, etag)))
+    }
+
     pub(crate) fn presence_url(&self) -> Url {
         self.presence_url_with(false)
     }
@@ -1189,6 +1229,64 @@ impl Session {
         Ok(Some(answer.discover))
     }
 
+    // --- crew capes and Premium Club (CREW-CAPE) --------------------------------------------------
+
+    async fn cape(
+        &self,
+        method: Method,
+        team: &str,
+        part: &str,
+        body: Option<serde_json::Value>,
+    ) -> Result<crate::CrewCape> {
+        let path = format!("v1/teams/{}/cape{part}", team_id(team)?);
+        self.call(method, &path, body).await?.json()
+    }
+
+    /// Crew `team`'s cape as the player sees it.
+    pub async fn crew_cape(&self, team: &str) -> Result<crate::CrewCape> {
+        self.cape(Method::GET, team, "", None).await
+    }
+
+    /// The leader or a moderator chooses the crew's cape; None: none.
+    pub async fn choose_cape(
+        &self,
+        team: &str,
+        cape: Option<crate::CapeChoice>,
+    ) -> Result<crate::CrewCape> {
+        let body = serde_json::json!({ "cape": cape });
+        self.cape(Method::PUT, team, "", Some(body)).await
+    }
+
+    /// Sends a design of the crew's own (base64 of a clean 64x32 PNG), which waits for staff.
+    pub async fn send_own_cape(&self, team: &str, png: &str) -> Result<crate::CrewCape> {
+        let body = serde_json::json!({ "png": png });
+        self.cape(Method::PUT, team, "/own", Some(body)).await
+    }
+
+    /// Takes back what was sent last, else the approved one.
+    pub async fn drop_own_cape(&self, team: &str) -> Result<crate::CrewCape> {
+        self.cape(Method::DELETE, team, "/own", None).await
+    }
+
+    /// The player puts the crew's cape on (and its tag with it) or takes it off.
+    pub async fn wear_cape(&self, team: &str, on: bool) -> Result<crate::CrewCape> {
+        let body = serde_json::json!({ "on": on });
+        self.cape(Method::PUT, team, "/wear", Some(body)).await
+    }
+
+    /// Premium Club for this player: a member, what it costs, an open card page.
+    pub async fn club(&self) -> Result<crate::Club> {
+        self.get("v1/club").await
+    }
+
+    /// The card page that buys Premium Club; an open one is handed out again.
+    pub async fn club_checkout(&self, lang: &str) -> Result<crate::ClubOrder> {
+        let body = serde_json::json!({ "lang": lang });
+        self.call(Method::POST, "v1/club/checkout", Some(body))
+            .await?
+            .json()
+    }
+
     /// Withdraws the player's waiting join request to a crew (`team_request_not_found` when
     /// none waits).
     pub async fn withdraw_team_request(&self, team: &str) -> Result<()> {
@@ -1813,6 +1911,91 @@ mod tests {
         "emblem":"sword","code":"TKM-ABCD-EFGH","createdOn":"2026-10-19","members":[{"id":"123456789012345678",
         "username":"ayse","displayName":null,"avatar":"discord","avatarHash":null,"role":"founder",
         "joinedAt":5}]},"invited":[]}"#;
+
+    const CAPE: &str = r#"{"cape":{"kind":"own"},"may":true,"entitled":true,"worn":true,
+        "name":"Tilki_42","custom":true,"ownPng":"QQ==","own":null}"#;
+
+    #[tokio::test]
+    async fn crew_cape_calls() {
+        let server = MockServer::start(|req| match (req.method.as_str(), req.path.as_str()) {
+            ("GET", "/v1/capes") => {
+                assert!(req.header("authorization").is_none());
+                if req.header("if-none-match") == Some("\"a\"") {
+                    MockReply::empty(304)
+                } else {
+                    MockReply::json(200, r#"{"v":1,"ttl":600,"designs":{},"own":{},"crews":[]}"#)
+                        .with_header("ETag", "\"a\"")
+                }
+            }
+            ("GET", "/v1/capes/designs") => MockReply::json(
+                200,
+                r#"{"rev":2,"designs":[{"id":1,"name":{"tr":"Gece","en":"Night"},"tint":false,
+                    "emblem":"none","png":"QQ=="}]}"#,
+            ),
+            ("GET", "/v1/teams/0123456789abcdef/cape")
+            | ("DELETE", "/v1/teams/0123456789abcdef/cape/own") => MockReply::json(200, CAPE),
+            ("PUT", "/v1/teams/0123456789abcdef/cape") => {
+                let body = req.body_text();
+                assert!(
+                    body == r#"{"cape":{"id":1,"kind":"design"}}"#
+                        || body == r#"{"cape":{"kind":"design","id":1}}"#
+                        || body == r#"{"cape":null}"#,
+                    "{body}"
+                );
+                MockReply::json(200, CAPE)
+            }
+            ("PUT", "/v1/teams/0123456789abcdef/cape/own") => {
+                assert_eq!(req.json()["png"], "QQ==");
+                MockReply::json(403, r#"{"error":{"code":"cape_custom_off","message":"x"}}"#)
+            }
+            ("PUT", "/v1/teams/0123456789abcdef/cape/wear") => {
+                assert_eq!(req.json()["on"], true);
+                MockReply::json(409, r#"{"error":{"code":"cape_no_name","message":"x"}}"#)
+            }
+            ("GET", "/v1/club") => MockReply::json(
+                200,
+                r#"{"member":false,"sale":{"priceKurus":200000},"discord":true,"order":null}"#,
+            ),
+            ("POST", "/v1/club/checkout") => {
+                assert_eq!(req.json()["lang"], "tr");
+                MockReply::json(201, r#"{"id":"c_1","url":"https://mc.test/x","until":9}"#)
+            }
+            other => panic!("unexpected {other:?}"),
+        })
+        .await;
+        let client = client(&server);
+        let (feed, etag) = client.cape_feed(None).await.unwrap().unwrap();
+        assert_eq!(feed.ttl(), 600);
+        assert!(client.cape_feed(etag.as_deref()).await.unwrap().is_none());
+        let (designs, _) = client.cape_designs(None).await.unwrap().unwrap();
+        assert_eq!(designs[0].name.tr, "Gece");
+
+        let session = client.session(token());
+        let crew = "0123456789abcdef";
+        assert_eq!(
+            session.crew_cape(crew).await.unwrap().cape,
+            Some(crate::CapeChoice::Own)
+        );
+        let design = crate::CapeChoice::Design { id: 1 };
+        session.choose_cape(crew, Some(design)).await.unwrap();
+        session.choose_cape(crew, None).await.unwrap();
+        session.drop_own_cape(crew).await.unwrap();
+        let code = |error: SocialError| error.code().map(|code| code.as_str().to_owned());
+        assert_eq!(
+            code(session.send_own_cape(crew, "QQ==").await.unwrap_err()).as_deref(),
+            Some("cape_custom_off")
+        );
+        assert_eq!(
+            code(session.wear_cape(crew, true).await.unwrap_err()).as_deref(),
+            Some("cape_no_name")
+        );
+        assert!(session.crew_cape("../me").await.is_err());
+        assert_eq!(
+            session.club().await.unwrap().sale.unwrap().price_kurus,
+            200_000
+        );
+        assert_eq!(session.club_checkout("tr").await.unwrap().until, 9);
+    }
 
     #[tokio::test]
     async fn team_and_category_calls() {

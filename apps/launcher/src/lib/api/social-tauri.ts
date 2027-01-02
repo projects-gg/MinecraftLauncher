@@ -557,6 +557,8 @@ export function crewFeatures(list: readonly string[]): CrewFeatures {
     slow: list.includes("slow"),
     // CREW-DISCOVER: Studio's switch.
     discover: list.includes("discover"),
+    // CREW-CAPE: Studio's switch.
+    capes: list.includes("capes"),
   };
 }
 

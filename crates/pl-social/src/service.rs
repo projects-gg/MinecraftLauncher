@@ -2275,6 +2275,76 @@ impl SocialService {
         }
     }
 
+    // --- crew capes and Premium Club (CREW-CAPE) --------------------------------------------------
+
+    /// The crew's id while the service offers capes (Studio's switch, `teamFeatures`).
+    fn caped_crew(&self, team: &str) -> Result<String> {
+        if self.offers(crate::TEAM_FEATURE_CAPES) {
+            self.crew_id(team)
+        } else {
+            Err(SocialError::InvalidInput("crew capes"))
+        }
+    }
+
+    /// The crew's cape as the player sees it.
+    pub async fn crew_cape(&self, team: &str) -> Result<crate::CrewCape> {
+        let team = self.caped_crew(team)?;
+        let answer = self.call(|session| async move { session.crew_cape(&team).await });
+        Ok(answer.await?.0)
+    }
+
+    /// Chooses the crew's cape (the leader, a moderator); None: none.
+    pub async fn choose_cape(
+        &self,
+        team: &str,
+        cape: Option<crate::CapeChoice>,
+    ) -> Result<crate::CrewCape> {
+        let team = self.caped_crew(team)?;
+        let answer = self.call(|session| async move { session.choose_cape(&team, cape).await });
+        Ok(answer.await?.0)
+    }
+
+    /// Sends a design of the crew's own, base64 of its clean PNG.
+    pub async fn send_own_cape(&self, team: &str, png: String) -> Result<crate::CrewCape> {
+        let team = self.caped_crew(team)?;
+        let answer = self.call(|session| async move { session.send_own_cape(&team, &png).await });
+        Ok(answer.await?.0)
+    }
+
+    /// Takes back the design sent last, else the approved one.
+    pub async fn drop_own_cape(&self, team: &str) -> Result<crate::CrewCape> {
+        let team = self.caped_crew(team)?;
+        let answer = self.call(|session| async move { session.drop_own_cape(&team).await });
+        Ok(answer.await?.0)
+    }
+
+    /// The player puts the crew's cape on or takes it off.
+    pub async fn wear_cape(&self, team: &str, on: bool) -> Result<crate::CrewCape> {
+        let team = self.caped_crew(team)?;
+        let answer = self.call(|session| async move { session.wear_cape(&team, on).await });
+        Ok(answer.await?.0)
+    }
+
+    /// Premium Club for this player.
+    pub async fn club(&self) -> Result<crate::Club> {
+        Ok(self
+            .call(|session| async move { session.club().await })
+            .await?
+            .0)
+    }
+
+    /// The card page that buys Premium Club.
+    pub async fn club_checkout(&self, lang: &'static str) -> Result<crate::ClubOrder> {
+        let answer = self.call(|session| async move { session.club_checkout(lang).await });
+        Ok(answer.await?.0)
+    }
+
+    /// The service's open part, for what needs no session (the game's capes, the designs); None
+    /// before the friends feature was set up.
+    pub fn open_client(&self) -> Option<SocialClient> {
+        self.lock().client.clone()
+    }
+
     // --- crew discovery ("Ekip bul", CREW-DISCOVER) -----------------------------------------------
 
     /// Fails unless the service offers crew discovery (Studio's switch, `teamFeatures`).

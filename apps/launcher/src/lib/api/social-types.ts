@@ -726,6 +726,8 @@ export interface CrewFeatures {
   /** "Ekip bul" and the leader's "Keşif" block (CREW-DISCOVER; Studio's switch). Optional: a
    * snapshot made before it reads as off. */
   discover?: boolean;
+  /** "Ekip Pelerini" on the crew page (CREW-CAPE; Studio's switch). Optional like `discover`. */
+  capes?: boolean;
 }
 
 /** How newcomers with the crew's code or invite link get in: at once, or once approved. */

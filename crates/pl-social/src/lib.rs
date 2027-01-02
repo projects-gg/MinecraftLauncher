@@ -47,6 +47,8 @@ mod afk;
 mod auth;
 mod backoff;
 mod beta;
+// CREW-CAPE: crew capes and the sale of Premium Club.
+mod capes;
 mod cards;
 mod chat;
 mod client;
@@ -90,6 +92,10 @@ pub use backoff::{Backoff, BackoffPolicy};
 pub use beta::{
     BETA_APPLY_URL, BETA_GRACE_SECS, BETA_RECORD_FILE, BetaAccess, BetaAnswer, BetaRecordFile,
     BetaVerdict, decide_join, decide_keep,
+};
+pub use capes::{
+    CapeChoice, CapeDesign, CapeFeed, CapeName, Club, ClubOrder, ClubSale, CrewCape, FeedCrew,
+    FeedDesign, OwnCape, OwnCapeState, TEAM_FEATURE_CAPES,
 };
 pub use cards::{CARDS_MAX_BYTES, StoredCard};
 pub use chat::{

@@ -730,6 +730,8 @@ function initial(): SocialSnapshot {
           slow: false,
           // CREW-DISCOVER (discover-mock.ts): `&discover=1`.
           discover: searchParam("discover") !== null,
+          // CREW-CAPE (capes-mock.ts): `&capes=1`.
+          capes: searchParam("capes") !== null,
         },
     crewNotifications: keepsMutes
       ? {

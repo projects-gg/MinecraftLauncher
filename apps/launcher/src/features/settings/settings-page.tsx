@@ -32,6 +32,7 @@ import { platformName } from "@/features/home/community-links";
 import { SOURCE_URL } from "@/features/home/stars";
 import { IasSyncRow } from "@/features/ias-sync/settings-row";
 import {
+  CrewCapesRow,
   DialogFocusRow,
   DialogWheelRow,
   EmojiRow,
@@ -244,6 +245,7 @@ function General() {
         <OverlayRow />
         {/* The same mod's emoji picker in the game's chat (CHAT-EMOJI), right under its switch. */}
         <EmojiRow />
+        <CrewCapesRow />
         <TooltipFitRow />
         <ScreenshotCopyRow />
         {/* The launcher's username accounts in the official pack's account switcher mod (SRV-ACC; only

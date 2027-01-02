@@ -105,6 +105,13 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     words: ["emoji", "emojiler", "f9", "ifade", "smiley"],
   },
   {
+    id: "crew-capes",
+    section: "general",
+    title: "crewCape.setting",
+    group: "settingGroups.inGame",
+    words: ["pelerin", "pelerinler", "ekip pelerini", "cape"],
+  },
+  {
     id: "tooltip-fit",
     section: "general",
     title: "tweaks.tooltipFit",

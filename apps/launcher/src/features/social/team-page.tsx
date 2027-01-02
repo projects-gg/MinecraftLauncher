@@ -68,6 +68,7 @@ import { matchesQuery } from "@/lib/search";
 import { attempt, copyText } from "./actions";
 import { sayJoined, useMyBadge } from "./badge-actions";
 import { callNames, callWaitUntil, liveCalls, waitMinutes } from "./calls";
+import { CrewCapes } from "./cape/cape-block";
 import { CrewChatEntry } from "./chat/crew-chat-entry";
 import { BadgedName, WearToggle } from "./crew-badge";
 import { CallStrip } from "./crew-call";
@@ -1330,6 +1331,13 @@ function CrewView({ team }: { team: SocialTeam }) {
         <motion.div {...glideBox}>
           <CodeRow team={team} />
         </motion.div>
+
+        {/* CREW-CAPE: "Ekip Pelerini" (Studio's switch). */}
+        {crew.capes ? (
+          <motion.div {...glideBox}>
+            <CrewCapes key={team.id} team={team} />
+          </motion.div>
+        ) : null}
 
         {/* CREW-DISCOVER: "Keşif", the leader's (Studio's switch). */}
         {crew.discover && team.role === "founder" ? (
