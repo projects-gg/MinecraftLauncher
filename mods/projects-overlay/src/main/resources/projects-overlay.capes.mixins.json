@@ -2,9 +2,7 @@
   "required": false,
   "package": "gg.projects.overlay.capes.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": [
-    "AvatarRendererMixin"
-  ],
+  "client": ["AvatarRendererMixin"],
   "injectors": {
     "defaultRequire": 0
   }
