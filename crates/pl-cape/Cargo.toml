@@ -1,0 +1,13 @@
+[package]
+name = "pl-cape"
+description = "Crew capes (CREW-CAPE): checks, tinting, emblems and elytra of 64x32 cape textures"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+thiserror = { workspace = true }
+sha2 = { workspace = true }
+png = "0.18"

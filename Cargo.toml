@@ -29,6 +29,7 @@ pl-cloud-afk = { path = "crates/pl-cloud-afk" }
 pl-host = { path = "crates/pl-host" }
 pl-worlds = { path = "crates/pl-worlds" }
 pl-items = { path = "crates/pl-items" }
+pl-cape = { path = "crates/pl-cape" }
 pl-voice = { path = "crates/pl-voice" }
 pl-telemetry = { path = "crates/pl-telemetry" }
 pl-share = { path = "crates/pl-share" }
