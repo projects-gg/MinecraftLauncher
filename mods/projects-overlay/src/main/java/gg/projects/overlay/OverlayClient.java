@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import gg.projects.overlay.bridge.BridgeClient;
 import gg.projects.overlay.bridge.BridgeConfig;
 import gg.projects.overlay.bridge.Protocol;
+import gg.projects.overlay.capes.Capes;
 import gg.projects.overlay.chat.ChatEmojiBar;
 import gg.projects.overlay.compat.Compat;
 import gg.projects.overlay.compat.GuiCompat;
@@ -342,8 +343,9 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
      * The launcher's overlay switch is off and its emoji picker on (CHAT-EMOJI, E2): the mod runs the chat's emoji picker
      * alone, with what the launcher's "Devam et" needs of it (the world opened after the title screen, and its note when the
      * world is gone). No key, panel, friends' toasts, pause menu button, world sharing or linking; the launcher counts the
-     * game as not connected and tells it only its words and the emojis. With the picker off as well the launcher passes
-     * the jar for its client tweaks alone (DIALOG-FOCUS): the same, the picker hidden.
+     * game as not connected and tells it only its words, the emojis and the crew capes players wear (CREW-CAPE). With the
+     * picker off as well the launcher passes the jar for its client tweaks alone (DIALOG-FOCUS): the same, the picker
+     * hidden.
      */
     private void startPickerOnly(BridgeConfig config) {
         toasts = new ToastLayer();
@@ -368,6 +370,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
                 }
             }
             Shapes.prepare();
+            Capes.tick(mc, this, bridge);
         });
         bridge = new BridgeClient(config, version(MOD_ID), version("minecraft"),
             () -> Texts.language().helloCode(), false, new BridgeClient.Listener() {
@@ -377,6 +380,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
                         state.setStatus(status, reason);
                         if (status != BridgeClient.Status.ONLINE) {
                             Texts.language().offline();
+                            Capes.off();
                         }
                         // Both switches went off during the game: nothing is left for it.
                         if (status == BridgeClient.Status.ENDED && "disabled".equals(reason)) {
@@ -757,6 +761,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
         StickerArt.tick(monotonicMs());
         // OVL-AVATARS: the faces' asks go out, unseen pictures give their textures back (nothing while none shows).
         Avatars.tick(bridge);
+        Capes.tick(mc, this, bridge);
         warmFonts(mc);
     }
 
@@ -1346,6 +1351,13 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
             refreshScreen();
             return;
         }
+        // CREW-CAPE: who wears their crew's cape, with the panel and without.
+        if ("welcome".equals(Protocol.type(frame))) {
+            Capes.welcome(frame);
+        }
+        if (Capes.onFrame(frame)) {
+            return;
+        }
         if (!panel) {
             // The picker alone hears only its words (and the reduced-motion choice) besides.
             if ("welcome".equals(Protocol.type(frame))) {
@@ -1571,6 +1583,7 @@ public final class OverlayClient implements ClientModInitializer, ChatEmojiBar.H
             link.onClear();
             // Every face asks for its picture again once the launcher is back.
             Avatars.offline();
+            Capes.off();
             // SQOL-O: the launcher forgets a text field's keyboard with the connection; a new one asks again.
             textFocus.reset();
         }

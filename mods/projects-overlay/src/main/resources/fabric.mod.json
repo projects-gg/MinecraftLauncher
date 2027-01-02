@@ -47,6 +47,10 @@
     {
       "config": "projects-overlay.tweaks.mixins.json",
       "environment": "client"
+    },
+    {
+      "config": "projects-overlay.capes.mixins.json",
+      "environment": "client"
     }
   ],
   "depends": {

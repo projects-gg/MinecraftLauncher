@@ -72,7 +72,7 @@ public final class Protocol {
     /**
      * The handshake. With {@code panel} off the mod runs the chat's emoji picker alone (CHAT-EMOJI, E2: started with
      * {@code -Dprojects.overlay.panel=off}) and says only what that game does: its words follow the launcher, it has the
-     * picker, it has no panel.
+     * picker, it draws crew capes, it has no panel.
      */
     public static JsonObject hello(String token, String modVersion, String minecraftVersion, String language,
         boolean panel) {
@@ -106,6 +106,7 @@ public final class Protocol {
         }
         features.add(LANG);
         features.add(EMOJI);
+        features.add(CAPES);
         if (!panel) {
             features.add(PANEL_OFF);
         }
@@ -497,6 +498,24 @@ public final class Protocol {
     public static JsonObject avatarWant(List<String> ids) {
         JsonObject o = message("avatar-want");
         o.add("ids", ids(ids.size() > MAX_AVATAR_WANT ? ids.subList(0, MAX_AVATAR_WANT) : ids));
+        return o;
+    }
+
+    // ---- CREW-CAPE: crew capes on players (docs/tasks/crew-cape.md, "Sözleşme 2") ---------------------------------
+    /**
+     * The hello feature of a mod that draws crew capes on players, with its panel and without; the welcome names it while
+     * the launcher's switch is on, signed in or not. The mod sends {@link #capeWho} for the players it sees on Projects
+     * and hears {@code capes} ({@code who} a name's cape, null for none; {@code art} the pictures not sent before, 64 × 32
+     * PNG in base64), {@code capes-new} (ask again) and {@code capes-off} (drop them all).
+     */
+    public static final String CAPES = "capes";
+    /** Players one {@link #capeWho} names at most (the launcher reads no more). */
+    public static final int MAX_CAPE_WHO = 100;
+
+    /** Who of these players wears a crew cape? (At most {@link #MAX_CAPE_WHO} of them, once a second at most.) */
+    public static JsonObject capeWho(List<String> names) {
+        JsonObject o = message("cape-who");
+        o.add("names", ids(names.size() > MAX_CAPE_WHO ? names.subList(0, MAX_CAPE_WHO) : names));
         return o;
     }
 
