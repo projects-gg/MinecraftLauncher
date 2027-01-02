@@ -254,6 +254,7 @@ export function CommandPalette({ disabled }: { disabled?: boolean }) {
   const crews = useSocialUi((s) => s.view.teams);
   const inCrew = useSocialUi((s) => s.view.teams && s.view.crews.length > 0);
   const socNext = useSocNext();
+  const capesOffered = useSocialUi((s) => s.view.crew.capes === true);
   const { data: fastPacks } = useQuery({
     ...fastPackStateQuery(selected?.id ?? null),
     enabled: open && searching,
@@ -269,6 +270,7 @@ export function CommandPalette({ disabled }: { disabled?: boolean }) {
     canShare: voiceOffered && shareOffered && canShare,
     fastPacks: fastPacks?.shown === true,
     iasSync: home?.iasSync === true,
+    crewCapes: capesOffered,
     notMac: detectOs() !== "macos",
   };
   // World sharing (HOST1): the open world's sheet, else the Worlds tab of the command bar's

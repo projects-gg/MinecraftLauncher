@@ -18,6 +18,7 @@ export type RowNeed =
   | "canShare"
   | "fastPacks"
   | "iasSync"
+  | "crewCapes"
   | "notMac";
 
 export interface SettingRow {
@@ -110,6 +111,7 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     title: "crewCape.setting",
     group: "settingGroups.inGame",
     words: ["pelerin", "pelerinler", "ekip pelerini", "cape"],
+    needs: "crewCapes",
   },
   {
     id: "tooltip-fit",

@@ -343,7 +343,7 @@ describe("settings rows", () => {
   it("finds a page's rows by its heading when nothing goes by the word", () => {
     // Under a new value: cmdk keeps the words an item came with. An article's text is no name.
     expect(rank("özellikler")).toEqual([
-      ...["overlay", "emoji", "tooltip-fit", "screenshot-copy", "ias-sync"].map(
+      ...["overlay", "emoji", "crew-capes", "tooltip-fit", "screenshot-copy", "ias-sync"].map(
         (id) => `setting:${id}${BY_PLACE}`,
       ),
       "news:ramazan",
