@@ -23,6 +23,7 @@
 
 mod afk;
 pub mod avatar;
+pub mod capes;
 pub mod fabric_wait;
 mod fast_packs;
 mod feed;
@@ -44,6 +45,7 @@ pub mod tweaks;
 mod typing;
 pub mod voice;
 
+pub use capes::{Cape, CapesFuture};
 pub use fast_packs::{FastPacksWork, fast_packs_work};
 pub use feed::{MAX_CONVS, MAX_FRIENDS};
 pub use host::{HostSignal, HostSink, WorldsShown};

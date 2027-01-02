@@ -12,7 +12,7 @@
 //! others at once. World sharing (HOST1) follows one game's session alone: the first game's, until
 //! the launcher names another ([`Overlay::set_host`]); the others see no world sharing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -28,6 +28,7 @@ use pl_voice::view::{VoiceNotice, VoiceSpeaking, VoiceState};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::capes::{Cape, CapesFn, CapesFuture};
 use crate::host::{HostSignal, HostSink, WorldsShown};
 use crate::policy::NotifyPrefs;
 use crate::protocol::{ByeReason, ToGame};
@@ -195,6 +196,9 @@ type ThumbSink = Arc<dyn Fn(String, String, u8) -> crate::voice::ThumbFuture + S
 /// report); the future answers how it went.
 type RoomChatSink = Arc<dyn Fn(RoomChatAct) -> RoomChatFuture + Send + Sync>;
 
+/// CREW-CAPE: the launcher's word on which of the named players wear a crew cape.
+type CapesSink = Arc<dyn Fn(Vec<String>) -> CapesFuture + Send + Sync>;
+
 struct Running {
     id: u64,
     /// The bridge's port: names the session for [`Overlay::stop_for`].
@@ -238,6 +242,8 @@ struct Inner {
     /// SQOL-O: the voice room chat's newest messages as the launcher told them (kept for the
     /// games that start later; gone with the room).
     room_log: RoomLog,
+    /// CREW-CAPE: the launcher's switch.
+    capes: bool,
 }
 
 impl Inner {
@@ -289,6 +295,8 @@ struct Shared {
     thumb: Mutex<Option<ThumbSink>>,
     /// SQOL-O: the launcher's voice chat, for the game's room chat requests.
     room_chat: Mutex<Option<RoomChatSink>>,
+    /// CREW-CAPE: who wears which cape, for the players the game sees.
+    capes: Mutex<Option<CapesSink>>,
     /// SQOL-O: which games say a text field of theirs has the keyboard (the launcher's single-key
     /// voice shortcuts rest meanwhile; read on every key the voice shortcuts watch).
     typing: Mutex<GameTyping>,
@@ -334,6 +342,7 @@ impl Overlay {
                     voice: None,
                     voice_speaking: None,
                     room_log: RoomLog::default(),
+                    capes: false,
                 }),
                 next: AtomicU64::new(1),
                 connected: AtomicBool::new(false),
@@ -346,6 +355,7 @@ impl Overlay {
                 voice: Mutex::new(None),
                 thumb: Mutex::new(None),
                 room_chat: Mutex::new(None),
+                capes: Mutex::new(None),
                 typing: Mutex::new(GameTyping::default()),
                 voice_shown: AtomicBool::new(false),
                 share_quiet: Arc::new(AtomicBool::new(false)),
@@ -626,7 +636,7 @@ impl Overlay {
         let (control, control_rx) = mpsc::unbounded_channel();
         let (events_tx, events) = mpsc::unbounded_channel();
         let (msgs, msgs_rx) = mpsc::unbounded_channel();
-        let (config, worlds, lang, emojis, subs, voice, speaking, room_log) = {
+        let (config, worlds, lang, emojis, subs, voice, speaking, room_log, capes) = {
             let mut inner = self.lock();
             // The first game's session is the one world sharing follows, until the launcher names
             // another (`set_host`); a game started beside others sees no world sharing.
@@ -651,6 +661,7 @@ impl Overlay {
                 inner.voice.clone(),
                 inner.voice_speaking.clone(),
                 inner.room_log.clone(),
+                inner.capes,
             )
         };
         // The game starts in the overlay's language (G2), with the panel and the emoji picker as
@@ -682,6 +693,8 @@ impl Overlay {
         let room_act: RoomChatActFn = Arc::new(move |act| hub.room_act(act));
         let hub = self.clone();
         let typing: ConnectedFn = Arc::new(move |on| hub.typing_report(id, on));
+        let hub = self.clone();
+        let who_wears: CapesFn = Arc::new(move |names| hub.who_wears(names));
         let session = Session::new(
             social,
             launcher,
@@ -709,7 +722,8 @@ impl Overlay {
             Arc::clone(&self.shared.pictures),
             subs,
         )
-        .with_kinds(kinds);
+        .with_kinds(kinds)
+        .with_capes(capes, who_wears);
         tokio::spawn(bridge.serve(control_rx, events_tx));
         tokio::spawn(session.run(msgs_rx, events));
         tracing::info!(port = endpoint.port(), "in-game overlay bridge ready");
@@ -929,6 +943,54 @@ impl Overlay {
         self.shared
             .pictures
             .set_fetch(crate::avatar::fetch_fn(fetch));
+    }
+
+    /// CREW-CAPE: who wears which crew cape. `who` gets the players a game sees (their names as the
+    /// game has them, [`crate::capes::MAX_ASKED`] at most) and answers the ones who wear a cape, by
+    /// the name it was asked with, each with its finished picture; anyone it leaves out wears none.
+    /// It is asked once about a player per game connection, so it answers from the newest list it
+    /// has and says [`Self::capes_changed`] when it has a newer one (also after a list it could not
+    /// get at first).
+    pub fn on_capes<F, Fut>(&self, who: F)
+    where
+        F: Fn(Vec<String>) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = HashMap<String, Cape>> + Send + 'static,
+    {
+        *self
+            .shared
+            .capes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+            Some(Arc::new(move |names| -> CapesFuture {
+                Box::pin(who(names))
+            }));
+    }
+
+    /// Asks the launcher who of `names` wears a cape; none while the app did not wire it.
+    fn who_wears(&self, names: Vec<String>) -> Option<CapesFuture> {
+        let sink = self
+            .shared
+            .capes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        sink.map(|sink| sink(names))
+    }
+
+    /// CREW-CAPE: the launcher's switch (off until this says otherwise). The games running now
+    /// follow it at once. It alone brings no mod into a game ([`OverlayConfig::wants_mod`]).
+    pub fn set_capes(&self, on: bool) {
+        let mut inner = self.lock();
+        if inner.capes != on {
+            inner.capes = on;
+            inner.tell_others(None, || Msg::Capes(on));
+        }
+    }
+
+    /// CREW-CAPE: who wears what changed (a newer list, the player's own choice): the games ask
+    /// again about the players they see.
+    pub fn capes_changed(&self) {
+        self.lock().tell_others(None, || Msg::CapesChanged);
     }
 
     /// Favourites and "Çevrimiçi olunca bildir" changed from the game's person menu (OVL-UX2):
